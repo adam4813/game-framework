@@ -21,13 +21,14 @@ out vec4 finalColor;
 
 void main() {
 	if (shadowPass > 0.5) {
-		finalColor = shadowColor;
+		finalColor = vec4(HdrUnlit(HdrLinearize(shadowColor.rgb)), shadowColor.a);
 		return;
 	}
 
 	vec4 base = texture(texture0, fragTexCoord) * colDiffuse * fragColor;
+	base.rgb = HdrLinearize(base.rgb);
 	if (unlit > 0.5) {
-		finalColor = base;
+		finalColor = vec4(HdrUnlit(base.rgb), base.a);
 		return;
 	}
 

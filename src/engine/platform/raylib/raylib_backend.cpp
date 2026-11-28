@@ -30,6 +30,7 @@
 #include "engine/platform/gltf_materials.hpp"
 #include "engine/platform/imgui/imgui_debug_ui.hpp"
 #include "engine/platform/light_clusters.hpp"
+#include "engine/platform/raylib/hdr_prototype.hpp"
 #include "engine/platform/raylib/rl_imgui.hpp"
 #include "engine/platform/render_batch.hpp"
 #include "engine/platform/shader_source.hpp"
@@ -159,6 +160,7 @@ size_t g_frame_char_next = 0;
 // The logical canvas everything is drawn into, sized at Init. EndFrame scales it to fit the window, so the game
 // keeps its fixed-pixel layout at any window size.
 RenderTexture2D g_canvas{};
+Color g_frame_clear{}; // PROTOTYPE (HDR look)
 
 // Where the canvas lands in the window: as large as fits at its own aspect ratio, centred.
 Rectangle CanvasDest() {
@@ -313,8 +315,8 @@ struct LightingLocs {
 
 		const int grid[3] = {kClusterTilesX, kClusterTilesY, kClusterSlices};
 		const float tile[2] = {
-			static_cast<float>(kClusterTilesX) / static_cast<float>(g_canvas.texture.width),
-			static_cast<float>(kClusterTilesY) / static_cast<float>(g_canvas.texture.height),
+			static_cast<float>(kClusterTilesX) / static_cast<float>(hdrproto::SceneWidth()),
+			static_cast<float>(kClusterTilesY) / static_cast<float>(hdrproto::SceneHeight()),
 		};
 		const auto [scale, bias] = SliceMapping();
 		const float slice[2] = {scale, bias};
@@ -463,7 +465,9 @@ void ApplyOcclusionFade(const CustomShaderEntry& entry, const bool transparentPa
 	const Vector2 sp = GetWorldToScreenEx(
 		Vector3{g_fade.focus.x, g_fade.focus.y, g_fade.focus.z}, g_camera3d, g_canvas.texture.width, g_canvas.texture.height
 	);
-	const float screen_pos[2] = {sp.x, static_cast<float>(g_canvas.texture.height) - sp.y};
+	const float screen_pos[2] = {
+		sp.x * hdrproto::SceneScale(), (static_cast<float>(g_canvas.texture.height) - sp.y) * hdrproto::SceneScale()
+	};
 	SetShaderValue(entry.shader, entry.loc_fade_focus, focus, SHADER_UNIFORM_VEC3);
 	SetShaderValue(entry.shader, entry.loc_fade_screen_pos, screen_pos, SHADER_UNIFORM_VEC2);
 	SetShaderValue(entry.shader, entry.loc_fade_radius, &g_fade.radius, SHADER_UNIFORM_FLOAT);
@@ -1271,6 +1275,7 @@ void RaylibBackend::Init(const int width, const int height, const std::string_vi
 	InitLightClusterTextures();
 	InitLitResources();
 	InitInstancedResources();
+	hdrproto::Init(width, height);
 #ifdef ENGINE_DEBUG_UI
 	g_debug_ui = std::make_unique<ImGuiDebugUi>();
 	rlimgui::Setup();
@@ -1284,6 +1289,7 @@ void RaylibBackend::Shutdown() {
 	rlimgui::Shutdown();
 	g_debug_ui.reset();
 #endif
+	hdrproto::Shutdown();
 	ShutdownInstancedResources();
 	ShutdownLitResources();
 	ShutdownLightClusterTextures();
@@ -1417,6 +1423,7 @@ void RaylibBackend::BeginFrame(const Rgba clear) {
 	BeginDrawing();
 	BeginTextureMode(g_canvas);
 	ClearBackground(ToRay(clear));
+	g_frame_clear = ToRay(clear);
 
 	g_frame_chars.clear();
 	g_frame_char_next = 0;
@@ -1473,6 +1480,7 @@ DebugUi& RaylibBackend::GetDebugUi() {
 void RaylibBackend::DrawDebugUi() {
 #ifdef ENGINE_DEBUG_UI
 	profiling::Zone _zone{"Platform::DrawDebugUi"};
+	if (g_debug_ui && g_debug_ui->IsVisible()) hdrproto::DrawPanel();
 	if (g_debug_ui && g_debug_ui->EndFrame()) {
 		rlimgui::RenderDrawData();
 	}
@@ -1659,6 +1667,7 @@ void RaylibBackend::BeginMode3D(const Camera3DParams& camera) {
 		.fovy = orthographic ? camera.ortho_size : camera.fov_y,
 		.projection = orthographic ? CAMERA_ORTHOGRAPHIC : CAMERA_PERSPECTIVE,
 	};
+	hdrproto::BeginScene(g_frame_clear);
 	::BeginMode3D(cam);
 	g_camera3d = cam; // cached for GetWorldToScreen in the occluder-fade path
 
@@ -1668,12 +1677,14 @@ void RaylibBackend::BeginMode3D(const Camera3DParams& camera) {
 	const glm::vec3 forward = glm::normalize(camera.target - camera.position);
 	ForEachLitProgram([&](const Shader& shader, const LightingLocs& locs) {
 		locs.UploadCamera(shader, camera.position, forward);
+		hdrproto::BindLit(shader);
 	});
 }
 
 void RaylibBackend::EndMode3D() {
 	profiling::Zone _zone{"Platform::EndMode3D"};
 	::EndMode3D();
+	hdrproto::EndScene(g_canvas);
 }
 
 LightingStats

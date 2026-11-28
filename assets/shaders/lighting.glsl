@@ -5,6 +5,13 @@
 // evaluates only the lights its cluster lists. The layout is packed by the backend's UploadLightClusters
 // (raylib_backend.cpp) from BuildLightClusters (light_clusters.hpp).
 
+#include "hdr_curves.glsl"
+
+// PROTOTYPE (HDR look): per-kind light scales, 1 when the prototype is off.
+uniform float hdrDirScale;
+uniform float hdrPointScale;
+uniform float hdrAmbientScale;
+
 uniform vec3 lightDir;   // direction the directional light travels (world space)
 uniform vec4 lightColor; // directional light color (rgb) * intensity in a
 uniform vec4 ambient;    // ambient color (rgb) * intensity in a
@@ -65,7 +72,7 @@ vec3 PointLighting(vec3 position, vec3 normal, vec3 viewDir) {
 		float window = 1.0 - reach * reach * reach * reach;
 		attenuation *= window * window;
 
-		total += PhongTerm(normal, viewDir, toLight / max(dist, 0.0001)) * color.rgb * color.a * attenuation;
+		total += PhongTerm(normal, viewDir, toLight / max(dist, 0.0001)) * HdrLinearize(color.rgb) * color.a * hdrPointScale * attenuation;
 	}
 	return total;
 }
@@ -74,8 +81,8 @@ vec3 PointLighting(vec3 position, vec3 normal, vec3 viewDir) {
 // length and faces the camera's side of the surface.
 vec3 SceneLighting(vec3 position, vec3 normal) {
 	vec3 viewDir = normalize(viewPos - position);
-	vec3 lighting = ambient.rgb * ambient.a;
-	lighting += PhongTerm(normal, viewDir, normalize(-lightDir)) * lightColor.rgb * lightColor.a;
+	vec3 lighting = HdrLinearize(ambient.rgb) * ambient.a * hdrAmbientScale;
+	lighting += PhongTerm(normal, viewDir, normalize(-lightDir)) * HdrLinearize(lightColor.rgb) * lightColor.a * hdrDirScale;
 	if (pointLightCount > 0) lighting += PointLighting(position, normal, viewDir);
 	return lighting;
 }
