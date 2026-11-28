@@ -1,6 +1,7 @@
 // PROTOTYPE (render-pipeline map, ticket "HDR look"): throwaway, never merged.
 // The tone curves under test, their inverses, and the helpers lit shaders and the post passes share.
-// Curves: 0 clamp (today), 1 Reinhard, 2 ACES fitted (Narkowicz), 3 Khronos PBR Neutral, 4 AgX (minimal), 5 Hable.
+// Curves: 0 clamp (today), 1 Reinhard, 2 ACES fitted (Narkowicz), 3 Khronos PBR Neutral, 4 AgX (minimal), 5 Hable,
+// 6 Khronos PBR Neutral without its desaturation (so every output color has an input).
 // Every curve maps exposed linear radiance to display-linear [0,1]; HdrEncode then applies the 2.2 gamma.
 
 uniform float hdrOn;     // 0: raylib as today, the helpers below are identities
@@ -43,7 +44,7 @@ vec3 HableInv(vec3 y) {
 // --- Khronos PBR Neutral (2024) ---
 const float kNStart = 0.8 - 0.04;
 const float kNDesat = 0.15;
-vec3 NeutralFwd(vec3 color) {
+vec3 NeutralFwd(vec3 color, float desat) {
 	float x = min(color.r, min(color.g, color.b));
 	float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
 	color -= offset;
@@ -52,16 +53,16 @@ vec3 NeutralFwd(vec3 color) {
 	float d = 1.0 - kNStart;
 	float newPeak = 1.0 - d * d / (peak + d - kNStart);
 	color *= newPeak / peak;
-	float g = 1.0 - 1.0 / (kNDesat * (peak - newPeak) + 1.0);
+	float g = 1.0 - 1.0 / (desat * (peak - newPeak) + 1.0);
 	return mix(color, vec3(newPeak), g);
 }
-vec3 NeutralInv(vec3 c) {
+vec3 NeutralInv(vec3 c, float desat) {
 	c = clamp(c, 0.0, 0.9999);
 	float np = max(c.r, max(c.g, c.b));
 	if (np >= kNStart) {
 		float d = 1.0 - kNStart;
 		float peak = d * d / (1.0 - np) - d + kNStart;
-		float g = 1.0 - 1.0 / (kNDesat * (peak - np) + 1.0);
+		float g = 1.0 - 1.0 / (desat * (peak - np) + 1.0);
 		c = (c - np * g) / max(1.0 - g, 1e-6);
 		c *= peak / np;
 	}
@@ -107,7 +108,8 @@ vec3 ToneMap(vec3 x, int curve) {
 	x = max(x, 0.0);
 	if (curve == 1) return x / (1.0 + x);
 	if (curve == 2) return AcesFwd(x);
-	if (curve == 3) return clamp(NeutralFwd(x), 0.0, 1.0);
+	if (curve == 3) return clamp(NeutralFwd(x, kNDesat), 0.0, 1.0);
+	if (curve == 6) return clamp(NeutralFwd(x, 0.0), 0.0, 1.0);
 	if (curve == 4) return AgxFwd(x);
 	if (curve == 5) return HableFwd(x);
 	return clamp(x, 0.0, 1.0);
@@ -116,7 +118,8 @@ vec3 ToneMap(vec3 x, int curve) {
 vec3 InverseToneMap(vec3 y, int curve) {
 	if (curve == 1) { y = clamp(y, 0.0, 0.9999); return y / (1.0 - y); }
 	if (curve == 2) return AcesInv(y);
-	if (curve == 3) return NeutralInv(y);
+	if (curve == 3) return NeutralInv(y, kNDesat);
+	if (curve == 6) return NeutralInv(y, 0.0);
 	if (curve == 4) return AgxInv(y);
 	if (curve == 5) return HableInv(y);
 	return y;

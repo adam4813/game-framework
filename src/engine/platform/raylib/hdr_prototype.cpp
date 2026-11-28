@@ -24,7 +24,7 @@ namespace {
 constexpr int kExposureUnit = 15; // above the clustered lights' 12 to 14
 constexpr int kMaxBloomMips = 8;
 constexpr int kLumaSize = 256;
-constexpr std::array kCurveNames{"Clamp (today)", "Reinhard", "ACES fitted", "Khronos PBR Neutral", "AgX", "Hable"};
+constexpr std::array kCurveNames{"Clamp (today)", "Reinhard", "ACES fitted", "Khronos PBR Neutral", "AgX", "Hable", "Neutral, no desat"};
 
 struct Settings {
 	bool on = true;
@@ -203,7 +203,7 @@ constexpr float kNStart = 0.8F - 0.04F;
 constexpr float kNDesat = 0.15F;
 float Max3(const vec3 c) { return std::max({c.r, c.g, c.b}); }
 float Min3(const vec3 c) { return std::min({c.r, c.g, c.b}); }
-vec3 NeutralFwd(vec3 color) {
+vec3 NeutralFwd(vec3 color, const float desat) {
 	const float x = Min3(color);
 	const float offset = x < 0.08F ? x - 6.25F * x * x : 0.04F;
 	color -= offset;
@@ -212,16 +212,16 @@ vec3 NeutralFwd(vec3 color) {
 	const float d = 1.0F - kNStart;
 	const float new_peak = 1.0F - d * d / (peak + d - kNStart);
 	color *= new_peak / peak;
-	const float g = 1.0F - 1.0F / (kNDesat * (peak - new_peak) + 1.0F);
+	const float g = 1.0F - 1.0F / (desat * (peak - new_peak) + 1.0F);
 	return glm::mix(color, vec3(new_peak), g);
 }
-vec3 NeutralInv(vec3 c) {
+vec3 NeutralInv(vec3 c, const float desat) {
 	c = glm::clamp(c, 0.0F, 0.9999F);
 	const float np = Max3(c);
 	if (np >= kNStart) {
 		const float d = 1.0F - kNStart;
 		const float peak = d * d / (1.0F - np) - d + kNStart;
-		const float g = 1.0F - 1.0F / (kNDesat * (peak - np) + 1.0F);
+		const float g = 1.0F - 1.0F / (desat * (peak - np) + 1.0F);
 		c = (c - np * g) / std::max(1.0F - g, 1e-6F);
 		c *= peak / np;
 	}
@@ -264,7 +264,8 @@ vec3 Tone(vec3 x, const int curve) {
 	switch (curve) {
 		case 1: return x / (1.0F + x);
 		case 2: return AcesFwd(x);
-		case 3: return glm::clamp(NeutralFwd(x), 0.0F, 1.0F);
+		case 3: return glm::clamp(NeutralFwd(x, kNDesat), 0.0F, 1.0F);
+		case 6: return glm::clamp(NeutralFwd(x, 0.0F), 0.0F, 1.0F);
 		case 4: return AgxFwd(x);
 		case 5: return HableFwd(x);
 		default: return glm::clamp(x, 0.0F, 1.0F);
@@ -274,7 +275,8 @@ vec3 InvTone(vec3 y, const int curve) {
 	switch (curve) {
 		case 1: y = glm::clamp(y, 0.0F, 0.9999F); return y / (1.0F - y);
 		case 2: return AcesInv(y);
-		case 3: return NeutralInv(y);
+		case 3: return NeutralInv(y, kNDesat);
+		case 6: return NeutralInv(y, 0.0F);
 		case 4: return AgxInv(y);
 		case 5: return HableInv(y);
 		default: return y;
