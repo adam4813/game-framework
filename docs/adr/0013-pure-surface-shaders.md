@@ -13,13 +13,13 @@ A surface shader's interface lives in `shaders.json` beside its flags: the textu
 or 7 without them) and its parameters, typed and with defaults. The engine generates the group-2 declarations from that
 entry, so a file never names a `@group` or `@binding`. Each added texture is an Asset Role made at runtime
 (`SurfaceRole::<name>`, exclusive, ADR 0012). The validation test, pipeline warm-up and the level loader all read the same
-manifest, and the test compiles every valid combination of engine flags (alpha mask, unlit, occluder fade) and
+manifest, and the test compiles every valid combination of engine flags (alpha mask, unlit) and
 the shader's own flags on Dawn's Null device.
 
 The purity is what phase 6's GI needs: the engine can run any surface away from the camera and capture its average albedo
 and emissive, with nobody declaring them by hand. It also keeps the engine free to change lighting, shadows and pass
-structure without touching game shaders. The occluder fade, which reads the screen, becomes an engine step after
-`surface()`, flagged per material (`Material.occluder_fade`). Vertex alpha is plain opacity.
+structure without touching game shaders. An effect that reads the screen, such as a later occluder fade, is an
+engine step after `surface()`, never part of it. Vertex alpha is plain opacity.
 
 `unlit` draws write the inverse of the tone map, divided by exposure, so they come out of HDR tone mapping as authored.
 This requires a tone-map curve that is invertible on [0, 1).
