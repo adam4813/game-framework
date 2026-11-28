@@ -96,6 +96,10 @@ _Avoid_: render backend, graphics backend, Window (the Window doesn't draw)
 Everything one Frame draws, as plain data: its Views, DrawItems, lights, environment, lines, 2D list, settings, and the Assets they use. Systems fill it from the world each Frame and the Renderer reads it; it's complete, so nothing is left out because the camera can't see it.
 _Avoid_: frame (a Frame is the pass of the game loop), render queue, scene
 
+**Environment**:
+The light that reaches a level from far away in every direction, such as a sky, set once for the whole level. It lights surfaces softly and shows in their reflections, and it can also be drawn behind everything as the sky. It isn't a light that sits in the world, and it isn't light bounced off the level's own surfaces.
+_Avoid_: ambient light (the flat color it replaces), skybox (only the visible part of it), GI (light bounced between surfaces)
+
 **DrawItem**:
 One thing to draw in a RenderFrame: a shape or mesh with its material, placed in the world, belonging to one entity. An entity with several parts (the sub-meshes of a model) gives one DrawItem per part, told apart by the part.
 _Avoid_: draw call, render command, renderable
