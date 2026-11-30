@@ -13,6 +13,11 @@ struct FixedStepConfig {
 	// The most Ticks one Frame runs. Time beyond them is dropped (and logged at debug level), so a long stall
 	// doesn't make the next Frame run ever more Ticks to catch up.
 	int max_catch_up_ticks{4};
+	// Keep Ticking while scene::Paused is set. Off by default: a paused world runs no Tick. Turn it on in a shared
+	// world (an online Client) where a pause menu covers one Player and must not freeze the simulation. It changes
+	// nothing else about pause: Pausable systems still drop out of the Frame pipeline, and the accumulator and Tick
+	// counter run as they do unpaused, so un-pausing causes no catch-up burst.
+	bool run_while_paused{false};
 
 	// The fixed dt, in seconds, every FixedStep system gets as `it.delta_time()`. A tick_rate below 1 counts as 1.
 	[[nodiscard]] float TickDeltaTime() const { return 1.0F / static_cast<float>(std::max(tick_rate, 1)); }
