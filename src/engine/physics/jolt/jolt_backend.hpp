@@ -99,6 +99,15 @@ public:
 	/// Apply force and torque to body
 	void ApplyForce(flecs::entity_t entity, const glm::vec3& force, const glm::vec3& torque);
 
+	/// Make a dynamic body accelerate by `acceleration` instead of the world gravity: zeroes its Jolt gravity factor and
+	/// adds `mass * acceleration * gravity_scale` as a force for the next step (nothing when `use_gravity` is off). Call
+	/// it every step; forces don't persist. Wakes the body when `acceleration` changed since the last call. Does nothing
+	/// for a missing, kinematic or static body.
+	void ApplyBodyGravity(flecs::entity_t entity, const glm::vec3& acceleration);
+
+	/// Return a body `ApplyBodyGravity` took over to the world gravity (its `use_gravity` / `gravity_scale`).
+	void ClearBodyGravity(flecs::entity_t entity);
+
 	/// Apply impulse to body
 	void ApplyImpulse(flecs::entity_t entity, const glm::vec3& impulse, const glm::vec3& point);
 
@@ -226,6 +235,8 @@ private:
 
 	// Entity to Jolt body mapping
 	std::unordered_map<flecs::entity_t, BodyRecord> entity_to_body_;
+	/// Bodies running on their own `Gravity`, with the acceleration last applied.
+	std::unordered_map<flecs::entity_t, glm::vec3> body_gravity_;
 
 #ifdef ENGINE_PHYSICS_DEBUG_RENDERER
 	JoltDebugRendererAdapter* debug_renderer_ = nullptr;
