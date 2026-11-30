@@ -108,6 +108,25 @@
 						"ui_rect": [460, 474, 360, 20],
 						"label": {"text": "Click outside this panel to close", "font_size": 13, "color": [140, 150, 140, 255]}
 					}
+				},
+				{
+					"components": {
+						"ui_rect": [460, 506, 160, 40],
+						"button": {
+							"label": "With icon",
+							"font_size": 18,
+							"icon": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [0, 0, 32, 32]}
+						}
+					}
+				},
+				{
+					"components": {
+						"ui_rect": [640, 506, 40, 40],
+						"button": {
+							"icon_placement": "icon_only",
+							"icon": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [32, 0, 32, 32]}
+						}
+					}
 				}
 			]
 		}

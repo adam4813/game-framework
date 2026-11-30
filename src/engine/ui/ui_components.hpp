@@ -101,6 +101,24 @@ struct Label {
 	core::Rgba outline_color{.r = 0, .g = 0, .b = 0, .a = 255};
 };
 
+// Where a Button's icon sits relative to its label.
+//   Beside:   the icon is left of the label, the pair centered together (just the icon when the label is empty).
+//   IconOnly: the icon fills the button's inner area and the label is not drawn.
+// Keeps the default `int` underlying type: reflected enums are serialized as 4 bytes.
+enum class IconPlacement { Beside, IconOnly };
+
+// The one name table for IconPlacement: `json` is the level-JSON spelling, `name` the reflected constant and
+// script constant suffix (IconPlacement_<name>). Add a new IconPlacement here too.
+struct IconPlacementName {
+	std::string_view json;
+	std::string_view name;
+	IconPlacement placement;
+};
+inline constexpr std::array<IconPlacementName, 2> kIconPlacementNames{{
+	{.json = "beside", .name = "Beside", .placement = IconPlacement::Beside},
+	{.json = "icon_only", .name = "IconOnly", .placement = IconPlacement::IconOnly},
+}};
+
 // Clickable button. The stylable fields describe its look; the trailing fields are runtime state
 // written each frame by UIButtonInteraction (never set them by hand). When a click completes the
 // interaction system invokes the entity's OnClick handler and fires its audio::SoundEffect, if
@@ -116,6 +134,10 @@ struct Button {
 	float roundness{0.25F};
 	float border_thickness{2.0F};
 	int texture{-1}; // optional background texture handle (from LoadTexture); -1 = solid color fill
+	// Optional icon: an Image's texture, fit, source rect and tint, drawn by the same path as Image. A
+	// texture of -1 means no icon and the button draws exactly as before.
+	Image icon{};
+	IconPlacement icon_placement{IconPlacement::Beside};
 
 	// === Runtime interaction state (written by UIButtonInteraction) ===
 	bool hovered{false}; // cursor is over the button this frame

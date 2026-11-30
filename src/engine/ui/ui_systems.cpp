@@ -121,6 +121,10 @@ void DispatchClick(const flecs::entity entity) {
 	}
 }
 
+// Button icon layout: padding inside the button rect around its content, and the gap between icon and label.
+constexpr float kButtonIconPadding = 6.0F;
+constexpr float kButtonIconGap = 6.0F;
+
 // Centre `text` horizontally within `r` for the given alignment and vertically in all cases.
 glm::vec2 PlaceText(
 	const platform::Platform* platform,
@@ -313,7 +317,43 @@ void EmitElement(
 			list.PushRoundedRect(r, button->roundness, fill);
 		}
 		list.PushRoundedRectLines(r, button->roundness, button->border_thickness, button->border_color);
-		if (!button->label.empty()) {
+		const bool has_icon = button->icon.texture >= 0;
+		const bool icon_only = has_icon && button->icon_placement == IconPlacement::IconOnly;
+		const bool has_label = !button->label.empty() && !icon_only;
+		// Content area inside the border/padding; the icon and label are placed within it.
+		const core::Rect inner{
+			.x = r.x + kButtonIconPadding,
+			.y = r.y + kButtonIconPadding,
+			.w = std::max(0.0F, r.w - 2.0F * kButtonIconPadding),
+			.h = std::max(0.0F, r.h - 2.0F * kButtonIconPadding)
+		};
+		const auto push_icon = [&](const core::Rect box) {
+			const auto [src, dest] = ResolveImageRects(
+				button->icon.fit,
+				box,
+				button->icon.source,
+				platform->TextureSize(button->icon.texture)
+			);
+			list.PushTexturedRect(button->icon.texture, dest, src, button->icon.tint);
+		};
+		if (icon_only) {
+			push_icon(inner);
+		}
+		else if (has_icon) {
+			// A square icon box the height of the content, then the label, centered together.
+			const float side = inner.h;
+			const float text_width = has_label ? platform->MeasureText(button->label, button->font_size) : 0.0F;
+			const float gap = has_label ? kButtonIconGap : 0.0F;
+			const float group_w = side + gap + text_width;
+			const float x0 = r.x + (r.w - group_w) / 2.0F;
+			push_icon({.x = x0, .y = inner.y, .w = side, .h = side});
+			if (has_label) {
+				const core::Rect text_box{.x = x0 + side + gap, .y = r.y, .w = text_width, .h = r.h};
+				const glm::vec2 pos = PlaceText(platform, text_box, button->label, button->font_size, TextAlign::Left);
+				list.PushText(button->label, pos.x, pos.y, button->font_size, button->text_color);
+			}
+		}
+		else if (has_label) {
 			const glm::vec2 pos = PlaceText(platform, r, button->label, button->font_size, TextAlign::Center);
 			list.PushText(button->label, pos.x, pos.y, button->font_size, button->text_color);
 		}

@@ -312,6 +312,17 @@
 | TestUIButton#Button.hover.g                     | 64                      | 64                      | 64                      | [MATCH]     |
 | TestUIButton#Button.hover.r                     | 56                      | 56                      | 56                      | [MATCH]     |
 | TestUIButton#Button.hovered                     | false                   | false                   | false                   | [MATCH]     |
+| TestUIButton#Button.icon.fit                    | Stretch                 | Stretch                 | Stretch                 | [MATCH]     |
+| TestUIButton#Button.icon.source.h               | 0                       | 0                       | 0                       | [MATCH]     |
+| TestUIButton#Button.icon.source.w               | 0                       | 0                       | 0                       | [MATCH]     |
+| TestUIButton#Button.icon.source.x               | 0                       | 0                       | 0                       | [MATCH]     |
+| TestUIButton#Button.icon.source.y               | 0                       | 0                       | 0                       | [MATCH]     |
+| TestUIButton#Button.icon.texture                | -1                      | -1                      | -1                      | [MATCH]     |
+| TestUIButton#Button.icon.tint.a                 | 255                     | 255                     | 255                     | [MATCH]     |
+| TestUIButton#Button.icon.tint.b                 | 255                     | 255                     | 255                     | [MATCH]     |
+| TestUIButton#Button.icon.tint.g                 | 255                     | 255                     | 255                     | [MATCH]     |
+| TestUIButton#Button.icon.tint.r                 | 255                     | 255                     | 255                     | [MATCH]     |
+| TestUIButton#Button.icon_placement              | Beside                  | Beside                  | Beside                  | [MATCH]     |
 | TestUIButton#Button.label                       | OK                      | OK                      | OK                      | [MATCH]     |
 | TestUIButton#Button.normal.a                    | 255                     | 255                     | 255                     | [MATCH]     |
 | TestUIButton#Button.normal.b                    | 70                      | 70                      | 70                      | [MATCH]     |

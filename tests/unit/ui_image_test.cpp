@@ -43,6 +43,7 @@ public:
 		draws.push_back({.texture = texture, .src = src, .dest = dest, .tint = tint});
 	}
 	void BeginScissor(const Rect r) override { scissors.push_back(r); }
+	[[nodiscard]] float MeasureText(std::string_view, float) const override { return 40.0F; }
 };
 
 void ExpectRect(const Rect actual, const Rect expected) {
@@ -80,11 +81,11 @@ struct UiWorld {
 	}
 
 	// The textured commands the build pass queued.
-	std::vector<UIDrawCommand> Build() const {
+	std::vector<UIDrawCommand> Build(const UIDrawKind kind = UIDrawKind::TexturedRect) const {
 		RunSystem("UIBuildDrawList");
 		std::vector<UIDrawCommand> out;
 		for (const auto& c : World().get<UIDrawList>().commands) {
-			if (c.kind == UIDrawKind::TexturedRect) {
+			if (c.kind == kind) {
 				out.push_back(c);
 			}
 		}
@@ -285,6 +286,94 @@ TEST(UiImage, AnUnknownFitNameInJsonKeepsTheDefault) {
 	);
 
 	EXPECT_EQ(w.World().lookup("Icon").get<Image>().fit, Image{}.fit);
+}
+
+// --- Button icon ---
+
+using engine::ui::Button;
+using engine::ui::IconPlacement;
+
+TEST(UiButtonIcon, AButtonWithoutAnIconDrawsOnlyItsLabel) {
+	const UiWorld w;
+	w.World().entity("B").set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 120, .h = 40}}).set<Button>({.label = "Go"});
+
+	EXPECT_TRUE(w.Build().empty());
+	EXPECT_EQ(w.Build(UIDrawKind::Text).size(), 1U);
+}
+
+TEST(UiButtonIcon, AnIconBesideTheLabelDrawsBothWithTheIconLeftOfTheText) {
+	const UiWorld w;
+	w.World()
+		.entity("B")
+		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 120, .h = 40}})
+		.set<Button>({.label = "Go", .icon = {.texture = kWideTexture, .fit = FitMode::Fit}});
+
+	const auto icons = w.Build();
+	const auto texts = w.Build(UIDrawKind::Text);
+
+	ASSERT_EQ(icons.size(), 1U);
+	ASSERT_EQ(texts.size(), 1U);
+	// Content is 28 high (40 less 6 padding a side); icon 28 + gap 6 + text 40 = 74 wide, centered in 120.
+	// Fit letterboxes the 2:1 texture into the 28 square: 28 x 14, centered vertically.
+	ExpectRect(icons[0].rect, {.x = 23, .y = 13, .w = 28, .h = 14});
+	EXPECT_FLOAT_EQ(texts[0].p0.x, 23.0F + 28.0F + 6.0F);
+}
+
+TEST(UiButtonIcon, AnIconOnlyButtonDrawsNoLabel) {
+	const UiWorld w;
+	w.World()
+		.entity("B")
+		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 40, .h = 40}})
+		.set<Button>(
+			{.label = "Go",
+			 .icon = {.texture = kWideTexture, .fit = FitMode::Stretch},
+			 .icon_placement = IconPlacement::IconOnly}
+		);
+
+	const auto icons = w.Build();
+
+	ASSERT_EQ(icons.size(), 1U);
+	ExpectRect(icons[0].rect, {.x = 6, .y = 6, .w = 28, .h = 28});
+	EXPECT_TRUE(w.Build(UIDrawKind::Text).empty());
+}
+
+TEST(UiButtonIcon, TheIconHonorsSourceRectAndTint) {
+	const UiWorld w;
+	w.World()
+		.entity("B")
+		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 40, .h = 40}})
+		.set<Button>(
+			{.icon =
+				 {.texture = kWideTexture,
+				  .fit = FitMode::Stretch,
+				  .source = {.x = 32, .y = 0, .w = 32, .h = 32},
+				  .tint = {.r = 255, .g = 0, .b = 0, .a = 255}},
+			 .icon_placement = IconPlacement::IconOnly}
+		);
+
+	const auto icons = w.Build();
+
+	ASSERT_EQ(icons.size(), 1U);
+	ExpectRect(icons[0].src, {.x = 32, .y = 0, .w = 32, .h = 32});
+	EXPECT_EQ(icons[0].color.g, 0);
+}
+
+TEST(UiButtonIcon, AnIconAuthoredInLevelJsonLoads) {
+	const UiWorld w;
+	engine::level::LoadLevelFromSource(
+		w.World(),
+		R"({"entities": [{"name": "B", "components": {"ui_rect": [0, 0, 40, 40], "button": {
+			"label": "Go", "icon_placement": "icon_only",
+			"icon": {"texture": "ui/atlas.png", "fit": "fit", "source": [0, 0, 16, 16], "tint": [255, 0, 0, 255]}
+		}}}]})"
+	);
+
+	const auto& b = w.World().lookup("B").get<Button>();
+	EXPECT_EQ(b.icon.texture, kWideTexture);
+	EXPECT_EQ(b.icon.fit, FitMode::Fit);
+	ExpectRect(b.icon.source, {.x = 0, .y = 0, .w = 16, .h = 16});
+	EXPECT_EQ(b.icon.tint.g, 0);
+	EXPECT_EQ(b.icon_placement, IconPlacement::IconOnly);
 }
 
 } // namespace

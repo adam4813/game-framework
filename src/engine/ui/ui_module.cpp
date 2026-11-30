@@ -68,6 +68,10 @@ UIModule::UIModule(const flecs::world& world) {
 		.member("color", &Label::color)
 		.member("outline", &Label::outline)
 		.member("outline_color", &Label::outline_color);
+	auto icon_placement = world.component<IconPlacement>();
+	for (const auto& entry : kIconPlacementNames) {
+		icon_placement.constant(std::string{entry.name}.c_str(), entry.placement);
+	}
 	world.component<Button>()
 		.member("label", &Button::label)
 		.member("font_size", &Button::font_size)
@@ -78,6 +82,8 @@ UIModule::UIModule(const flecs::world& world) {
 		.member("text_color", &Button::text_color)
 		.member("roundness", &Button::roundness)
 		.member("border_thickness", &Button::border_thickness)
+		.member("icon", &Button::icon)
+		.member("icon_placement", &Button::icon_placement)
 		.member("hovered", &Button::hovered)
 		.member("pressed", &Button::pressed)
 		.member("clicked", &Button::clicked);
@@ -208,7 +214,7 @@ UIModule::UIModule(const flecs::world& world) {
 	scripting::RegisterComponentForScripts(world, world.component<UIElement>());
 	scripting::RegisterComponentForScripts(world, world.component<Panel>());
 	scripting::RegisterComponentForScripts(world, world.component<Image>());
-	// Scripts bind Image.fit as an int; FitMode_* name its values.
+	// Scripts bind Image.fit and Button.icon_placement as ints; FitMode_* and IconPlacement_* name their values.
 	{
 		std::vector<scripting::ScriptConstant> fit_constants;
 		for (const auto& entry : kFitModeNames) {
@@ -216,6 +222,13 @@ UIModule::UIModule(const flecs::world& world) {
 				{.name = "FitMode_" + std::string{entry.name},
 				 .type = scripting::ScriptValueType::MakeInt(),
 				 .value_str = std::to_string(static_cast<int>(entry.mode))}
+			);
+		}
+		for (const auto& entry : kIconPlacementNames) {
+			fit_constants.push_back(
+				{.name = "IconPlacement_" + std::string{entry.name},
+				 .type = scripting::ScriptValueType::MakeInt(),
+				 .value_str = std::to_string(static_cast<int>(entry.placement))}
 			);
 		}
 		scripting::RegisterGlobalConstantsForScripts(world, fit_constants);
