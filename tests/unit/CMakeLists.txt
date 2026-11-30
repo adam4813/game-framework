@@ -68,6 +68,11 @@ add_engine_test(translucent_pass_test
     translucent_pass_test.cpp
 )
 
+# A world with no Camera: every render system iterator is finished and the missing Camera is logged once
+add_engine_test(render_no_camera_test
+    render_no_camera_test.cpp
+)
+
 # UI Image: fit modes, atlas sub-rect, tint, fill overlay resolved into the draw list, under ScrollRect and Modal, and JSON
 add_engine_test(ui_image_test
     ui_image_test.cpp

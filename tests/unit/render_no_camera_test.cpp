@@ -1,0 +1,78 @@
+#include <gtest/gtest.h>
+
+#include <memory>
+#include <sstream>
+#include <string>
+#include <string_view>
+
+#include <spdlog/sinks/ostream_sink.h>
+#include <spdlog/spdlog.h>
+
+#include "engine/engine.hpp"
+
+namespace {
+
+// Captures spdlog's default logger into a string for one test, then restores it.
+class CapturedLog {
+public:
+	CapturedLog() : previous_(spdlog::default_logger()) {
+		spdlog::set_default_logger(
+			std::make_shared<spdlog::logger>("default", std::make_shared<spdlog::sinks::ostream_sink_st>(out_))
+		);
+	}
+	~CapturedLog() { spdlog::set_default_logger(previous_); }
+
+	CapturedLog(const CapturedLog&) = delete;
+	CapturedLog& operator=(const CapturedLog&) = delete;
+	CapturedLog(CapturedLog&&) = delete;
+	CapturedLog& operator=(CapturedLog&&) = delete;
+
+	[[nodiscard]] int Count(const std::string_view text) const {
+		const std::string all = out_.str();
+		int n = 0;
+		for (auto pos = all.find(text); pos != std::string::npos; pos = all.find(text, pos + text.size())) ++n;
+		return n;
+	}
+
+private:
+	std::shared_ptr<spdlog::logger> previous_;
+	std::ostringstream out_;
+};
+
+void RunSystem(flecs::world& world, const std::string_view name) {
+	flecs::entity found;
+	world.query_builder<>().with(flecs::System).build().each([&](const flecs::entity e) {
+		if (e.name() && std::string_view{e.name().c_str()} == name) found = e;
+	});
+	ASSERT_TRUE(found) << "no system named " << name;
+	world.system(found).run();
+}
+
+// A world with no Camera but a drawn cube, stepped through the render systems for many Frames. Destroying the
+// context afterward is the leak check: in a Debug build Flecs asserts LEAK_DETECTED if any iterator wasn't finished.
+TEST(RenderNoCamera, FramesWithoutACameraLeakNoIteratorAndLogTheMissingCameraOnce) {
+	const CapturedLog log;
+	{
+		auto ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		auto& world = *ctx->GetWorld();
+		world.entity("Floor")
+			.set<engine::spatial::Transform>({.position = {0, 0, 0}})
+			.set<engine::render::CubePrimitive>({})
+			.set<engine::render::Material>({});
+
+		for (int frame = 0; frame < 30; ++frame) {
+			for (const auto* name :
+				 {"Render3DBegin",
+				  "RenderCubes",
+				  "RenderMeshes",
+				  "Render3DFlush",
+				  "Render3DTranslucent",
+				  "Render3DEnd"}) {
+				RunSystem(world, name);
+			}
+		}
+	}
+	EXPECT_EQ(log.Count("No camera found"), 1);
+}
+
+} // namespace
