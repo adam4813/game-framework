@@ -158,27 +158,39 @@ TEST(FixedStep, EveryTickSeesInputSampledThisFrame) {
 	EXPECT_EQ(pressed, (std::vector<bool>{true, true}));
 }
 
-// A scene that excludes gameplay systems, as a menu does, from its Frame and fixed-step pipelines.
+// A menu: it builds its pipelines with BuildPipelines, excluding the gameplay systems.
 struct MenuTestScene {};
 class MenuLikeScene final : public engine::scene::SceneBase {
 public:
 	void InitializePipeline(const flecs::world& world) override {
-		pipeline_ = engine::ecs::FramePipeline(world).without<engine::scene::GameScene>().build();
-		fixedStepPipeline_ = engine::ecs::FixedStepPipeline(world).without<engine::scene::GameScene>().build();
+		BuildPipelines(world, {.excluded_tag = world.id<engine::scene::GameScene>(), .pausable = false});
 	}
 };
+
+// A gameplay scene that takes SceneBase's default pipelines.
+struct GameTestScene {};
+class GameLikeScene final : public engine::scene::SceneBase {};
+
+// Counts how often a system of the given kind and mode tags runs.
+template <typename Mode>
+void AddCountingSystem(const FixedStepWorld& w, int& count, const bool fixed_step, const bool pausable = false) {
+	auto system = w.world.system().kind(flecs::OnUpdate).run([&count](flecs::iter& it) {
+		++count;
+		while (it.next()) {}
+	});
+	system.template add<Mode>();
+	if (fixed_step) {
+		system.template add<engine::ecs::FixedStep>();
+	}
+	if (pausable) {
+		system.template add<engine::ecs::Pausable>();
+	}
+}
 
 TEST(FixedStep, ATickRunsOnlyTheActiveScenesFixedStepSystems) {
 	FixedStepWorld w;
 	int gameplay_ticks = 0;
-	w.world.system("Gameplay")
-		.kind(flecs::OnUpdate)
-		.run([&gameplay_ticks](flecs::iter& it) {
-			++gameplay_ticks;
-			while (it.next()) {}
-		})
-		.add<engine::ecs::FixedStep>()
-		.add<engine::scene::GameScene>();
+	AddCountingSystem<engine::scene::GameScene>(w, gameplay_ticks, true);
 	engine::scene::RegisterScene<MenuTestScene>(w.world, std::make_shared<MenuLikeScene>());
 	engine::scene::ActivateScene<MenuTestScene>(w.world);
 
@@ -186,6 +198,44 @@ TEST(FixedStep, ATickRunsOnlyTheActiveScenesFixedStepSystems) {
 
 	EXPECT_EQ(gameplay_ticks, 0);
 	EXPECT_EQ(w.log, (std::vector<std::string>{"A", "B"}));
+}
+
+TEST(FixedStep, AGameSceneTickRunsItsGameplayFixedStepSystemsButNotTheMenuOnes) {
+	FixedStepWorld w;
+	int gameplay_ticks = 0;
+	int menu_ticks = 0;
+	AddCountingSystem<engine::scene::GameScene>(w, gameplay_ticks, true);
+	AddCountingSystem<engine::scene::MenuScene>(w, menu_ticks, true);
+	engine::scene::RegisterScene<GameTestScene>(w.world, std::make_shared<GameLikeScene>());
+	engine::scene::ActivateScene<GameTestScene>(w.world);
+
+	RunFrame(w.world, kTick);
+
+	EXPECT_EQ(gameplay_ticks, 1);
+	EXPECT_EQ(menu_ticks, 0);
+}
+
+TEST(FixedStep, TheDefaultPipelinesExcludeMenuSystemsAndThePausedOneExcludesPausableSystems) {
+	FixedStepWorld w;
+	int menu_frames = 0;
+	int game_frames = 0;
+	int pausable_frames = 0;
+	AddCountingSystem<engine::scene::MenuScene>(w, menu_frames, false);
+	AddCountingSystem<engine::scene::GameScene>(w, game_frames, false);
+	AddCountingSystem<engine::scene::GameScene>(w, pausable_frames, false, true);
+	engine::scene::RegisterScene<GameTestScene>(w.world, std::make_shared<GameLikeScene>());
+	engine::scene::ActivateScene<GameTestScene>(w.world);
+
+	RunFrame(w.world, kTick);
+	EXPECT_EQ(menu_frames, 0);
+	EXPECT_EQ(game_frames, 1);
+	EXPECT_EQ(pausable_frames, 1);
+
+	w.world.add<engine::scene::Paused>();
+	RunFrame(w.world, kTick);
+	EXPECT_EQ(menu_frames, 0);
+	EXPECT_EQ(game_frames, 2);
+	EXPECT_EQ(pausable_frames, 1);
 }
 
 // A crate falling freely from y = 10, with no floor.

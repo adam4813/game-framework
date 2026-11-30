@@ -18,16 +18,13 @@ struct FixedStep {};
 struct FrameSample {};
 
 // Starts a Frame pipeline: every system in a phase, in phase order, minus disabled systems and the FixedStep and
-// FrameSample systems the fixed step runs on its own. A scene adds its filters and builds it:
+// FrameSample systems the fixed step runs on its own. A scene doesn't build it by hand: `SceneBase::BuildPipelines` adds the mode filter to this and the fixed-step pipeline:
 //
-//   pipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().build();
-//   pausedPipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().without<ecs::Pausable>().build();
+//   BuildPipelines(world, {.excluded_tag = world.id<scene::MenuScene>(), .pausable = true});
 [[nodiscard]] flecs::pipeline_builder<> FramePipeline(const flecs::world& world);
 
-// Starts a fixed-step pipeline: the FixedStep systems only, in phase order, minus disabled systems. A scene adds the
-// same mode filter its Frame pipeline has, so a gameplay-only simulation system stays out of a menu scene:
-//
-//   fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<scene::MenuScene>().build();
+// Starts a fixed-step pipeline: the FixedStep systems only, in phase order, minus disabled systems. `SceneBase::BuildPipelines` adds the same mode filter the Frame pipeline has, so a gameplay-only simulation system
+// stays out of a menu scene.
 [[nodiscard]] flecs::pipeline_builder<> FixedStepPipeline(const flecs::world& world);
 
 // Starts the Frame sample pipeline: the FrameSample systems only, in phase order, minus disabled systems.

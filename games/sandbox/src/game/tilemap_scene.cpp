@@ -27,11 +27,6 @@ void TilemapScene::RegisterLoaders(const flecs::world& world) {
 	// registered once at startup in game.cpp; the tilemap scene only adds its own demo loaders here.
 	level::RegisterTag<BtWandererNPC>(world, "bt_wanderer");
 }
-void TilemapScene::InitializePipeline(const flecs::world& world) {
-	pipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().build();
-	pausedPipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().without<ecs::Pausable>().build();
-	fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<scene::MenuScene>().build();
-}
 
 void TilemapScene::Load(flecs::world& world) {
 	sceneRoot_ = world.entity("TilemapSceneRoot");

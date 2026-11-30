@@ -45,9 +45,9 @@ constexpr float kStoryAt = 1.8F;
 } // namespace
 
 void TitleScene::InitializePipeline(const flecs::world& world) {
-	// The backdrop is 3D, and the engine's render systems are tagged GameScene, so this pipeline admits them.
-	pipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().build();
-	fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<scene::MenuScene>().build();
+	// The backdrop is 3D, and the engine's render systems are tagged GameScene, so this title keeps them: it excludes the
+	// menu tag like a gameplay scene, but isn't pausable.
+	BuildPipelines(world, {.excluded_tag = world.id<scene::MenuScene>(), .pausable = false});
 }
 
 void TitleScene::Load(flecs::world& world) {

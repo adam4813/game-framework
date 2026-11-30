@@ -69,14 +69,17 @@ world.system<const Thrust, Velocity>("ShipThrust")
 
 ## Scenes
 
-A scene builds a fixed-step pipeline next to its Frame pipelines, with the same mode filter, so a gameplay-only
-simulation system stays out of a menu (see `SceneBase::InitializePipeline`):
+A scene builds its Frame pipeline, paused pipeline and fixed-step pipeline from one mode filter, so a gameplay-only
+simulation system stays out of a menu and no pipeline can miss the filter (see `SceneBase::BuildPipelines`). The
+default `InitializePipeline` is a gameplay scene (excludes `scene::MenuScene`, pausable); a menu overrides it:
 
 ```cpp
-pipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().build();
-pausedPipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().without<ecs::Pausable>().build();
-fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<scene::MenuScene>().build();
+void InitializePipeline(const flecs::world& world) override {
+	BuildPipelines(world, {.excluded_tag = world.id<scene::GameScene>(), .pausable = false});
+}
 ```
+
+The fixed step has no paused variant, because pause stops the Ticks, so `.pausable` only adds the paused Frame pipeline.
 
 A Tick runs the active scene's fixed-step pipeline, or every FixedStep system when no scene is active or the active
 one built none.

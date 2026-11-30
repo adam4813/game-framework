@@ -17,7 +17,6 @@ namespace signal_room {
 // RoomState::loadError and leaves the Room empty.
 class RoomScene : public engine::scene::SceneBase {
 public:
-	void InitializePipeline(const flecs::world& world) override;
 	void Load(flecs::world& world) override;
 	void Unload(flecs::world& world) override;
 

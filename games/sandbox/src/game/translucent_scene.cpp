@@ -23,8 +23,7 @@ constexpr glm::vec3 kWallPosition{0.0F, 0.0F, -1.5F};
 } // namespace
 
 void TranslucentScene::InitializePipeline(const flecs::world& world) {
-	pipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().build();
-	fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<scene::MenuScene>().build();
+	BuildPipelines(world, {.excluded_tag = world.id<scene::MenuScene>(), .pausable = false});
 }
 
 void TranslucentScene::Load(flecs::world& world) {
