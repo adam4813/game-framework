@@ -23,6 +23,10 @@ public:
 // empty path returns -1 without touching the registry.
 int Acquire(const flecs::world& world, AssetType type, std::string_view path);
 
+// Forget every remembered load failure so the next Acquire of those paths tries the platform again
+// (a file added while running, hot reload). Loaded assets are unaffected.
+void ClearFailedAssets(const flecs::world& world);
+
 // Look up an already-loaded asset by path without loading or changing its reference count.
 // Returns the platform handle, or -1 if it is not loaded.
 [[nodiscard]] int Get(const flecs::world& world, AssetType type, std::string_view path);
