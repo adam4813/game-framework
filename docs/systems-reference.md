@@ -161,6 +161,12 @@ through the asset registry on `OnSet`.
 | `ParticleEmit`   | system `.each()` | `OnUpdate` | GameScene | ✔       |
 | `ParticleUpdate` | system `.each()` | `OnUpdate` | GameScene | ✔       |
 
+## settings (`src/engine/settings/settings_module.cpp`)
+
+| Name                 | Kind             | Phase       | Scope | Pausable |
+|----------------------|------------------|-------------|-------|----------|
+| `ApplyMusicSettings` | system `.each()` | `PreUpdate` | —     | —        |
+
 ## tilemap (`src/engine/tilemap/tilemap_module.cpp`)
 
 | Name                 | Kind             | Phase / Event | Scope     | Pausable |

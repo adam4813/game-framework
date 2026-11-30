@@ -36,6 +36,7 @@ private:
 	flecs::entity uiRoot_;
 	flecs::entity hud_;
 	flecs::entity pauseModal_;
+	flecs::entity settingsModal_; // opened from the pause menu
 
 	// Runtime albedo demo: a texture this scene uploads and owns, shown on the level's RuntimeAlbedoQuad and
 	// refilled once a second.

@@ -25,6 +25,7 @@
 #include "save/save.hpp"
 #include "scene/scene.hpp"
 #include "scripting/scripting.hpp"
+#include "settings/settings.hpp"
 #include "timer/timer.hpp"
 #include "ui/ui.hpp"
 
@@ -95,6 +96,7 @@ EngineContext::EngineContext(std::unique_ptr<platform::Platform> platform) :
 		w.import<tilemap::TilemapModule>();
 	});
 	moduleRegistry_.Register("particles", [](flecs::world& w) { w.import<particles::ParticlesModule>(); });
+	moduleRegistry_.Register("settings", [](flecs::world& w) { w.import<settings::SettingsModule>(); });
 
 	// Load the per-module profiling filter — runs after platform is ready so AssetDirectory() is valid.
 	profiling::LoadModuleFilter(platform_->AssetDirectory() + "/config/profiling.json");

@@ -99,6 +99,11 @@ observers through the asset registry.
 `ParticleEmitter` (rate/lifetime/speed/spread/direction/colour) and `Particle`. A particle reuses
 `WorldTransform` + `SpherePrimitive` + `Material`, so the render systems draw it with no new code.
 
+### settings (`src/engine/settings/settings_components.hpp`)
+
+Singletons `AudioSettings` (music/sfx volume and mute), `DisplaySettings` (fullscreen) and `SettingsConfig` (save
+slot), and `MusicLevel`, a track's own level beside `audio::Music`.
+
 ### input (`src/engine/input/input_components.hpp`)
 
 `InputState` singleton (`keys[512]`, `MouseState`), `KeyState`, `MouseState`, the `KeyCode`

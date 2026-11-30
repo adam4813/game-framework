@@ -105,6 +105,11 @@ add_engine_test(path_asset_test
 )
 
 # Audio play options: min_gap drops repeats, pitch_spread jitters from a seedable stream that leaves RngState alone
+# Settings: save-slot round trip, bad-slot fallback, music scaling and the sound-effect volume through the asset cache
+add_engine_test(settings_test
+    settings_test.cpp
+)
+
 add_engine_test(audio_play_options_test
     audio_play_options_test.cpp
 )

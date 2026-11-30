@@ -24,6 +24,7 @@
 #include "save/save.hpp"
 #include "scene/scene.hpp"
 #include "scripting/scripting.hpp"
+#include "settings/settings.hpp"
 #include "spatial/spatial.hpp"
 #include "tilemap/tilemap.hpp"
 #include "timer/timer.hpp"

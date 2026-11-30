@@ -209,6 +209,17 @@ void TitleScene::Load(flecs::world& world) {
 		.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = w, .h = h}})
 		.set<scripting::ScriptComponent>({.source_path = assetDir + "/scripts/ui_factory_demo.as"});
 
+	// Settings modal (volume, mutes, fullscreen), opened by a button.
+	const flecs::entity settingsModal = settings::BuildSettingsModal(world, uiRoot_, w, h);
+	std::ignore = ui::CreateButton(
+					  world,
+					  {.x = 40.0F, .y = 70.0F, .w = 180.0F, .h = 40.0F},
+					  "Settings",
+					  [settingsModal](flecs::entity) { settingsModal.get_mut<ui::Modal>().open = true; }
+	)
+					  .set_name("SettingsButton")
+					  .child_of(uiRoot_);
+
 	// Per-system Flecs timing overlay (toggle with F4).
 	std::ignore = ui::CreateSystemStatsPanel(world, {.x = 40.0F, .y = h / 2.0F - 175.0F, .w = 420.0F, .h = 350.0F})
 					  .child_of(uiRoot_);

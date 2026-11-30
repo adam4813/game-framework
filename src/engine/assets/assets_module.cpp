@@ -60,11 +60,15 @@ int Acquire(const flecs::world& world, const AssetType type, const std::string_v
 	}
 	else {
 		auto* platform = world.get<platform::PlatformRef>().ptr;
-		if (const int handle = PlatformLoad(platform, type, path); handle < 0) {
+		const int handle = PlatformLoad(platform, type, path);
+		if (handle < 0) {
 			ecs::Log(world).warn("[AssetModule] Failed to load asset '{}'", path);
 			return -1;
 		}
 		registry.refCounts[key].refCount = 1;
+		if (type == AssetType::Sound) {
+			platform->SetSoundVolume(handle, registry.soundGain);
+		}
 	}
 
 	// Return the handle from the platform (via a fresh load, which returns cached version)
@@ -108,6 +112,24 @@ void Release(const flecs::world& world, const AssetType type, const std::string_
 		PlatformUnload(platform, type, handle);
 	}
 	registry.refCounts.erase(it);
+}
+
+void SetSoundGain(const flecs::world& world, const float gain) {
+	if (!world.has<AssetRegistry>()) {
+		return;
+	}
+	auto& registry = world.get_mut<AssetRegistry>();
+	registry.soundGain = gain;
+	auto* platform = world.get<platform::PlatformRef>().ptr;
+	const std::string prefix = MakeKey(AssetType::Sound, {});
+	for (const auto& [key, asset] : registry.refCounts) {
+		if (!key.starts_with(prefix)) {
+			continue;
+		}
+		if (const int handle = PlatformLoad(platform, AssetType::Sound, std::string_view{key}.substr(prefix.size())); handle >= 0) {
+			platform->SetSoundVolume(handle, gain);
+		}
+	}
 }
 
 int RegisterAlias(

@@ -9,8 +9,10 @@ straight from the platform) so loading, deduplication, reference-counting and un
 
 - **assets_components.hpp** — `AssetType` enum, `AssetRecord`, and the `AssetRegistry` singleton.
 - **assets_module.hpp/cpp** — `AssetModule` (owns the registry) plus the free `Acquire` / `Get` /
-  `Release` / `RegisterAlias` / `Find` API and the `LoadTexture` / `LoadSound` / `LoadMesh`
+  `Release` / `RegisterAlias` / `Find` / `SetSoundGain` API and the `LoadTexture` / `LoadSound` / `LoadMesh`
   convenience wrappers.
+  `SetSoundGain(world, gain)` sets the volume of every loaded sound, and of each sound loaded later (the settings
+  module's sound-effect volume).
 - **assets.hpp** — Public umbrella header.
 
 ## Usage
