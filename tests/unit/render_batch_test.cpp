@@ -40,3 +40,10 @@ TEST(RenderBatch, DifferentlyTintedCopiesStillShareOneDraw) {
 
 	EXPECT_EQ(GroupRenderCommands(commands, order).size(), 1U);
 }
+
+TEST(RenderBatch, WireframeAndCustomShaderDrawsSkipInstancing) {
+	// Instancing draws the default lit path only: wire mode and a custom shader are set per mesh draw.
+	EXPECT_TRUE(engine::platform::IsInstanceable(DrawMaterial{}));
+	EXPECT_FALSE(engine::platform::IsInstanceable(DrawMaterial{.wireframe = true}));
+	EXPECT_FALSE(engine::platform::IsInstanceable(DrawMaterial{.shader = 3}));
+}

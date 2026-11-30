@@ -25,4 +25,8 @@ struct RenderBatchGroup {
 std::vector<RenderBatchGroup>
 GroupRenderCommands(std::span<const RenderCommand> commands, std::vector<uint32_t>& order);
 
+// True when a group with `material` may draw as one GPU-instanced call. Instancing covers only the default lit
+// path: a custom shader or wireframe rasterization needs the per-item draw, which sets that state per mesh.
+constexpr bool IsInstanceable(const DrawMaterial& material) { return material.shader < 0 && !material.wireframe; }
+
 } // namespace engine::platform
