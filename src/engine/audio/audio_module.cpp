@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include "audio_components.hpp"
+#include "audio_play.hpp"
 #include "engine/assets/assets_module.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
@@ -15,7 +16,9 @@ namespace engine::audio {
 
 AudioModule::AudioModule(const flecs::world& world) {
 	// === Reflection
-	world.component<SoundEffect>().member<std::string>("path").member<int>("handle").member<bool>("playing");
+	world.component<SoundEffect>().member<std::string>("path").member<int>("handle").member<bool>("playing").member<float>("min_gap").member<float>("pitch_spread");
+	world.component<AudioPlayState>();
+	world.set<AudioPlayState>({});
 	world.component<Music>().member<std::string>("path").member<int>("handle").member<bool>("loop").member<float>("volume").member<bool>("playing");
 
 	// === Scripting ===
@@ -25,7 +28,14 @@ AudioModule::AudioModule(const flecs::world& world) {
 
 	// === Level loader ===
 	level::RegisterComponentLoader(world, "sound_effect", [](const flecs::entity e, const nlohmann::json& j) {
-		e.set<SoundEffect>({.path = assets::ResolveAsset(e.world(), j.value("path", std::string{}))});
+		e.set<SoundEffect>({
+			.path = assets::ResolveAsset(e.world(), j.value("path", std::string{})),
+			.min_gap = j.value("min_gap", 0.0F),
+			.pitch_spread = j.value("pitch_spread", 0.0F),
+		});
+		if (const std::string name = j.value("name", std::string{e.name().c_str()}); !name.empty()) {
+			e.world().get_mut<AudioPlayState>().named_sounds[name] = e.id();
+		}
 	});
 	level::RegisterComponentLoader(world, "music", [](const flecs::entity e, const nlohmann::json& j) {
 		e.set<Music>({
@@ -45,10 +55,7 @@ AudioModule::AudioModule(const flecs::world& world) {
 		.each([](const flecs::iter& it, size_t, SoundEffect& sfx) {
 			if (!sfx.playing) return;
 			sfx.playing = false;
-			auto* platform = it.world().get<platform::PlatformRef>().ptr;
-			if (sfx.handle >= 0) {
-				platform->PlaySound(sfx.handle);
-			}
+			PlaySound(it.world(), sfx.handle, {.min_gap = sfx.min_gap, .pitch_spread = sfx.pitch_spread});
 		});
 
 	// === SYSTEM: MusicPlayback ===
@@ -80,6 +87,31 @@ AudioModule::AudioModule(const flecs::world& world) {
 				platform->PlaySound(handle);
 			}
 		}
+	);
+
+	// === Script globals: PlaySoundOptions(handle, min_gap, pitch_spread), FindSound(name) ===
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		scripting::ScriptMethodSignature{
+			.name = "PlaySoundOptions",
+			.return_type = scripting::ScriptValueType::MakeVoid(),
+			.params =
+				{{.type = scripting::ScriptValueType::MakeInt(), .by_reference = false, .name = "handle"},
+				 {.type = scripting::ScriptValueType::MakeFloat(), .by_reference = false, .name = "min_gap"},
+				 {.type = scripting::ScriptValueType::MakeFloat(), .by_reference = false, .name = "pitch_spread"}},
+		},
+		[](const scripting::ScriptCallContext& ctx, const flecs::world& w) {
+			PlaySound(w, ctx.GetArgInt(0), {.min_gap = ctx.GetArgFloat(1), .pitch_spread = ctx.GetArgFloat(2)});
+		}
+	);
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		scripting::ScriptMethodSignature{
+			.name = "FindSound",
+			.return_type = scripting::ScriptValueType::MakeInt(),
+			.params = {{.type = scripting::ScriptValueType::MakeString(), .by_reference = false, .name = "name"}},
+		},
+		[](scripting::ScriptCallContext& ctx, const flecs::world& w) { ctx.SetReturnInt(FindSound(w, ctx.GetArgString(0))); }
 	);
 
 	ecs::Log(world).info("[AudioModule] Registered audio registry, components, resolve observers, and script globals");

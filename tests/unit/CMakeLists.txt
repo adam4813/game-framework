@@ -104,6 +104,11 @@ add_engine_test(path_asset_test
     path_asset_test.cpp
 )
 
+# Audio play options: min_gap drops repeats, pitch_spread jitters from a seedable stream that leaves RngState alone
+add_engine_test(audio_play_options_test
+    audio_play_options_test.cpp
+)
+
 # Line queue: a 3D line pushed from C++ or a script (DrawLine3D) is drawn in that frame's 3D pass, once, and never
 # piles up
 add_engine_test(line_queue_test

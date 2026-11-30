@@ -7,6 +7,21 @@ Two kinds of audio, both behind `Platform`:
 - **Procedural**: one synthesised stream that the platform pulls from a `SynthSource` on the
   audio thread.
 
+## Play options
+
+`audio::PlaySound(world, handle, {.min_gap, .pitch_spread})` plays a loaded handle under options, and returns false
+when nothing played (a negative handle, or a play inside the gap).
+
+- `min_gap`: seconds of world time between plays of the same handle. A sound fired many times in a frame plays once.
+- `pitch_spread`: each play's pitch is drawn from 1 +/- the spread. The draw comes from a stream of its own
+  (`AudioPlayState::pitch_rng`), never `ecs::RngState`, so adding a sound never shifts a gameplay roll.
+  `SeedPitchJitter(world, seed)` makes the pitches reproducible.
+
+`SoundEffect` carries both as `min_gap` and `pitch_spread` (reflected; JSON `"sound_effect": {"path", "min_gap",
+"pitch_spread", "name"}`), and `Fire()` plays under them. `FindSound(world, name)` maps a name to a handle: the
+`SoundEffect` entity's JSON `name`, else its entity name. Scripts get `FindSound(name)` and
+`PlaySoundOptions(handle, min_gap, pitch_spread)`.
+
 ## Music
 
 `Music` is a streamed track (`path`, `loop`, `volume`). Setting it loads the file through the assets
