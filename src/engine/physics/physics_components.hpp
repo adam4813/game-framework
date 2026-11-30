@@ -25,9 +25,10 @@ struct RigidBody {
 	bool enable_ccd{false};
 	bool use_gravity{true};
 	float gravity_scale{1.0F};
-	/// The layer raycasts filter on.
+	/// The layer raycasts and contact masks refer to.
 	CollisionLayer layer{CollisionLayer::Default};
-	/// Stored only: body-vs-body contacts don't filter on it yet.
+	/// The layers this body collides with (`LayerBit`s). Symmetric: two bodies collide only when each one's mask
+	/// includes the other's layer. The default collides with every layer.
 	uint32_t collision_mask{0xFFFFFFFF};
 
 	bool operator==(const RigidBody&) const = default;
@@ -62,6 +63,9 @@ struct CharacterBody {
 	/// The layer of the character's inner body, which raycasts filter on. Like every field here, read once, when the
 	/// character is created; changing it later has no effect.
 	CollisionLayer layer{CollisionLayer::Player};
+	/// The layers the character collides with, with the same symmetric meaning as `RigidBody::collision_mask`. Read
+	/// once, when the character is created.
+	uint32_t collision_mask{0xFFFFFFFF};
 	/// Give the character a kinematic inner body (the same capsule, on `layer`), so raycasts hit it, dynamic bodies
 	/// bounce off it and other characters are blocked by it. Off: rays and characters pass through.
 	bool inner_body{true};

@@ -189,13 +189,28 @@ private:
 	bool& flag_;
 };
 
+// The symmetric mask rule: two entities collide only when each one's mask includes the other's layer. An entity with no
+// entry (or whose entry is the default, every layer) takes part in every contact.
+bool MasksAllowContact(const CollisionFilterTable& filters, const flecs::entity_t a, const flecs::entity_t b) {
+	const auto filter_a = filters.find(a);
+	const auto filter_b = filters.find(b);
+	if (filter_a == filters.end() || filter_b == filters.end()) return true;
+	return (filter_a->second.mask & filter_b->second.layer_bit) != 0U
+		   && (filter_b->second.mask & filter_a->second.layer_bit) != 0U;
+}
+
 class ContactListenerImpl : public JPH::ContactListener {
 public:
+	explicit ContactListenerImpl(const CollisionFilterTable& filters) : filters_(filters) {}
+
 	[[nodiscard]] std::vector<CollisionInfo> TakeEvents() { return std::exchange(events_, {}); }
 
 	JPH::ValidateResult
-	OnContactValidate(const JPH::Body&, const JPH::Body&, JPH::RVec3Arg, const JPH::CollideShapeResult&) override {
-		return JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
+	OnContactValidate(const JPH::Body& body1, const JPH::Body& body2, JPH::RVec3Arg, const JPH::CollideShapeResult&)
+		override {
+		return MasksAllowContact(filters_, body1.GetUserData(), body2.GetUserData())
+				   ? JPH::ValidateResult::AcceptAllContactsForThisBodyPair
+				   : JPH::ValidateResult::RejectAllContactsForThisBodyPair;
 	}
 
 	void OnContactAdded(
@@ -224,7 +239,26 @@ public:
 	}
 
 private:
+	const CollisionFilterTable& filters_;
 	std::vector<CollisionInfo> events_;
+};
+
+// A character's contacts with bodies and with other characters follow the same mask rule. Both the character and the
+// thing it hits carry their entity as Jolt user data.
+class CharacterListenerImpl final : public JPH::CharacterContactListener {
+public:
+	explicit CharacterListenerImpl(const CollisionFilterTable& filters) : filters_(filters) {}
+
+	bool OnContactValidate(const JPH::CharacterVirtual* character, const JPH::CharacterContact& contact) override {
+		return MasksAllowContact(filters_, character->GetUserData(), contact.mUserData);
+	}
+	bool OnCharacterContactValidate(const JPH::CharacterVirtual* character, const JPH::CharacterContact& contact)
+		override {
+		return MasksAllowContact(filters_, character->GetUserData(), contact.mUserData);
+	}
+
+private:
+	const CollisionFilterTable& filters_;
 };
 } // namespace
 
@@ -267,8 +301,9 @@ bool JoltBackend::Initialize() {
 
 	physics_system_->SetGravity({config_.gravity.x, config_.gravity.y, config_.gravity.z});
 
-	contact_listener_ = std::make_unique<ContactListenerImpl>();
+	contact_listener_ = std::make_unique<ContactListenerImpl>(collision_filters_);
 	physics_system_->SetContactListener(contact_listener_.get());
+	character_listener_ = std::make_unique<CharacterListenerImpl>(collision_filters_);
 
 	spdlog::info("[Physics] Jolt initialized with {} threads", num_threads);
 	initialized_ = true;
@@ -286,10 +321,12 @@ void JoltBackend::Shutdown() {
 	}
 	entity_to_body_.clear();
 	characters_.clear();
+	collision_filters_.clear();
 	mesh_shape_cache_->shapes.clear();
 
 	physics_system_.reset();
 	contact_listener_.reset();
+	character_listener_.reset();
 	object_layer_pair_filter_.reset();
 	object_vs_broad_phase_layer_filter_.reset();
 	broad_phase_layer_interface_.reset();
@@ -617,6 +654,8 @@ void JoltBackend::SyncBodyToBackend(
 		return;
 	}
 
+	collision_filters_[entity] = {.layer_bit = LayerBit(body.layer), .mask = body.collision_mask};
+
 	auto& body_interface = physics_system_->GetBodyInterface();
 	const auto& locks = physics_system_->GetBodyLockInterface();
 	const auto existing = entity_to_body_.find(entity);
@@ -723,6 +762,7 @@ void JoltBackend::RemoveBody(const flecs::entity_t entity) {
 			body_interface.DestroyBody(bid);
 		}
 		entity_to_body_.erase(it);
+		collision_filters_.erase(entity);
 	}
 }
 
@@ -834,10 +874,15 @@ void JoltBackend::AddCharacter(
 		entity,
 		physics_system_.get()
 	);
+	record->character->SetListener(character_listener_.get());
+	collision_filters_[entity] = {.layer_bit = LayerBit(body.layer), .mask = body.collision_mask};
 	characters_[entity] = std::move(record);
 }
 
-void JoltBackend::RemoveCharacter(const flecs::entity_t entity) { characters_.erase(entity); }
+void JoltBackend::RemoveCharacter(const flecs::entity_t entity) {
+	characters_.erase(entity);
+	collision_filters_.erase(entity);
+}
 
 bool JoltBackend::HasCharacter(const flecs::entity_t entity) const { return characters_.contains(entity); }
 

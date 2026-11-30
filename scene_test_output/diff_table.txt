@@ -76,6 +76,7 @@
 | TestCapsule#Transform.scale.x                   | 1                       | 1                       | 1                       | [MATCH]     |
 | TestCapsule#Transform.scale.y                   | 1                       | 1                       | 1                       | [MATCH]     |
 | TestCapsule#Transform.scale.z                   | 1                       | 1                       | 1                       | [MATCH]     |
+| TestCharacter#CharacterBody.collision_mask      | 4294967295              | 4294967295              | 4294967295              | [MATCH]     |
 | TestCharacter#CharacterBody.inner_body          | false                   | false                   | false                   | [MATCH]     |
 | TestCharacter#CharacterBody.layer               | Enemy                   | Enemy                   | Enemy                   | [MATCH]     |
 | TestCharacter#CharacterBody.mass                | 60                      | 60                      | 60                      | [MATCH]     |

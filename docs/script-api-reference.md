@@ -99,7 +99,8 @@ REST API. `CharacterMove.velocity` is the field a script writes each frame to wa
 
 `CollisionShape` fields scripts can set: `type` (an int, use the constants below), `offset`, `mesh_path`.
 
-`RigidBody.layer` and `CharacterBody.layer` are ints (use the `Layer_*` constants); `CharacterBody.inner_body` is a
+`RigidBody.layer` and `CharacterBody.layer` are ints (use the `Layer_*` constants), and `collision_mask` on both is an int of
+`1 << Layer_*` bits; `CharacterBody.inner_body` is a
 `bool`.
 
 ### Raycasts (`physics_script_bindings.cpp`)

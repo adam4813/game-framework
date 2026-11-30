@@ -65,7 +65,7 @@ Legend:
 | `RigidBody`               | motion_type(enum), mass, linear_damping, angular_damping, friction, restitution, enable_ccd, use_gravity, gravity_scale, layer(enum), collision_mask | ✅     | Scripts name the enums with `Motion_*` / `Layer_*` |
 | `CollisionShape`          | type(enum), offset(vec3), mesh_path(string)             | ✅     | Partial — box_half_extents etc. not in meta; mesh_path only stored    |
 | `PhysicsVelocity`         | linear(vec3), angular(vec3)                             | ✅     |                                                                       |
-| `CharacterBody`           | max_slope_deg, step_height, stick_to_floor, mass, layer(enum), inner_body | ✅     |                                                       |
+| `CharacterBody`           | max_slope_deg, step_height, stick_to_floor, mass, layer(enum), collision_mask, inner_body | ✅     |                                                       |
 | `Gravity`                 | acceleration(vec3)                                      | ✅     |                                                                       |
 | `CharacterMove`           | velocity(vec3)                                          | 🚫     | Runtime input; the game writes it every frame                         |
 | `CharacterState`          | grounded, ground_entity, ground_normal, velocity        | 🚫     | Derived each frame by the physics module; excluded from diff           |
