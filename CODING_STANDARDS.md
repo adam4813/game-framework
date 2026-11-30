@@ -82,7 +82,7 @@ Flecs code. Decisions with history behind them are in `docs/adr/`.
   creates under the root entity `Unload()` destroys (it runs in that scene only), or a mode tag
   (`.add<scene::GameScene>()` / `.add<scene::MenuScene>()`) for a system registered once in a module constructor (it
   runs in every gameplay or every menu scene, since scene pipelines filter on these). A scene's identity tag
-  (`ArenaSceneTag`) belongs on the scene entity only: no pipeline filters on it, and `FindScene` can return a system
+  (`ArenaSceneTag`) belongs on the scene entity only: no pipeline filters on it, and `FindScene` ignores a system
   that carries it. An unscoped system runs in every scene.
 - **Pausing is data** (ADR 0004): per-Frame simulation systems add `.add<ecs::Pausable>()`; input, render, UI, audio
   and debug systems omit it, and so do FixedStep systems (below), which pause stops with the whole fixed step.
