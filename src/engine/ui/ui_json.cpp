@@ -34,6 +34,13 @@ FitMode ParseFit(const std::string& s, const FitMode def) {
 	return def;
 }
 
+FillMode ParseFillMode(const std::string& s, const FillMode def) {
+	for (const auto& entry : kFillModeNames) {
+		if (s == entry.json) return entry.mode;
+	}
+	return def;
+}
+
 IconPlacement ParseIconPlacement(const std::string& s, const IconPlacement def) {
 	for (const auto& entry : kIconPlacementNames) {
 		if (s == entry.json) return entry.placement;
@@ -123,6 +130,9 @@ void RegisterUILevelLoaders(const flecs::world& world) {
 			image.source = ParseRect(j["source"]);
 		}
 		image.tint = JRgba(j, "tint", image.tint);
+		image.fill = j.value("fill", image.fill);
+		image.fill_mode = ParseFillMode(j.value("fill_mode", std::string{}), image.fill_mode);
+		image.overlay_color = JRgba(j, "overlay_color", image.overlay_color);
 		e.set<Image>(image);
 	});
 	level::RegisterComponentLoader(world, "label", [](const flecs::entity e, const json& j) {

@@ -897,6 +897,7 @@
       "components": {
         "Cooldown": {
           "duration": 2,
+          "progress": 1,
           "remaining": 2
         },
         "Timer": {
@@ -972,7 +973,15 @@
           },
           "hovered": false,
           "icon": {
+            "fill": 1,
+            "fill_mode": "Vertical",
             "fit": "Stretch",
+            "overlay_color": {
+              "a": 160,
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
             "source": {
               "h": 0,
               "w": 0,
@@ -1132,7 +1141,15 @@
     "TestUIImage": {
       "components": {
         "Image": {
+          "fill": 1,
+          "fill_mode": "Vertical",
           "fit": "Fill",
+          "overlay_color": {
+            "a": 160,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
           "source": {
             "h": 32,
             "w": 32,

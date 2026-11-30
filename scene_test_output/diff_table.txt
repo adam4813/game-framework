@@ -278,6 +278,7 @@
 | TestTilemapAtlas#SpriteAtlas.image_width_px     | 128                     | 128                     | 128                     | [MATCH]     |
 | TestTilemapAtlas#SpriteAtlas.texture_path       | ./textures/tileset.png  | ./textures/tileset.png  | ./textures/tileset.png  | [MATCH]     |
 | TestTimer#Cooldown.duration                     | 2                       | 2                       | 2                       | [MATCH]     |
+| TestTimer#Cooldown.progress                     | 1                       | 1                       | 1                       | [MATCH]     |
 | TestTimer#Cooldown.remaining                    | 2                       | 2                       | 2                       | [MATCH]     |
 | TestTimer#Timer.duration                        | 5                       | 5                       | 5                       | [MATCH]     |
 | TestTimer#Timer.expired                         | false                   | false                   | false                   | [MATCH]     |
@@ -312,7 +313,13 @@
 | TestUIButton#Button.hover.g                     | 64                      | 64                      | 64                      | [MATCH]     |
 | TestUIButton#Button.hover.r                     | 56                      | 56                      | 56                      | [MATCH]     |
 | TestUIButton#Button.hovered                     | false                   | false                   | false                   | [MATCH]     |
+| TestUIButton#Button.icon.fill                   | 1                       | 1                       | 1                       | [MATCH]     |
+| TestUIButton#Button.icon.fill_mode              | Vertical                | Vertical                | Vertical                | [MATCH]     |
 | TestUIButton#Button.icon.fit                    | Stretch                 | Stretch                 | Stretch                 | [MATCH]     |
+| TestUIButton#Button.icon.overlay_color.a        | 160                     | 160                     | 160                     | [MATCH]     |
+| TestUIButton#Button.icon.overlay_color.b        | 0                       | 0                       | 0                       | [MATCH]     |
+| TestUIButton#Button.icon.overlay_color.g        | 0                       | 0                       | 0                       | [MATCH]     |
+| TestUIButton#Button.icon.overlay_color.r        | 0                       | 0                       | 0                       | [MATCH]     |
 | TestUIButton#Button.icon.source.h               | 0                       | 0                       | 0                       | [MATCH]     |
 | TestUIButton#Button.icon.source.w               | 0                       | 0                       | 0                       | [MATCH]     |
 | TestUIButton#Button.icon.source.x               | 0                       | 0                       | 0                       | [MATCH]     |
@@ -405,7 +412,13 @@
 | TestUIDropdown#UIRect.rect.w                    | 200                     | 200                     | 200                     | [MATCH]     |
 | TestUIDropdown#UIRect.rect.x                    | 10                      | 10                      | 10                      | [MATCH]     |
 | TestUIDropdown#UIRect.rect.y                    | 840                     | 840                     | 840                     | [MATCH]     |
+| TestUIImage#Image.fill                          | 1                       | 1                       | 1                       | [MATCH]     |
+| TestUIImage#Image.fill_mode                     | Vertical                | Vertical                | Vertical                | [MATCH]     |
 | TestUIImage#Image.fit                           | Fill                    | Fill                    | Fill                    | [MATCH]     |
+| TestUIImage#Image.overlay_color.a               | 160                     | 160                     | 160                     | [MATCH]     |
+| TestUIImage#Image.overlay_color.b               | 0                       | 0                       | 0                       | [MATCH]     |
+| TestUIImage#Image.overlay_color.g               | 0                       | 0                       | 0                       | [MATCH]     |
+| TestUIImage#Image.overlay_color.r               | 0                       | 0                       | 0                       | [MATCH]     |
 | TestUIImage#Image.source.h                      | 32                      | 32                      | 32                      | [MATCH]     |
 | TestUIImage#Image.source.w                      | 32                      | 32                      | 32                      | [MATCH]     |
 | TestUIImage#Image.source.x                      | 32                      | 32                      | 32                      | [MATCH]     |

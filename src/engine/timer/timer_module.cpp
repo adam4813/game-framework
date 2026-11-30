@@ -34,7 +34,7 @@ TimerModule::TimerModule(const flecs::world& world) {
 		.member<float>("duration")
 		.member<bool>("repeat")
 		.member<bool>("expired");
-	world.component<Cooldown>().member<float>("remaining").member<float>("duration");
+	world.component<Cooldown>().member<float>("remaining").member<float>("duration").member<float>("progress");
 	world.component<EasingType>();
 	world.component<Tween>()
 		.member<float>("elapsed")
@@ -120,6 +120,9 @@ TimerModule::TimerModule(const flecs::world& world) {
 						  if (c.remaining > 0.0F) {
 							  c.remaining = std::max(0.0F, c.remaining - it.delta_time());
 						  }
+						  c.progress = c.remaining > 0.0F && c.duration > 0.0F
+										   ? std::clamp(1.0F - c.remaining / c.duration, 0.0F, 1.0F)
+										   : 1.0F;
 					  })
 					  .add<ecs::Pausable>();
 

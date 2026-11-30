@@ -5,6 +5,12 @@
 			"name": "UIDemoState"
 		},
 		{
+			"name": "UIDemoCooldown",
+			"components": {
+				"cooldown": {"remaining": 120, "duration": 120}
+			}
+		},
+		{
 			"name": "UIBindingDemoModal",
 			"components": {
 				"ui_rect": [440, 90, 400, 570],
@@ -127,6 +133,26 @@
 							"icon": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [32, 0, 32, 32]}
 						}
 					}
+				},
+				{
+					"components": {
+						"ui_rect": [700, 506, 40, 40],
+						"image": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [0, 0, 32, 32], "fill": 0.4}
+					}
+				},
+				{
+					"components": {
+						"ui_rect": [746, 506, 40, 40],
+						"image": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [0, 0, 32, 32], "fill": 0.7, "fill_mode": "horizontal"}
+					}
+				},
+				{
+					"components": {
+						"ui_rect": [792, 506, 40, 40],
+						"image": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [0, 0, 32, 32], "fill": 0, "overlay_color": [0, 0, 0, 200]},
+						"data_binding": {"source": "entity_field", "component": "engine::timer::TimerModule::Cooldown", "member": "progress", "mode": "to_ui"}
+					},
+					"refs": {"binding_source": "UIDemoCooldown"}
 				},
 				{
 					"components": {

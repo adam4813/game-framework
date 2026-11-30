@@ -501,4 +501,139 @@ TEST(UiNineSlice, InsetsAuthoredInLevelJsonLoad) {
 	EXPECT_TRUE(bn.tile);
 }
 
+// ── Fill overlay ─────────────────────────────────────────────────────────────────────────────────────────────
+
+constexpr Rect kFillRect{.x = 10, .y = 20, .w = 100, .h = 80};
+
+// The solid rects the build pass queued, in order. An unfilled Image queues none.
+std::vector<UIDrawCommand> Overlays(const UiWorld& w) { return w.Build(UIDrawKind::Rect); }
+
+TEST(UiImageFill, VerticalOverlayCoversTheTopUnfilledPart) {
+	const UiWorld w;
+	w.Add("Icon", kFillRect, {.texture = kWideTexture, .fill = 0.25F, .fill_mode = engine::ui::FillMode::Vertical});
+
+	const auto overlays = Overlays(w);
+
+	ASSERT_EQ(overlays.size(), 1U);
+	// 75% unfilled: the top 60 of the 80 pixels.
+	ExpectRect(overlays[0].rect, {.x = 10, .y = 20, .w = 100, .h = 60});
+	EXPECT_EQ(overlays[0].color.a, 160);
+}
+
+TEST(UiImageFill, HorizontalOverlayCoversTheRightUnfilledPart) {
+	const UiWorld w;
+	w.Add(
+		"Icon",
+		kFillRect,
+		{.texture = kWideTexture,
+		 .fill = 0.4F,
+		 .fill_mode = engine::ui::FillMode::Horizontal,
+		 .overlay_color = {.r = 1, .g = 2, .b = 3, .a = 4}}
+	);
+
+	const auto overlays = Overlays(w);
+
+	ASSERT_EQ(overlays.size(), 1U);
+	// 60% unfilled: the right 60 of the 100 pixels.
+	ExpectRect(overlays[0].rect, {.x = 50, .y = 20, .w = 60, .h = 80});
+	EXPECT_EQ(overlays[0].color.r, 1);
+	EXPECT_EQ(overlays[0].color.a, 4);
+}
+
+TEST(UiImageFill, EmptyFillCoversTheWholeImageAndFullFillDrawsNoOverlay) {
+	const UiWorld w;
+	w.Add("Empty", kFillRect, {.texture = kWideTexture, .fill = 0.0F});
+	const auto empty = Overlays(w);
+	ASSERT_EQ(empty.size(), 1U);
+	ExpectRect(empty[0].rect, kFillRect);
+
+	const UiWorld full;
+	full.Add("Full", kFillRect, {.texture = kWideTexture, .fill = 1.0F});
+	EXPECT_TRUE(Overlays(full).empty());
+}
+
+TEST(UiImageFill, ValuesOutsideZeroToOneAreClamped) {
+	const UiWorld low;
+	low.Add("Low", kFillRect, {.texture = kWideTexture, .fill = -3.0F});
+	const auto below = Overlays(low);
+	ASSERT_EQ(below.size(), 1U);
+	ExpectRect(below[0].rect, kFillRect);
+
+	const UiWorld high;
+	high.Add("High", kFillRect, {.texture = kWideTexture, .fill = 7.0F});
+	EXPECT_TRUE(Overlays(high).empty());
+}
+
+TEST(UiImageFill, TheOverlayFollowsTheFittedImageRect) {
+	const UiWorld w;
+	w.Add("Icon", {.x = 10, .y = 20, .w = 100, .h = 100}, {.texture = kWideTexture, .fit = FitMode::Fit, .fill = 0.5F});
+
+	const auto overlays = Overlays(w);
+
+	ASSERT_EQ(overlays.size(), 1U);
+	// The letterboxed image is 100x50 at y=45; the overlay covers the top half of that, not of the element.
+	ExpectRect(overlays[0].rect, {.x = 10, .y = 45, .w = 100, .h = 25});
+}
+
+TEST(UiImageFill, ADefaultImageDrawsNoOverlay) {
+	const UiWorld w;
+	w.Add("Icon", kFillRect, {.texture = kWideTexture});
+
+	EXPECT_TRUE(Overlays(w).empty());
+}
+
+TEST(UiImageFill, BindsToABlackboardValue) {
+	const UiWorld w;
+	auto bb = w.World().entity("State").set<engine::ai::Blackboard>({});
+	bb.get_mut<engine::ai::Blackboard>().SetFloat("charge", 0.5F);
+	const auto icon = w.Add("Icon", kFillRect, {.texture = kWideTexture});
+	engine::ui::BindToBlackboard(icon, bb, "charge", engine::ui::BindMode::ToUI);
+
+	w.RunSystem("UIDataBindingSync");
+	EXPECT_FLOAT_EQ(icon.get<Image>().fill, 0.5F);
+
+	bb.get_mut<engine::ai::Blackboard>().SetFloat("charge", 0.9F);
+	w.RunSystem("UIDataBindingSync");
+	EXPECT_FLOAT_EQ(icon.get<Image>().fill, 0.9F);
+}
+
+TEST(UiImageFill, ACooldownDrivesTheFillWithNoGameSystem) {
+	const UiWorld w;
+	const auto ability =
+		w.World().entity("Ability").set<engine::timer::Cooldown>({.remaining = 1.0F, .duration = 4.0F});
+	const auto icon = w.Add("Icon", kFillRect, {.texture = kWideTexture});
+	engine::ui::BindToEntityField(
+		icon,
+		ability,
+		w.World().component<engine::timer::Cooldown>(),
+		"progress",
+		engine::ui::BindMode::ToUI
+	);
+
+	w.RunSystem("CooldownAdvance");
+	w.RunSystem("UIDataBindingSync");
+
+	// 1 of 4 seconds left: 75% elapsed, so the overlay covers the top quarter.
+	EXPECT_NEAR(icon.get<Image>().fill, 0.75F, 0.01F);
+	const auto overlays = Overlays(w);
+	ASSERT_EQ(overlays.size(), 1U);
+	EXPECT_NEAR(overlays[0].rect.h, 20.0F, 1.0F);
+}
+
+TEST(UiImageFill, FillAuthoredInLevelJsonLoads) {
+	const UiWorld w;
+	engine::level::LoadLevelFromSource(
+		w.World(),
+		R"({"entities": [
+			{"name": "I", "components": {"ui_rect": [0, 0, 40, 40],
+				"image": {"texture": "ui/icon.png", "fill": 0.3, "fill_mode": "horizontal", "overlay_color": [10, 20, 30, 40]}}}
+		]})"
+	);
+
+	const auto& image = w.World().lookup("I").get<Image>();
+	EXPECT_FLOAT_EQ(image.fill, 0.3F);
+	EXPECT_EQ(image.fill_mode, engine::ui::FillMode::Horizontal);
+	EXPECT_EQ(image.overlay_color.g, 20);
+}
+
 } // namespace
