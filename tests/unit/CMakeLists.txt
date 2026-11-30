@@ -99,6 +99,11 @@ add_engine_test(character_replay_test
     character_replay_test.cpp
 )
 
+# Characters pushing dynamic bodies: strength, clamp and the replay rule
+add_engine_test(character_push_test
+    character_push_test.cpp
+)
+
 # Path assets: an empty path keeps a runtime handle, a path acquires, and removal frees only what the registry loaded
 add_engine_test(path_asset_test
     path_asset_test.cpp

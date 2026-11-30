@@ -69,6 +69,11 @@ struct CharacterBody {
 	/// Give the character a kinematic inner body (the same capsule, on `layer`), so raycasts hit it, dynamic bodies
 	/// bounce off it and other characters are blocked by it. Off: rays and characters pass through.
 	bool inner_body{true};
+	/// The most force (newtons) the character pushes a dynamic body it walks into with; the impulse per step is capped
+	/// at this times the step. 0 (the default) pushes nothing: the body is an obstacle. Roughly, strength / (mass * g)
+	/// is how heavy a resting body may be, in multiples of its weight, before the character can't shove it along the
+	/// floor. Read once, when the character is created.
+	float push_strength{0.0F};
 };
 
 /// Desired velocity, written by the game each frame. Only the part perpendicular to the character's up is used,
