@@ -31,11 +31,18 @@ UIModule::UIModule(const flecs::world& world) {
 	world.component<core::Rect>().member<float>("x").member<float>("y").member<float>("w").member<float>("h");
 	world.component<UIRect>().member<core::Rect>("rect");
 	world.component<UIElement>().member<int>("z_index").member<bool>("visible");
+	world.component<NineSlice>()
+		.member<float>("left")
+		.member<float>("top")
+		.member<float>("right")
+		.member<float>("bottom")
+		.member<bool>("tile");
 	world.component<Panel>()
 		.member<core::Rgba>("color")
 		.member<core::Rgba>("border_color")
 		.member<float>("border_thickness")
-		.member<float>("roundness");
+		.member<float>("roundness")
+		.member<NineSlice>("nine_slice");
 	auto fit_mode = world.component<FitMode>();
 	for (const auto& entry : kFitModeNames) {
 		fit_mode.constant(std::string{entry.name}.c_str(), entry.mode);
@@ -82,6 +89,7 @@ UIModule::UIModule(const flecs::world& world) {
 		.member("text_color", &Button::text_color)
 		.member("roundness", &Button::roundness)
 		.member("border_thickness", &Button::border_thickness)
+		.member("nine_slice", &Button::nine_slice)
 		.member("icon", &Button::icon)
 		.member("icon_placement", &Button::icon_placement)
 		.member("hovered", &Button::hovered)

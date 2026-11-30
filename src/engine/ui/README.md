@@ -158,7 +158,19 @@ JSON: `"image": {"texture": "ui/icons.png", "fit": "fit", "source": [32, 0, 32, 
 (`fit` is `stretch`, `fit`, `fill` or `tile`; `texture` resolves like Panel and Button textures). Scripts read and write
 `Image` fields; `fit` is an int named by `FitMode_Stretch`, `FitMode_Fit`, `FitMode_Fill` and `FitMode_Tile`.
 
-Not yet: nine-slice for `Panel`/`Button` (tracked as a follow-up).
+### Nine-slice
+
+`Panel.nine_slice` and `Button.nine_slice` (a `NineSlice`: `left`, `top`, `right`, `bottom` insets in texels, plus
+`tile`) draw the element's `texture` as a nine-slice: the four corners keep their native size, and the edges and
+center stretch to fill the rest (or repeat 1:1 with `tile`, the last repeat cropped). All insets zero (the default)
+leaves the texture tiling at 1:1, so existing panels and buttons draw unchanged. The pieces are plain
+`TexturedRect` commands (`ForEachNineSliceRect`, `ui_image.hpp`), up to nine when stretching. A target smaller than
+the insets shrinks the corners proportionally, and insets larger than the texture shrink too, so no piece has a
+negative size or overdraws. A Button keeps its hover and press tint on every piece. The source is the whole texture
+(there is no source rect on `Panel`/`Button`).
+
+JSON: `"panel": {"texture": "ui/frame.png", "nine_slice": [8, 8, 8, 8]}` or
+`"nine_slice": {"left": 8, "top": 8, "right": 8, "bottom": 8, "tile": true}`; the same key works on `button`.
 
 ### Button icon
 

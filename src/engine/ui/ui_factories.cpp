@@ -45,6 +45,7 @@ flecs::entity CreateButton(
 	Button button = world.has<UIConfig>() ? world.get<UIConfig>().button : Button{};
 	button.label = std::move(label);
 	button.texture = texture;
+	button.nine_slice = NineSlice{};
 	button.icon = Image{};
 	button.icon_placement = IconPlacement::Beside;
 	button.hovered = button.pressed = button.clicked = false;

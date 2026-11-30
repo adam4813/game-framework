@@ -324,6 +324,11 @@
 | TestUIButton#Button.icon.tint.r                 | 255                     | 255                     | 255                     | [MATCH]     |
 | TestUIButton#Button.icon_placement              | Beside                  | Beside                  | Beside                  | [MATCH]     |
 | TestUIButton#Button.label                       | OK                      | OK                      | OK                      | [MATCH]     |
+| TestUIButton#Button.nine_slice.bottom           | 0                       | 0                       | 0                       | [MATCH]     |
+| TestUIButton#Button.nine_slice.left             | 0                       | 0                       | 0                       | [MATCH]     |
+| TestUIButton#Button.nine_slice.right            | 0                       | 0                       | 0                       | [MATCH]     |
+| TestUIButton#Button.nine_slice.tile             | false                   | false                   | false                   | [MATCH]     |
+| TestUIButton#Button.nine_slice.top              | 0                       | 0                       | 0                       | [MATCH]     |
 | TestUIButton#Button.normal.a                    | 255                     | 255                     | 255                     | [MATCH]     |
 | TestUIButton#Button.normal.b                    | 70                      | 70                      | 70                      | [MATCH]     |
 | TestUIButton#Button.normal.g                    | 140                     | 140                     | 140                     | [MATCH]     |
@@ -449,6 +454,11 @@
 | TestUIPanel#Panel.color.b                       | 40                      | 40                      | 40                      | [MATCH]     |
 | TestUIPanel#Panel.color.g                       | 46                      | 46                      | 46                      | [MATCH]     |
 | TestUIPanel#Panel.color.r                       | 40                      | 40                      | 40                      | [MATCH]     |
+| TestUIPanel#Panel.nine_slice.bottom             | 0                       | 0                       | 0                       | [MATCH]     |
+| TestUIPanel#Panel.nine_slice.left               | NaN                     | NaN                     | NaN                     | [MATCH]     |
+| TestUIPanel#Panel.nine_slice.right              | 0                       | 0                       | 0                       | [MATCH]     |
+| TestUIPanel#Panel.nine_slice.tile               | false                   | false                   | false                   | [MATCH]     |
+| TestUIPanel#Panel.nine_slice.top                | 0                       | 0                       | 0                       | [MATCH]     |
 | TestUIPanel#Panel.roundness                     | 0.100000                | 0.100000                | 0.100000                | [MATCH]     |
 | TestUIPanel#UIElement.visible                   | true                    | true                    | true                    | [MATCH]     |
 | TestUIPanel#UIElement.z_index                   | 5                       | 5                       | 5                       | [MATCH]     |

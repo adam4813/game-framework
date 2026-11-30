@@ -983,6 +983,13 @@
           },
           "icon_placement": "Beside",
           "label": "OK",
+          "nine_slice": {
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "tile": false,
+            "top": 0
+          },
           "normal": {
             "a": 255,
             "b": 70,
@@ -1217,6 +1224,13 @@
             "b": 40,
             "g": 46,
             "r": 40
+          },
+          "nine_slice": {
+            "bottom": 0,
+            "left": "NaN",
+            "right": 0,
+            "tile": false,
+            "top": 0
           },
           "roundness": 0.1000000015
         },
