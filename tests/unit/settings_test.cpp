@@ -55,7 +55,9 @@ struct SettingsWorld {
 	}
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
-	[[nodiscard]] engine::platform::Platform& Platform() const { return *World().get<engine::platform::PlatformRef>().ptr; }
+	[[nodiscard]] engine::platform::Platform& Platform() const {
+		return *World().get<engine::platform::PlatformRef>().ptr;
+	}
 };
 
 class SettingsTest : public testing::Test {

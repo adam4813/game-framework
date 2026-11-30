@@ -36,33 +36,36 @@ struct VolumeRow {
 	bool AudioSettings::* muted;
 };
 
-void BuildRow(const flecs::world& world, const flecs::entity modal, const VolumeRow& row, const float x, const float y) {
+void BuildRow(
+	const flecs::world& world,
+	const flecs::entity modal,
+	const VolumeRow& row,
+	const float x,
+	const float y
+) {
 	const AudioSettings& current = world.get<AudioSettings>();
-	std::ignore = ui::CreateLabel(world, {.x = x, .y = y, .w = kNameWidth, .h = kRowHeight}, row.name, kRowFont)
-					  .set<ui::Label>(
-						  {.text = row.name,
-						   .font_size = kRowFont,
-						   .color = core::colors::Text,
-						   .align = ui::TextAlign::Left}
-					  )
-					  .child_of(modal);
+	std::ignore =
+		ui::CreateLabel(world, {.x = x, .y = y, .w = kNameWidth, .h = kRowHeight}, row.name, kRowFont)
+			.set<ui::Label>(
+				{.text = row.name, .font_size = kRowFont, .color = core::colors::Text, .align = ui::TextAlign::Left}
+			)
+			.child_of(modal);
 
 	const float sliderX = x + kNameWidth + kColumnGap;
-	std::ignore =
-		ui::CreateSlider(
-			world,
-			{.x = sliderX, .y = y, .w = kSliderWidth, .h = kRowHeight},
-			current.*row.volume,
-			0.0F,
-			1.0F,
-			[w = world, volume = row.volume](const float value) {
-				AudioSettings settings = w.get<AudioSettings>();
-				settings.*volume = value;
-				SetAudioSettings(w, settings);
-			}
-		)
-			.set_name((std::string{row.id} + "Slider").c_str())
-			.child_of(modal);
+	std::ignore = ui::CreateSlider(
+					  world,
+					  {.x = sliderX, .y = y, .w = kSliderWidth, .h = kRowHeight},
+					  current.*row.volume,
+					  0.0F,
+					  1.0F,
+					  [w = world, volume = row.volume](const float value) {
+						  AudioSettings settings = w.get<AudioSettings>();
+						  settings.*volume = value;
+						  SetAudioSettings(w, settings);
+					  }
+	)
+					  .set_name((std::string{row.id} + "Slider").c_str())
+					  .child_of(modal);
 
 	std::ignore = ui::CreateCheckbox(
 					  world,
@@ -111,15 +114,16 @@ flecs::entity BuildSettingsModal(const flecs::world& world, const flecs::entity 
 		y + kRowTop + kRowHeight + kRowGap
 	);
 
-	std::ignore = ui::CreateCheckbox(
-					  world,
-					  {.x = rowX, .y = y + kRowTop + (kRowHeight + kRowGap) * 2.0F, .w = kNameWidth * 2.0F, .h = kRowHeight},
-					  "Fullscreen",
-					  world.get<DisplaySettings>().fullscreen,
-					  [w = world](const bool checked) { SetDisplaySettings(w, {.fullscreen = checked}); }
-	)
-					  .set_name("FullscreenCheckbox")
-					  .child_of(modal);
+	std::ignore =
+		ui::CreateCheckbox(
+			world,
+			{.x = rowX, .y = y + kRowTop + (kRowHeight + kRowGap) * 2.0F, .w = kNameWidth * 2.0F, .h = kRowHeight},
+			"Fullscreen",
+			world.get<DisplaySettings>().fullscreen,
+			[w = world](const bool checked) { SetDisplaySettings(w, {.fullscreen = checked}); }
+		)
+			.set_name("FullscreenCheckbox")
+			.child_of(modal);
 
 	std::ignore = ui::CreateButton(
 					  world,

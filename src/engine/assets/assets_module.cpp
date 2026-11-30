@@ -126,7 +126,8 @@ void SetSoundGain(const flecs::world& world, const float gain) {
 		if (!key.starts_with(prefix)) {
 			continue;
 		}
-		if (const int handle = PlatformLoad(platform, AssetType::Sound, std::string_view{key}.substr(prefix.size())); handle >= 0) {
+		if (const int handle = PlatformLoad(platform, AssetType::Sound, std::string_view{key}.substr(prefix.size()));
+			handle >= 0) {
 			platform->SetSoundVolume(handle, gain);
 		}
 	}

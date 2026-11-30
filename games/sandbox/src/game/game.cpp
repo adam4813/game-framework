@@ -26,7 +26,10 @@ GameModule::GameModule(flecs::world& world) {
 
 	// Import engine subsystems used by sandbox scenes.
 	auto& registry = world.get<EngineContextRef>().ptr->GetModuleRegistry();
-	registry.Import(world, {"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles", "dialog", "settings"});
+	registry.Import(
+		world,
+		{"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles", "dialog", "settings"}
+	);
 	settings::LoadSettings(world, "sandbox_settings");
 
 	world.set<GameData>({});

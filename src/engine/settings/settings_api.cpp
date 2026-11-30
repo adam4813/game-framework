@@ -49,13 +49,9 @@ void Save(const flecs::world& world) {
 
 } // namespace
 
-float MusicGain(const AudioSettings& settings) {
-	return settings.music_muted ? 0.0F : settings.music_volume;
-}
+float MusicGain(const AudioSettings& settings) { return settings.music_muted ? 0.0F : settings.music_volume; }
 
-float SfxGain(const AudioSettings& settings) {
-	return settings.sfx_muted ? 0.0F : settings.sfx_volume;
-}
+float SfxGain(const AudioSettings& settings) { return settings.sfx_muted ? 0.0F : settings.sfx_volume; }
 
 void LoadSettings(const flecs::world& world, const std::string_view slot) {
 	world.set<SettingsConfig>({.slot = std::string{slot}});
