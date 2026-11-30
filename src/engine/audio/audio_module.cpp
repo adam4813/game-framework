@@ -16,7 +16,12 @@ namespace engine::audio {
 
 AudioModule::AudioModule(const flecs::world& world) {
 	// === Reflection
-	world.component<SoundEffect>().member<std::string>("path").member<int>("handle").member<bool>("playing").member<float>("min_gap").member<float>("pitch_spread");
+	world.component<SoundEffect>()
+		.member<std::string>("path")
+		.member<int>("handle")
+		.member<bool>("playing")
+		.member<float>("min_gap")
+		.member<float>("pitch_spread");
 	world.component<AudioPlayState>();
 	world.set<AudioPlayState>({});
 	world.component<Music>().member<std::string>("path").member<int>("handle").member<bool>("loop").member<float>("volume").member<bool>("playing");
@@ -111,7 +116,9 @@ AudioModule::AudioModule(const flecs::world& world) {
 			.return_type = scripting::ScriptValueType::MakeInt(),
 			.params = {{.type = scripting::ScriptValueType::MakeString(), .by_reference = false, .name = "name"}},
 		},
-		[](scripting::ScriptCallContext& ctx, const flecs::world& w) { ctx.SetReturnInt(FindSound(w, ctx.GetArgString(0))); }
+		[](scripting::ScriptCallContext& ctx, const flecs::world& w) {
+			ctx.SetReturnInt(FindSound(w, ctx.GetArgString(0)));
+		}
 	);
 
 	ecs::Log(world).info("[AudioModule] Registered audio registry, components, resolve observers, and script globals");
