@@ -13,6 +13,7 @@ the working reference for a few engine features. Find the feature you need below
 | A texture made at runtime (`UploadTexture` / `UpdateTexture`) as a lit mesh's albedo | `cube_scene.cpp` (`SetupRuntimeAlbedo`, `RuntimeAlbedoQuad` in `assets/levels/demo.level.json`) |
 | Translucent models and primitives (`"translucent": {}`), and the occluder fade on a runtime `DynamicMesh` | `translucent_scene.cpp` + `assets/levels/translucent_demo.level.json` |
 | Many point lights with a `range`, and reading their cost from `RenderStats` | `lights_scene.cpp` + `assets/levels/lights_demo.level.json` |
+| Physics raycasts (hit-scan) against rigid bodies and a character, with the hit marked and read back | `raycast_scene.cpp` + `assets/levels/raycast_demo.level.json`, `src/engine/physics/README.md` ("Queries") |
 | A continuous particle emitter (`particle_emitter` in JSON) | `assets/levels/demo.level.json`, `src/engine/particles/README.md` |
 | Timers, cooldowns and tweens (a pulse, a fade) | `assets/scripts/timer_tween_demo.as`, `src/engine/timer/README.md` |
 | Building a `GridNavGraph` and sending path requests | `tilemap_scene.cpp` (`SetupPathfindingAgent`), `src/engine/pathfinding/README.md` |
