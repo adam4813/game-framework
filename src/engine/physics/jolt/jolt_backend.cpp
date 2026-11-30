@@ -205,9 +205,12 @@ public:
 
 	[[nodiscard]] std::vector<CollisionInfo> TakeEvents() { return std::exchange(events_, {}); }
 
-	JPH::ValidateResult
-	OnContactValidate(const JPH::Body& body1, const JPH::Body& body2, JPH::RVec3Arg, const JPH::CollideShapeResult&)
-		override {
+	JPH::ValidateResult OnContactValidate(
+		const JPH::Body& body1,
+		const JPH::Body& body2,
+		JPH::RVec3Arg,
+		const JPH::CollideShapeResult&
+	) override {
 		return MasksAllowContact(filters_, body1.GetUserData(), body2.GetUserData())
 				   ? JPH::ValidateResult::AcceptAllContactsForThisBodyPair
 				   : JPH::ValidateResult::RejectAllContactsForThisBodyPair;
@@ -252,8 +255,8 @@ public:
 	bool OnContactValidate(const JPH::CharacterVirtual* character, const JPH::CharacterContact& contact) override {
 		return MasksAllowContact(filters_, character->GetUserData(), contact.mUserData);
 	}
-	bool OnCharacterContactValidate(const JPH::CharacterVirtual* character, const JPH::CharacterContact& contact)
-		override {
+	bool
+	OnCharacterContactValidate(const JPH::CharacterVirtual* character, const JPH::CharacterContact& contact) override {
 		return MasksAllowContact(filters_, character->GetUserData(), contact.mUserData);
 	}
 

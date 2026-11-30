@@ -28,7 +28,9 @@ struct MaskWorld {
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
 		const std::string level = R"({"entities": [
 			{"name": "Floor", "components": {
-				"rigid_body": {"motion_type": "static", )" + floor_fields + R"(},
+				"rigid_body": {"motion_type": "static", )"
+								  + floor_fields
+								  + R"(},
 				"collision_shape": {"type": "box", "box_half_extents": [20.0, 0.25, 20.0]},
 				"transform": {"position": [0.0, -0.25, 0.0]}
 			}})" + extra_entities + "]}";
@@ -36,9 +38,7 @@ struct MaskWorld {
 	}
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
-	[[nodiscard]] float Height(const char* name) const {
-		return World().lookup(name).get<WorldTransform>().position.y;
-	}
+	[[nodiscard]] float Height(const char* name) const { return World().lookup(name).get<WorldTransform>().position.y; }
 
 	void Step(const int frames) const {
 		for (int i = 0; i < frames; ++i) {
@@ -49,16 +49,24 @@ struct MaskWorld {
 
 // A unit box at `y`, authored with the given extra rigid_body fields (layer, collision_mask).
 std::string Box(const std::string& name, const float y, const std::string& fields) {
-	return R"(, {"name": ")" + name + R"(", "components": {
-		"rigid_body": {"motion_type": "dynamic")" + (fields.empty() ? "" : ", " + fields) + R"(},
+	return R"(, {"name": ")"
+		   + name
+		   + R"(", "components": {
+		"rigid_body": {"motion_type": "dynamic")"
+		   + (fields.empty() ? "" : ", " + fields)
+		   + R"(},
 		"collision_shape": {"type": "box", "box_half_extents": [0.5, 0.5, 0.5]},
-		"transform": {"position": [0.0, )" + std::to_string(y) + R"(, 0.0]}
+		"transform": {"position": [0.0, )"
+		   + std::to_string(y)
+		   + R"(, 0.0]}
 	}})";
 }
 
 std::string Walker(const std::string& fields) {
 	return R"(, {"name": "Walker", "components": {
-		"character_body": {)" + fields + R"(},
+		"character_body": {)"
+		   + fields
+		   + R"(},
 		"collision_shape": {"type": "capsule", "capsule_radius": 0.5, "capsule_height": 1.0, "offset": [0.0, 1.0, 0.0]},
 		"transform": {"position": [0.0, 2.0, 0.0]}
 	}})";
