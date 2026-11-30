@@ -136,7 +136,7 @@ not a rigid body: pairing it with a `rigid_body`, or with a non-capsule shape, l
 | Component | Role |
 |---|---|
 | `CharacterBody` | Authored: max slope (degrees), step height, stick-to-floor distance, mass (defaults are Jolt's), `layer` (default `player`) and `inner_body` (default `true`). |
-| `CharacterMove` | Runtime input. The game writes `velocity` each frame; only the part perpendicular to up is used, except under zero gravity, where all of it is (free movement). Absent means zero. |
+| `CharacterMove` | Runtime input. The game writes `velocity` each frame; only the part perpendicular to up is used, except under zero gravity, where all of it is (free movement). `jump_speed` (m/s along up) is a one-shot jump request, see **Jump**. Absent means zero. |
 | `Gravity` | Authored. The one acceleration an entity feels; up is `-normalize(acceleration)`, or world Y when it's zero. Absent means `PhysicsWorldConfig.gravity`. Only characters read it. |
 | `CharacterState` | Runtime, added with `CharacterBody`: `grounded`, `ground_entity`, `ground_normal`, `velocity`. |
 
@@ -148,6 +148,14 @@ half the height plus the radius), expressed in the character's up-aligned frame.
 1. Project `CharacterMove.velocity` onto the plane perpendicular to up.
 2. Vertical speed resets to 0 when grounded and not moving away from the ground; gravity adds `gravity * dt`.
 3. `SetLinearVelocity`, then `ExtendedUpdate` (stick to floor, walk stairs).
+
+**Jump:** set `CharacterMove.jump_speed` to the speed (m/s) along up to leave the ground at. The next step applies it
+only when the character is grounded (it replaces the resting vertical speed, so the usual gravity then arcs it back
+down; the apex is `jump_speed^2 / (2 * |gravity|)`) and then resets the field to 0 in place, whether or not it jumped, so
+a request made in the air is dropped rather than saved for the landing. Set it for one Tick per jump. Up is `Gravity`'s,
+so a jump follows a tilted or per-entity gravity. Under free movement (zero gravity) there is no ground to leave and
+the request is ignored. It goes through the same step as `velocity`, so `StepCharacterTick` replays it identically:
+set `jump_speed` before the replayed step that jumped. Double jump, coyote time and variable height are up to the game.
 
 **Free movement:** under zero gravity (`Gravity` or, without one, `PhysicsWorldConfig.gravity`), steps 1 and 2 give
 way to `CharacterMove.velocity` whole, so the character moves along every axis at the velocity asked, and holds still
@@ -211,7 +219,7 @@ Set `"inner_body": false` to let rays and other characters pass through a charac
 when the character is created (it has both `CharacterBody` and its `CollisionShape`), so changing `layer` or
 `inner_body` afterwards does nothing.
 
-Out of scope: jump, a character pushing or being pushed by dynamic bodies, and saving or restoring `CharacterVirtual`
+Out of scope: a character pushing or being pushed by dynamic bodies, and saving or restoring `CharacterVirtual`
 state beyond position and velocity.
 
 ## Collision layers

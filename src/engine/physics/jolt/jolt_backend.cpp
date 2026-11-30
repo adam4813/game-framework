@@ -983,7 +983,10 @@ void JoltBackend::StepCharacter(const flecs::entity_t entity, const float delta_
 		const JPH::Vec3 planar = move - up * move.Dot(up);
 		const float vertical_speed = character.GetLinearVelocity().Dot(up);
 		const bool on_ground = character.GetGroundState() == JPH::CharacterVirtual::EGroundState::OnGround;
-		const float kept_vertical = (on_ground && vertical_speed < kLeavingGroundSpeed) ? 0.0F : vertical_speed;
+		float kept_vertical = (on_ground && vertical_speed < kLeavingGroundSpeed) ? 0.0F : vertical_speed;
+		if (on_ground && input.jump_speed > 0.0F) {
+			kept_vertical = input.jump_speed;
+		}
 		character.SetLinearVelocity(planar + up * kept_vertical + gravity * delta_time);
 	}
 

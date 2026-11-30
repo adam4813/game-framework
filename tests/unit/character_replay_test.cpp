@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <memory>
 #include <tuple>
 
@@ -241,6 +242,32 @@ TEST(CharacterReplay, AStepLandsWhereATickWould) {
 	EXPECT_NEAR(replayed_position.y, ticked_position.y, 1e-5F);
 	EXPECT_NEAR(replayed_position.z, ticked_position.z, 1e-5F);
 	EXPECT_EQ(replayed.Walker().get<CharacterState>().grounded, ticked.Walker().get<CharacterState>().grounded);
+}
+
+// The jump request goes through the same step either way, and a replay consumes it as a Tick does.
+TEST(CharacterReplay, AStepReproducesTheJumpATickMakes) {
+	const ReplayWorld ticked;
+	const ReplayWorld replayed;
+	for (const ReplayWorld* w : {&ticked, &replayed}) {
+		ASSERT_TRUE(w->Walker().get<CharacterState>().grounded);
+		w->Walker().set<CharacterMove>({.velocity = {1.0F, 0.0F, 0.0F}, .jump_speed = 5.0F});
+	}
+
+	float peak = 0.0F;
+	for (int i = 0; i < 20; ++i) {
+		engine::fixed_step::RunTick(ticked.World());
+		engine::physics::StepCharacterTick(replayed.Walker());
+		const glm::vec3 a = ticked.Walker().get<Transform>().position;
+		const glm::vec3 b = replayed.Walker().get<Transform>().position;
+		EXPECT_NEAR(b.x, a.x, 1e-5F);
+		EXPECT_NEAR(b.y, a.y, 1e-5F);
+		EXPECT_NEAR(b.z, a.z, 1e-5F);
+		EXPECT_EQ(replayed.Walker().get<CharacterState>().grounded, ticked.Walker().get<CharacterState>().grounded);
+		peak = std::max(peak, a.y);
+	}
+	EXPECT_GT(peak, 0.5F); // it did jump
+	EXPECT_FLOAT_EQ(replayed.Walker().get<CharacterMove>().jump_speed, 0.0F);
+	EXPECT_FLOAT_EQ(ticked.Walker().get<CharacterMove>().jump_speed, 0.0F);
 }
 
 } // namespace
