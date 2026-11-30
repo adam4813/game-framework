@@ -36,11 +36,13 @@ world.system<const WorldTransform>()
 **TransformPropagation** (PreStore, GameScene)
 - Cascades Transform changes to WorldTransform for parented and root entities.
 - Respects parent matrix when computing world-space values.
+- Not Pausable: it runs while the scene is paused, so a non-Pausable mover (a DialogTween cut-scene) that writes Transform in place still shows, with its children. Pausable systems move nothing while paused.
 - Skips rigid bodies (physics backend owns their WorldTransform).
 
 **TransformSeedWorldTransform** (OnSet observer)
 - Fires every time Transform is set (OnSet, so an undeferred set never seeds from a default Transform).
-- Sets WorldTransform from Transform composed with the parent's WorldTransform, so it is right before the first frame.
+- Sets WorldTransform from Transform composed with the parent's WorldTransform, then re-seeds each child that has a Transform (parent first), so the whole subtree is right before the first frame.
+- Guarantee: an entity spawned from a system, in any component order and with children created before or after its Transform, has composed WorldTransforms on itself and each child as soon as the deferred merge completes, before any PreStore system runs, paused or not.
 - The only Transform -> WorldTransform path for rigid bodies; the physics module moves the body on that set.
 
 ## UniformGrid2D
