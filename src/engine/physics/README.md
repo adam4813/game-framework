@@ -187,13 +187,22 @@ system's commands are still deferred, so without it each `set<CharacterMove>` wa
 replay the old input. Never call them from a `multi_threaded` system: they share the physics step's temp allocator,
 which is only safe while no other thread is in the backend.
 
+**Character-vs-character:** every character is registered with the backend's `CharacterVsCharacterCollisionSimple` set
+(and removed from it when its `CharacterBody` or `CollisionShape` goes), so characters block each other with or without
+an `inner_body`. The `collision_mask` rule applies to these contacts too. A character's velocity doesn't carry another
+one: walking into a standing character stops you, it doesn't shove it (pushing is up to the game). Characters pushing
+dynamic bodies is separate.
+
+- **Replay limit:** `StepCharacterTick` steps one character and treats every other character as fixed at its current
+  state (it neither moves them nor restores them). A game that predicts one character against interpolated others
+  therefore replays against where the others are now, not where they were at the replayed Tick.
+
 **Inner body:** with `inner_body` (the default), the character also gets a kinematic body in the physics system: the
 same capsule and offset as its `CollisionShape`, on `CharacterBody.layer`, carrying the entity as user data. It gives
 the character presence:
 
 - Raycasts hit it (see Queries) and report the character's entity.
-- Dynamic bodies bounce off it, and characters block each other (each character collides with the others' inner
-  bodies; Jolt keeps a character from colliding with its own).
+- Dynamic bodies bounce off it.
 - It follows every move: each step, a teleport (`CharacterTeleport` / `SetCharacterPosition`) and a replayed
   `StepCharacterTick`.
 - Contacts with it reach `CollisionEvents` like any body's.

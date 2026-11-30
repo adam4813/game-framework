@@ -191,13 +191,37 @@ TEST(CharacterBody, CharactersBlockEachOther) {
 	EXPECT_NEAR(walker.get<Transform>().position.x, 2.0F, 0.1F);
 }
 
-TEST(CharacterBody, ACharacterWithoutAnInnerBodyIsWalkedThrough) {
+// Characters collide through the backend's character-vs-character set, so the inner body isn't what blocks them.
+TEST(CharacterBody, ACharacterWithoutAnInnerBodyStillBlocksAnotherCharacter) {
 	const InnerBodyWorld w(false);
 	const auto walker = w.World().lookup("Walker");
 	walker.set<CharacterMove>({.velocity = {2.0F, 0.0F, 0.0F}});
 	w.Step(120);
 
-	EXPECT_NEAR(walker.get<Transform>().position.x, 4.0F, 0.2F); // two seconds at 2 m/s, nothing in the way
+	EXPECT_NEAR(walker.get<Transform>().position.x, 2.0F, 0.1F);
+}
+
+// One character alone walks as far as its velocity says.
+TEST(CharacterBody, ALoneCharacterWalksUnblocked) {
+	const CharacterWorld w;
+	w.Step(60); // land
+	const auto walker = w.World().lookup("Walker");
+	walker.set<CharacterMove>({.velocity = {2.0F, 0.0F, 0.0F}});
+	w.Step(120);
+
+	EXPECT_NEAR(walker.get<Transform>().position.x, 4.0F, 0.2F);
+}
+
+// Destroying a character takes it out of the collision set: the walker passes where it stood, and stepping on
+// (with the dead character's Jolt object freed) touches no dangling pointer.
+TEST(CharacterBody, ADestroyedCharacterNoLongerBlocks) {
+	const InnerBodyWorld w(false);
+	w.World().lookup("Blocker").destruct();
+	const auto walker = w.World().lookup("Walker");
+	walker.set<CharacterMove>({.velocity = {2.0F, 0.0F, 0.0F}});
+	w.Step(120);
+
+	EXPECT_NEAR(walker.get<Transform>().position.x, 4.0F, 0.2F);
 }
 
 } // namespace

@@ -25,6 +25,7 @@ class ObjectLayerPairFilter;
 class BodyID;
 class ContactListener;
 class CharacterContactListener;
+class CharacterVsCharacterCollisionSimple;
 } // namespace JPH
 
 namespace engine::physics {
@@ -169,6 +170,10 @@ public:
 #endif
 
 private:
+	// Take a character out of the character-vs-character set, then destroy it. Safe for an unknown entity.
+	void DetachCharacter(flecs::entity_t entity);
+	void DetachAllCharacters();
+
 	// True while a character or the world steps; a query made then hits nothing (Jolt's state is mid-update).
 	[[nodiscard]] bool RejectQueryWhileStepping() const;
 
@@ -188,6 +193,8 @@ private:
 	std::unique_ptr<JPH::PhysicsSystem> physics_system_;
 	std::unique_ptr<JPH::ContactListener> contact_listener_;
 	std::unique_ptr<JPH::CharacterContactListener> character_listener_;
+	// The set every character is registered with so characters collide with each other.
+	std::unique_ptr<JPH::CharacterVsCharacterCollisionSimple> character_vs_character_;
 
 	// Each rigid body's and character's layer and mask by entity (the Jolt user data), which the contact listeners read to
 	// apply the symmetric mask rule. Written outside the step; an entity with no entry collides with everything.
