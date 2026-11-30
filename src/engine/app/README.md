@@ -9,7 +9,32 @@ module: it registers no components or systems.
   tasks.
 - **deferred_task_queue.hpp** â€” `DeferredTaskQueue`, a FIFO of `std::function<void()>`. `EngineContext` owns one.
 
+- **run_app.hpp / run_app.cpp** — `RunApp(AppConfig, setup)`, the whole Game Target entry point.
+
+## Entry point
+
+Every Game Target's `main()` is one call. `RunApp` installs the spdlog console and file sinks, routes the Flecs log
+to spdlog (`[Flecs]` prefix), installs the Flecs system zones, opens the Raylib window, creates the `EngineContext`,
+starts the Remote API and worker threads (desktop only), runs `setup`, then drives the frame loop (the browser main
+loop on WASM) and shuts down.
+
+```cpp
+int main() {
+    return engine::RunApp(
+        {.window_title = "Crabnado", .window_width = 1280, .window_height = 720,
+         .log_file = "crabnado.log", .rest_port = 27751},
+        [](flecs::world& world) { world.import<crabnado::CrabnadoModule>(); }
+    );
+}
+```
+
+`AppConfig` holds the per-game inputs: title, size, log file name, an optional REST port (empty means 27750;
+`FLECS_REST_PORT` overrides either) and `worker_threads` (default 4, 0 for single-threaded). `setup` runs after the
+context exists and threads are set: import the game module there and do any start-of-game work.
+
 ## Usage
+
+The loop `RunApp` runs, for reference:
 
 ```cpp
 engine::App app(context.get());
