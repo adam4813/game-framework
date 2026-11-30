@@ -211,6 +211,11 @@ add_engine_test(camera_loader_test
     camera_loader_test.cpp
 )
 
+# Follow camera: exact and smoothed (frame-rate independent) tracking of a relationship target, bounds, pausing
+add_engine_test(camera_follow_test
+    camera_follow_test.cpp
+)
+
 # Script constants for reflected enums (Projection_*, Motion_*, PathFollowMode_*, TextAlign_*, StackDirection_*) and
 # the RigidBody fields reflected with them
 add_engine_test(enum_constants_script_test

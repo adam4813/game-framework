@@ -92,6 +92,36 @@ Declare a camera with a target in JSON via the `refs` field:
 The level loader resolves `"look_at": "CameraTarget"` in a second pass and wires `LookAt(camera → CameraTarget)` once
 all named entities are built.
 
+## Follow camera
+
+`CameraFollow` plus a `(FollowTarget, target)` relationship make a camera track any entity (no tag query). The
+`CameraFollowUpdate` system (PreStore, after `TransformPropagation`, `GameScene`, `Pausable`) sets the camera's
+`Transform.position` to the target's `WorldTransform.position + offset` and recomposes the camera's `WorldTransform`, so
+`Render3DBegin` sees this frame's target position (no one-frame lag).
+
+| Field | Meaning |
+|---|---|
+| `offset` | World-space offset from the target. |
+| `smoothing` | Exponential time constant in seconds; 0 lands on the exact offset. The camera closes `1 - exp(-dt / smoothing)` of the gap each frame, so it converges in the same time at any frame rate. |
+| `use_bounds`, `bounds_min`, `bounds_max` | When `use_bounds` is set, the camera position is clamped to this box. |
+
+A camera with no target (or a target without a `WorldTransform`) stays still. Only the position is written, in world
+space, so keep a following camera unparented. Aim still comes from `LookAt` or the camera's own rotation. Level JSON:
+
+```json
+{
+  "name": "Camera",
+  "components": {
+    "transform": {},
+    "camera": {},
+    "camera_follow": {"offset": [0, 8, 10], "smoothing": 0.15, "bounds": {"min": [-20, 2, -20], "max": [20, 20, 20]}}
+  },
+  "refs": {"follow_target": "Player", "look_at": "Player"}
+}
+```
+
+`bounds` is optional. Look-ahead, shake and camera blending are not part of this component.
+
 ## Lighting, Shadows, and Textures
 
 Primitives are drawn as **lit meshes** through a Phong shader (`assets/shaders/lit.*`), the same source on desktop and

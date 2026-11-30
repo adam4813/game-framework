@@ -19,6 +19,11 @@ inline constexpr std::string_view kTestSceneJson = R"json(
           "aspect_ratio": 1.7777778,
           "near": 0.1,
           "far": 100.0
+        },
+        "camera_follow": {
+          "offset": [0.0, 4.0, 6.0],
+          "smoothing": 0.25,
+          "bounds": {"min": [-10.0, 1.0, -10.0], "max": [10.0, 8.0, 10.0]}
         }
       }
     },
@@ -589,6 +594,12 @@ void OnInit(Entity self) {
     cc.aspect_ratio = 1.7777778f;
     cc.near_plane = 0.1f;
     cc.far_plane = 100.0f;
+    CameraFollow@ cf = camera.AddCameraFollow();
+    cf.offset = vec3(0.0f, 4.0f, 6.0f);
+    cf.smoothing = 0.25f;
+    cf.use_bounds = true;
+    cf.bounds_min = vec3(-10.0f, 1.0f, -10.0f);
+    cf.bounds_max = vec3(10.0f, 8.0f, 10.0f);
 
     Entity light = CreateNamedEntity("TestLight");
     Transform@ lt = light.AddTransform();

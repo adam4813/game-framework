@@ -165,6 +165,25 @@ struct Camera {
 // Exclusive — a camera looks at exactly one entity. Consumed by Render3DBegin and the debug renderer.
 struct LookAt {};
 
+// Relationship: `camera.add<FollowTarget>(target)` names the entity a CameraFollow camera tracks. Exclusive: a
+// camera follows exactly one entity. Any entity works, with no tag query; a camera without a target (or whose target
+// has no WorldTransform) stays where it is.
+struct FollowTarget {};
+
+// Moves its entity's Transform to `target's WorldTransform position + offset` every frame, in PreStore after
+// TransformPropagation, so the camera sees the target's position from the same frame (no one-frame lag).
+// The target is the `FollowTarget` relationship. `smoothing` is the exponential time constant in seconds
+// (0 = land on the exact offset); the approach is frame-rate independent. With `use_bounds`, the camera position is
+// clamped to the box [bounds_min, bounds_max]. Only the position is written, in world space, so the camera entity
+// should be a root (unparented). Pausable. Level JSON: `"camera_follow"` plus the `"follow_target"` ref.
+struct CameraFollow {
+	glm::vec3 offset{0.0F};
+	float smoothing{0.0F};
+	bool use_bounds{false};
+	glm::vec3 bounds_min{0.0F};
+	glm::vec3 bounds_max{0.0F};
+};
+
 // Singleton: Stardew-style occluder fade. Upright cutout quads (trees, buildings, NPCs) that cover
 // the camera's LookAt focus on screen become alpha-blended translucent so the focus (the player)
 // shows through. The focus point is taken each frame from the active camera's LookAt target — this
