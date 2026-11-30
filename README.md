@@ -241,6 +241,10 @@ Quick reference:
 - `assets/` — content shared by every Game Target (JSON configs, models, textures, sounds). A game's own
   `games/<name>/assets/` is layered over it at build time, so both resolve under the same runtime asset
   directory; `setup_game_target(<target> ROOT_ASSETS shaders config)` copies only those root folders
+- WASM shell: every Game Target uses the Framework's `tools/wasm_shell.html`, found from `cmake/GameTarget.cmake`, so it
+  works when the Framework is fetched into a game. `setup_game_target(<target> SHELL_FILE <file>)`
+  swaps in the game's own page (relative paths start at the game's folder);
+  keep a `#canvas` element and the `{{{ SCRIPT }}}` placeholder.
 - `build/` — build output (generated, git-ignored)
 - `tools/` — build and debugging utilities (e.g., Flecs scripting, CI helpers)
 - `docs/` — **[framework documentation](docs/README.md)** (start here for architecture details)
