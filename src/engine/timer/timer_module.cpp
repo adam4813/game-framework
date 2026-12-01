@@ -23,22 +23,26 @@ float Ease(const EasingType type, float t) {
 	case EasingType::EaseInOutQuad: return t < 0.5F ? 2.0F * t * t : -1.0F + (4.0F - 2.0F * t) * t;
 	case EasingType::SmoothStep: return t * t * (3.0F - 2.0F * t);
 	case EasingType::EaseInCubic: return t * t * t;
-	case EasingType::EaseOutCubic: {
+	case EasingType::EaseOutCubic:
+	{
 		const float u = 1.0F - t;
 		return 1.0F - u * u * u;
 	}
-	case EasingType::EaseInOutCubic: {
+	case EasingType::EaseInOutCubic:
+	{
 		if (t < 0.5F) return 4.0F * t * t * t;
 		const float u = -2.0F * t + 2.0F;
 		return 1.0F - u * u * u / 2.0F;
 	}
-	case EasingType::EaseOutBack: {
+	case EasingType::EaseOutBack:
+	{
 		constexpr float c1 = 1.70158F;
 		constexpr float c3 = c1 + 1.0F;
 		const float u = t - 1.0F;
 		return 1.0F + c3 * u * u * u + c1 * u * u;
 	}
-	case EasingType::EaseOutElastic: {
+	case EasingType::EaseOutElastic:
+	{
 		if (t <= 0.0F || t >= 1.0F) return t; // exact endpoints
 		constexpr float c4 = 2.0F * 3.14159265358979F / 3.0F;
 		return std::pow(2.0F, -10.0F * t) * std::sin((t * 10.0F - 0.75F) * c4) + 1.0F;
