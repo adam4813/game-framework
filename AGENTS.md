@@ -105,6 +105,12 @@ A bump can move other ports (flecs 4.1.0 → 4.2.0 drops the world's deferred mo
   git rev-parse --show-toplevel   # must end with your worktree name, not the main repo
   git rev-parse --abbrev-ref HEAD  # must equal your feature branch
   ```
+- **Create and remove an agent worktree with `tools/agent-worktree.js`, never bare `git worktree`.**
+  `node tools/agent-worktree.js add ../pinball-<slug> <branch> <base>` turns clangd's background index off in that
+  worktree. Without it, Claude Code's clangd indexes every worktree that has a build (8 GB for two). When the work is
+  pushed, run `node tools/agent-worktree.js remove ../pinball-<slug>`. It stops processes started from the worktree,
+  restarts the session's clangd to drop the worktree's index, and deletes the worktree. Both commands exit non-zero
+  when a step fails.
 
 ## Debugging and Inspection
 
