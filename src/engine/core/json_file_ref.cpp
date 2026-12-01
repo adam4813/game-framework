@@ -77,9 +77,7 @@ ResolveInPlace(json& node, const fs::path& dir, std::vector<fs::path>& open_file
 
 } // namespace
 
-fs::path FileRefIdentity(const fs::path& path) {
-	return Identity(path);
-}
+fs::path FileRefIdentity(const fs::path& path) { return Identity(path); }
 
 bool IsFileRef(const json& value) {
 	return value.is_string() && value.get_ref<const std::string&>().starts_with(kFileRefSigil);
