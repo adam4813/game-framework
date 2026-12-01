@@ -38,7 +38,7 @@ using json = nlohmann::json;
 	if (!doc) {
 		return std::nullopt;
 	}
-	return FileRefDocument{.doc = std::move(*doc), .dir = path.parent_path()};
+	return FileRefDocument{.doc = std::move(*doc), .dir = path.parent_path(), .identity = Identity(path)};
 }
 
 // Replace every reference under `node` in place. `open_files` holds the files currently being resolved, outermost
@@ -76,6 +76,8 @@ ResolveInPlace(json& node, const fs::path& dir, std::vector<fs::path>& open_file
 }
 
 } // namespace
+
+fs::path FileRefIdentity(const fs::path& path) { return Identity(path); }
 
 bool IsFileRef(const json& value) {
 	return value.is_string() && value.get_ref<const std::string&>().starts_with(kFileRefSigil);

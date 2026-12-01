@@ -1,5 +1,6 @@
 #include "level_module.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <set>
 #include <string>
@@ -39,7 +40,12 @@ constexpr std::string_view kFileRefLogTag = "Level:FileRef";
 // self-contained and portable.
 class EntityBuilder {
 public:
-	explicit EntityBuilder(const flecs::world& world) : world_(world) {}
+	// `root_file` is the level file being loaded, if any: a reference back to it is a cycle too.
+	explicit EntityBuilder(const flecs::world& world, const fs::path& root_file = {}) : world_(world) {
+		if (!root_file.empty()) {
+			open_files_.push_back(core::FileRefIdentity(root_file));
+		}
+	}
 
 	// Build an entity from `def` under `parent`. `cur_dir` is used to resolve any "@file:" references.
 	// If `def` is an "@file:" string, the referenced file is loaded and built in its own directory.
@@ -130,7 +136,18 @@ private:
 		if (!loaded) {
 			return {};
 		}
-		return Build(loaded->doc, parent, loaded->dir);
+		if (std::ranges::find(open_files_, loaded->identity) != open_files_.end()) {
+			ecs::Log(world_).error(
+				"[{}] File reference cycle: '{}' is already being loaded — skipping the reference",
+				kFileRefLogTag,
+				loaded->identity.string()
+			);
+			return {};
+		}
+		open_files_.push_back(loaded->identity);
+		const auto built = Build(loaded->doc, parent, loaded->dir);
+		open_files_.pop_back();
+		return built;
 	}
 
 	void ApplyComponents(const flecs::entity e, const json& def, const fs::path& cur_dir) const {
@@ -188,13 +205,15 @@ private:
 	std::unordered_map<std::string, flecs::entity> named_;
 	std::set<std::pair<flecs::entity_t, std::string>> sibling_names_; // (parent id, name) pairs built so far
 	std::vector<PendingRef> pending_refs_;
+	std::vector<fs::path> open_files_; // entity files being built, outermost first: a reference back to one is a cycle
 };
 
 int LoadLevelDocument(
 	const flecs::world& world,
 	const json& doc,
 	const flecs::entity parent,
-	const fs::path& base_dir
+	const fs::path& base_dir,
+	const fs::path& root_file = {}
 ) {
 	if (doc.contains("singletons")) {
 		const auto& reg = world.get<LevelRegistry>();
@@ -210,7 +229,7 @@ int LoadLevelDocument(
 
 	int count = 0;
 	if (doc.contains("entities")) {
-		EntityBuilder builder(world);
+		EntityBuilder builder(world, root_file);
 		for (const auto& def : doc.at("entities")) {
 			builder.Build(def, parent, base_dir);
 			++count;
@@ -275,7 +294,7 @@ int LoadLevel(const flecs::world& world, const std::string_view path, const flec
 		return -1;
 	}
 	const auto base_dir = fs::path{path}.lexically_normal().parent_path();
-	const int count = LoadLevelDocument(world, *doc_opt, parent, base_dir);
+	const int count = LoadLevelDocument(world, *doc_opt, parent, base_dir, fs::path{path});
 	ecs::Log(world).info("[Level] Loaded '{}' ({} top-level entities)", path, count);
 	return count;
 }
