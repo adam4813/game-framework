@@ -68,9 +68,9 @@ runs:
         [ -n "$commit" ] || { echo "no vcpkg commit: set the input or builtin-baseline in vcpkg.json" >&2; exit 1; }
         echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
-    # vcpkg-tool removed its "x-gha" backend, so run-vcpkg no longer caches built ports and every job rebuilt them
-    # (~600 s). Point vcpkg's binary cache at a fixed folder and restore it here. vcpkg reads it at configure time;
-    # run-vcpkg leaves a VCPKG_BINARY_SOURCES that is already set alone. The workflow saves the folder after its
+    # vcpkg-tool removed its "x-gha" backend, so GitHub Actions no longer caches built ports and every job rebuilt
+    # them (~600 s). Point vcpkg's binary cache at a fixed folder and restore it here. vcpkg reads
+    # VCPKG_BINARY_SOURCES at configure time. The workflow saves the folder after its
     # build with $/.github/actions/save-vcpkg-cache, only when vcpkg added archives.
     #
     # VCPKG_CACHE_KEY changes with the vcpkg commit, the manifest and the triplets. Saves append the run id, so
@@ -102,7 +102,79 @@ runs:
         echo "Restored $count vcpkg archives"
         echo "VCPKG_ARCHIVES_RESTORED=$count" >> "$GITHUB_ENV"
 
-    - name: Set up vcpkg
-      uses: lukka/run-vcpkg@v11
+    # vcpkg is set up by hand instead of with lukka/run-vcpkg. Its bootstrap downloads the vcpkg-tool binary from
+    # GitHub Releases with `curl --retry 3`, and curl only retries 408/429/5xx, so a 4xx or non-standard status from
+    # the release CDN (e.g. "curl: (22) ... error: 618") failed the job on the first try. Here the binary is cached
+    # by release tag, and a cache miss downloads it with retries on every error and checks its SHA512.
+    #
+    # The clone stays full depth: vcpkg reads older port versions (vcpkg.json "overrides") from git history.
+    - name: Clone vcpkg
+      id: vcpkg-root
+      shell: bash
+      run: |
+        root="${GITHUB_WORKSPACE}/vcpkg"
+        commit='${{ steps.vcpkg.outputs.commit }}'
+        for attempt in 1 2 3 4 5; do
+          rm -rf "$root"
+          if git clone --quiet --no-checkout https://github.com/microsoft/vcpkg.git "$root"; then break; fi
+          [ "$attempt" -lt 5 ] || exit 1
+          echo "::warning::vcpkg clone failed (attempt $attempt); retrying"
+          sleep $((attempt * 10))
+        done
+        git -C "$root" -c advice.detachedHead=false checkout --quiet "$commit"
+        tag=$(sed -n 's/^VCPKG_TOOL_RELEASE_TAG=//p' "$root/scripts/vcpkg-tool-metadata.txt")
+        [ -n "$tag" ] || { echo "no VCPKG_TOOL_RELEASE_TAG in scripts/vcpkg-tool-metadata.txt" >&2; exit 1; }
+        exe=vcpkg
+        [ "$RUNNER_OS" != Windows ] || exe=vcpkg.exe
+        echo "VCPKG_ROOT=$root" >> "$GITHUB_ENV"
+        echo "VCPKG_DISABLE_METRICS=1" >> "$GITHUB_ENV"
+        echo "root=$root" >> "$GITHUB_OUTPUT"
+        echo "exe=$exe" >> "$GITHUB_OUTPUT"
+        echo "tool-tag=$tag" >> "$GITHUB_OUTPUT"
+
+    - name: Restore vcpkg-tool binary
+      id: vcpkg-tool
+      uses: actions/cache/restore@v6
       with:
-        vcpkgGitCommitId: ${{ steps.vcpkg.outputs.commit }}
+        path: ${{ steps.vcpkg-root.outputs.root }}/${{ steps.vcpkg-root.outputs.exe }}
+        key: vcpkg-tool-${{ runner.os }}-${{ runner.arch }}-${{ steps.vcpkg-root.outputs.tool-tag }}
+
+    # Mirrors scripts/bootstrap.sh and bootstrap.ps1 at the pinned commit: the same asset names and, off Windows, the
+    # same SHA512 check (upstream checks none for vcpkg.exe).
+    - name: Download vcpkg-tool binary
+      if: steps.vcpkg-tool.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        root='${{ steps.vcpkg-root.outputs.root }}'
+        exe='${{ steps.vcpkg-root.outputs.exe }}'
+        tag='${{ steps.vcpkg-root.outputs.tool-tag }}'
+        meta="$root/scripts/vcpkg-tool-metadata.txt"
+        case "${RUNNER_OS}-${RUNNER_ARCH}" in
+          Windows-X64) asset=vcpkg.exe;         sha_var= ;;
+          Linux-X64)   asset=vcpkg-glibc;       sha_var=VCPKG_GLIBC_SHA ;;
+          Linux-ARM64) asset=vcpkg-glibc-arm64; sha_var=VCPKG_GLIBC_ARM64_SHA ;;
+          macOS-*)     asset=vcpkg-macos;       sha_var=VCPKG_MACOS_SHA ;;
+          *) echo "no vcpkg-tool asset for ${RUNNER_OS}-${RUNNER_ARCH}" >&2; exit 1 ;;
+        esac
+        curl --fail --location --show-error --silent --tlsv1.2 \
+          --retry 8 --retry-all-errors --retry-delay 5 --retry-max-time 300 \
+          --output "$root/$exe" \
+          "https://github.com/microsoft/vcpkg-tool/releases/download/$tag/$asset"
+        if [ -n "$sha_var" ]; then
+          want=$(sed -n "s/^$sha_var=//p" "$meta")
+          if command -v sha512sum >/dev/null; then hash='sha512sum'; else hash='shasum -a 512'; fi
+          got=$($hash < "$root/$exe" | cut -d' ' -f1)
+          [ "$got" = "$want" ] || { echo "vcpkg-tool $asset SHA512 mismatch: $got != $want" >&2; exit 1; }
+          chmod +x "$root/$exe"
+        fi
+
+    - name: Save vcpkg-tool binary
+      if: steps.vcpkg-tool.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ steps.vcpkg-root.outputs.root }}/${{ steps.vcpkg-root.outputs.exe }}
+        key: ${{ steps.vcpkg-tool.outputs.cache-primary-key }}
+
+    - name: Check vcpkg
+      shell: bash
+      run: '"$VCPKG_ROOT/${{ steps.vcpkg-root.outputs.exe }}" version'
