@@ -68,7 +68,7 @@ add_engine_test(translucent_pass_test
     translucent_pass_test.cpp
 )
 
-# UI Image: fit modes, atlas sub-rect and tint resolved into the draw list, under ScrollRect and Modal, and JSON
+# UI Image: fit modes, atlas sub-rect, tint, fill overlay resolved into the draw list, under ScrollRect and Modal, and JSON
 add_engine_test(ui_image_test
     ui_image_test.cpp
 )

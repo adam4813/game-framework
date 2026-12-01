@@ -50,6 +50,20 @@ ResolveImageRects(const FitMode fit, const core::Rect dest, const core::Rect sou
 	return {.src = src, .dest = dest};
 }
 
+// The part of `dest` an Image's fill overlay covers: the unfilled portion. `fill` is clamped to 0..1 (NaN counts
+// as 0). Vertical fills from the bottom up, so the overlay covers the top (1 - fill) of the height; Horizontal
+// fills from the left, so the overlay covers the right (1 - fill) of the width. Returns an empty rect (zero width
+// or height) when fully filled.
+[[nodiscard]] inline core::Rect FillOverlayRect(const FillMode mode, const core::Rect dest, const float fill) {
+	const float f = fill > 0.0F ? std::min(fill, 1.0F) : 0.0F;
+	const float unfilled = 1.0F - f;
+	if (mode == FillMode::Horizontal) {
+		const float w = dest.w * unfilled;
+		return {.x = dest.x + dest.w - w, .y = dest.y, .w = w, .h = dest.h};
+	}
+	return {.x = dest.x, .y = dest.y, .w = dest.w, .h = dest.h * unfilled};
+}
+
 // Splits a nine-slice into draw rects. `texture_size` is the whole texture in texels, `dest` the element's rect in
 // pixels. Calls `emit(ImageRects)` for each piece (up to nine when stretching; edges and center repeat into several
 // when `nine.tile` is set, the last repeat cropped). Corners keep their native size; insets larger than the texture

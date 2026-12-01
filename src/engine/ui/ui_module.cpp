@@ -43,6 +43,10 @@ UIModule::UIModule(const flecs::world& world) {
 		.member<float>("border_thickness")
 		.member<float>("roundness")
 		.member<NineSlice>("nine_slice");
+	auto fill_mode = world.component<FillMode>();
+	for (const auto& entry : kFillModeNames) {
+		fill_mode.constant(std::string{entry.name}.c_str(), entry.mode);
+	}
 	auto fit_mode = world.component<FitMode>();
 	for (const auto& entry : kFitModeNames) {
 		fit_mode.constant(std::string{entry.name}.c_str(), entry.mode);
@@ -51,7 +55,10 @@ UIModule::UIModule(const flecs::world& world) {
 		.member<int>("texture")
 		.member<FitMode>("fit")
 		.member<core::Rect>("source")
-		.member<core::Rgba>("tint");
+		.member<core::Rgba>("tint")
+		.member<float>("fill")
+		.member<FillMode>("fill_mode")
+		.member<core::Rgba>("overlay_color");
 	world.component<TextAlign>()
 		.constant("Left", TextAlign::Left)
 		.constant("Center", TextAlign::Center)
@@ -228,6 +235,13 @@ UIModule::UIModule(const flecs::world& world) {
 		for (const auto& entry : kFitModeNames) {
 			fit_constants.push_back(
 				{.name = "FitMode_" + std::string{entry.name},
+				 .type = scripting::ScriptValueType::MakeInt(),
+				 .value_str = std::to_string(static_cast<int>(entry.mode))}
+			);
+		}
+		for (const auto& entry : kFillModeNames) {
+			fit_constants.push_back(
+				{.name = "FillMode_" + std::string{entry.name},
 				 .type = scripting::ScriptValueType::MakeInt(),
 				 .value_str = std::to_string(static_cast<int>(entry.mode))}
 			);

@@ -262,6 +262,12 @@ void EmitElement(
 		const auto [src, dest] =
 			ResolveImageRects(image->fit, r, image->source, platform->TextureSize(image->texture));
 		list.PushTexturedRect(image->texture, dest, src, image->tint);
+		if (image->fill < 1.0F || std::isnan(image->fill)) {
+			const core::Rect overlay = FillOverlayRect(image->fill_mode, dest, image->fill);
+			if (overlay.w > 0.0F && overlay.h > 0.0F) {
+				list.PushRect(overlay, image->overlay_color);
+			}
+		}
 	}
 
 	if (const auto* slider = entity.try_get<Slider>()) {

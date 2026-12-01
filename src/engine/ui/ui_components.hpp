@@ -88,15 +88,38 @@ inline constexpr std::array<FitModeName, 4> kFitModeNames{{
 	{.json = "tile", .name = "Tile", .mode = FitMode::Tile},
 }};
 
+// Which way an Image's fill overlay runs. The fill grows from the bottom (Vertical) or the left (Horizontal), and the
+// overlay covers the unfilled remainder. Keeps the default `int` underlying type: reflected enums are serialized as 4
+// bytes.
+enum class FillMode { Vertical, Horizontal };
+
+// The one name table for FillMode: `json` is the level-JSON spelling, `name` the reflected constant and script
+// constant suffix (FillMode_<name>). Add a new FillMode here too.
+struct FillModeName {
+	std::string_view json;
+	std::string_view name;
+	FillMode mode;
+};
+inline constexpr std::array<FillModeName, 2> kFillModeNames{{
+	{.json = "vertical", .name = "Vertical", .mode = FillMode::Vertical},
+	{.json = "horizontal", .name = "Horizontal", .mode = FillMode::Horizontal},
+}};
+
 // A texture drawn into the element's UIRect: an icon, a crosshair, a portrait. `source` selects a
 // sub-rectangle of the texture in texels (an atlas cell); a zero width or height means the whole
 // texture. `tint` multiplies the texels (white leaves them unchanged). An Image with no texture
 // (`texture` < 0) draws nothing. Combine with a Panel on the same entity for a backdrop.
+// `fill` (0..1, clamped) is the visible portion for a cooldown or progress mask: `overlay_color` is drawn over the
+// unfilled remainder, growing from the bottom (Vertical) or left (Horizontal). The default 1 draws no overlay. Bind
+// `fill` to a data point (blackboard key or reflected field such as timer::Cooldown.progress) like a ProgressBar.
 struct Image {
 	int texture{-1}; // texture handle (from LoadTexture); -1 = nothing drawn
 	FitMode fit{FitMode::Stretch};
 	core::Rect source{};
 	core::Rgba tint{.r = 255, .g = 255, .b = 255, .a = 255};
+	float fill{1.0F};
+	FillMode fill_mode{FillMode::Vertical};
+	core::Rgba overlay_color{.r = 0, .g = 0, .b = 0, .a = 160};
 };
 
 // Horizontal text placement of a Label within its UIRect.

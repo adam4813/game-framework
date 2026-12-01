@@ -83,7 +83,7 @@ Legend:
 | Component  | Meta fields                                           | Status | Notes                     |
 |------------|-------------------------------------------------------|--------|---------------------------|
 | `Timer`    | remaining, duration, repeat, expired                  | ✅     |                           |
-| `Cooldown` | remaining, duration                                   | ✅     |                           |
+| `Cooldown` | remaining, duration, progress                         | ✅     |                           |
 | `Tween`    | elapsed, duration, from, to, easing(int), value, done | ✅     | EasingType exposed as int |
 
 ---
@@ -173,7 +173,7 @@ reflected fields are compared.
 | `Button`      | label(string), font_size, normal/hover/pressed/border/text colors(Rgba), roundness, nine_slice(NineSlice), icon(Image), icon_placement, hovered, pressed, clicked       | ✅     | `hovered`/`pressed`/`clicked` runtime; default-match            |
 | `ProgressBar` | value, min, max, fill_color/track_color/border_color(Rgba), border_thickness, roundness, nine_slice(NineSlice)                                                      | ✅     |                                                                 |
 | `Spinner`     | color(Rgba), radius, dot_radius, dots(int), speed, phase                                                                                        | ✅     | `phase` runtime; default-match (no systems run)                 |
-| `Image`       | texture(int), fit(FitMode), source(Rect), tint(Rgba)                                                                                            | ✅     | `texture` left -1 (no file loads headless); `fit` via `FitMode_*` |
+| `Image`       | texture(int), fit(FitMode), source(Rect), tint(Rgba), fill(float), fill_mode(FillMode), overlay_color(Rgba)                                                                                            | ✅     | `texture` left -1 (no file loads headless); `fit` via `FitMode_*` |
 | `Stack`       | direction(StackDirection), spacing, padding, stretch                                                                                            | ✅     | Scripts name `direction` with `StackDirection_*`                |
 | `UIAnchor`    | anchor(vec2), pivot(vec2), offset(vec2)                                                                                                         | ✅     | `pivot` default -1 (= anchor)                                   |
 | `ScrollRect`  | scroll(vec2), content_size(vec2), vertical, horizontal, scrollbar_thickness, wheel_speed, track_color/thumb_color(Rgba), dragging_v, dragging_h | ✅     | `scroll`/`content_size`/`dragging_*` runtime; default-match     |
