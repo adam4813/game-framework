@@ -207,6 +207,11 @@ add_engine_test(collision_mask_test
     collision_mask_test.cpp
 )
 
+# Contact events from Jolt's job threads: hundreds of bodies landing together, every event intact and in pair order
+add_engine_test(contact_events_test
+    contact_events_test.cpp
+)
+
 # UIAnchor: anchored placement against the parent rect or canvas, pivot default, offset sign, Stack interplay
 add_engine_test(ui_anchor_test
     ui_anchor_test.cpp
