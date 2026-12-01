@@ -27,6 +27,7 @@ constexpr float kNormalLength = 0.8F;
 constexpr core::Rgba kRayHitColor{.r = 80, .g = 230, .b = 100, .a = 255};
 constexpr core::Rgba kRayMissColor{.r = 240, .g = 220, .b = 60, .a = 255};
 constexpr core::Rgba kNormalColor{.r = 80, .g = 220, .b = 240, .a = 255};
+constexpr core::Rgba kSweptSphereColor{.r = 240, .g = 140, .b = 60, .a = 255};
 
 glm::vec3 AimDirection(const float angleDeg) {
 	const float radians = glm::radians(angleDeg);
@@ -41,6 +42,8 @@ void RaycastScene::RegisterComponents(const flecs::world& world) {
 		.member<float>("angle_deg")
 		.member<bool>("skip_characters")
 		.member<float>("max_distance")
+		.member<bool>("sphere_cast")
+		.member<float>("sphere_radius")
 		.member<bool>("hit")
 		.member<uint64_t>("hit_entity")
 		.member<std::string>("hit_name")
@@ -67,6 +70,14 @@ void RaycastScene::Load(flecs::world& world) {
 				  .set<render::Material>(
 					  {.color = {.r = 255, .g = 60, .b = 60, .a = 255}, .cast_shadow = false, .unlit = true}
 				  );
+	// A unit sphere, scaled to the cast's radius where it stopped, and to nothing when there's none to show.
+	sweptSphere_ = world.entity("SphereCastShape")
+					   .child_of(sceneRoot_)
+					   .set<spatial::Transform>({.scale = glm::vec3{0.0F}})
+					   .set<render::SpherePrimitive>({.radius = 1.0F})
+					   .set<render::Material>(
+						   {.color = kSweptSphereColor, .wireframe = true, .cast_shadow = false, .unlit = true}
+					   );
 }
 
 void RaycastScene::HandleInput(const flecs::world& world, const input::InputState& input) {
@@ -77,6 +88,7 @@ void RaycastScene::HandleInput(const flecs::world& world, const input::InputStat
 	auto& demo = world.get_mut<RaycastDemo>();
 	if (input.keys[input::KeyCode::Space].pressed) demo.sweep = !demo.sweep;
 	if (input.keys[input::KeyCode::L].pressed) demo.skip_characters = !demo.skip_characters;
+	if (input.keys[input::KeyCode::C].pressed) demo.sphere_cast = !demo.sphere_cast;
 }
 
 void RaycastScene::Tick(const flecs::world& world, const float deltaTime) {
@@ -95,7 +107,8 @@ void RaycastScene::Tick(const flecs::world& world, const float deltaTime) {
 	if (demo.skip_characters) {
 		filter.layer_mask &= ~physics::LayerBit(physics::CollisionLayer::Player);
 	}
-	const auto result = physics::Raycast(world, ray, filter);
+	const auto result = demo.sphere_cast ? physics::SphereCast(world, ray, demo.sphere_radius, filter)
+										 : physics::Raycast(world, ray, filter);
 
 	demo.hit = result.has_value();
 	demo.hit_entity = result ? result->entity : 0;
@@ -109,13 +122,22 @@ void RaycastScene::Tick(const flecs::world& world, const float deltaTime) {
 		marker_.set<spatial::Transform>({.position = demo.hit_point, .scale = glm::vec3{result ? 1.0F : 0.0F}});
 	}
 
-	if (!world.has<render::LineQueue>()) return;
-	auto& lines = world.get_mut<render::LineQueue>().lines;
+	// The line runs along the ray, or the sphere's center path, to where it stopped. A sphere's contact is off that
+	// line, so its normal starts at the contact point (the marker), not at the line's end.
 	const float reach = result ? result->distance : demo.max_distance;
 	const glm::vec3 end = ray.origin + ray.direction * reach;
+	if (sweptSphere_ && sweptSphere_.is_alive()) {
+		const float scale = demo.sphere_cast ? demo.sphere_radius : 0.0F;
+		sweptSphere_.set<spatial::Transform>({.position = end, .scale = glm::vec3{scale}});
+	}
+
+	if (!world.has<render::LineQueue>()) return;
+	auto& lines = world.get_mut<render::LineQueue>().lines;
 	lines.push_back({.from = ray.origin, .to = end, .color = result ? kRayHitColor : kRayMissColor});
 	if (result) {
-		lines.push_back({.from = end, .to = end + result->normal * kNormalLength, .color = kNormalColor});
+		lines.push_back(
+			{.from = result->hit_point, .to = result->hit_point + result->normal * kNormalLength, .color = kNormalColor}
+		);
 	}
 }
 
@@ -134,7 +156,8 @@ void RaycastScene::DrawUI(const flecs::world& world, const input::InputState&) {
 	platform->DrawText(status, 16.0F, 14.0F, 20.0F, core::colors::Title);
 	platform->DrawText(
 		std::format(
-			"Angle {:.1f}   sweep {}   characters {}",
+			"{}   angle {:.1f}   sweep {}   characters {}",
+			demo.sphere_cast ? std::format("Sphere cast (radius {:.2f})", demo.sphere_radius) : std::string{"Ray"},
 			demo.angle_deg,
 			demo.sweep ? "on" : "off",
 			demo.skip_characters ? "filtered out" : "hit"
@@ -145,7 +168,7 @@ void RaycastScene::DrawUI(const flecs::world& world, const input::InputState&) {
 		core::colors::Title
 	);
 	platform->DrawText(
-		"Space: pause the sweep   L: filter out characters (Player layer)   Esc: back",
+		"Space: pause the sweep   L: filter out characters (Player layer)   C: ray / sphere cast   Esc: back",
 		16.0F,
 		66.0F,
 		16.0F,
@@ -159,6 +182,7 @@ void RaycastScene::Unload(flecs::world& world) {
 		sceneRoot_ = flecs::entity{};
 	}
 	marker_ = flecs::entity{};
+	sweptSphere_ = flecs::entity{};
 	if (world.has<render::AmbientLight>()) {
 		world.remove<render::AmbientLight>();
 	}
