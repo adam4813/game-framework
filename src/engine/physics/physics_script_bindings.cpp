@@ -1,13 +1,16 @@
 #include "physics_script_bindings.hpp"
 
 #include <array>
+#include <initializer_list>
 #include <new>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include "engine/scripting/scripting.hpp"
 #include "physics_queries.hpp"
@@ -47,33 +50,157 @@ ScriptRaycastHit ToScriptHit(const flecs::world& world, const RaycastResult& res
 	};
 }
 
-// Runs `query` with the arguments Raycast and RaycastAll share: (origin, direction, max_distance, filter).
-template<typename Query>
-auto RunQuery(const ScriptCallContext& ctx, const flecs::world& world, Query query) {
-	const Ray ray{
-		.origin = *static_cast<const glm::vec3*>(ctx.GetArgObject(0)),
-		.direction = *static_cast<const glm::vec3*>(ctx.GetArgObject(1)),
-		.max_distance = ctx.GetArgFloat(2)
-	};
-	const auto& script_filter = *static_cast<const ScriptRaycastFilter*>(ctx.GetArgObject(3));
-	const std::array ignore{script_filter.ignore.GetEntity().id()};
-	const RaycastFilter filter{
+const glm::vec3& Vec3Arg(const ScriptCallContext& ctx, const int index) {
+	return *static_cast<const glm::vec3*>(ctx.GetArgObject(index));
+}
+
+// The ray argument the casts share: (origin, direction, max_distance) as arguments 0-2.
+Ray RayArgs(const ScriptCallContext& ctx) {
+	return {.origin = Vec3Arg(ctx, 0), .direction = Vec3Arg(ctx, 1), .max_distance = ctx.GetArgFloat(2)};
+}
+
+// The filter argument at `index`. Its ignored entity lives in `ignore`, which must outlive the returned filter.
+RaycastFilter FilterArg(const ScriptCallContext& ctx, const int index, std::array<flecs::entity_t, 1>& ignore) {
+	const auto& script_filter = *static_cast<const ScriptRaycastFilter*>(ctx.GetArgObject(index));
+	ignore[0] = script_filter.ignore.GetEntity().id();
+	return {
 		.layer_mask = script_filter.layer_mask,
 		.ignore = ignore[0] != 0 ? std::span<const flecs::entity_t>{ignore} : std::span<const flecs::entity_t>{}
 	};
-	return query(world, ray, filter);
 }
 
-std::vector<ScriptMethodParam> QueryParams(const flecs::world& world) {
-	const auto vec3 = ScriptValueType::MakeObject(world.component<glm::vec3>());
+// Hands a closest-hit query's result to the script.
+void ReturnHit(ScriptCallContext& ctx, const flecs::world& world, const std::optional<RaycastResult>& hit) {
+	new (ctx.GetReturnObjectLocation()) ScriptRaycastHit{hit ? ToScriptHit(world, *hit) : ScriptRaycastHit{}};
+}
+
+// Hands an overlap's entities to the script as an array<Entity>.
+void ReturnEntities(ScriptCallContext& ctx, const flecs::world& world, const std::vector<flecs::entity_t>& ids) {
+	std::vector<ScriptEntityRef> entities;
+	entities.reserve(ids.size());
+	for (const flecs::entity_t id : ids) {
+		entities.emplace_back(world.entity(id));
+	}
+	ctx.SetReturnArray(world.component<ScriptEntityRef>().id(), entities.data(), entities.size());
+}
+
+ScriptMethodParam Vec3Param(const flecs::world& world, const char* name) {
+	return {.type = ScriptValueType::MakeObject(world.component<glm::vec3>()), .by_reference = true, .name = name};
+}
+
+ScriptMethodParam FloatParam(const char* name) {
+	return {.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = name};
+}
+
+ScriptMethodParam FilterParam(const flecs::world& world) {
 	return {
-		{.type = vec3, .by_reference = true, .name = "origin"},
-		{.type = vec3, .by_reference = true, .name = "direction"},
-		{.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "max_distance"},
-		{.type = ScriptValueType::MakeObject(world.component<ScriptRaycastFilter>()),
-		 .by_reference = true,
-		 .name = "filter"},
+		.type = ScriptValueType::MakeObject(world.component<ScriptRaycastFilter>()),
+		.by_reference = true,
+		.name = "filter"
 	};
+}
+
+// (origin, direction, max_distance, <sizes...>, filter): the casts' parameters.
+std::vector<ScriptMethodParam>
+CastParams(const flecs::world& world, const std::initializer_list<const char*> sizes = {}) {
+	std::vector<ScriptMethodParam> params{
+		Vec3Param(world, "origin"),
+		Vec3Param(world, "direction"),
+		FloatParam("max_distance")
+	};
+	for (const char* size : sizes) {
+		params.push_back(FloatParam(size));
+	}
+	params.push_back(FilterParam(world));
+	return params;
+}
+
+void RegisterCasts(const flecs::world& world) {
+	const auto hit_type = ScriptValueType::MakeObject(world.component<ScriptRaycastHit>());
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		{.name = "Raycast", .return_type = hit_type, .params = CastParams(world)},
+		[](ScriptCallContext& ctx, const flecs::world& w) {
+			std::array<flecs::entity_t, 1> ignore{};
+			ReturnHit(ctx, w, Raycast(w, RayArgs(ctx), FilterArg(ctx, 3, ignore)));
+		}
+	);
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		{.name = "RaycastAll",
+		 .return_type = ScriptValueType::MakeArray(world.component<ScriptRaycastHit>()),
+		 .params = CastParams(world)},
+		[](ScriptCallContext& ctx, const flecs::world& w) {
+			std::array<flecs::entity_t, 1> ignore{};
+			const auto results = RaycastAll(w, RayArgs(ctx), FilterArg(ctx, 3, ignore));
+			std::vector<ScriptRaycastHit> hits;
+			hits.reserve(results.size());
+			for (const RaycastResult& result : results) {
+				hits.push_back(ToScriptHit(w, result));
+			}
+			ctx.SetReturnArray(w.component<ScriptRaycastHit>().id(), hits.data(), hits.size());
+		}
+	);
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		{.name = "SphereCast", .return_type = hit_type, .params = CastParams(world, {"radius"})},
+		[](ScriptCallContext& ctx, const flecs::world& w) {
+			std::array<flecs::entity_t, 1> ignore{};
+			ReturnHit(ctx, w, SphereCast(w, RayArgs(ctx), ctx.GetArgFloat(3), FilterArg(ctx, 4, ignore)));
+		}
+	);
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		{.name = "CapsuleCast", .return_type = hit_type, .params = CastParams(world, {"radius", "height"})},
+		[](ScriptCallContext& ctx, const flecs::world& w) {
+			std::array<flecs::entity_t, 1> ignore{};
+			const auto hit =
+				CapsuleCast(w, RayArgs(ctx), ctx.GetArgFloat(3), ctx.GetArgFloat(4), FilterArg(ctx, 5, ignore));
+			ReturnHit(ctx, w, hit);
+		}
+	);
+}
+
+void RegisterOverlaps(const flecs::world& world) {
+	const auto entities_type = ScriptValueType::MakeArray(world.component<ScriptEntityRef>());
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		{.name = "OverlapSphere",
+		 .return_type = entities_type,
+		 .params = {Vec3Param(world, "center"), FloatParam("radius"), FilterParam(world)}},
+		[](ScriptCallContext& ctx, const flecs::world& w) {
+			std::array<flecs::entity_t, 1> ignore{};
+			ReturnEntities(ctx, w, OverlapSphere(w, Vec3Arg(ctx, 0), ctx.GetArgFloat(1), FilterArg(ctx, 2, ignore)));
+		}
+	);
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		{.name = "OverlapCapsule",
+		 .return_type = entities_type,
+		 .params = {Vec3Param(world, "center"), FloatParam("radius"), FloatParam("height"), FilterParam(world)}},
+		[](ScriptCallContext& ctx, const flecs::world& w) {
+			std::array<flecs::entity_t, 1> ignore{};
+			const auto ids =
+				OverlapCapsule(w, Vec3Arg(ctx, 0), ctx.GetArgFloat(1), ctx.GetArgFloat(2), FilterArg(ctx, 3, ignore));
+			ReturnEntities(ctx, w, ids);
+		}
+	);
+	// Axis-aligned: scripts have no quaternion type to turn the box with.
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		{.name = "OverlapBox",
+		 .return_type = entities_type,
+		 .params = {Vec3Param(world, "center"), Vec3Param(world, "half_extents"), FilterParam(world)}},
+		[](ScriptCallContext& ctx, const flecs::world& w) {
+			std::array<flecs::entity_t, 1> ignore{};
+			const glm::quat identity{1.0F, 0.0F, 0.0F, 0.0F};
+			ReturnEntities(
+				ctx,
+				w,
+				OverlapBox(w, Vec3Arg(ctx, 0), Vec3Arg(ctx, 1), identity, FilterArg(ctx, 2, ignore))
+			);
+		}
+	);
 }
 
 void RegisterLayerConstants(const flecs::world& world) {
@@ -105,32 +232,8 @@ void RegisterPhysicsScriptBindings(const flecs::world& world) {
 	scripting::RegisterValueTypeForScripts(world, world.component<ScriptRaycastHit>());
 	scripting::RegisterValueTypeForScripts(world, world.component<ScriptRaycastFilter>());
 
-	scripting::RegisterGlobalFunctionForScripts(
-		world,
-		{.name = "Raycast",
-		 .return_type = ScriptValueType::MakeObject(world.component<ScriptRaycastHit>()),
-		 .params = QueryParams(world)},
-		[](ScriptCallContext& ctx, const flecs::world& w) {
-			const auto hit = RunQuery(ctx, w, [](const auto&... args) { return Raycast(args...); });
-			new (ctx.GetReturnObjectLocation()) ScriptRaycastHit{hit ? ToScriptHit(w, *hit) : ScriptRaycastHit{}};
-		}
-	);
-	scripting::RegisterGlobalFunctionForScripts(
-		world,
-		{.name = "RaycastAll",
-		 .return_type = ScriptValueType::MakeArray(world.component<ScriptRaycastHit>()),
-		 .params = QueryParams(world)},
-		[](ScriptCallContext& ctx, const flecs::world& w) {
-			const auto results = RunQuery(ctx, w, [](const auto&... args) { return RaycastAll(args...); });
-			std::vector<ScriptRaycastHit> hits;
-			hits.reserve(results.size());
-			for (const RaycastResult& result : results) {
-				hits.push_back(ToScriptHit(w, result));
-			}
-			ctx.SetReturnArray(w.component<ScriptRaycastHit>().id(), hits.data(), hits.size());
-		}
-	);
-
+	RegisterCasts(world);
+	RegisterOverlaps(world);
 	RegisterLayerConstants(world);
 }
 

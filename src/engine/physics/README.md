@@ -9,7 +9,8 @@ Concise Jolt Physics integration with Flecs ECS using standard C++ headers/sourc
   engine's prefixed cgltf copy (`engine/platform/cgltf_prefixed.hpp`)
 - **physics_components.hpp** — ECS components (RigidBody, CollisionShape, PhysicsVelocity, etc.)
 - **physics_module.hpp/cpp** — Flecs system registration, ECS integration, and physics-world setup
-- **physics_queries.hpp/cpp** — `Raycast` and `RaycastAll` (see Queries); no Jolt types in the API
+- **physics_queries.hpp/cpp** — `Raycast`, `RaycastAll`, the shape casts and the overlaps (see Queries); no Jolt
+  types in the API
 - **physics_script_bindings.hpp/cpp** — the queries' AngelScript bindings and `Layer_*` constants
 - **jolt/jolt_backend.hpp/cpp** — Low-level Jolt API wrapper (physics shape/body creation, stepping, queries)
 - **jolt/jolt_module.hpp/cpp** — Jolt-specific Flecs systems (sync, step, collision events)
@@ -310,7 +311,7 @@ Jolt is multi-threaded inside its step; everything the ECS does with it is singl
   before `PhysicsSystem::Update`.
 
 Keep it that way. The backend's body bookkeeping, mask table, temp allocator and recorded debug rays take no lock, so
-a `.multi_threaded()` system must not call into physics: not the queries (`Raycast`, `RaycastAll`), not
+a `.multi_threaded()` system must not call into physics: not the queries (raycasts, shape casts, overlaps), not
 `RestoreCharacter` / `StepCharacterTick`. Setting a physics component from one is fine, since the command merges, and
 fires the observer, on the main thread. Gather what a worker needs in a main-thread system first.
 
@@ -370,11 +371,40 @@ for (const RaycastResult& hit : RaycastAll(world, aim, {.layer_mask = LayerBit(C
 - **`RaycastFilter`**: `layer_mask` (`LayerBit`s, default every layer but `Trigger`, i.e. `kDefaultRaycastMask`) and
   `ignore`, a span of entities to pass through. Nothing is ignored implicitly, not even the caller.
 - **Timing:** a query sees the bodies as of the last finished Tick, with no interpolation (a body teleported since,
-  by setting its `Transform`, is seen where it was moved). Call it from any system or from outside `progress()`; a
-  query made while `PhysicsStep` steps the world logs an error and hits nothing.
+  by setting its `Transform`, is seen where it was moved). Call it from any main-thread system or from outside
+  `progress()`, never from a `.multi_threaded()` one (see **Threading**); a query made while `PhysicsStep` steps the
+  world logs an error and hits nothing.
 - A world without physics hits nothing.
 
-Scripts call the same queries (`Raycast`, `RaycastAll`); see `docs/script-api-reference.md`.
+### Shape casts and overlaps
+
+The same header sweeps or places a shape instead of a ray. Every one takes the same `RaycastFilter`.
+
+```cpp
+// Would a 0.4 m ball get through? Where does it stop?
+if (const auto hit = SphereCast(world, aim, 0.4F, filter)) { /* same RaycastResult as Raycast */ }
+const auto blocked = CapsuleCast(world, aim, /*radius*/ 0.3F, /*height*/ 1.2F, filter);
+
+// What does a blast, a melee swing or a trigger zone reach?
+for (const flecs::entity_t e : OverlapSphere(world, blast_center, 3.0F, filter)) { ... }
+OverlapCapsule(world, center, 0.3F, 1.2F, filter);
+OverlapBox(world, center, half_extents, rotation, filter);
+```
+
+- **`SphereCast` / `CapsuleCast`** return the first body the swept shape touches, or `std::nullopt`, as a
+  `RaycastResult`: `distance` is how far the shape's center traveled along the ray, `hit_point` the contact point (off
+  the ray, on the shape's surface), and `normal` the hit surface's normal there. A shape that starts touching a body
+  hits it at distance 0, with the normal pointing out of the body the shortest way.
+- **`OverlapSphere` / `OverlapCapsule` / `OverlapBox`** return every entity whose body touches the shape, once each,
+  sorted by entity id (so the order doesn't change between runs). Touching counts. A shape inside a mesh collider, or
+  behind its triangles, overlaps it.
+- **Capsules are upright** (axis along world Y), and `height` is the cylinder part, as in `CollisionShape.capsule_height`,
+  so a query capsule matches a character's. Only `OverlapBox` takes a rotation.
+- A degenerate ray, or a radius, height or half extent `<= 0`, hits and overlaps nothing.
+- They hit character inner bodies (not characters without one), as rays do, and aren't drawn by debug drawing.
+
+Scripts call the same queries (`Raycast`, `RaycastAll`, `SphereCast`, `CapsuleCast`, `OverlapSphere`, `OverlapCapsule`,
+`OverlapBox`, the last axis-aligned); see `docs/script-api-reference.md`.
 
 ## Debug drawing
 

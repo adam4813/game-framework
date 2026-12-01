@@ -157,12 +157,19 @@ add_engine_test(physics_raycast_test
     physics_raycast_test.cpp
 )
 
+# Shape queries: sphere and capsule casts (nearest hit, radius, height, start inside), sphere/capsule/box overlaps,
+# layer masks, ignore lists, degenerate shapes, character inner bodies
+add_engine_test(physics_shape_query_test
+    physics_shape_query_test.cpp
+)
+
 # Raycast debug drawing: a hit's ray, hit marker and normal, a miss, RaycastAll's hits, persistence, disabled
 add_engine_test(physics_ray_debug_test
     physics_ray_debug_test.cpp
 )
 
-# Raycast script bindings, headless: Raycast, RaycastFilter (ignore, layer mask) and RaycastAll's array of hits
+# Physics query script bindings, headless: Raycast, RaycastFilter (ignore, layer mask), RaycastAll's array of hits,
+# SphereCast / CapsuleCast and the Overlap* arrays of entities
 add_engine_test(raycast_script_test
     raycast_script_test.cpp
 )
