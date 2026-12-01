@@ -18,6 +18,11 @@ add_engine_test(synth_trigger_test
     synth_trigger_test.cpp
 )
 
+# timer::Ease: endpoints, monotonicity, overshoot, and a Tween using the new curves
+add_engine_test(timer_easing_test
+    timer_easing_test.cpp
+)
+
 # Orthographic/perspective camera projection matrix (no GPU required)
 add_engine_test(camera_projection_test
     camera_projection_test.cpp

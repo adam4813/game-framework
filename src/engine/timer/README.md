@@ -37,6 +37,7 @@ entity.set<engine::timer::Tween>({
     .to       = 1.0F,
     .easing   = engine::timer::EasingType::EaseOutQuad,
 });
+// Evaluate a curve without a world (UI animation, scripts): engine::timer::Ease(EasingType::SmoothStep, t)
 // Read tween.value each frame; tween.done is true when elapsed >= duration.
 ```
 
@@ -50,3 +51,10 @@ All three systems use `.each()`, run in `flecs::OnUpdate`, carry `.add<engine::e
 | `TimerAdvance`    | `Timer`    | Decrements `remaining`; sets `expired = true` at zero; resets if `repeat`. |
 | `CooldownAdvance` | `Cooldown` | Decrements `remaining`, clamped to zero.                                   |
 | `TweenAdvance`    | `Tween`    | Advances `elapsed`, applies easing, writes `value`; sets `done` at end.    |
+
+## Easing curves
+
+`EasingType`: `Linear`, `EaseInQuad`, `EaseOutQuad`, `EaseInOutQuad`, `SmoothStep`, `EaseInCubic`, `EaseOutCubic`,
+`EaseInOutCubic`, `EaseOutBack`, `EaseOutElastic`. Each maps 0 to 0 and 1 to 1. `EaseOutBack` and `EaseOutElastic`
+**overshoot** 1 before settling, so `Tween.value` can pass `to`; the rest are monotonic. `Ease(type, t)` clamps `t` to
+[0, 1] and is pure. The enum is reflected (Remote API) and scripts get `Easing_<Name>` constants.
