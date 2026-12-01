@@ -291,6 +291,33 @@ list first, so a Frame that ran no Tick leaves it empty.
 - **Threads:** Jolt reports contacts from its job threads, several at once, so the backend records them under a lock.
   `JoltBackend::TakeCollisionEvents` takes the same lock and may run at any time, during a step or not.
 
+## Threading
+
+Jolt is multi-threaded inside its step; everything the ECS does with it is single-threaded. The two never overlap:
+
+- **Jolt's job threads.** Each backend owns a `JobSystemThreadPool` of `hardware_concurrency() - 1` threads (at least
+  1). They work only inside `PhysicsSystem::Update`, which `PhysicsStep` calls once per Tick and which returns when
+  the step is done. Jolt calls the contact listener and its contact validation (the mask rule) from them, several at
+  once. Those callbacks only read the per-body layer and mask table, which the main thread writes between steps, and
+  record collision events under the backend's lock (see **Collision events**).
+- **The main thread.** Every Flecs system and observer that touches `JoltBackend` runs here: the FixedStep simulation
+  systems (`PhysicsApplyForces`, `PhysicsApplyImpulses`, `PhysicsApplyVelocityOverrides`, `CharacterTeleport`,
+  `PhysicsStep`, `PhysicsSyncFromBackend`, `CharacterSyncFromBackend`), the per-Frame ones (`PhysicsSyncToBackend`,
+  `PhysicsCollisionEvents`, the debug drawing) and the body and character observers that add, change and remove them.
+  None is `.multi_threaded()`, so Flecs runs them on the main thread even in a world with `set_threads(n)`, and an
+  observer fires where its command merges, which is the main thread too. The character update
+  (`CharacterVirtual::ExtendedUpdate`, and so the character contact listener) runs here as well, inside `PhysicsStep`
+  before `PhysicsSystem::Update`.
+
+Keep it that way. The backend's body bookkeeping, mask table, temp allocator and recorded debug rays take no lock, so
+a `.multi_threaded()` system must not call into physics: not the queries (`Raycast`, `RaycastAll`), not
+`RestoreCharacter` / `StepCharacterTick`. Setting a physics component from one is fine, since the command merges, and
+fires the observer, on the main thread. Gather what a worker needs in a main-thread system first.
+
+`set_threads(n)` with `n > 1` gives the world several stages, so a component first reached inside a system asserts
+(`INVALID_WHILE_READONLY`). That comes from the game's `set_threads` call, not from physics: pre-register components
+(`CODING_STANDARDS.md`, "Registration and reflection").
+
 ## Changes made by a system earlier in the Tick
 
 Inside `progress()` a system's commands are deferred. A `set` of a component the entity already has lands in place at

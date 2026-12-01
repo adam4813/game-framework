@@ -104,6 +104,11 @@ JoltModule::JoltModule(const flecs::world& world) {
 
 	// The simulation systems below are FixedStep: each runs once per Tick, in phase order, with the fixed dt (see
 	// engine/fixed_step/README.md). Pause stops the whole fixed step, so they don't carry Pausable.
+	//
+	// Threading: every system and observer in this module runs on the main thread. None is .multi_threaded(), and
+	// none may become one: JoltBackend's bookkeeping takes no lock. Jolt's own job threads run only inside
+	// PhysicsSystem::Update (PhysicsStep), where they call the contact listeners, which lock what they share. See the
+	// physics README, "Threading".
 
 	// === SYSTEM: Apply forces each Tick ===
 	// Runs once per entity that has PhysicsForce
@@ -251,7 +256,8 @@ JoltModule::JoltModule(const flecs::world& world) {
 	auto characters = world.query_builder<CharacterMove*, const Gravity*>().with<CharacterBody>().build();
 
 	// === SYSTEM: Step physics simulation ===
-	// Steps the characters and then the world exactly once per Tick, by the fixed dt.
+	// Steps the characters and then the world exactly once per Tick, by the fixed dt. The characters step on this (the
+	// main) thread; StepSimulation hands the world step to Jolt's job threads and returns once they finish.
 	// It steps through its own queries, which the pipeline can't see, so the read<>() terms below declare what they
 	// read. They match nothing; they make the pipeline merge before this step when an earlier system of the Tick
 	// declares a write<>() of one of these, so a component added or removed then reaches this Tick's step.
