@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 
 namespace engine::scripting {
 
@@ -17,6 +19,76 @@ enum class ScriptTickPhase : uint8_t {
 
 // Forward declare so ScriptComponent can hold a pointer without pulling in backend headers.
 class IScriptInstance;
+
+// Owns nothing, but keeps a script instance from being shared or leaked by ScriptComponent's value semantics.
+//
+// Flecs copy- or move-assigns a new ScriptComponent over a live one on `set`, before its OnSet observer runs, so the
+// observer can no longer see the old instance. Assigning onto a slot therefore parks the displaced instance as
+// `retired`, which the observer tears down. Copying a slot never copies the instance: a copy starts empty, so two
+// components never dispatch to, or destroy, one instance.
+class ScriptInstanceSlot {
+public:
+	ScriptInstanceSlot() = default;
+	ScriptInstanceSlot(const ScriptInstanceSlot&) noexcept {}
+	ScriptInstanceSlot(ScriptInstanceSlot&& other) noexcept
+		: current_(std::exchange(other.current_, nullptr))
+		, retired_(std::exchange(other.retired_, nullptr))
+		, current_runs_destroy_(std::exchange(other.current_runs_destroy_, false))
+		, retired_runs_destroy_(std::exchange(other.retired_runs_destroy_, false)) {}
+	ScriptInstanceSlot& operator=(const ScriptInstanceSlot& other) {
+		if (this != &other) {
+			Retire();
+		}
+		return *this;
+	}
+	ScriptInstanceSlot& operator=(ScriptInstanceSlot&& other) noexcept {
+		if (this != &other) {
+			Retire();
+			current_ = std::exchange(other.current_, nullptr);
+			current_runs_destroy_ = std::exchange(other.current_runs_destroy_, false);
+		}
+		return *this;
+	}
+	~ScriptInstanceSlot() = default;
+
+	[[nodiscard]] IScriptInstance* get() const { return current_; }
+	[[nodiscard]] IScriptInstance* operator->() const { return current_; }
+	[[nodiscard]] explicit operator bool() const { return current_ != nullptr; }
+	[[nodiscard]] bool operator==(std::nullptr_t) const { return current_ == nullptr; }
+
+	void Reset(IScriptInstance* instance) {
+		current_ = instance;
+		current_runs_destroy_ = false;
+	}
+
+	// Whether OnDestroy should run for the current instance: true once OnInit succeeded, false after a throw.
+	void SetRunsOnDestroy(const bool runs) { current_runs_destroy_ = runs; }
+
+	// Parks the current instance for the teardown pass (a replace through `modified` has no assignment to do it).
+	void Retire() {
+		if (current_) {
+			retired_ = current_;
+			retired_runs_destroy_ = current_runs_destroy_;
+		}
+		current_ = nullptr;
+		current_runs_destroy_ = false;
+	}
+
+	// Hands the parked instance to the caller, who destroys it. Null when nothing was displaced.
+	struct Retired {
+		IScriptInstance* instance{nullptr};
+		bool runs_on_destroy{false};
+	};
+	[[nodiscard]] Retired TakeRetired() {
+		return {std::exchange(retired_, nullptr), std::exchange(retired_runs_destroy_, false)};
+	}
+
+private:
+	IScriptInstance* current_{nullptr};
+	IScriptInstance* retired_{nullptr};
+	bool current_runs_destroy_{false};
+	bool retired_runs_destroy_{false};
+};
 
 // Script compilation/execution error state.
 enum class ScriptError : uint8_t {
@@ -47,7 +119,7 @@ struct ScriptComponent {
 	std::string source_path;   // path on disk (empty when using inline source)
 	std::string inline_source; // raw script text (empty when using a file path)
 
-	IScriptInstance* instance{nullptr};   // backend-owned; direct dispatch target
+	ScriptInstanceSlot instance;          // backend-owned; direct dispatch target; never shared by copies
 	bool initialized{false};              // true after IScriptInstance::OnInit has been called
 	ScriptError error{ScriptError::None}; // compilation or runtime failure; None while the script runs
 	std::string error_message;            // human-readable error detail

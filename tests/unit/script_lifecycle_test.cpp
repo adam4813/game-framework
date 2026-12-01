@@ -1,5 +1,6 @@
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -22,9 +23,28 @@ struct ScriptWorld {
 	std::unique_ptr<engine::EngineContext> ctx =
 		std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
 	flecs::entity script;
+	// Callbacks scripts bound through SetPing, in binding order. Declared after ctx so it is released first.
+	std::shared_ptr<std::vector<std::shared_ptr<engine::scripting::ScriptFunctionHandle>>> pings =
+		std::make_shared<std::vector<std::shared_ptr<engine::scripting::ScriptFunctionHandle>>>();
 
 	explicit ScriptWorld(const char* source) {
 		flecs::world& world = World();
+		engine::scripting::RegisterCallbackFunctionForScripts(
+			world,
+			{.name = "SetPing",
+			 .fixed_params = {},
+			 .callback = {
+				 .funcdef_name = "PingCallback",
+				 .params = {{.type = engine::scripting::ScriptValueType::MakeInt(), .name = "amount"}}
+			 }},
+			[bound = pings](engine::scripting::ScriptCallContext&, flecs::world&, engine::scripting::ScriptFunctionHandle* handle) {
+				if (!handle) {
+					return;
+				}
+				handle->AddRef();
+				bound->emplace_back(handle, [](engine::scripting::ScriptFunctionHandle* h) { h->Release(); });
+			}
+		);
 		world.component<ScriptProbe>()
 			.member("inits", &ScriptProbe::inits)
 			.member("ticks", &ScriptProbe::ticks)
@@ -45,6 +65,14 @@ struct ScriptWorld {
 	void RunFrames(const int count) const {
 		for (int i = 0; i < count; ++i) {
 			engine::fixed_step::RunFrame(World(), kTickDt);
+		}
+	}
+
+	// Fires every callback a script bound, as its owner would.
+	void Ping(const int amount) const {
+		for (const auto& handle : *pings) {
+			const void* args[] = {&amount};
+			handle->Invoke(args, 1);
 		}
 	}
 
@@ -116,6 +144,91 @@ TEST(ScriptLifecycle, AStringConstantKeepsItsQuotesAndBackslashes) {
 	w.RunFrames(1);
 	EXPECT_EQ(w.Component().error, engine::scripting::ScriptError::None) << w.Component().error_message;
 	EXPECT_EQ(w.Probe().text, R"(say "hi" \o/)");
+}
+
+// Binds a ping handler that adds to the host's tick count; OnDestroy marks the probe.
+constexpr auto kFirstScript = R"(
+	Entity host;
+	void Add(int amount) { host.GetScriptProbe().ticks += amount; }
+	void OnInit(Entity self) { host = self; self.GetScriptProbe().inits += 1; SetPing(@Add); }
+	void OnDestroy(Entity self) { self.GetScriptProbe().destroyed += 1; }
+)";
+
+constexpr auto kSecondScript = R"(
+	void OnInit(Entity self) { self.GetScriptProbe().inits += 10; }
+)";
+
+TEST(ScriptLifecycle, SettingAScriptAgainReplacesItAndDestroysTheOldOne) {
+	const ScriptWorld w(kFirstScript);
+	w.RunFrames(1);
+	w.Ping(1);
+	ASSERT_EQ(w.Probe().ticks, 1);
+
+	w.script.set<engine::scripting::ScriptComponent>({.inline_source = kSecondScript});
+	w.RunFrames(1);
+
+	EXPECT_EQ(w.Probe().destroyed, 1);
+	EXPECT_EQ(w.Probe().inits, 11);
+	w.Ping(1); // the first script's callback must be dead
+	EXPECT_EQ(w.Probe().ticks, 1);
+	w.RunFrames(2);
+	EXPECT_EQ(w.Probe().destroyed, 1);
+}
+
+TEST(ScriptLifecycle, ModifyingAScriptComponentReplacesItAndDestroysTheOldOne) {
+	const ScriptWorld w(kFirstScript);
+	w.RunFrames(1);
+	w.Ping(1);
+
+	auto& sc = w.script.get_mut<engine::scripting::ScriptComponent>();
+	sc.inline_source = kSecondScript;
+	w.script.modified<engine::scripting::ScriptComponent>();
+	w.RunFrames(1);
+
+	EXPECT_EQ(w.Probe().destroyed, 1);
+	EXPECT_EQ(w.Probe().inits, 11);
+	w.Ping(1);
+	EXPECT_EQ(w.Probe().ticks, 1);
+}
+
+TEST(ScriptLifecycle, ReplacingAFailedScriptClearsItsErrorAndRunsTheNewOnInit) {
+	for (const bool by_set : {true, false}) {
+		const ScriptWorld w(kThrowsInTick);
+		w.RunFrames(5);
+		ASSERT_EQ(w.Component().error, engine::scripting::ScriptError::RuntimeError);
+
+		if (by_set) {
+			w.script.set<engine::scripting::ScriptComponent>({.inline_source = kSecondScript});
+		}
+		else {
+			w.script.get_mut<engine::scripting::ScriptComponent>().inline_source = kSecondScript;
+			w.script.modified<engine::scripting::ScriptComponent>();
+		}
+		w.RunFrames(1);
+
+		EXPECT_EQ(w.Component().error, engine::scripting::ScriptError::None) << by_set;
+		EXPECT_TRUE(w.Component().error_message.empty()) << by_set;
+		EXPECT_EQ(w.Probe().inits, 10) << by_set;
+		EXPECT_EQ(w.Probe().destroyed, 0) << by_set; // the failed script skips OnDestroy
+	}
+}
+
+TEST(ScriptLifecycle, ACopiedScriptComponentDoesNotShareItsInstance) {
+	const ScriptWorld w(kFirstScript);
+	w.RunFrames(1);
+	const auto other_host = w.World().entity("Host2").set<ScriptProbe>({});
+	const auto other = w.World().entity().child_of(other_host);
+	other.set<engine::scripting::ScriptComponent>(w.Component());
+	ASSERT_NE(other.get<engine::scripting::ScriptComponent>().instance.get(), nullptr);
+	EXPECT_NE(other.get<engine::scripting::ScriptComponent>().instance.get(), w.Component().instance.get());
+
+	w.script.remove<engine::scripting::ScriptComponent>();
+	EXPECT_EQ(w.Probe().destroyed, 1);
+	EXPECT_EQ(other_host.get<ScriptProbe>().destroyed, 0);
+	w.RunFrames(1); // the copy initializes and runs on its own host
+	EXPECT_EQ(other_host.get<ScriptProbe>().inits, 1);
+	other.remove<engine::scripting::ScriptComponent>();
+	EXPECT_EQ(other_host.get<ScriptProbe>().destroyed, 1);
 }
 
 } // namespace
