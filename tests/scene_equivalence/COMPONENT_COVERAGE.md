@@ -62,7 +62,7 @@ Legend:
 
 | Component                 | Meta fields                                             | Status | Notes                                                                 |
 |---------------------------|---------------------------------------------------------|--------|-----------------------------------------------------------------------|
-| `RigidBody`               | motion_type(enum), mass, linear_damping, angular_damping, friction, restitution, enable_ccd, use_gravity, gravity_scale, layer(enum), collision_mask | ✅     | Scripts name the enums with `Motion_*` / `Layer_*` |
+| `RigidBody`               | motion_type(enum), mass, linear_damping, angular_damping, friction, restitution, enable_ccd, use_gravity, gravity_scale, layer(enum), collision_mask | ✅     | Scripts name the enums with `Motion_*` / `Layer_*`; a game layer's name joins the `layer` enum when registered |
 | `CollisionShape`          | type(enum), offset(vec3), mesh_path(string)             | ✅     | Partial — box_half_extents etc. not in meta; mesh_path only stored    |
 | `PhysicsVelocity`         | linear(vec3), angular(vec3)                             | ✅     |                                                                       |
 | `CharacterBody`           | max_slope_deg, step_height, stick_to_floor, mass, layer(enum), collision_mask, inner_body | ✅     |                                                       |
@@ -75,6 +75,7 @@ Legend:
 | `CollisionEvents`         | (none registered)                                       | 🚫     | Runtime per-entity collision list; populated by JoltModule each frame |
 | `IsTrigger`               | (tag)                                                   | 🚫     | Gameplay flag applied by game code; no data to author                 |
 | `IsSleeping`              | (tag)                                                   | 🚫     | Runtime Jolt state; set/cleared by physics backend                    |
+| `CollisionLayers`         | (not reflected; names by index)                         | 🚫     | World singleton registry; the level's `collision_layers` list feeds it. Covered by `collision_layers_test` |
 
 ---
 

@@ -129,7 +129,7 @@ The rigid body that gives a Character Body presence to everything else: the same
 _Avoid_: hitbox, proxy body
 
 **Collision Layer**:
-The category a body or character sits on (default, player, enemy, obstacle, trigger). Raycasts choose which layers they hit; contacts between bodies ignore it.
+The named category a body or character sits on: one of the five built-in layers (Default, Player, Enemy, Obstacle, Trigger) or one a game registers, up to 32 in all. Collision masks say which layers a body collides with (both sides must agree), and queries choose which layers they hit.
 _Avoid_: collision group, physics layer
 
 **Gravity**:

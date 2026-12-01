@@ -17,31 +17,38 @@ enum class MotionType { Static, Kinematic, Dynamic };
 
 enum class ShapeType { Box, Sphere, Capsule, Cylinder, ConvexHull, Mesh, Compound };
 
-/// The layer a body or character sits on. Raycasts filter on it (RaycastFilter::layer_mask); body-vs-body contacts
-/// don't. The default `int` underlying type keeps it reflectable (see the flecs-systems skill).
+/// The layer a body or character sits on: an index into the world's `CollisionLayers` registry
+/// (collision_layers.hpp), 0 to `kMaxCollisionLayers - 1`. The named values are the five built-in layers, which every
+/// world pre-registers at these indices; a game-defined layer is whatever `RegisterCollisionLayer` returns. Contact
+/// masks and query filters refer to it by `LayerBit`. The default `int` underlying type keeps it reflectable (see the
+/// flecs-systems skill).
 enum class CollisionLayer { Default = 0, Player = 1, Enemy = 2, Obstacle = 3, Trigger = 4 };
 
-/// Every layer with its names: `json` in level files, `reflected` for the Explorer (and `Layer_<reflected>` in scripts).
-/// The one list the loader, reflection and script constants read, so a new layer is one entry here.
+/// How many layers a world can have: a collision mask is 32 bits, one per layer. (Jolt's 16-bit object layer, which
+/// packs the layer with a moving bit, would allow far more.)
+inline constexpr uint32_t kMaxCollisionLayers = 32;
+
+/// The built-in layers with their registered names (also `Layer_<name>` in scripts), in index order.
 struct CollisionLayerName {
-	const char* json;
-	const char* reflected;
+	const char* name;
 	CollisionLayer layer;
 };
 inline constexpr std::array kCollisionLayerNames{
-	CollisionLayerName{.json = "default", .reflected = "Default", .layer = CollisionLayer::Default},
-	CollisionLayerName{.json = "player", .reflected = "Player", .layer = CollisionLayer::Player},
-	CollisionLayerName{.json = "enemy", .reflected = "Enemy", .layer = CollisionLayer::Enemy},
-	CollisionLayerName{.json = "obstacle", .reflected = "Obstacle", .layer = CollisionLayer::Obstacle},
-	CollisionLayerName{.json = "trigger", .reflected = "Trigger", .layer = CollisionLayer::Trigger},
+	CollisionLayerName{.name = "Default", .layer = CollisionLayer::Default},
+	CollisionLayerName{.name = "Player", .layer = CollisionLayer::Player},
+	CollisionLayerName{.name = "Enemy", .layer = CollisionLayer::Enemy},
+	CollisionLayerName{.name = "Obstacle", .layer = CollisionLayer::Obstacle},
+	CollisionLayerName{.name = "Trigger", .layer = CollisionLayer::Trigger},
 };
 
-inline constexpr auto kCollisionLayerCount = static_cast<uint32_t>(kCollisionLayerNames.size());
+/// The mask bit for one layer; 0 for an index outside 0 to `kMaxCollisionLayers - 1`.
+constexpr uint32_t LayerBit(const CollisionLayer layer) {
+	const auto index = static_cast<uint32_t>(layer);
+	return index < kMaxCollisionLayers ? 1U << index : 0U;
+}
 
-/// The `RaycastFilter::layer_mask` bit for one layer.
-constexpr uint32_t LayerBit(const CollisionLayer layer) { return 1U << static_cast<uint32_t>(layer); }
-
-inline constexpr uint32_t kAllLayersMask = (1U << kCollisionLayerCount) - 1U;
+/// Every layer, the built-in ones and any a game registers.
+inline constexpr uint32_t kAllLayersMask = 0xFFFFFFFFU;
 /// What a query hits when it doesn't say: every layer but `Trigger`.
 inline constexpr uint32_t kDefaultRaycastMask = kAllLayersMask & ~LayerBit(CollisionLayer::Trigger);
 

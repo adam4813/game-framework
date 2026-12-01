@@ -11,7 +11,9 @@ Concise Jolt Physics integration with Flecs ECS using standard C++ headers/sourc
 - **physics_module.hpp/cpp** — Flecs system registration, ECS integration, and physics-world setup
 - **physics_queries.hpp/cpp** — `Raycast`, `RaycastAll`, the shape casts and the overlaps (see Queries); no Jolt
   types in the API
-- **physics_script_bindings.hpp/cpp** — the queries' AngelScript bindings and `Layer_*` constants
+- **collision_layers.hpp/cpp** — the `CollisionLayers` registry: built-in and game-defined layers by name (see
+  Collision layers)
+- **physics_script_bindings.hpp/cpp** — the queries' AngelScript bindings, `Layer_*` constants and layer-name lookups
 - **jolt/jolt_backend.hpp/cpp** — Low-level Jolt API wrapper (physics shape/body creation, stepping, queries)
 - **jolt/jolt_module.hpp/cpp** — Jolt-specific Flecs systems (sync, step, collision events)
 - **jolt/character_step.hpp/cpp** — `RestoreCharacter` and `StepCharacterTick` (put one character back to a given
@@ -255,17 +257,47 @@ state beyond position and velocity.
 
 ## Collision layers
 
-`RigidBody.layer` and `CharacterBody.layer` put a body on a `CollisionLayer`: `default`, `player`, `enemy`, `obstacle`
-or `trigger` in level JSON (`"layer": "enemy"`). A rigid body defaults to `default`, a character to `player`.
+`RigidBody.layer` and `CharacterBody.layer` put a body on a `CollisionLayer`, named in level JSON (`"layer": "Enemy"`).
+A rigid body defaults to `Default`, a character to `Player`.
 
-The backend encodes each Jolt object layer as (layer, moving bit), giving 10 object layers on the 2 broad-phase layers
-(non-moving and moving). Jolt's own pair filter looks only at the moving bit; the mask rule below sits on top of it.
+**The registry.** A world's layers live in the `CollisionLayers` singleton (`collision_layers.hpp`), which maps each
+name to an index, and so to a mask bit (`LayerBit`). Every world starts with the five built-in layers at fixed indices:
+`Default` 0, `Player` 1, `Enemy` 2, `Obstacle` 3, `Trigger` 4 (the named `CollisionLayer` values). A game adds its own:
+
+```cpp
+const auto pickup = engine::physics::RegisterCollisionLayer(world, "Pickup"); // std::expected<CollisionLayer, error>
+coin.set<RigidBody>({.layer = *pickup, .collision_mask = LayerBit(CollisionLayer::Player)});
+```
+
+```json
+{"singletons": {"collision_layers": ["Pickup", "Water"]},
+ "entities": [{"name": "Coin", "components": {"rigid_body": {"layer": "Pickup", "collision_mask": ["Player"]}, ...}}]}
+```
+
+- **Names** compare case-insensitively (`"enemy"` and `"Enemy"` are the same layer) and are identifiers: a letter or
+  `_`, then letters, digits or `_`. Registering a name again returns its layer, so a level loaded twice is harmless.
+  A game layer takes the next free index, in registration order.
+- **At most 32 layers** (`kMaxCollisionLayers`), the 5 built-in ones included, because a mask is 32 bits. Jolt's object
+  layer isn't the limit: the backend encodes it as layer * 2 + moving bit (64 object layers on the 2 broad-phase layers,
+  non-moving and moving), far inside its 16 bits. Registering a 33rd layer, or a name that isn't an identifier, fails
+  with a message naming the layer, which is also logged.
+- **Unknown names are load errors.** A level whose `layer` or `collision_mask` names a layer nobody registered logs an
+  error naming the layer and the entity. The body keeps its default layer, and the mask drops that name. The level's
+  `collision_layers` singleton loads before its entities, so they can name what it registers.
+- **C++** uses `CollisionLayer` values: the named built-ins, or what `RegisterCollisionLayer` and `FindCollisionLayer`
+  return. A layer index outside 0 to 31 written from a script or the REST API puts the body on `Default`, with an error.
+- **Reflection:** registering a layer adds its name to `CollisionLayer`'s reflected constants, so the Explorer, the REST
+  API and serialized components show `"layer": "Pickup"`. Register before anything serializes a body on that layer.
+- **Scripts** use `Layer_*` constants for the built-in layers, and `CollisionLayerIndex("Pickup")` /
+  `CollisionLayerBit("Pickup")` for any layer (see `docs/script-api-reference.md`).
+
+Jolt's own pair filter looks only at the moving bit. The mask rule below sits on top of it.
 
 ### Collision masks
 
 `RigidBody.collision_mask` and `CharacterBody.collision_mask` are `LayerBit` masks of the layers a body collides with.
-In level JSON, write an array of layer names (`"collision_mask": ["default", "obstacle"]`) or a raw integer. The default
-is every layer, so nothing changes until a mask is narrowed.
+In level JSON, write an array of layer names (`"collision_mask": ["Default", "Obstacle"]`) or a raw integer. The
+default is every layer, game layers included, so nothing changes until a mask is narrowed.
 
 - **Symmetric.** Two bodies collide only when each one's mask includes the other's layer. A body whose mask excludes
   another's layer passes through it, and the other body isn't blocked by it either, whichever side holds the mask.
@@ -277,8 +309,9 @@ is every layer, so nothing changes until a mask is narrowed.
   masked body still costs a narrow-phase test against what it ignores.
 - **Updates.** A `RigidBody` mask change applies to the live body. A `CharacterBody` is read once, when the character
   is created.
-- **Queries are separate.** Raycasts filter with `RaycastFilter::layer_mask` on the same `CollisionLayer` enum; they
-  don't read a body's `collision_mask`.
+- **Queries are separate.** Queries filter with `RaycastFilter::layer_mask`, a mask of the same layer bits; they don't
+  read a body's `collision_mask`. The default mask is every layer but `Trigger`, so queries hit game layers unless
+  told not to.
 
 ## Collision events
 

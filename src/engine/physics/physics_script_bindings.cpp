@@ -12,6 +12,8 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include "collision_layers.hpp"
+#include "engine/ecs/ecs.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "physics_queries.hpp"
 #include "physics_types.hpp"
@@ -203,16 +205,48 @@ void RegisterOverlaps(const flecs::world& world) {
 	);
 }
 
+// The built-in layers as Layer_<Name> constants. Game layers, registered at runtime, are looked up by name instead.
 void RegisterLayerConstants(const flecs::world& world) {
 	std::vector<scripting::ScriptConstant> constants;
-	for (const auto& [json, reflected, layer] : kCollisionLayerNames) {
+	for (const auto& [name, layer] : kCollisionLayerNames) {
 		constants.push_back(
-			{.name = std::string{"Layer_"} + reflected,
+			{.name = std::string{"Layer_"} + name,
 			 .type = ScriptValueType::MakeInt(),
 			 .value_str = std::to_string(static_cast<int>(layer))}
 		);
 	}
 	scripting::RegisterGlobalConstantsForScripts(world, std::move(constants));
+}
+
+// A registered layer by name, or nullopt after logging an error that names it.
+std::optional<CollisionLayer> FindLayerForScript(const flecs::world& world, const std::string& name) {
+	const auto layer = FindCollisionLayer(world, name);
+	if (!layer) ecs::Log(world).error("[Physics] Script asked for unknown collision layer '{}'", name);
+	return layer;
+}
+
+// CollisionLayerIndex(name) -> the layer's index (for RigidBody.layer, CharacterBody.layer), -1 if unknown.
+// CollisionLayerBit(name) -> its mask bit (for collision_mask, RaycastFilter.layer_mask), 0 if unknown.
+void RegisterLayerLookups(const flecs::world& world) {
+	const std::vector<ScriptMethodParam> name_param{
+		{.type = ScriptValueType::MakeString(), .by_reference = true, .name = "name"}
+	};
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		{.name = "CollisionLayerIndex", .return_type = ScriptValueType::MakeInt(), .params = name_param},
+		[](ScriptCallContext& ctx, const flecs::world& w) {
+			const auto layer = FindLayerForScript(w, ctx.GetArgString(0));
+			ctx.SetReturnInt(layer ? static_cast<int>(*layer) : -1);
+		}
+	);
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		{.name = "CollisionLayerBit", .return_type = ScriptValueType::MakeInt(), .params = name_param},
+		[](ScriptCallContext& ctx, const flecs::world& w) {
+			const auto layer = FindLayerForScript(w, ctx.GetArgString(0));
+			ctx.SetReturnInt(layer ? static_cast<int>(LayerBit(*layer)) : 0);
+		}
+	);
 }
 } // namespace
 
@@ -235,6 +269,7 @@ void RegisterPhysicsScriptBindings(const flecs::world& world) {
 	RegisterCasts(world);
 	RegisterOverlaps(world);
 	RegisterLayerConstants(world);
+	RegisterLayerLookups(world);
 }
 
 } // namespace engine::physics
