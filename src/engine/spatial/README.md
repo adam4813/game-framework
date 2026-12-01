@@ -9,6 +9,7 @@ Manages entity position, rotation, and scale in local and world space.
 | `spatial_components.hpp`  | Transform and WorldTransform components.                     |
 | `spatial_module.hpp`      | Module class declaration.                                    |
 | `spatial_module.cpp`      | Component reflection, transform propagation, level loaders.  |
+| `uniform_grid_2d.hpp/cpp` | `UniformGrid2D`, an ECS-free 2D proximity index.             |
 | `spatial.hpp`             | Public umbrella header.                                      |
 
 ## Usage
@@ -41,3 +42,28 @@ world.system<const WorldTransform>()
 - Fires every time Transform is set (OnSet, so an undeferred set never seeds from a default Transform).
 - Sets WorldTransform from Transform composed with the parent's WorldTransform, so it is right before the first frame.
 - The only Transform -> WorldTransform path for rigid bodies; the physics module moves the body on that set.
+
+## UniformGrid2D
+
+A plain class (no ECS) answering "what is near this point" for hundreds of circles (crowds, projectiles, pickups)
+without comparing every pair. The game owns one, usually in a singleton, and owns the system that refills it each
+frame. The module registers no system for it.
+
+```cpp
+engine::spatial::UniformGrid2D grid;
+grid.Resize(/*cellSize*/ 2.0F, /*halfExtent*/ 40.0F); // covers [-40, 40] on both axes
+
+// Each frame, in a game system:
+grid.Clear();
+world.each([&](flecs::entity e, const Pos& p, const Body& b) { grid.Add(e.id(), {p.x, p.z}, b.radius); });
+grid.Rebuild(); // counting sort; buffers keep their capacity, so no allocation after warm-up
+
+grid.ForEachNear(point, range, [&](const engine::spatial::GridEntry& entry) {
+  // A candidate: check the exact distance yourself.
+});
+```
+
+- Positions outside the extent clamp to the edge cells, so they are still found and never index out of range.
+- `ForEachNear` widens its search by the largest radius in the grid (`MaxRadius()`), so a large entry whose center is
+  in a farther cell is still reached. It returns candidates (a superset of the true overlaps), never a duplicate.
+- Pick `cellSize` near the typical query range. 2D only; the physics broad phase is separate.

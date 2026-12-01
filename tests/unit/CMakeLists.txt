@@ -38,6 +38,11 @@ add_engine_test(light_clusters_test
     light_clusters_test.cpp
 )
 
+# Uniform 2D grid: near queries match a brute-force scan, edge clamping, buffer reuse
+add_engine_test(uniform_grid_2d_test
+    uniform_grid_2d_test.cpp
+)
+
 # Shader files: the prepended GLSL header and #include expansion
 add_engine_test(shader_source_test
     shader_source_test.cpp
