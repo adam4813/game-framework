@@ -36,6 +36,14 @@ world.entity("Music").child_of(sceneRoot).set<engine::audio::Music>(
 	{.path = engine::assets::ResolveAsset(world, "audio/mygame/music.ogg"), .loop = true, .volume = 0.5F});
 ```
 
+## Mix
+
+The `AudioMix` singleton holds each channel's master gain, 0..1 (default 1). `MusicPlayback` plays a track at
+`Music::volume * music_gain` every frame, so `Music::volume` stays the track's own level (fade it there) and a gain
+change reaches a playing track at once. `PlaySound` sets a sound's volume to `effects_gain` before each play. Every
+file-based sound goes through `PlaySound`: `SoundEffect`, UI widget clicks and the `PlaySoundHandle` /
+`PlaySoundOptions` script globals. The settings module writes the mix from the player's `AudioSettings`.
+
 ## Procedural audio
 
 ```

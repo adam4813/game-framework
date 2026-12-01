@@ -22,6 +22,7 @@ bool PlaySound(const flecs::world& world, const int handle, const PlayOptions& o
 	const float pitch =
 		options.pitch_spread > 0.0F ? 1.0F + options.pitch_spread * (state.pitch_rng.NextFloat() * 2.0F - 1.0F) : 1.0F;
 	platform->SetSoundPitch(handle, pitch);
+	platform->SetSoundVolume(handle, world.get<AudioMix>().effects_gain);
 	platform->PlaySound(handle);
 	return true;
 }

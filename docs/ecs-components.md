@@ -88,7 +88,7 @@ to work transparently regardless of whether material data lives on the entity or
 ### audio (`src/engine/audio/audio_components.hpp`)
 
 `SoundEffect` (`path`/`handle`/`playing`, `Fire()`), `Music` (`path`/`handle`/`loop`). Handles are resolved via `OnSet`
-observers through the asset registry.
+observers through the asset registry. Singleton `AudioMix` (`music_gain`/`effects_gain`): each channel's master gain.
 
 ### timer (`src/engine/timer/timer_components.hpp`)
 
@@ -99,10 +99,10 @@ observers through the asset registry.
 `ParticleEmitter` (rate/lifetime/speed/spread/direction/colour) and `Particle`. A particle reuses
 `WorldTransform` + `SpherePrimitive` + `Material`, so the render systems draw it with no new code.
 
-### settings (`src/engine/settings/settings_components.hpp`)
+### settings (`src/engine/settings/settings_registry.hpp`, `audio_settings.hpp`)
 
-Singletons `AudioSettings` (music/sfx volume and mute), `DisplaySettings` (fullscreen) and `SettingsConfig` (save
-slot), and `MusicLevel`, a track's own level beside `audio::Music`.
+Singleton `SettingsRegistry` (save slot, registered sections, the slot's last-read document) and the built-in section
+singleton `AudioSettings` (music/effects volume and mute). A game registers its own sections the same way.
 
 ### input (`src/engine/input/input_components.hpp`)
 

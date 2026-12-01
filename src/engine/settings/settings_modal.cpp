@@ -1,134 +1,161 @@
 #include "settings_modal.hpp"
 
+#include <cctype>
 #include <string>
 #include <tuple>
+#include <vector>
 
 #include "engine/ui/ui.hpp"
 #include "settings_api.hpp"
-#include "settings_components.hpp"
+#include "settings_fields.hpp"
+#include "settings_registry.hpp"
 
 namespace engine::settings {
 
 namespace {
 
 constexpr float kModalWidth = 520.0F;
-constexpr float kModalHeight = 330.0F;
 constexpr float kPadding = 28.0F;
 constexpr float kTitleTop = 16.0F;
-constexpr float kRowTop = 76.0F;
-constexpr float kRowHeight = 36.0F;
-constexpr float kRowGap = 16.0F;
-constexpr float kNameWidth = 150.0F;
-constexpr float kSliderWidth = 190.0F;
-constexpr float kMuteWidth = 100.0F;
+constexpr float kTitleHeight = 40.0F;
+constexpr float kContentTop = 72.0F;
+constexpr float kHeadingHeight = 32.0F;
+constexpr float kRowHeight = 32.0F;
+constexpr float kRowGap = 10.0F;
+constexpr float kSectionGap = 12.0F;
+constexpr float kNameWidth = 220.0F;
+constexpr float kControlWidth = 220.0F;
 constexpr float kColumnGap = 16.0F;
 constexpr float kButtonWidth = 180.0F;
 constexpr float kButtonHeight = 48.0F;
+constexpr float kButtonGap = 24.0F;
 constexpr float kButtonBottom = 20.0F;
 constexpr float kTitleFont = 32.0F;
-constexpr float kRowFont = 22.0F;
+constexpr float kHeadingFont = 24.0F;
+constexpr float kRowFont = 20.0F;
 
-// Which channel of AudioSettings a row edits.
-struct VolumeRow {
-	const char* name;
-	const char* id; // names the row's widgets for the Remote API, e.g. "MusicSlider"
-	float AudioSettings::* volume;
-	bool AudioSettings::* muted;
+// A field the modal shows: a float (slider) or a bool (check box).
+bool Shown(const SettingField& field) { return field.type == FieldType::Float || field.type == FieldType::Bool; }
+
+struct ShownSection {
+	const SettingsSection* section;
+	std::vector<SettingField> fields;
 };
+
+flecs::entity LeftLabel(const flecs::world& world, const core::Rect rect, const std::string& text, const float font) {
+	return ui::CreateLabel(world, rect, text, font)
+		.set<ui::Label>({.text = text, .font_size = font, .color = core::colors::Text, .align = ui::TextAlign::Left});
+}
 
 void BuildRow(
 	const flecs::world& world,
 	const flecs::entity modal,
-	const VolumeRow& row,
+	const SettingsSection& section,
+	const SettingField& field,
 	const float x,
 	const float y
 ) {
-	const AudioSettings& current = world.get<AudioSettings>();
 	std::ignore =
-		ui::CreateLabel(world, {.x = x, .y = y, .w = kNameWidth, .h = kRowHeight}, row.name, kRowFont)
-			.set<ui::Label>(
-				{.text = row.name, .font_size = kRowFont, .color = core::colors::Text, .align = ui::TextAlign::Left}
-			)
+		LeftLabel(world, {.x = x, .y = y, .w = kNameWidth, .h = kRowHeight}, SettingLabel(field.name), kRowFont)
 			.child_of(modal);
 
-	const float sliderX = x + kNameWidth + kColumnGap;
-	std::ignore = ui::CreateSlider(
-					  world,
-					  {.x = sliderX, .y = y, .w = kSliderWidth, .h = kRowHeight},
-					  current.*row.volume,
-					  0.0F,
-					  1.0F,
-					  [w = world, volume = row.volume](const float value) {
-						  AudioSettings settings = w.get<AudioSettings>();
-						  settings.*volume = value;
-						  SetAudioSettings(w, settings);
-					  }
-	)
-					  .set_name((std::string{row.id} + "Slider").c_str())
-					  .child_of(modal);
-
-	std::ignore = ui::CreateCheckbox(
-					  world,
-					  {.x = sliderX + kSliderWidth + kColumnGap, .y = y, .w = kMuteWidth, .h = kRowHeight},
-					  "Mute",
-					  current.*row.muted,
-					  [w = world, muted = row.muted](const bool checked) {
-						  AudioSettings settings = w.get<AudioSettings>();
-						  settings.*muted = checked;
-						  SetAudioSettings(w, settings);
-					  }
-	)
-					  .set_name((std::string{row.id} + "Mute").c_str())
-					  .child_of(modal);
+	const core::Rect control{.x = x + kNameWidth + kColumnGap, .y = y, .w = kControlWidth, .h = kRowHeight};
+	const std::string name = section.key + "_" + field.name;
+	const flecs::entity_t component = section.component;
+	const double current = GetField(world, component, field);
+	flecs::entity widget;
+	if (field.type == FieldType::Float) {
+		widget = ui::CreateSlider(
+			world,
+			control,
+			static_cast<float>(current),
+			field.ranged ? static_cast<float>(field.min) : 0.0F,
+			field.ranged ? static_cast<float>(field.max) : 1.0F,
+			[w = world, component, field](const float value) {
+				SetField(w, component, field, value);
+				CommitSettings(w, component);
+			}
+		);
+	}
+	else {
+		widget = ui::CreateCheckbox(world, control, "", current != 0.0, [w = world, component, field](const bool on) {
+			SetField(w, component, field, on ? 1.0 : 0.0);
+			CommitSettings(w, component);
+		});
+	}
+	std::ignore = widget.set_name(name.c_str()).child_of(modal);
 }
 
 } // namespace
 
+std::string SettingLabel(const std::string_view name) {
+	std::string label{name};
+	for (char& c : label) {
+		if (c == '_') {
+			c = ' ';
+		}
+	}
+	if (!label.empty()) {
+		label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
+	}
+	return label;
+}
+
 flecs::entity BuildSettingsModal(const flecs::world& world, const flecs::entity parent, const float w, const float h) {
+	std::vector<ShownSection> shown;
+	float contentHeight = 0.0F;
+	for (const SettingsSection& section : world.get<SettingsRegistry>().sections) {
+		ShownSection entry{.section = &section, .fields = {}};
+		for (SettingField& field : ReflectFields(world, section.component)) {
+			if (Shown(field)) {
+				entry.fields.push_back(std::move(field));
+			}
+		}
+		if (entry.fields.empty()) {
+			continue;
+		}
+		contentHeight +=
+			kHeadingHeight + kRowGap + static_cast<float>(entry.fields.size()) * (kRowHeight + kRowGap) + kSectionGap;
+		shown.push_back(std::move(entry));
+	}
+
+	const float modalHeight = kContentTop + contentHeight + kButtonGap + kButtonHeight + kButtonBottom;
 	const float x = (w - kModalWidth) / 2.0F;
-	const float y = (h - kModalHeight) / 2.0F;
+	const float y = (h - modalHeight) / 2.0F;
 	const flecs::entity modal =
-		ui::CreateModal(world, {.x = x, .y = y, .w = kModalWidth, .h = kModalHeight}, {.open = false})
+		ui::CreateModal(world, {.x = x, .y = y, .w = kModalWidth, .h = modalHeight}, {.open = false})
 			.set_name("SettingsModal")
 			.child_of(parent);
-	std::ignore =
-		ui::CreateLabel(world, {.x = x, .y = y + kTitleTop, .w = kModalWidth, .h = 40.0F}, "Settings", kTitleFont)
-			.child_of(modal);
+	std::ignore = ui::CreateLabel(
+					  world,
+					  {.x = x, .y = y + kTitleTop, .w = kModalWidth, .h = kTitleHeight},
+					  "Settings",
+					  kTitleFont
+	)
+					  .child_of(modal);
 
 	const float rowX = x + kPadding;
-	BuildRow(
-		world,
-		modal,
-		{.name = "Music", .id = "Music", .volume = &AudioSettings::music_volume, .muted = &AudioSettings::music_muted},
-		rowX,
-		y + kRowTop
-	);
-	BuildRow(
-		world,
-		modal,
-		{.name = "Sound effects",
-		 .id = "Sfx",
-		 .volume = &AudioSettings::sfx_volume,
-		 .muted = &AudioSettings::sfx_muted},
-		rowX,
-		y + kRowTop + kRowHeight + kRowGap
-	);
-
-	std::ignore =
-		ui::CreateCheckbox(
-			world,
-			{.x = rowX, .y = y + kRowTop + (kRowHeight + kRowGap) * 2.0F, .w = kNameWidth * 2.0F, .h = kRowHeight},
-			"Fullscreen",
-			world.get<DisplaySettings>().fullscreen,
-			[w = world](const bool checked) { SetDisplaySettings(w, {.fullscreen = checked}); }
+	float rowY = y + kContentTop;
+	for (const auto& [section, fields] : shown) {
+		std::ignore = LeftLabel(
+						  world,
+						  {.x = rowX, .y = rowY, .w = kModalWidth - kPadding * 2.0F, .h = kHeadingHeight},
+						  SettingLabel(section->key),
+						  kHeadingFont
 		)
-			.set_name("FullscreenCheckbox")
-			.child_of(modal);
+						  .child_of(modal);
+		rowY += kHeadingHeight + kRowGap;
+		for (const SettingField& field : fields) {
+			BuildRow(world, modal, *section, field, rowX, rowY);
+			rowY += kRowHeight + kRowGap;
+		}
+		rowY += kSectionGap;
+	}
 
 	std::ignore = ui::CreateButton(
 					  world,
 					  {.x = x + (kModalWidth - kButtonWidth) / 2.0F,
-					   .y = y + kModalHeight - kButtonHeight - kButtonBottom,
+					   .y = y + modalHeight - kButtonHeight - kButtonBottom,
 					   .w = kButtonWidth,
 					   .h = kButtonHeight},
 					  "Back",

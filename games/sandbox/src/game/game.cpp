@@ -7,6 +7,7 @@
 #include <spdlog/spdlog.h>
 
 #include "cube_scene.hpp"
+#include "display_settings.hpp"
 #include "engine/engine.hpp"
 #include "lights_scene.hpp"
 #include "meta_save_example.hpp"
@@ -30,6 +31,8 @@ GameModule::GameModule(flecs::world& world) {
 		world,
 		{"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles", "dialog", "settings"}
 	);
+	// Settings: the engine's "audio" section plus the sandbox's own "display" one, saved in one slot.
+	RegisterDisplaySettings(world);
 	settings::LoadSettings(world, "sandbox_settings");
 
 	world.set<GameData>({});

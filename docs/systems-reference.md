@@ -144,7 +144,8 @@ across `PreUpdate`/`OnUpdate`/`OnUI`. See [ui.md](ui.md).
 | `SoundEffectPlayback` | system `.each()` | `OnUpdate`    | all   | ✘       |
 
 `SoundEffect::Fire()` sets `playing`; `SoundEffectPlayback` plays once and resets it (one-shot trigger). Handles resolve
-through the asset registry on `OnSet`.
+through the asset registry on `OnSet`. `MusicPlayback` (not Pausable) plays each track at `Music::volume` times
+`AudioMix::music_gain`; every sound effect plays at `AudioMix::effects_gain`.
 
 ## timer (`src/engine/timer/timer_module.cpp`)
 
@@ -163,9 +164,12 @@ through the asset registry on `OnSet`.
 
 ## settings (`src/engine/settings/settings_module.cpp`)
 
-| Name                 | Kind             | Phase       | Scope | Pausable |
-|----------------------|------------------|-------------|-------|----------|
-| `ApplyMusicSettings` | system `.each()` | `PreUpdate` | —     | —        |
+| Name                    | Kind     | Phase / Event | Scope | Pausable |
+|-------------------------|----------|---------------|-------|----------|
+| `CommitSettings_<key>`  | observer | `OnSet`       | —     | —        |
+
+`RegisterSettings<T>(world, key, apply)` creates one observer per section (`CommitSettings_audio` for the built-in
+section): setting or modifying the singleton applies and saves it.
 
 ## tilemap (`src/engine/tilemap/tilemap_module.cpp`)
 

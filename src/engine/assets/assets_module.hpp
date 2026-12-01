@@ -31,11 +31,6 @@ int Acquire(const flecs::world& world, AssetType type, std::string_view path);
 // released the underlying platform resource is unloaded. No-op for unknown paths.
 void Release(const flecs::world& world, AssetType type, std::string_view path);
 
-// Sets the volume of every sound the cache holds, and of each sound it loads from now on: one gain for all sounds,
-// whoever loaded them. 0 silences them. Plays through audio::PlaySound pick it up unchanged, since it sets only the
-// handle's pitch and plays it.
-void SetSoundGain(const flecs::world& world, float gain);
-
 // Bind a stable string id to a path and acquire it. Later code resolves the id with Find.
 // Returns the platform handle (-1 on failure).
 int RegisterAlias(const flecs::world& world, std::string_view id, AssetType type, std::string_view path);

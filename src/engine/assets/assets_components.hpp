@@ -35,8 +35,6 @@ struct RefCountedAsset {
 struct AssetRegistry {
 	std::unordered_map<std::string, RefCountedAsset> refCounts; // "<type>:<path>" -> refcount
 	std::unordered_map<std::string, std::string> aliases;       // id -> "<type>:<path>" key
-	// The volume every loaded sound plays at (see SetSoundGain), applied to a sound as it loads.
-	float soundGain{1.0F};
 };
 
 } // namespace engine::assets
