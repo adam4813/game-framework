@@ -8,11 +8,11 @@ int main() {
 	// overrides it). It runs single-threaded, as it always has.
 	return engine::RunApp(
 		{.window_title = "Signal Room",
-	     .window_width = 1280,
-	     .window_height = 720,
-	     .log_file = "signal_room.log",
-	     .rest_port = signal_room::kRestPort,
-	     .worker_threads = 0},
+		 .window_width = 1280,
+		 .window_height = 720,
+		 .log_file = "signal_room.log",
+		 .rest_port = signal_room::kRestPort,
+		 .worker_threads = 0},
 		[](flecs::world& world) {
 			world.import<signal_room::SignalRoomModule>();
 			// No menus until the meta spec: boot straight into the Room.

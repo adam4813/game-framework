@@ -5,9 +5,9 @@
 int main() {
 	return engine::RunApp(
 		{.window_title = std::string(app::constants::kWindowTitle),
-	     .window_width = app::constants::kWindowWidth,
-	     .window_height = app::constants::kWindowHeight,
-	     .log_file = "farm.log"},
+		 .window_width = app::constants::kWindowWidth,
+		 .window_height = app::constants::kWindowHeight,
+		 .log_file = "farm.log"},
 		[](flecs::world& world) { world.import<farm::FarmGameModule>(); }
 	);
 }

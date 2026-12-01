@@ -72,7 +72,8 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 	// REST API requires TCP sockets, which browsers don't offer.
 	if (config.rest_port) {
 		ecs::InitializeRemoteAPI(world, *config.rest_port);
-	} else {
+	}
+	else {
 		ecs::InitializeRemoteAPI(world);
 	}
 	if (config.worker_threads > 0) {
