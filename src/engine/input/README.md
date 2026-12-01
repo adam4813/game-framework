@@ -29,7 +29,8 @@ Represents mouse input:
 
 - `left`, `right`, `middle` - Button states (KeyState)
 - `window_position` - Mouse position in window coordinates
-- `relative` - Relative movement since last frame
+- `relative` - Mouse motion this frame in canvas pixels, so a given hand movement scales with the window.
+- `raw_relative` - The same motion in window pixels, unaffected by canvas scale. Use it for look input (`Platform::MouseDeltaRaw()`; 0 on headless).
 - `view` - View-space coordinates (populated by camera system if needed)
 - `scroll` - Scroll wheel delta (cleared each frame)
 
@@ -150,7 +151,7 @@ keyboard and mouse state.
 - Fills `RawInput` and applies `UICapture` to `InputState` (above)
 
 **Cursor lock:** `Platform::SetCursorLocked(bool)` hides and captures the cursor for mouselook, and `IsCursorLocked()`
-reports it. Nothing locks it by default. While locked, `mouse.relative` carries raw relative motion (canvas-scaled) and
+reports it. Nothing locks it by default. While locked, `mouse.relative` carries relative motion (canvas-scaled) and
 the debug UI's mouse-capture gate is skipped, so buttons, delta and scroll flow even with a panel open under the hidden
 cursor. Check `IsCursorLocked()` rather than assuming: the browser drops the lock on Esc. Web caveats: raylib keeps
 only the last `mousemove` per frame, and Firefox may defer the lock to the next click.
@@ -193,7 +194,7 @@ The InputModule expects the platform layer to implement:
 - `IsKeyDown(int key_code)` - Returns true if key is held down
 - `IsMouseButtonDown(int button)` - Returns true if mouse button is held (0=left, 1=right, 2=middle)
 - `GetMousePosition()` - Returns (x, y) in window coordinates
-- `GetMouseDelta()` - Returns (dx, dy) relative movement
+- `MouseDelta()` / `MouseDeltaRaw()` - (dx, dy) relative movement, canvas-scaled / in window pixels
 - `GetMouseWheel()` - Returns (scroll_x, scroll_y)
 
 ## Integration

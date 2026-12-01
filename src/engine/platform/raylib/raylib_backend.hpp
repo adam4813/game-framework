@@ -28,6 +28,7 @@ public:
 
 	[[nodiscard]] glm::vec2 MousePosition() const override;
 	[[nodiscard]] glm::vec2 MouseDelta() const override;
+	[[nodiscard]] glm::vec2 MouseDeltaRaw() const override;
 	void SetCursorLocked(bool locked) override;
 	[[nodiscard]] bool IsCursorLocked() const override;
 	[[nodiscard]] glm::vec2 MouseWheel() const override;

@@ -215,6 +215,9 @@ public:
 	// ── Input ──
 	[[nodiscard]] virtual glm::vec2 MousePosition() const = 0;
 	[[nodiscard]] virtual glm::vec2 MouseDelta() const = 0;
+	// The same motion before canvas scaling: window pixels, so it is the same for a given hand movement at any window
+	// size. Use it for look input. 0 where there is no pointer (headless).
+	[[nodiscard]] virtual glm::vec2 MouseDeltaRaw() const = 0;
 	[[nodiscard]] virtual glm::vec2 MouseWheel() const = 0;
 	// Captures the cursor for mouselook: hidden, with unbounded relative motion in MouseDelta(). Opt-in:
 	// nothing locks it by default. On the web the browser can drop the lock itself (Esc), so ask
