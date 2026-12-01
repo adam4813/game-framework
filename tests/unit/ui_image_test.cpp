@@ -376,4 +376,129 @@ TEST(UiButtonIcon, AnIconAuthoredInLevelJsonLoads) {
 	EXPECT_EQ(b.icon_placement, IconPlacement::IconOnly);
 }
 
+// --- Nine-slice ---
+
+using engine::ui::ForEachNineSliceRect;
+using engine::ui::ImageRects;
+using engine::ui::NineSlice;
+using engine::ui::Panel;
+
+std::vector<ImageRects> Slice(const NineSlice& nine, const Rect dest) {
+	std::vector<ImageRects> out;
+	ForEachNineSliceRect(nine, dest, {64.0F, 32.0F}, [&](const ImageRects& r) { out.push_back(r); });
+	return out;
+}
+
+TEST(UiNineSlice, CornersKeepNativeSizeAtAnyTargetSize) {
+	const NineSlice nine{.left = 8, .top = 4, .right = 12, .bottom = 6};
+	for (const float size : {100.0F, 300.0F}) {
+		const auto pieces = Slice(nine, {.x = 10, .y = 20, .w = size, .h = size});
+
+		ASSERT_EQ(pieces.size(), 9U);
+		ExpectRect(pieces[0].dest, {.x = 10, .y = 20, .w = 8, .h = 4});
+		ExpectRect(pieces[0].src, {.x = 0, .y = 0, .w = 8, .h = 4});
+		ExpectRect(pieces[2].dest, {.x = 10 + size - 12, .y = 20, .w = 12, .h = 4});
+		ExpectRect(pieces[2].src, {.x = 52, .y = 0, .w = 12, .h = 4});
+		ExpectRect(pieces[6].dest, {.x = 10, .y = 20 + size - 6, .w = 8, .h = 6});
+		ExpectRect(pieces[8].dest, {.x = 10 + size - 12, .y = 20 + size - 6, .w = 12, .h = 6});
+		// The center stretches over the rest.
+		ExpectRect(pieces[4].dest, {.x = 18, .y = 24, .w = size - 20, .h = size - 10});
+		ExpectRect(pieces[4].src, {.x = 8, .y = 4, .w = 44, .h = 22});
+	}
+}
+
+TEST(UiNineSlice, ATargetSmallerThanTheInsetsShrinksTheCornersWithoutNegativeSizes) {
+	const NineSlice nine{.left = 16, .top = 8, .right = 16, .bottom = 8};
+	const auto pieces = Slice(nine, {.x = 0, .y = 0, .w = 10, .h = 4});
+
+	// Only the four corners remain: the edges and center have no room.
+	ASSERT_EQ(pieces.size(), 4U);
+	float covered = 0.0F;
+	for (const auto& p : pieces) {
+		EXPECT_GT(p.dest.w, 0.0F);
+		EXPECT_GT(p.dest.h, 0.0F);
+		EXPECT_GE(p.dest.x, 0.0F);
+		EXPECT_LE(p.dest.x + p.dest.w, 10.0F + 0.001F);
+		EXPECT_LE(p.dest.y + p.dest.h, 4.0F + 0.001F);
+		covered += p.dest.w * p.dest.h;
+	}
+	EXPECT_NEAR(covered, 40.0F, 0.001F);
+	EXPECT_TRUE(Slice(nine, {.x = 0, .y = 0, .w = 0, .h = 5}).empty());
+}
+
+TEST(UiNineSlice, InsetsLargerThanTheTextureAreShrunk) {
+	const NineSlice nine{.left = 50, .top = 0, .right = 50, .bottom = 0};
+	const auto pieces = Slice(nine, {.x = 0, .y = 0, .w = 200, .h = 40});
+
+	ASSERT_EQ(pieces.size(), 2U);
+	ExpectRect(pieces[0].src, {.x = 0, .y = 0, .w = 32, .h = 32});
+	ExpectRect(pieces[1].src, {.x = 32, .y = 0, .w = 32, .h = 32});
+}
+
+TEST(UiNineSlice, TileRepeatsTheEdgesAndCropsTheLastRepeat) {
+	const NineSlice nine{.left = 8, .top = 8, .right = 8, .bottom = 8, .tile = true};
+	const auto pieces = Slice(nine, {.x = 0, .y = 0, .w = 16 + 100, .h = 16});
+
+	// Corners: 4; the top and bottom edges (48 texels wide) each repeat 3 times over 100 px (48, 48, 4).
+	// Center and the side edges have no height left.
+	ASSERT_EQ(pieces.size(), 10U);
+	const auto& last_top = pieces[3];
+	ExpectRect(last_top.dest, {.x = 8 + 96, .y = 0, .w = 4, .h = 8});
+	ExpectRect(last_top.src, {.x = 8, .y = 0, .w = 4, .h = 8});
+}
+
+TEST(UiNineSlice, APanelWithInsetsDrawsNinePiecesAndWithoutDrawsOne) {
+	const UiWorld w;
+	w.World()
+		.entity("Framed")
+		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 200, .h = 100}})
+		.set<Panel>({.texture = kWideTexture, .nine_slice = {.left = 8, .top = 8, .right = 8, .bottom = 8}});
+	w.World()
+		.entity("Plain")
+		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 200, .h = 100}})
+		.set<Panel>({.texture = kWideTexture});
+
+	const auto cmds = w.Build();
+
+	ASSERT_EQ(cmds.size(), 10U);
+}
+
+TEST(UiNineSlice, AButtonWithInsetsKeepsItsHoverTintOnEveryPiece) {
+	const UiWorld w;
+	w.World()
+		.entity("B")
+		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 120, .h = 40}})
+		.set<Button>({.texture = kWideTexture, .nine_slice = {.left = 8, .top = 8, .right = 8, .bottom = 8}});
+
+	const auto cmds = w.Build();
+
+	ASSERT_EQ(cmds.size(), 9U);
+	for (const auto& c : cmds) {
+		EXPECT_EQ(c.color.r, 225);
+	}
+}
+
+TEST(UiNineSlice, InsetsAuthoredInLevelJsonLoad) {
+	const UiWorld w;
+	engine::level::LoadLevelFromSource(
+		w.World(),
+		R"({"entities": [
+			{"name": "P", "components": {"ui_rect": [0, 0, 80, 80],
+				"panel": {"texture": "ui/frame.png", "nine_slice": [4, 5, 6, 7]}}},
+			{"name": "B", "components": {"ui_rect": [0, 0, 80, 30],
+				"button": {"texture": "ui/btn.png", "nine_slice": {"left": 3, "top": 3, "right": 3, "bottom": 3, "tile": true}}}}
+		]})"
+	);
+
+	const auto& n = w.World().lookup("P").get<Panel>().nine_slice;
+	EXPECT_FLOAT_EQ(n.left, 4.0F);
+	EXPECT_FLOAT_EQ(n.top, 5.0F);
+	EXPECT_FLOAT_EQ(n.right, 6.0F);
+	EXPECT_FLOAT_EQ(n.bottom, 7.0F);
+	EXPECT_FALSE(n.tile);
+	const auto& bn = w.World().lookup("B").get<Button>().nine_slice;
+	EXPECT_TRUE(bn.Active());
+	EXPECT_TRUE(bn.tile);
+}
+
 } // namespace

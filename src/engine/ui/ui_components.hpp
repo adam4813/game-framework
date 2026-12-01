@@ -41,6 +41,20 @@ struct UIElement {
 	bool visible{true};
 };
 
+// Nine-slice insets for a textured Panel or Button background, in texels measured inward from each edge of the
+// texture. The four corners keep their native size, the four edges and the center stretch to fill the rest of
+// the element (or repeat 1:1 when `tile` is set). All insets zero (the default) means no nine-slice: the texture
+// tiles at 1:1 as before. A target smaller than the insets shrinks the corners proportionally.
+struct NineSlice {
+	float left{0.0F};
+	float top{0.0F};
+	float right{0.0F};
+	float bottom{0.0F};
+	bool tile{false}; // edges and center repeat instead of stretching
+
+	[[nodiscard]] bool Active() const { return left > 0.0F || top > 0.0F || right > 0.0F || bottom > 0.0F; }
+};
+
 // Filled background box with an optional border. Used on its own for containers/backdrops or
 // combined with a Label to make a titled panel.
 struct Panel {
@@ -49,6 +63,7 @@ struct Panel {
 	float border_thickness{2.0F};
 	float roundness{0.0F}; // 0 = square corners; >0 = rounded (fraction of the shorter side)
 	int texture{-1};       // optional texture handle (from platform LoadTexture); -1 = solid color fill
+	NineSlice nine_slice{}; // optional insets: draw `texture` as a nine-slice instead of tiling it
 };
 
 // How an Image's source region maps into its UIRect.
@@ -134,6 +149,7 @@ struct Button {
 	float roundness{0.25F};
 	float border_thickness{2.0F};
 	int texture{-1}; // optional background texture handle (from LoadTexture); -1 = solid color fill
+	NineSlice nine_slice{}; // optional insets: draw `texture` as a nine-slice instead of tiling it
 	// Optional icon: an Image's texture, fit, source rect and tint, drawn by the same path as Image. A
 	// texture of -1 means no icon and the button draws exactly as before.
 	Image icon{};

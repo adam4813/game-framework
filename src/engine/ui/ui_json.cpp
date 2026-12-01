@@ -66,6 +66,33 @@ core::Rect ParseRect(const json& j) {
 	return {};
 }
 
+// "nine_slice": [left, top, right, bottom] or {"left", "top", "right", "bottom", "tile"} in texels. Absent or
+// malformed leaves `def` (no nine-slice).
+NineSlice ParseNineSlice(const json& j, const char* key, const NineSlice def) {
+	if (!j.contains(key)) {
+		return def;
+	}
+	const json& n = j[key];
+	NineSlice out{};
+	if (n.is_array() && n.size() >= 4) {
+		out.left = n[0].get<float>();
+		out.top = n[1].get<float>();
+		out.right = n[2].get<float>();
+		out.bottom = n[3].get<float>();
+	}
+	else if (n.is_object()) {
+		out.left = n.value("left", 0.0F);
+		out.top = n.value("top", 0.0F);
+		out.right = n.value("right", 0.0F);
+		out.bottom = n.value("bottom", 0.0F);
+		out.tile = n.value("tile", false);
+	}
+	else {
+		return def;
+	}
+	return out;
+}
+
 } // namespace
 
 void RegisterUILevelLoaders(const flecs::world& world) {
@@ -85,6 +112,7 @@ void RegisterUILevelLoaders(const flecs::world& world) {
 		p.border_thickness = j.value("border_thickness", p.border_thickness);
 		p.roundness = j.value("roundness", p.roundness);
 		p.texture = LoadTextureField(e.world(), j);
+		p.nine_slice = ParseNineSlice(j, "nine_slice", p.nine_slice);
 		e.set<Panel>(p);
 	});
 	level::RegisterComponentLoader(world, "image", [](const flecs::entity e, const json& j) {
@@ -121,6 +149,7 @@ void RegisterUILevelLoaders(const flecs::world& world) {
 		b.roundness = j.value("roundness", b.roundness);
 		b.border_thickness = j.value("border_thickness", b.border_thickness);
 		b.texture = LoadTextureField(e.world(), j);
+		b.nine_slice = ParseNineSlice(j, "nine_slice", b.nine_slice);
 		if (j.contains("icon")) {
 			const json& icon = j["icon"];
 			b.icon.texture = LoadTextureField(e.world(), icon);

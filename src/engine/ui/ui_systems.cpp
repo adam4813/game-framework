@@ -185,6 +185,26 @@ WrapText(const platform::Platform* platform, const std::string& text, const floa
 	return lines;
 }
 
+// A Panel or Button background texture: a nine-slice when insets are set and the texture's size is known,
+// otherwise tiled 1:1 into `r`.
+void PushTextureBackground(
+	UIDrawList& list,
+	const platform::Platform* platform,
+	const int texture,
+	const NineSlice& nine,
+	const core::Rect r,
+	const core::Rgba tint
+) {
+	const glm::vec2 size = nine.Active() ? platform->TextureSize(texture) : glm::vec2{0.0F};
+	if (size.x <= 0.0F || size.y <= 0.0F) {
+		list.PushTexturedRect(texture, r, tint);
+		return;
+	}
+	ForEachNineSliceRect(nine, r, size, [&](const ImageRects& piece) {
+		list.PushTexturedRect(texture, piece.dest, piece.src, tint);
+	});
+}
+
 // Append the draw commands for a single UI element (all its visual components) at layer `z`. The
 // draw list stamps `z` (via SetLayer) and an auto-incrementing sequence onto each pushed command,
 // so the paint order is (layer, push-order) with no reliance on iteration order.
@@ -214,7 +234,7 @@ void EmitElement(
 
 	if (const auto* panel = entity.try_get<Panel>()) {
 		if (panel->texture >= 0) {
-			list.PushTexturedRect(panel->texture, r, panel->color);
+			PushTextureBackground(list, platform, panel->texture, panel->nine_slice, r, panel->color);
 			if (panel->border_thickness > 0.0F) {
 				if (panel->roundness > 0.0F) {
 					list.PushRoundedRectLines(r, panel->roundness, panel->border_thickness, panel->border_color);
@@ -311,7 +331,7 @@ void EmitElement(
 										? core::Rgba{.r = 170, .g = 170, .b = 170, .a = 255}
 										: (button->hovered ? core::Rgba{.r = 255, .g = 255, .b = 255, .a = 255}
 														   : core::Rgba{.r = 225, .g = 225, .b = 225, .a = 255});
-			list.PushTexturedRect(button->texture, r, tint);
+			PushTextureBackground(list, platform, button->texture, button->nine_slice, r, tint);
 		}
 		else {
 			list.PushRoundedRect(r, button->roundness, fill);

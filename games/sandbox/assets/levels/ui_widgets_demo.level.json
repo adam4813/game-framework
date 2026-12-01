@@ -7,7 +7,7 @@
 		{
 			"name": "UIBindingDemoModal",
 			"components": {
-				"ui_rect": [440, 90, 400, 470],
+				"ui_rect": [440, 90, 400, 570],
 				"ui_element": {"z_index": 1500},
 				"modal": {"open": false, "close_on_backdrop": true},
 				"panel": {"color": [40, 46, 40, 255], "roundness": 0.06}
@@ -126,6 +126,24 @@
 							"icon_placement": "icon_only",
 							"icon": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [32, 0, 32, 32]}
 						}
+					}
+				},
+				{
+					"components": {
+						"ui_rect": [460, 566, 120, 40],
+						"button": {"label": "Small", "font_size": 16, "texture": "textures/ui_frame.png", "nine_slice": [8, 8, 8, 8]}
+					}
+				},
+				{
+					"components": {
+						"ui_rect": [600, 566, 220, 80],
+						"button": {"label": "Wide nine-slice", "font_size": 18, "texture": "textures/ui_frame.png", "nine_slice": [8, 8, 8, 8]}
+					}
+				},
+				{
+					"components": {
+						"ui_rect": [460, 616, 120, 30],
+						"panel": {"color": [255, 255, 255, 255], "border_thickness": 0, "texture": "textures/ui_frame.png", "nine_slice": [8, 8, 8, 8]}
 					}
 				}
 			]
