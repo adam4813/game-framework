@@ -28,10 +28,11 @@ private:
 // A headless world holding a system that carries the scene's identity tag, created before the scene so a lookup on
 // the tag alone would match it first.
 struct FindSceneWorld {
+	// Declared before ctx so it outlives the world: world teardown removes Active, which runs Unload into this log.
+	std::vector<std::string> log;
 	std::unique_ptr<engine::EngineContext> ctx =
 		std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
 	flecs::world& world = *ctx->GetWorld();
-	std::vector<std::string> log;
 	flecs::entity decoy;
 	flecs::entity scene;
 
