@@ -971,6 +971,23 @@
             "r": 56
           },
           "hovered": false,
+          "icon": {
+            "fit": "Stretch",
+            "source": {
+              "h": 0,
+              "w": 0,
+              "x": 0,
+              "y": 0
+            },
+            "texture": -1,
+            "tint": {
+              "a": 255,
+              "b": 255,
+              "g": 255,
+              "r": 255
+            }
+          },
+          "icon_placement": "Beside",
           "label": "OK",
           "normal": {
             "a": 255,

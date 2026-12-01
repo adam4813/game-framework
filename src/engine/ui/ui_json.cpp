@@ -34,6 +34,13 @@ FitMode ParseFit(const std::string& s, const FitMode def) {
 	return def;
 }
 
+IconPlacement ParseIconPlacement(const std::string& s, const IconPlacement def) {
+	for (const auto& entry : kIconPlacementNames) {
+		if (s == entry.json) return entry.placement;
+	}
+	return def;
+}
+
 StackDirection ParseDirection(const std::string& s, const StackDirection def) {
 	if (s == "horizontal") return StackDirection::Horizontal;
 	if (s == "vertical") return StackDirection::Vertical;
@@ -114,6 +121,16 @@ void RegisterUILevelLoaders(const flecs::world& world) {
 		b.roundness = j.value("roundness", b.roundness);
 		b.border_thickness = j.value("border_thickness", b.border_thickness);
 		b.texture = LoadTextureField(e.world(), j);
+		if (j.contains("icon")) {
+			const json& icon = j["icon"];
+			b.icon.texture = LoadTextureField(e.world(), icon);
+			b.icon.fit = ParseFit(icon.value("fit", std::string{}), b.icon.fit);
+			if (icon.contains("source")) {
+				b.icon.source = ParseRect(icon["source"]);
+			}
+			b.icon.tint = JRgba(icon, "tint", b.icon.tint);
+		}
+		b.icon_placement = ParseIconPlacement(j.value("icon_placement", std::string{}), b.icon_placement);
 		e.set<Button>(std::move(b));
 	});
 	level::RegisterComponentLoader(world, "progress_bar", [](const flecs::entity e, const json& j) {

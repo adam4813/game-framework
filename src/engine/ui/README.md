@@ -158,7 +158,24 @@ JSON: `"image": {"texture": "ui/icons.png", "fit": "fit", "source": [32, 0, 32, 
 (`fit` is `stretch`, `fit`, `fill` or `tile`; `texture` resolves like Panel and Button textures). Scripts read and write
 `Image` fields; `fit` is an int named by `FitMode_Stretch`, `FitMode_Fit`, `FitMode_Fill` and `FitMode_Tile`.
 
-Not yet: nine-slice for `Panel`/`Button`, and an icon slot on `Button` (tracked as follow-ups).
+Not yet: nine-slice for `Panel`/`Button` (tracked as a follow-up).
+
+### Button icon
+
+`Button.icon` is an `Image` (texture, fit, source rect, tint) drawn by the same path as a standalone `Image`; a
+texture of `-1` (the default) means no icon, and the button draws exactly as before. `Button.icon_placement` picks the
+layout:
+
+- `Beside` (default): a square icon box the height of the padded button, left of the label, the pair centered together.
+  With an empty label the icon sits alone, centered.
+- `IconOnly`: the icon fills the padded inner area and the label is not drawn. Fit mode letterboxes or crops it there.
+
+Padding and gap are 6 px. Hit-testing and the click, hover and press state still use the whole button rect.
+
+JSON: `"button": {"label": "Go", "icon_placement": "icon_only", "icon": {"texture": "ui/icons.png", "fit": "fit",
+"source": [32, 0, 32, 32], "tint": [255, 255, 255, 255]}}` (`icon_placement` is `beside` or `icon_only`). Scripts reach
+the placement as an int named by `IconPlacement_Beside` / `IconPlacement_IconOnly`. `CreateButton` ignores the theme's
+icon like its label and texture.
 
 ## Authoring UI in JSON
 
