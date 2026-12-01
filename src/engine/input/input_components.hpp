@@ -25,8 +25,8 @@ struct MouseState {
 	KeyState right;             // Right button state
 	KeyState middle;            // Middle button state
 	MouseCoord window_position; // Window-space coordinates
-	MouseCoord relative;        // Relative movement this frame, in canvas pixels (scales with the window)
-	MouseCoord raw_relative;    // Relative movement this frame in window pixels, unaffected by canvas scale (look input)
+	MouseCoord relative;        // Canvas-pixel movement this frame
+	MouseCoord raw_relative;    // Window-pixel movement, no canvas scale (look)
 	MouseCoord view;            // View-space coordinates
 	MouseCoord scroll;          // Scroll wheel delta
 };
