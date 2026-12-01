@@ -1491,6 +1491,14 @@ glm::vec2 RaylibBackend::MouseDelta() const {
 	return glm::vec2{x * raw.x, y * raw.y} * CanvasPerWindowPixel();
 }
 
+glm::vec2 RaylibBackend::MouseDeltaRaw() const {
+	// Window pixels: undo the web's GLFW mouse scaling but skip the canvas scaling, so the value doesn't depend on
+	// the window or canvas size.
+	const auto [x, y] = GetMouseDelta();
+	const Vector2 raw = RawMousePerWindowPixel();
+	return glm::vec2{x * raw.x, y * raw.y};
+}
+
 void RaylibBackend::SetCursorLocked(const bool locked) {
 	if (locked) {
 		DisableCursor();
