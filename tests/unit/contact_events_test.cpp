@@ -1,6 +1,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 
 #include <gtest/gtest.h>
@@ -23,11 +24,12 @@ constexpr float kDropHeight = 1.0F;
 // Long enough for every box to land and settle.
 constexpr int kSettleFrames = 120;
 
-// A wide static floor (top face at y = 0) with CollisionEvents, and kBoxCount dynamic boxes just above it.
+// A wide static floor (top face at y = 0) and a grid_side x grid_side grid of dynamic unit boxes just above it. The
+// floor gets CollisionEvents when `floor_events` is set.
 struct PileWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
-	PileWorld() {
+	explicit PileWorld(const int grid_side = kGridSide, const bool floor_events = true) {
 		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
 		std::string level = R"({"entities": [
@@ -36,11 +38,11 @@ struct PileWorld {
 				"collision_shape": {"type": "box", "box_half_extents": [40.0, 0.25, 40.0]},
 				"transform": {"position": [0.0, -0.25, 0.0]}
 			}})";
-		const float half = (kGridSide - 1) * kSpacing * 0.5F;
-		for (int x = 0; x < kGridSide; ++x) {
-			for (int z = 0; z < kGridSide; ++z) {
+		const float half = (grid_side - 1) * kSpacing * 0.5F;
+		for (int x = 0; x < grid_side; ++x) {
+			for (int z = 0; z < grid_side; ++z) {
 				level += R"(, {"name": "Box)"
-						 + std::to_string(x * kGridSide + z)
+						 + std::to_string(x * grid_side + z)
 						 + R"(", "components": {
 					"rigid_body": {"motion_type": "dynamic"},
 					"collision_shape": {"type": "box", "box_half_extents": [0.5, 0.5, 0.5]},
@@ -55,7 +57,9 @@ struct PileWorld {
 		}
 		level += "]}";
 		engine::level::LoadLevelFromSource(World(), level);
-		World().lookup("Floor").add<CollisionEvents>();
+		if (floor_events) {
+			World().lookup("Floor").add<CollisionEvents>();
+		}
 	}
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
@@ -93,6 +97,39 @@ TEST(ContactEvents, ManyBodiesLandingTogetherReportEveryContactInPairOrder) {
 		const std::string name = "Box" + std::to_string(i);
 		EXPECT_NEAR(w.World().lookup(name.c_str()).get<WorldTransform>().position.y, 0.5F, 0.05F) << name;
 	}
+}
+
+// A system that adds CollisionEvents earlier in a Frame, declaring write<CollisionEvents>(), gets that Frame's events.
+TEST(ContactEvents, CollisionEventsAddedEarlierInTheFrameReceiveThatFramesEvents) {
+	// The Frame the lone box lands in, from a world that listens from the start.
+	int landing_frame = -1;
+	{
+		const PileWorld reference(1);
+		const flecs::entity floor = reference.World().lookup("Floor");
+		for (int frame = 0; frame < kSettleFrames && landing_frame < 0; ++frame) {
+			engine::fixed_step::RunFrame(reference.World(), kTickDt);
+			if (!floor.get<CollisionEvents>().events.empty()) landing_frame = frame;
+		}
+	}
+	ASSERT_GE(landing_frame, 0);
+
+	const PileWorld w(1, false);
+	const flecs::entity floor = w.World().lookup("Floor");
+	int frame = 0;
+	std::ignore = w.World()
+					  .system("ListenOnLandingFrame")
+					  .kind(flecs::OnUpdate)
+					  .write<CollisionEvents>()
+					  .run([floor, &frame, landing_frame](flecs::iter& it) {
+						  while (it.next()) {}
+						  if (frame == landing_frame) floor.add<CollisionEvents>();
+					  });
+	for (; frame <= landing_frame; ++frame) {
+		engine::fixed_step::RunFrame(w.World(), kTickDt);
+	}
+
+	ASSERT_TRUE(floor.has<CollisionEvents>());
+	EXPECT_EQ(floor.get<CollisionEvents>().events.size(), 1U);
 }
 
 } // namespace

@@ -2,6 +2,8 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <tuple>
+#include <utility>
 
 #include <gtest/gtest.h>
 
@@ -318,4 +320,44 @@ TEST(CharacterJump, GoesAlongUpWhenGravityPointsOffWorldY) {
 
 	EXPECT_NEAR(peak_x, 1.27F, 0.15F);
 	EXPECT_LT(max_off_axis, 0.05F);
+}
+
+// Free movement started by a FixedStep system earlier in the Tick (adding a zero Gravity and an upward CharacterMove to a
+// grounded character) reaches that Tick's PhysicsStep: the character rises on that Tick, where StepCharacterTick, which
+// sees the components at once, puts it too.
+TEST(CharacterBody, ComponentsAddedEarlierInTheTickReachThatTicksStep) {
+	static constexpr glm::vec3 kRise{0.0F, 7.5F, 0.0F};
+	const CharacterWorld ticked;
+	const CharacterWorld replayed;
+	ticked.Step(120);
+	replayed.Step(120);
+	const auto walker = ticked.World().lookup("Walker");
+	const auto twin = replayed.World().lookup("Walker");
+	ASSERT_TRUE(walker.get<CharacterState>().grounded);
+	ASSERT_FALSE(walker.has<Gravity>());
+	ASSERT_FALSE(walker.has<CharacterMove>());
+	const float start_y = walker.get<Transform>().position.y;
+
+	bool done = false;
+	std::ignore = ticked.World()
+					  .system("StartFlying")
+					  .kind(flecs::PreUpdate)
+					  .write<Gravity>() // without these the pipeline doesn't merge before PhysicsStep: one Tick late
+					  .write<CharacterMove>()
+					  .run([walker, &done](flecs::iter& it) {
+						  while (it.next()) {}
+						  if (std::exchange(done, true)) return;
+						  walker.set<Gravity>({.acceleration = glm::vec3{0.0F}});
+						  walker.set<CharacterMove>({.velocity = kRise});
+					  })
+					  .add<engine::ecs::FixedStep>();
+	engine::fixed_step::RunTick(ticked.World());
+
+	twin.set<Gravity>({.acceleration = glm::vec3{0.0F}});
+	twin.set<CharacterMove>({.velocity = kRise});
+	engine::physics::StepCharacterTick(twin);
+
+	EXPECT_NEAR(walker.get<Transform>().position.y - start_y, kRise.y / 60.0F, 1e-3F);
+	EXPECT_NEAR(walker.get<Transform>().position.y, twin.get<Transform>().position.y, 1e-4F);
+	EXPECT_NEAR(walker.get<CharacterState>().velocity.y, twin.get<CharacterState>().velocity.y, 1e-4F);
 }

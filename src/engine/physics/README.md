@@ -172,7 +172,9 @@ set `jump_speed` before the replayed step that jumped. Double jump, coyote time 
 **Free movement:** under zero gravity (`Gravity` or, without one, `PhysicsWorldConfig.gravity`), steps 1 and 2 give
 way to `CharacterMove.velocity` whole, so the character moves along every axis at the velocity asked, and holds still
 without one. It still collides and walks stairs, but doesn't stick to the floor, so it can lift off. A game turns it
-on for one character by setting a zero `Gravity` (a fly or build mode) and off by removing it.
+on for one character by setting a zero `Gravity` (a fly or build mode) and off by removing it. A system that adds or
+removes it declares `.write<Gravity>()` so the change reaches the same Tick's step (see **Changes made by a system
+earlier in the Tick**).
 
 After the step, `CharacterSyncFromBackend` (PostUpdate) writes the position to `Transform.position` and fills
 `CharacterState`. It never writes `Transform.rotation`.
@@ -283,6 +285,36 @@ list first, so a Frame that ran no Tick leaves it empty.
   events for one pair in one Tick (contacts between sub-shapes of a compound) keep the order they arrived in.
 - **Threads:** Jolt reports contacts from its job threads, several at once, so the backend records them under a lock.
   `JoltBackend::TakeCollisionEvents` takes the same lock and may run at any time, during a step or not.
+
+## Changes made by a system earlier in the Tick
+
+Inside `progress()` a system's commands are deferred. A `set` of a component the entity already has lands in place at
+once, but adding or removing a component waits for the next merge. `PhysicsStep` and `PhysicsCollisionEvents` read
+through their own queries and declare those reads (`read<>()` terms), so the pipeline merges before them when an
+earlier system declares that it writes one of these components:
+
+| Reader | Declared reads |
+|---|---|
+| `PhysicsStep` (Tick) | `CharacterBody`, `CharacterMove`, `Gravity`, `RigidBody` |
+| `PhysicsCollisionEvents` (Frame) | `CollisionEvents` |
+
+So a system that adds or removes one of them before the reader runs **declares the write** with `.write<T>()`:
+
+```cpp
+world.system("StartFlying")
+    .kind(flecs::PreUpdate)
+    .write<engine::physics::Gravity>()
+    .write<engine::physics::CharacterMove>()
+    .run(/* add a zero Gravity and an upward CharacterMove */)
+    .add<engine::ecs::FixedStep>();
+```
+
+Then that Tick's `PhysicsStep` steps the character with them, as `StepCharacterTick` (which runs undeferred) does.
+Without `.write<T>()` the pipeline sees no write and doesn't merge, so the change reaches the step one Tick late and a
+replay of that Tick disagrees with it. A system that only `set`s a component already present needs no annotation.
+
+The other physics systems (`CharacterTeleport`, `PhysicsSyncToBackend`, `PhysicsSyncFromBackend`,
+`CharacterSyncFromBackend`) match their components as query terms, which the pipeline already sees.
 
 ## Queries
 
