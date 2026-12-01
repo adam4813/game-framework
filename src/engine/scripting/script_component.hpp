@@ -30,11 +30,10 @@ class ScriptInstanceSlot {
 public:
 	ScriptInstanceSlot() = default;
 	ScriptInstanceSlot(const ScriptInstanceSlot&) noexcept {}
-	ScriptInstanceSlot(ScriptInstanceSlot&& other) noexcept
-		: current_(std::exchange(other.current_, nullptr))
-		, retired_(std::exchange(other.retired_, nullptr))
-		, current_runs_destroy_(std::exchange(other.current_runs_destroy_, false))
-		, retired_runs_destroy_(std::exchange(other.retired_runs_destroy_, false)) {}
+	ScriptInstanceSlot(ScriptInstanceSlot&& other) noexcept :
+			current_(std::exchange(other.current_, nullptr)), retired_(std::exchange(other.retired_, nullptr)),
+			current_runs_destroy_(std::exchange(other.current_runs_destroy_, false)),
+			retired_runs_destroy_(std::exchange(other.retired_runs_destroy_, false)) {}
 	ScriptInstanceSlot& operator=(const ScriptInstanceSlot& other) {
 		if (this != &other) {
 			Retire();

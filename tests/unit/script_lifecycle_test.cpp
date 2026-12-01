@@ -33,11 +33,14 @@ struct ScriptWorld {
 			world,
 			{.name = "SetPing",
 			 .fixed_params = {},
-			 .callback = {
-				 .funcdef_name = "PingCallback",
-				 .params = {{.type = engine::scripting::ScriptValueType::MakeInt(), .name = "amount"}}
-			 }},
-			[bound = pings](engine::scripting::ScriptCallContext&, flecs::world&, engine::scripting::ScriptFunctionHandle* handle) {
+			 .callback =
+				 {.funcdef_name = "PingCallback",
+				  .params = {{.type = engine::scripting::ScriptValueType::MakeInt(), .name = "amount"}}}},
+			[bound = pings](
+				engine::scripting::ScriptCallContext&,
+				flecs::world&,
+				engine::scripting::ScriptFunctionHandle* handle
+			) {
 				if (!handle) {
 					return;
 				}
