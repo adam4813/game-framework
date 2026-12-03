@@ -18,9 +18,7 @@ constexpr float kPi = std::numbers::pi_v<float>;
 constexpr float kEps = 1e-5F;
 
 // True when the two orientations are the same rotation (q and -q are).
-bool SameRotation(const glm::quat& a, const glm::quat& b) {
-	return std::abs(glm::dot(a, b)) > 1.0F - kEps;
-}
+bool SameRotation(const glm::quat& a, const glm::quat& b) { return std::abs(glm::dot(a, b)) > 1.0F - kEps; }
 
 void ExpectMatrixNear(const glm::mat4& a, const glm::mat4& b) {
 	for (int c = 0; c < 4; ++c) {
@@ -41,9 +39,9 @@ TEST(WorldTransformOrientation, ARootOrientationIsTheQuaternionOfItsEulerAngles)
 	ComposeWorldTransform(Transform{.rotation = euler}, nullptr, wt);
 	EXPECT_TRUE(SameRotation(wt.orientation, EulerToQuat(euler)));
 	// The composed matrix still rotates Rz * Ry * Rx, whatever the quaternion path does.
-	const glm::mat4 expected = glm::rotate(glm::mat4(1.0F), euler.z, glm::vec3(0, 0, 1)) *
-							   glm::rotate(glm::mat4(1.0F), euler.y, glm::vec3(0, 1, 0)) *
-							   glm::rotate(glm::mat4(1.0F), euler.x, glm::vec3(1, 0, 0));
+	const glm::mat4 expected = glm::rotate(glm::mat4(1.0F), euler.z, glm::vec3(0, 0, 1))
+							   * glm::rotate(glm::mat4(1.0F), euler.y, glm::vec3(0, 1, 0))
+							   * glm::rotate(glm::mat4(1.0F), euler.x, glm::vec3(1, 0, 0));
 	ExpectMatrixNear(wt.matrix, expected);
 }
 
@@ -63,7 +61,11 @@ TEST(WorldTransformOrientation, AParentedChildComposesItsParentsOrientation) {
 	WorldTransform parent;
 	ComposeWorldTransform(Transform{.rotation = {0.0F, kPi / 2.0F, 0.0F}}, nullptr, parent);
 	WorldTransform child;
-	ComposeWorldTransform(Transform{.position = {0.0F, 0.0F, 1.0F}, .rotation = {0.0F, 0.0F, kPi / 2.0F}}, &parent, child);
+	ComposeWorldTransform(
+		Transform{.position = {0.0F, 0.0F, 1.0F}, .rotation = {0.0F, 0.0F, kPi / 2.0F}},
+		&parent,
+		child
+	);
 	EXPECT_TRUE(SameRotation(child.orientation, parent.orientation * EulerToQuat({0.0F, 0.0F, kPi / 2.0F})));
 	// A quarter turn about Y sends local +Z to world +X.
 	EXPECT_NEAR(child.position.x, 1.0F, kEps);

@@ -114,47 +114,45 @@ JoltModule::JoltModule(const flecs::world& world) {
 
 	// === SYSTEM: Apply forces each Tick ===
 	// Runs once per entity that has PhysicsForce
-	std::ignore =
-		world.system<const PhysicsForce, JoltBackend>("PhysicsApplyForces")
-			.kind(flecs::OnUpdate)
-			.term_at<JoltBackend>()
-			.src<JoltBackend>()
-			.each([](const flecs::entity& e, const PhysicsForce& force, JoltBackend& sys) {
-				if (sys.HasBody(e.id())) {
-					sys.ApplyForce(e.id(), force.force, force.torque);
-				}
-				if (force.clear_after_apply) {
-					if (!e.remove<PhysicsForce>()) {
-						ecs::Log(e.world()).warn(
-							"[PhysicsApplyForces] Failed to remove PhysicsForce from entity {}",
-							e.id()
-						);
-					}
-				}
-			})
-			.add<ecs::FixedStep>()
-			.add<scene::GameScene>();
+	std::ignore = world.system<const PhysicsForce, JoltBackend>("PhysicsApplyForces")
+					  .kind(flecs::OnUpdate)
+					  .term_at<JoltBackend>()
+					  .src<JoltBackend>()
+					  .each([](const flecs::entity& e, const PhysicsForce& force, JoltBackend& sys) {
+						  if (sys.HasBody(e.id())) {
+							  sys.ApplyForce(e.id(), force.force, force.torque);
+						  }
+						  if (force.clear_after_apply) {
+							  if (!e.remove<PhysicsForce>()) {
+								  ecs::Log(e.world()).warn(
+									  "[PhysicsApplyForces] Failed to remove PhysicsForce from entity {}",
+									  e.id()
+								  );
+							  }
+						  }
+					  })
+					  .add<ecs::FixedStep>()
+					  .add<scene::GameScene>();
 
 	// === SYSTEM: Apply impulses each Tick ===
 	// Impulses are single-use and removed after application
-	std::ignore =
-		world.system<const PhysicsImpulse, JoltBackend>("PhysicsApplyImpulses")
-			.kind(flecs::OnValidate)
-			.term_at<JoltBackend>()
-			.src<JoltBackend>()
-			.each([](const flecs::entity& e, const PhysicsImpulse& impulse, JoltBackend& sys) {
-				if (sys.HasBody(e.id())) {
-					sys.ApplyImpulse(e.id(), impulse.impulse, impulse.point);
-				}
-				if (!e.remove<PhysicsImpulse>()) {
-					ecs::Log(e.world()).warn(
-						"[PhysicsApplyImpulses] Failed to remove PhysicsImpulse from entity {}",
-						e.id()
-					);
-				}
-			})
-			.add<ecs::FixedStep>()
-			.add<scene::GameScene>();
+	std::ignore = world.system<const PhysicsImpulse, JoltBackend>("PhysicsApplyImpulses")
+					  .kind(flecs::OnValidate)
+					  .term_at<JoltBackend>()
+					  .src<JoltBackend>()
+					  .each([](const flecs::entity& e, const PhysicsImpulse& impulse, JoltBackend& sys) {
+						  if (sys.HasBody(e.id())) {
+							  sys.ApplyImpulse(e.id(), impulse.impulse, impulse.point);
+						  }
+						  if (!e.remove<PhysicsImpulse>()) {
+							  ecs::Log(e.world()).warn(
+								  "[PhysicsApplyImpulses] Failed to remove PhysicsImpulse from entity {}",
+								  e.id()
+							  );
+						  }
+					  })
+					  .add<ecs::FixedStep>()
+					  .add<scene::GameScene>();
 
 	// === SYSTEM: Apply velocity overrides each Tick ===
 	// Single-use: sets the body's velocity directly and removes the component. Used for state
@@ -218,21 +216,20 @@ JoltModule::JoltModule(const flecs::world& world) {
 						  }
 					  });
 	// A rigid_body arriving after the character_body (JSON order) makes the pairing invalid.
-	std::ignore =
-		world.observer<const RigidBody, JoltBackend>("CharacterRejectRigidBody")
-			.event(flecs::OnSet)
-			.with<CharacterBody>()
-			.filter()
-			.term_at<JoltBackend>()
-			.src<JoltBackend>()
-			.each([](const flecs::entity e, const RigidBody&, JoltBackend& sys) {
-				if (!sys.HasCharacter(e.id())) return;
-				ecs::Log(e.world()).error(
-					"[Physics] Entity '{}': a character_body can't also be a rigid_body.",
-					EntityLabel(e)
-				);
-				sys.RemoveCharacter(e.id());
-			});
+	std::ignore = world.observer<const RigidBody, JoltBackend>("CharacterRejectRigidBody")
+					  .event(flecs::OnSet)
+					  .with<CharacterBody>()
+					  .filter()
+					  .term_at<JoltBackend>()
+					  .src<JoltBackend>()
+					  .each([](const flecs::entity e, const RigidBody&, JoltBackend& sys) {
+						  if (!sys.HasCharacter(e.id())) return;
+						  ecs::Log(e.world()).error(
+							  "[Physics] Entity '{}': a character_body can't also be a rigid_body.",
+							  EntityLabel(e)
+						  );
+						  sys.RemoveCharacter(e.id());
+					  });
 	std::ignore =
 		world.observer<const CharacterBody, JoltBackend>("CharacterRemove")
 			.event(flecs::OnRemove)
@@ -267,40 +264,39 @@ JoltModule::JoltModule(const flecs::world& world) {
 	// It steps through its own queries, which the pipeline can't see, so the read<>() terms below declare what they
 	// read. They match nothing; they make the pipeline merge before this step when an earlier system of the Tick
 	// declares a write<>() of one of these, so a component added or removed then reaches this Tick's step.
-	std::ignore =
-		world.system<const JoltBackend, const PhysicsWorldConfig>("PhysicsStep")
-			.kind(flecs::OnUpdate)
-			.term_at<JoltBackend>()
-			.src<JoltBackend>()
-			.term_at<PhysicsWorldConfig>()
-			.src<PhysicsWorldConfig>()
-			.read<CharacterBody>()
-			.read<CharacterMove>()
-			.read<Gravity>()
-			.read<RigidBody>()
-			.run([characters, body_gravity](flecs::iter& it) {
-				auto& sys = it.world().get_mut<JoltBackend>();
-				const auto& cfg = it.world().get<PhysicsWorldConfig>();
-				const float dt = it.delta_time();
+	std::ignore = world.system<const JoltBackend, const PhysicsWorldConfig>("PhysicsStep")
+					  .kind(flecs::OnUpdate)
+					  .term_at<JoltBackend>()
+					  .src<JoltBackend>()
+					  .term_at<PhysicsWorldConfig>()
+					  .src<PhysicsWorldConfig>()
+					  .read<CharacterBody>()
+					  .read<CharacterMove>()
+					  .read<Gravity>()
+					  .read<RigidBody>()
+					  .run([characters, body_gravity](flecs::iter& it) {
+						  auto& sys = it.world().get_mut<JoltBackend>();
+						  const auto& cfg = it.world().get<PhysicsWorldConfig>();
+						  const float dt = it.delta_time();
 
-				sys.SetGravity(cfg.gravity);
+						  sys.SetGravity(cfg.gravity);
 
-				// Characters move first so the simulation step sees their new positions.
-				// StepCharacterTick steps a single character the same way.
-				characters.each([&](const flecs::entity e, CharacterMove* move, const Gravity* gravity) {
-					sys.StepCharacter(e.id(), dt, MakeCharacterStepInput(move, gravity, cfg.gravity));
-					ConsumeJumpRequest(move);
-				});
-				body_gravity.each([&](const flecs::entity e, const Gravity& gravity) {
-					sys.ApplyBodyGravity(e.id(), gravity.acceleration);
-				});
-				sys.StepSimulation(dt);
+						  // Characters move first so the simulation step sees their new positions.
+						  // StepCharacterTick steps a single character the same way.
+						  characters.each([&](const flecs::entity e, CharacterMove* move, const Gravity* gravity) {
+							  sys.StepCharacter(e.id(), dt, MakeCharacterStepInput(move, gravity, cfg.gravity));
+							  ConsumeJumpRequest(move);
+						  });
+						  body_gravity.each([&](const flecs::entity e, const Gravity& gravity) {
+							  sys.ApplyBodyGravity(e.id(), gravity.acceleration);
+						  });
+						  sys.StepSimulation(dt);
 
-				// Spin through the iterator to ensure ECS systems are aware of the iteration
-				while (it.next());
-			})
-			.add<ecs::FixedStep>()
-			.add<scene::GameScene>();
+						  // Spin through the iterator to ensure ECS systems are aware of the iteration
+						  while (it.next());
+					  })
+					  .add<ecs::FixedStep>()
+					  .add<scene::GameScene>();
 
 	// === OBSERVER: Create, update or recreate the physics body when RigidBody is set ===
 	// Reacts to OnSet, not OnAdd: inside a defer_suspend()ed region (a scene's own level load) `set<RigidBody>` adds the
