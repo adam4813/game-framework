@@ -70,7 +70,7 @@ All keyboard codes are available as `Key_<Name>` int constants, e.g. `Key_Space`
 
 | Component     | Key fields                                    |
 |---------------|-----------------------------------------------|
-| `SoundEffect` | `string path`, `bool playing`                 |
+| `SoundEffect` | `string path`, `bool playing`, `float min_gap`, `float pitch_spread` |
 | `Music`       | `string path`, `bool playing`, `bool looping` |
 
 ### Methods on `SoundEffect`
@@ -84,6 +84,8 @@ All keyboard codes are available as `Key_<Name>` int constants, e.g. `Key_Space`
 | Global                   | Returns | Description                                       |
 |--------------------------|---------|---------------------------------------------------|
 | `PlaySoundHandle(int h)` | `void`  | Play a loaded sound by its asset handle directly. |
+| `PlaySoundOptions(int h, float min_gap, float pitch_spread)` | `void` | Play a handle with a minimum gap (seconds of world time since its last play; a play inside it is dropped) and a pitch drawn from 1 +/- `pitch_spread`. |
+| `FindSound(const string &in name)` | `int` | The handle of the `SoundEffect` entity registered under `name` (its level JSON `name`, else its entity name); -1 when none. |
 
 ---
 
