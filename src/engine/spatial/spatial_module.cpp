@@ -44,7 +44,7 @@ void ComposeWorldTransform(const Transform& local, const WorldTransform* parent_
 	if (parent_wt == nullptr) {
 		world_transform.matrix = local_matrix;
 		world_transform.position = local.position;
-		world_transform.rotation = local.rotation;
+		world_transform.orientation = EulerToQuat(local.rotation);
 		world_transform.scale = local.scale;
 		return;
 	}
@@ -56,10 +56,10 @@ void ComposeWorldTransform(const Transform& local, const WorldTransform* parent_
 	// below and derive the components directly. This is the hot path for large numbers of
 	// unrotated agents parented to an unrotated scene root.
 	if (local.rotation.x == 0.0F && local.rotation.y == 0.0F && local.rotation.z == 0.0F &&
-		parent_wt->rotation.x == 0.0F && parent_wt->rotation.y == 0.0F && parent_wt->rotation.z == 0.0F) {
+		parent_wt->orientation == glm::quat{1.0F, 0.0F, 0.0F, 0.0F}) {
 		world_transform.position = glm::vec3(world_transform.matrix[3]);
 		world_transform.scale = parent_wt->scale * local.scale;
-		world_transform.rotation = glm::vec3(0.0F);
+		world_transform.orientation = glm::quat{1.0F, 0.0F, 0.0F, 0.0F};
 		return;
 	}
 
@@ -79,7 +79,7 @@ void ComposeWorldTransform(const Transform& local, const WorldTransform* parent_
 		sy > 0.0F ? c1 / sy : glm::vec3(0, 1, 0),
 		sz > 0.0F ? c2 / sz : glm::vec3(0, 0, 1),
 	};
-	world_transform.rotation = glm::eulerAngles(glm::quat_cast(rotation_matrix));
+	world_transform.orientation = glm::quat_cast(rotation_matrix);
 }
 
 namespace {
@@ -104,7 +104,7 @@ SpatialModule::SpatialModule(const flecs::world& world) {
 	world.component<Transform>().member<glm::vec3>("position").member<glm::vec3>("rotation").member<glm::vec3>("scale");
 	world.component<WorldTransform>()
 		.member<glm::vec3>("position")
-		.member<glm::vec3>("rotation")
+		.member<glm::quat>("orientation")
 		.member<glm::vec3>("scale");
 	world.component<Transform>().add(flecs::With, world.component<WorldTransform>());
 

@@ -291,3 +291,9 @@ add_engine_test(ui_keyboard_capture_test
 add_engine_test(transform_first_frame_test
     transform_first_frame_test.cpp
 )
+
+# WorldTransform stores a quaternion orientation derived from Transform's Euler angles; the matrix and the
+# parented extraction agree with it
+add_engine_test(world_transform_orientation_test
+    world_transform_orientation_test.cpp
+)

@@ -60,7 +60,7 @@ All keyboard codes are available as `Key_<Name>` int constants, e.g. `Key_Space`
 | Component        | Fields                                        |
 |------------------|-----------------------------------------------|
 | `Transform`      | `vec3 position, rotation, scale`              |
-| `WorldTransform` | `vec3 position, rotation, scale; mat4 matrix` |
+| `WorldTransform` | `vec3 position, scale; quat orientation; mat4 matrix` |
 
 ---
 
