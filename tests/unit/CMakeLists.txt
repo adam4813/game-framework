@@ -89,6 +89,11 @@ add_engine_test(scene_load_order_test
     scene_load_order_test.cpp
 )
 
+# FindScene, ActivateScene and ReloadScene resolve the scene entity, not another entity carrying its tag
+add_engine_test(scene_find_test
+    scene_find_test.cpp
+)
+
 # JSON field parsers and Level loading of malformed component values
 add_engine_test(json_loading_test
     json_loading_test.cpp
