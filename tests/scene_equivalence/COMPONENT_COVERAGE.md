@@ -92,7 +92,7 @@ Legend:
 
 | Component         | Meta fields                       | Status | Notes                                                       |
 |-------------------|-----------------------------------|--------|-------------------------------------------------------------|
-| `FixedStepConfig` | tick_rate, max_catch_up_ticks     | 🚫     | World singleton set from C++; no level loader               |
+| `FixedStepConfig` | tick_rate, max_catch_up_ticks, run_while_paused | 🚫     | World singleton set from C++; no level loader               |
 | `FixedStepState`  | tick, accumulator, alpha          | 🚫     | Runtime singleton written by the fixed step; not authored   |
 
 ---

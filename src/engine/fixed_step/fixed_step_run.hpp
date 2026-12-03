@@ -10,7 +10,8 @@ namespace engine::fixed_step {
 // calls it with real dt, so it needs no Tick loop of its own.
 //
 // While the world is paused (scene::Paused) no Tick runs, the accumulator doesn't fill and the Tick counter stays put;
-// the sample and the Frame pipeline still run. Call it outside progress(), never from a system.
+// the sample and the Frame pipeline still run. With FixedStepConfig::run_while_paused set, pause doesn't gate the
+// Ticks: they run as if unpaused. Call it outside progress(), never from a system.
 void RunFrame(flecs::world& world, float dt);
 
 // Runs exactly one Tick now, whatever the accumulator holds and paused or not, and counts it: for re-simulating a

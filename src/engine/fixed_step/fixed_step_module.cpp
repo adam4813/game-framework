@@ -16,7 +16,8 @@ FixedStepModule::FixedStepModule(const flecs::world& world) {
 
 	world.component<FixedStepConfig>()
 		.member("tick_rate", &FixedStepConfig::tick_rate)
-		.member("max_catch_up_ticks", &FixedStepConfig::max_catch_up_ticks);
+		.member("max_catch_up_ticks", &FixedStepConfig::max_catch_up_ticks)
+		.member("run_while_paused", &FixedStepConfig::run_while_paused);
 	world.component<FixedStepState>()
 		.member("tick", &FixedStepState::tick)
 		.member("accumulator", &FixedStepState::accumulator)

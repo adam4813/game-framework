@@ -238,6 +238,44 @@ TEST(FixedStep, TheDefaultPipelinesExcludeMenuSystemsAndThePausedOneExcludesPaus
 	EXPECT_EQ(pausable_frames, 1);
 }
 
+TEST(FixedStep, WithRunWhilePausedAPausedFrameStillRunsTicksAtTheFixedRate) {
+	FixedStepWorld w;
+	w.world.set<FixedStepConfig>({.run_while_paused = true});
+	w.world.add<engine::scene::Paused>();
+	RunFrame(w.world, 3.0F * kTick);
+
+	EXPECT_EQ(w.State().tick, 3U);
+	EXPECT_EQ(w.log.size(), 6U);
+	EXPECT_EQ(w.frames, 1);
+}
+
+TEST(FixedStep, WithRunWhilePausedUnpausingRunsNoCatchUpBurst) {
+	FixedStepWorld w;
+	w.world.set<FixedStepConfig>({.run_while_paused = true});
+	w.world.add<engine::scene::Paused>();
+	RunFrame(w.world, 2.0F * kTick);
+	w.world.remove<engine::scene::Paused>();
+	RunFrame(w.world, kTick);
+
+	EXPECT_EQ(w.State().tick, 3U);
+}
+
+TEST(FixedStep, WithRunWhilePausedPausableFrameSystemsStillStop) {
+	FixedStepWorld w;
+	int pausable_frames = 0;
+	int ticks = 0;
+	AddCountingSystem<engine::scene::GameScene>(w, pausable_frames, false, true);
+	AddCountingSystem<engine::scene::GameScene>(w, ticks, true);
+	w.world.set<FixedStepConfig>({.run_while_paused = true});
+	engine::scene::RegisterScene<GameTestScene>(w.world, std::make_shared<GameLikeScene>());
+	engine::scene::ActivateScene<GameTestScene>(w.world);
+
+	w.world.add<engine::scene::Paused>();
+	RunFrame(w.world, kTick);
+	EXPECT_EQ(pausable_frames, 0);
+	EXPECT_EQ(ticks, 1);
+}
+
 // A crate falling freely from y = 10, with no floor.
 constexpr auto kFallingCrateLevel = R"({"entities": [
 	{"name": "Crate", "components": {
