@@ -132,13 +132,29 @@
 							"icon_placement": "icon_only",
 							"icon": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [32, 0, 32, 32]}
 						}
-					}
+					},
+					"children": [
+						{
+							"components": {
+								"badge": {"corner": "bottom_right", "text": "0", "size": [26, 16], "font_size": 12, "offset": [-2, -2], "color": [200, 70, 70, 255]},
+								"data_binding": {"source": "blackboard", "key": "volume", "mode": "to_ui"}
+							},
+							"refs": {"binding_source": "UIDemoState"}
+						}
+					]
 				},
 				{
 					"components": {
 						"ui_rect": [700, 506, 40, 40],
 						"image": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [0, 0, 32, 32], "fill": 0.4}
-					}
+					},
+					"children": [
+						{
+							"components": {
+								"badge": {"corner": "top_right", "text": "x3", "size": [22, 14], "font_size": 11, "color": [70, 110, 200, 255]}
+							}
+						}
+					]
 				},
 				{
 					"components": {
@@ -153,21 +169,6 @@
 						"data_binding": {"source": "entity_field", "component": "engine::timer::TimerModule::Cooldown", "member": "progress", "mode": "to_ui"}
 					},
 					"refs": {"binding_source": "UIDemoCooldown"}
-				},
-				{
-					"components": {
-						"ui_rect": [838, 506, 40, 40],
-						"image": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [0, 0, 32, 32]}
-					},
-					"children": [
-						{
-							"components": {
-								"badge": {"corner": "bottom_right", "text": "0", "size": [26, 16], "font_size": 12, "offset": [-4, -4]},
-								"data_binding": {"source": "blackboard", "key": "volume", "mode": "to_ui"}
-							},
-							"refs": {"binding_source": "UIDemoState"}
-						}
-					]
 				},
 				{
 					"components": {
