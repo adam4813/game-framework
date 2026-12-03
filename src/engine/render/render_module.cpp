@@ -338,7 +338,10 @@ void RegisterPrimitiveEnqueuer(
 		.run([shape, unit_radius, to_model, zone_name, type_counter](flecs::iter& it) {
 			profiling::Zone _zone{zone_name}; // per-primitive dynamic zone name
 			const auto world = it.world();
-			if (!world.get<Render3DState>().active) return;
+			if (!world.get<Render3DState>().active) {
+				it.fini(); // a run callback that returns before it.next() owns finishing the iterator
+				return;
+			}
 
 			// Count distinct worker threads executing primitive enqueue this frame, using the
 			// same generation-stamp pattern as the pathfinding thread counter.
