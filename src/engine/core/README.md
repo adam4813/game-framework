@@ -93,7 +93,8 @@ entity.set<Transform>({
 | `glm::vec4`      | `x`, `y`, `z`, `w`              | 4D vector / homogeneous coordinates   |
 | `Rgba`           | `r`, `g`, `b`, `a`              | 8-bit RGBA color                      |
 | `Transform`      | `position`, `rotation`, `scale` | Local-space transform (ECS component) |
-| `WorldTransform` | `position`, `rotation`, `scale` | World-space transform (ECS component) |
+| `glm::quat`      | `x`, `y`, `z`, `w`              | Quaternion (w last, as stored)        |
+| `WorldTransform` | `position`, `orientation`, `scale` | World-space transform (ECS component) |
 
 ## Registered Global Constants (Scripts)
 

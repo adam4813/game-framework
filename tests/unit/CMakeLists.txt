@@ -266,6 +266,11 @@ add_engine_test(ui_anchor_test
     ui_anchor_test.cpp
 )
 
+# Badge preset: corner placement against the parent, blackboard-bound text, JSON authoring
+add_engine_test(ui_badge_test
+    ui_badge_test.cpp
+)
+
 # UICapture: a UI-owned pointer click, drag or modal is withheld from gameplay by InputPoll
 add_engine_test(ui_pointer_capture_test
     ui_pointer_capture_test.cpp
@@ -285,4 +290,10 @@ add_engine_test(ui_keyboard_capture_test
 # propagation keeps non-Pausable movers (DialogTween) visible while paused
 add_engine_test(transform_first_frame_test
     transform_first_frame_test.cpp
+)
+
+# WorldTransform stores a quaternion orientation derived from Transform's Euler angles; the matrix and the
+# parented extraction agree with it
+add_engine_test(world_transform_orientation_test
+    world_transform_orientation_test.cpp
 )

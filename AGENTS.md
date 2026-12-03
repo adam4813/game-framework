@@ -74,8 +74,8 @@ Working examples of engine features (scenes, level JSON, particles, nav graphs, 
 
 - **Scene equivalence output is committed.** After changing an authored component, run from the repo root
   `./build/desktop-test/tests/scene_equivalence/Release/scene_equivalence_test.exe scene_test_output` (`ctest` writes
-  into the build directory instead) and commit the changed `scene_test_output/` files. See README, "Scene Equivalence
-  Test".
+  into the build directory instead) and commit the changed `scene_test_output/` files. CI regenerates it and fails
+  the `test` job when the committed files differ. See README, "Scene Equivalence Test".
 
 ## vcpkg baseline
 

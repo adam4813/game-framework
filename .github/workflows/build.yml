@@ -109,6 +109,22 @@ jobs:
 
           exit $TEST_EXIT
 
+      # The test only compares the three authoring paths with each other, so a new or changed authored component
+      # passes it without the committed scene_test_output/ being regenerated. This fails on that drift.
+      - name: Check Scene Equivalence Output Is Committed
+        shell: bash
+        run: |
+          if ! git diff --exit-code -- scene_test_output/; then
+            echo "::error::scene_test_output/ is out of date. Regenerate it from the repo root with" \
+              "'scene_equivalence_test scene_test_output' (AGENTS.md, Build) and commit the changed files."
+            exit 1
+          fi
+          if [ -n "$(git ls-files --others --exclude-standard -- scene_test_output/)" ]; then
+            echo "::error::scene_test_output/ has new files that are not committed."
+            git ls-files --others --exclude-standard -- scene_test_output/
+            exit 1
+          fi
+
       - name: Generate Scene Equivalence Status
         if: always()
         shell: bash
