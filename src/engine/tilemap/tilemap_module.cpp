@@ -308,6 +308,7 @@ TilemapModule::TilemapModule(const flecs::world& world) {
 	world.observer<const TileSet>("TilemapBakeOnRegistry")
 		.event(flecs::OnSet)
 		.with<TilemapSpec>()
+		.filter() // a TilemapSpec set bakes through TilemapBakeOnSpec
 		.each([](const flecs::entity e, const TileSet& registry) {
 			if (e.has<Tilemap>()) return;
 			const auto* spec = e.try_get<TilemapSpec>();

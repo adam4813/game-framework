@@ -206,6 +206,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 	std::ignore = world.observer<const CollisionShape, JoltBackend>("CharacterAddOnCollisionShape")
 					  .event(flecs::OnSet)
 					  .with<CharacterBody>()
+					  .filter()
 					  .term_at<JoltBackend>()
 					  .src<JoltBackend>()
 					  .run([](flecs::iter& it) {
@@ -221,6 +222,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 		world.observer<const RigidBody, JoltBackend>("CharacterRejectRigidBody")
 			.event(flecs::OnSet)
 			.with<CharacterBody>()
+			.filter()
 			.term_at<JoltBackend>()
 			.src<JoltBackend>()
 			.each([](const flecs::entity e, const RigidBody&, JoltBackend& sys) {
@@ -241,6 +243,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 		world.observer<const CollisionShape, JoltBackend>("CharacterRemoveOnCollisionShape")
 			.event(flecs::OnRemove)
 			.with<CharacterBody>()
+			.filter()
 			.term_at<JoltBackend>()
 			.src<JoltBackend>()
 			.each([](const flecs::entity& e, const CollisionShape&, JoltBackend& sys) { sys.RemoveCharacter(e.id()); });
@@ -250,6 +253,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 		world.observer<const Gravity, JoltBackend>("BodyGravityRemove")
 			.event(flecs::OnRemove)
 			.with<RigidBody>()
+			.filter()
 			.term_at<JoltBackend>()
 			.src<JoltBackend>()
 			.each([](const flecs::entity e, const Gravity&, JoltBackend& sys) { sys.ClearBodyGravity(e.id()); });
@@ -330,6 +334,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 	std::ignore = world.observer<const CollisionShape, JoltBackend>("PhysicsSyncBodyOnCollisionShape")
 					  .event(flecs::OnSet)
 					  .with<RigidBody>()
+					  .filter()
 					  .term_at<JoltBackend>()
 					  .src<JoltBackend>()
 					  .each([](const flecs::entity e, const CollisionShape& cs, JoltBackend& sys) {
