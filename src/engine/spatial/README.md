@@ -27,7 +27,7 @@ entity.set<Transform>({
 // Query world-space transforms for rendering, physics, or culling
 world.system<const WorldTransform>()
   .each([](const WorldTransform& wt) {
-    // Use wt.position, wt.rotation, wt.scale, wt.matrix
+    // Use wt.position, wt.orientation (glm::quat), wt.scale, wt.matrix
   });
 ```
 

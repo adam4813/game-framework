@@ -411,7 +411,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 						// The modified event is triggered by the PhysicsSyncToBackend system, which will update the physics body in the backend.
 						auto& wt = const_cast<spatial::WorldTransform&>(wt_array[i]);
 						wt.position = pos;
-						wt.rotation = glm::eulerAngles(rot);
+						wt.orientation = rot;
 						// Preserve scale from TransformPropagation
 						wt.ComputeMatrix();
 
