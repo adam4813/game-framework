@@ -27,6 +27,11 @@ A script whose entry point throws (a null handle dereferenced, an array index ou
 disabled: its `ScriptComponent.error` becomes `RuntimeError` and no entry point, `OnDestroy` included, runs again. A
 callback the script bound (a `SetOnClick` handler) that throws is only logged, and the callback stays bound.
 
+Setting a `ScriptComponent` again (`set`, or `get_mut` + `modified`) replaces its script: the old instance gets
+`OnDestroy` (unless it had failed) and is destroyed, so the callbacks it bound stop firing, then the new script starts
+from `OnInit` with `error` cleared. Copying a `ScriptComponent` (a clone) never copies the instance: the copy compiles
+its own.
+
 ## Component access API
 
 Every ECS component registered with `RegisterComponentForScripts` exposes four entity methods. The exact signature

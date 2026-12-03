@@ -25,6 +25,7 @@ IScriptBackend* GetBackend(const flecs::world& world) {
 // calls it again. A script that throws every frame would otherwise log at frame rate forever.
 void DisableThrownScript(const flecs::world& world, const flecs::entity host, ScriptComponent& sc, const char* entry) {
 	sc.error = ScriptError::RuntimeError;
+	sc.instance.SetRunsOnDestroy(false);
 	const std::string label = !sc.source_path.empty() ? sc.source_path : std::string{host.name().c_str()};
 	sc.error_message = "Script '" + label + "' threw in " + entry + "; disabled";
 	ecs::Log(world).error("[ScriptingModule] {}", sc.error_message);
@@ -56,9 +57,25 @@ void TickScript(const flecs::iter& it, const size_t i, ScriptComponent& sc, cons
 			DisableThrownScript(it.world(), host, sc, "OnInit");
 			return;
 		}
+		sc.instance.SetRunsOnDestroy(true);
 	}
 	if (!sc.instance->Tick(it.delta_time(), phase)) {
 		DisableThrownScript(it.world(), host, sc, EntryPointName(phase));
+	}
+}
+
+// Destroys every instance a ScriptComponent no longer owns: the one a `set` displaced and, when the component is being
+// replaced in place or removed, the current one. A script that threw is not called again, teardown included.
+void TearDownInstances(IScriptBackend& backend, ScriptComponent& sc, const bool include_current) {
+	if (include_current) {
+		sc.instance.Retire();
+	}
+	const ScriptInstanceSlot::Retired old = sc.instance.TakeRetired();
+	if (old.instance) {
+		if (old.runs_on_destroy) {
+			old.instance->OnDestroy();
+		}
+		backend.DestroyInstance(old.instance);
 	}
 }
 
@@ -93,11 +110,18 @@ ScriptingModule::ScriptingModule(flecs::world& world) {
 				return;
 			}
 
+			// Replace, not stack: the previous script (displaced by `set`, or still current after `modified`) goes
+			// first, and the new one starts from a clean slate.
+			TearDownInstances(*backend, sc, true);
+			sc.initialized = false;
+			sc.error = ScriptError::None;
+			sc.error_message.clear();
+
 			// The ScriptComponent sits on a child of the host; the script is bound to the host (its `self`).
 			const flecs::entity host = entity.parent();
 
 			if (!sc.source_path.empty()) {
-				sc.instance = backend->CreateInstanceFromFile(sc.source_path, host);
+				sc.instance.Reset(backend->CreateInstanceFromFile(sc.source_path, host));
 				if (!sc.instance) {
 					sc.error = ScriptError::CompileFailed;
 					sc.error_message = "Failed to compile script from file '" + sc.source_path + "'";
@@ -106,7 +130,7 @@ ScriptingModule::ScriptingModule(flecs::world& world) {
 			}
 			else if (!sc.inline_source.empty()) {
 				const std::string module_name = host.name() ? std::string{host.name()} : std::to_string(host.id());
-				sc.instance = backend->CreateInstanceFromSource(module_name, sc.inline_source, host);
+				sc.instance.Reset(backend->CreateInstanceFromSource(module_name, sc.inline_source, host));
 				if (!sc.instance) {
 					sc.error = ScriptError::CompileFailed;
 					sc.error_message = "Failed to compile inline script on entity '"
@@ -123,20 +147,11 @@ ScriptingModule::ScriptingModule(flecs::world& world) {
 			}
 		})
 		.on_remove([](const flecs::entity entity, ScriptComponent& sc) {
-			if (!sc.instance) {
-				return;
-			}
 			IScriptBackend* backend = GetBackend(entity.world());
 			if (!backend) {
 				return;
 			}
-
-			// A script that threw is not called again, teardown included.
-			if (sc.initialized && sc.error == ScriptError::None) {
-				sc.instance->OnDestroy();
-			}
-			backend->DestroyInstance(sc.instance);
-			sc.instance = nullptr;
+			TearDownInstances(*backend, sc, true);
 			sc.initialized = false;
 		});
 	world.component<ScriptTraversal>();
