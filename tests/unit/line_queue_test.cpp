@@ -49,8 +49,12 @@ struct LineWorld {
 };
 
 bool SameLine(const Line3D& a, const Line3D& b) {
-	return a.from == b.from && a.to == b.to && a.color.r == b.color.r && a.color.g == b.color.g
-		   && a.color.b == b.color.b && a.color.a == b.color.a;
+	return a.from == b.from
+		   && a.to == b.to
+		   && a.color.r == b.color.r
+		   && a.color.g == b.color.g
+		   && a.color.b == b.color.b
+		   && a.color.a == b.color.a;
 }
 
 TEST(LineQueue, AQueuedLineIsDrawnInTheFrameItWasPushed) {
@@ -106,7 +110,9 @@ TEST(LineQueue, AScriptsDrawLine3DIsDrawnThatFrame) {
 	w.RunFrame();
 
 	ASSERT_EQ(w.drawn->size(), 1U);
-	EXPECT_TRUE(SameLine(w.drawn->front(), {.from = {-2.0F, 1.0F, 0.0F}, .to = {2.0F, 1.0F, 0.0F}, .color = kLinkColor}));
+	EXPECT_TRUE(
+		SameLine(w.drawn->front(), {.from = {-2.0F, 1.0F, 0.0F}, .to = {2.0F, 1.0F, 0.0F}, .color = kLinkColor})
+	);
 }
 
 } // namespace

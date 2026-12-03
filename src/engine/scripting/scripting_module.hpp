@@ -110,9 +110,11 @@ inline void RegisterGlobalConstantsForScripts(const flecs::world& world, std::ve
 // members bind to scripts as ints, so this is how a script names their values (`Motion_Static`).
 //
 //   RegisterEnumConstantsForScripts<MotionType>(world, "Motion", {{"Static", MotionType::Static}, ...});
-template <typename E>
+template<typename E>
 void RegisterEnumConstantsForScripts(
-	const flecs::world& world, const std::string_view prefix, std::initializer_list<std::pair<const char*, E>> values
+	const flecs::world& world,
+	const std::string_view prefix,
+	std::initializer_list<std::pair<const char*, E>> values
 ) {
 	std::vector<ScriptConstant> constants;
 	for (const auto& [name, value] : values) {

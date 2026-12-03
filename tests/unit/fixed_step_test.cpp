@@ -172,7 +172,7 @@ struct GameTestScene {};
 class GameLikeScene final : public engine::scene::SceneBase {};
 
 // Counts how often a system of the given kind and mode tags runs.
-template <typename Mode>
+template<typename Mode>
 void AddCountingSystem(const FixedStepWorld& w, int& count, const bool fixed_step, const bool pausable = false) {
 	auto system = w.world.system().kind(flecs::OnUpdate).run([&count](flecs::iter& it) {
 		++count;

@@ -12,8 +12,8 @@
 #include "engine/ecs/world_logger.hpp"
 #include "engine/engine_context.hpp"
 
-using engine::ecs::SetWorldLogger;
 using engine::ecs::Log;
+using engine::ecs::SetWorldLogger;
 
 namespace {
 

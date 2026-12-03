@@ -461,7 +461,10 @@ void ApplyOcclusionFade(const CustomShaderEntry& entry, const bool transparentPa
 	const float pass = transparentPass ? 1.0f : 0.0f;
 	// GetWorldToScreen returns top-left-origin pixels; flip Y into gl_FragCoord space (bottom-left).
 	const Vector2 sp = GetWorldToScreenEx(
-		Vector3{g_fade.focus.x, g_fade.focus.y, g_fade.focus.z}, g_camera3d, g_canvas.texture.width, g_canvas.texture.height
+		Vector3{g_fade.focus.x, g_fade.focus.y, g_fade.focus.z},
+		g_camera3d,
+		g_canvas.texture.width,
+		g_canvas.texture.height
 	);
 	const float screen_pos[2] = {sp.x, static_cast<float>(g_canvas.texture.height) - sp.y};
 	SetShaderValue(entry.shader, entry.loc_fade_focus, focus, SHADER_UNIFORM_VEC3);
@@ -506,8 +509,8 @@ class RasterScope {
 public:
 	enum class Flush : uint8_t { Yes, No };
 
-	RasterScope(const bool wireframe, const bool double_sided, const Flush flush = Flush::Yes)
-		: wireframe(wireframe), doubleSided(double_sided), flush(flush == Flush::Yes) {
+	RasterScope(const bool wireframe, const bool double_sided, const Flush flush = Flush::Yes) :
+			wireframe(wireframe), doubleSided(double_sided), flush(flush == Flush::Yes) {
 		if (!wireframe && !double_sided) {
 			return;
 		}
@@ -788,7 +791,8 @@ void InitLitResources() {
 		g_skin.shader.locs[SHADER_LOC_BONE_MATRICES] = GetShaderLocation(g_skin.shader, "boneMatrices");
 		g_skin.material.shader = g_skin.shader; // material holds a copy of the shader struct; refresh its locs
 		g_skin.ready = true;
-	} else {
+	}
+	else {
 		TraceLog(LOG_WARNING, "[RaylibBackend] Skinned lit shader failed to load; skinned models draw in bind pose");
 	}
 }
@@ -1438,7 +1442,10 @@ void RaylibBackend::BeginFrame(const Rgba clear) {
 	if (g_debug_ui->IsVisible()) {
 		rlimgui::QueueInput(g_frame_chars);
 	}
-	g_debug_ui->BeginFrame({static_cast<float>(g_canvas.texture.width), static_cast<float>(g_canvas.texture.height)}, GetFrameTime());
+	g_debug_ui->BeginFrame(
+		{static_cast<float>(g_canvas.texture.width), static_cast<float>(g_canvas.texture.height)},
+		GetFrameTime()
+	);
 #endif
 }
 
@@ -1457,7 +1464,14 @@ void RaylibBackend::EndFrame() {
 	const auto canvas_h = static_cast<float>(g_canvas.texture.height);
 	rlDrawRenderBatchActive();
 	rlDisableColorBlend();
-	DrawTexturePro(g_canvas.texture, {.x = 0.0F, .y = 0.0F, .width = canvas_w, .height = -canvas_h}, CanvasDest(), {}, 0.0F, WHITE);
+	DrawTexturePro(
+		g_canvas.texture,
+		{.x = 0.0F, .y = 0.0F, .width = canvas_w, .height = -canvas_h},
+		CanvasDest(),
+		{},
+		0.0F,
+		WHITE
+	);
 	rlDrawRenderBatchActive();
 	rlEnableColorBlend();
 	EndDrawing();
@@ -1504,15 +1518,14 @@ glm::vec2 RaylibBackend::MouseDeltaRaw() const {
 void RaylibBackend::SetCursorLocked(const bool locked) {
 	if (locked) {
 		DisableCursor();
-	} else {
+	}
+	else {
 		EnableCursor();
 	}
 }
 
 // Asks raylib rather than caching the request: the browser drops the pointer lock on Esc.
-bool RaylibBackend::IsCursorLocked() const {
-	return IsCursorHidden();
-}
+bool RaylibBackend::IsCursorLocked() const { return IsCursorHidden(); }
 
 glm::vec2 RaylibBackend::MouseWheel() const {
 	const auto [x, y] = GetMouseWheelMoveV();
@@ -1533,7 +1546,7 @@ bool RaylibBackend::IsKeyDown(const int key_code) const {
 
 bool RaylibBackend::IsKeyPressedRepeat(const int key_code) const {
 	return !IsReservedKey(key_code)
-		&& (::IsKeyPressed(KeyCodeToRay(key_code)) || ::IsKeyPressedRepeat(KeyCodeToRay(key_code)));
+		   && (::IsKeyPressed(KeyCodeToRay(key_code)) || ::IsKeyPressedRepeat(KeyCodeToRay(key_code)));
 }
 
 bool RaylibBackend::IsMouseButtonDown(const int button) const {
@@ -1586,10 +1599,23 @@ void RaylibBackend::DrawText(
 	const Rgba c
 ) {
 	if (g_text_font.texture.id == 0) {
-		::DrawText(std::string(text).c_str(), static_cast<int>(x), static_cast<int>(y), static_cast<int>(size), ToRay(c));
+		::DrawText(
+			std::string(text).c_str(),
+			static_cast<int>(x),
+			static_cast<int>(y),
+			static_cast<int>(size),
+			ToRay(c)
+		);
 		return;
 	}
-	DrawTextEx(g_text_font, std::string(text).c_str(), Vector2{.x = x, .y = y}, size, size * kTextFontSpacing, ToRay(c));
+	DrawTextEx(
+		g_text_font,
+		std::string(text).c_str(),
+		Vector2{.x = x, .y = y},
+		size,
+		size * kTextFontSpacing,
+		ToRay(c)
+	);
 }
 
 float RaylibBackend::MeasureText(const std::string_view text, const float size) const {
@@ -1607,7 +1633,12 @@ bool RaylibBackend::SetTextFont(const std::string_view path) {
 			codepoints.push_back(c);
 		}
 	}
-	const Font font = LoadFontEx(std::string(path).c_str(), kTextFontBaseSize, codepoints.data(), static_cast<int>(codepoints.size()));
+	const Font font = LoadFontEx(
+		std::string(path).c_str(),
+		kTextFontBaseSize,
+		codepoints.data(),
+		static_cast<int>(codepoints.size())
+	);
 	// LoadFontEx falls back to raylib's default font (not a failure it reports) when the file is missing.
 	if (font.texture.id == 0 || font.texture.id == GetFontDefault().texture.id) {
 		spdlog::warn("[Platform] Could not load font '{}'; keeping the current one", path);
@@ -1882,7 +1913,11 @@ void RaylibBackend::DrawMesh(const int handle, const glm::mat4& transform, const
 
 		draw_meshes([&](const Mesh& mesh, const Texture2D& fallback, const int i) {
 			DrawLitMeshWithFallbackTexture(
-				g_lit, mesh, transform, WithMeshDoubleSided(WithAuthoredColor(material, model, i), handle, model, i), fallback
+				g_lit,
+				mesh,
+				transform,
+				WithMeshDoubleSided(WithAuthoredColor(material, model, i), handle, model, i),
+				fallback
 			);
 		});
 		return;
@@ -2468,7 +2503,8 @@ void RaylibBackend::DrawSkinnedMesh(
 	const ModelAnimation& clip = g_skeletal_sets[static_cast<std::size_t>(set)].clips[pose.clip];
 	// floor(time * 1000 / 17) mod frameCount, kept non-negative for any time.
 	const int frame_count = std::max(clip.frameCount, 1);
-	const int frame = ((static_cast<int>(std::floor(pose.time * 1000.0f / 17.0f)) % frame_count) + frame_count) % frame_count;
+	const int frame =
+		((static_cast<int>(std::floor(pose.time * 1000.0f / 17.0f)) % frame_count) + frame_count) % frame_count;
 	UpdateModelAnimationBones(model, clip, frame);
 
 	const DepthWriteScope depth{material}; // after the bind-pose fallback: DrawMesh opens its own
@@ -2677,25 +2713,15 @@ std::vector<std::string> RaylibBackend::ListSaves() const {
 
 // Desktop: the shared file-backed store (file_save_store.hpp), saves_, under DefaultSaveDirectory().
 
-void RaylibBackend::WriteSave(const std::string_view name, const std::string_view data) {
-	saves_.Write(name, data);
-}
+void RaylibBackend::WriteSave(const std::string_view name, const std::string_view data) { saves_.Write(name, data); }
 
-std::string RaylibBackend::ReadSave(const std::string_view name) const {
-	return saves_.Read(name);
-}
+std::string RaylibBackend::ReadSave(const std::string_view name) const { return saves_.Read(name); }
 
-bool RaylibBackend::HasSave(const std::string_view name) const {
-	return saves_.Has(name);
-}
+bool RaylibBackend::HasSave(const std::string_view name) const { return saves_.Has(name); }
 
-void RaylibBackend::DeleteSave(const std::string_view name) {
-	saves_.Delete(name);
-}
+void RaylibBackend::DeleteSave(const std::string_view name) { saves_.Delete(name); }
 
-std::vector<std::string> RaylibBackend::ListSaves() const {
-	return saves_.List();
-}
+std::vector<std::string> RaylibBackend::ListSaves() const { return saves_.List(); }
 
 #endif
 

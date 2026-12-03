@@ -55,8 +55,12 @@ void ComposeWorldTransform(const Transform& local, const WorldTransform* parent_
 	// transform is a pure translate+scale — skip the sqrt/quat_cast/eulerAngles decomposition
 	// below and derive the components directly. This is the hot path for large numbers of
 	// unrotated agents parented to an unrotated scene root.
-	if (local.rotation.x == 0.0F && local.rotation.y == 0.0F && local.rotation.z == 0.0F &&
-		parent_wt->rotation.x == 0.0F && parent_wt->rotation.y == 0.0F && parent_wt->rotation.z == 0.0F) {
+	if (local.rotation.x == 0.0F
+		&& local.rotation.y == 0.0F
+		&& local.rotation.z == 0.0F
+		&& parent_wt->rotation.x == 0.0F
+		&& parent_wt->rotation.y == 0.0F
+		&& parent_wt->rotation.z == 0.0F) {
 		world_transform.position = glm::vec3(world_transform.matrix[3]);
 		world_transform.scale = parent_wt->scale * local.scale;
 		world_transform.rotation = glm::vec3(0.0F);

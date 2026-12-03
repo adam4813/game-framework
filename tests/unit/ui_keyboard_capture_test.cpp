@@ -24,7 +24,8 @@ public:
 	[[nodiscard]] glm::vec2 MousePosition() const override { return position; }
 	[[nodiscard]] bool IsMouseButtonDown(const int button) const override { return button == 0 && left_down; }
 	[[nodiscard]] bool IsKeyDown(const int key) const override {
-		return (key == KeyCode::W && w_down) || (key == KeyCode::Backspace && backspace_pressed)
+		return (key == KeyCode::W && w_down)
+			   || (key == KeyCode::Backspace && backspace_pressed)
 			   || (key == KeyCode::Return && return_down);
 	}
 	[[nodiscard]] bool IsKeyPressedRepeat(const int key) const override {
@@ -42,9 +43,8 @@ struct KeyboardWorld {
 	int submits{0};
 
 	KeyboardWorld() :
-		ctx(std::make_unique<engine::EngineContext>(std::make_unique<KeyboardPlatform>())),
-		platform(static_cast<KeyboardPlatform*>(ctx->GetPlatform())),
-		world(*ctx->GetWorld()) {
+			ctx(std::make_unique<engine::EngineContext>(std::make_unique<KeyboardPlatform>())),
+			platform(static_cast<KeyboardPlatform*>(ctx->GetPlatform())), world(*ctx->GetWorld()) {
 		field = engine::ui::CreateTextInput(
 			world,
 			{.x = 100.0F, .y = 100.0F, .w = 200.0F, .h = 30.0F},

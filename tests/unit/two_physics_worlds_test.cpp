@@ -68,7 +68,8 @@ struct PhysicsWorld {
 TEST(TwoPhysicsWorlds, EachWorldLandsItsOwnCrate) {
 	const PhysicsWorld a;
 	const PhysicsWorld b;
-	std::string trajectory; // the crate's height every 20 frames, so a CI failure shows how it moved, not only where it ended
+	std::string
+		trajectory; // the crate's height every 20 frames, so a CI failure shows how it moved, not only where it ended
 	for (int i = 0; i < kFramesToSettle; ++i) {
 		a.Step(1);
 		b.Step(1);

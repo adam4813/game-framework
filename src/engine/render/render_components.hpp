@@ -193,7 +193,7 @@ struct CameraFollow {
 struct OcclusionFade {
 	float radius{130.0F};  // screen-space radius (px) of the fade region around the focus
 	float strength{0.75F}; // transparency over the focus (0 = off, 1 = fully invisible)
-	bool  enabled{true};
+	bool enabled{true};
 };
 
 // Tag: the occluder-fade ghost for a DynamicMesh drawn with a fade-aware shader (cutout.fs). The mesh
@@ -218,8 +218,8 @@ struct Translucent {};
 // JSON level loader key: "sprite_atlas" (registered by the module that uses it, e.g. tilemap).
 struct SpriteAtlas {
 	std::string texture_path;
-	uint32_t    image_width_px{128};
-	uint32_t    image_height_px{256};
+	uint32_t image_width_px{128};
+	uint32_t image_height_px{256};
 };
 
 // Relationship: `consumer.add<UseSpriteAtlas>(atlas_entity)` pairs a consumer with a sprite-atlas

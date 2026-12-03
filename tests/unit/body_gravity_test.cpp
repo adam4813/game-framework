@@ -148,9 +148,11 @@ TEST(BodyGravity, AKinematicBodyIgnoresGravity) {
 TEST(BodyGravity, AChangedRigidBodyKeepsTheBodyOnItsOwnGravity) {
 	const GravityWorld w;
 	w.Ticks(5);
-	w.World().lookup("Sideways").set<RigidBody>(
-		{.motion_type = MotionType::Dynamic, .linear_damping = 0.0F, .angular_damping = 0.0F, .friction = 0.3F}
-	);
+	w.World()
+		.lookup("Sideways")
+		.set<RigidBody>(
+			{.motion_type = MotionType::Dynamic, .linear_damping = 0.0F, .angular_damping = 0.0F, .friction = 0.3F}
+		);
 	const glm::vec3 before = w.Velocity("Sideways");
 	w.Ticks(kTicks);
 

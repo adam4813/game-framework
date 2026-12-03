@@ -76,7 +76,9 @@ UIModule::UIModule(const flecs::world& world) {
 		.constant("Vertical", StackDirection::Vertical)
 		.constant("Horizontal", StackDirection::Horizontal);
 	scripting::RegisterEnumConstantsForScripts<StackDirection>(
-		world, "StackDirection", {{"Vertical", StackDirection::Vertical}, {"Horizontal", StackDirection::Horizontal}}
+		world,
+		"StackDirection",
+		{{"Vertical", StackDirection::Vertical}, {"Horizontal", StackDirection::Horizontal}}
 	);
 	// The JSON loader still parses `align` from a string (ParseAlign); the member is reflected for scripts and REST.
 	world.component<Label>()
@@ -134,10 +136,7 @@ UIModule::UIModule(const flecs::world& world) {
 		.member("spacing", &Stack::spacing)
 		.member("padding", &Stack::padding)
 		.member("stretch", &Stack::stretch);
-	world.component<UIAnchor>()
-		.member<glm::vec2>("anchor")
-		.member<glm::vec2>("pivot")
-		.member<glm::vec2>("offset");
+	world.component<UIAnchor>().member<glm::vec2>("anchor").member<glm::vec2>("pivot").member<glm::vec2>("offset");
 	world.component<ScrollRect>()
 		.member<glm::vec2>("scroll")
 		.member<glm::vec2>("content_size")

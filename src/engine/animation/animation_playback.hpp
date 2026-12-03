@@ -24,7 +24,8 @@ inline bool AdvanceAnimation(AnimationPlayer& player, const float dt) {
 	}
 	if (player.loop) {
 		player.time = player.clip_duration > 0.0F ? std::fmod(player.time, player.clip_duration) : 0.0F;
-	} else {
+	}
+	else {
 		player.time = player.clip_duration;
 		player.playing = false;
 	}
