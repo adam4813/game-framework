@@ -171,7 +171,9 @@ PhysicsModule::PhysicsModule(const flecs::world& world) {
 		.member("inner_body", &CharacterBody::inner_body);
 	// CharacterState comes with every CharacterBody, so no observer has to add it mid-iteration.
 	world.component<CharacterBody>().add(flecs::With, world.component<CharacterState>());
-	world.component<CharacterMove>().member("velocity", &CharacterMove::velocity);
+	world.component<CharacterMove>()
+		.member("velocity", &CharacterMove::velocity)
+		.member("jump_speed", &CharacterMove::jump_speed);
 	world.component<Gravity>().member("acceleration", &Gravity::acceleration);
 	world.component<CharacterState>()
 		.member("grounded", &CharacterState::grounded)

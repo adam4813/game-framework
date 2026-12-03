@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cmath>
 #include <memory>
 #include <string>
 
@@ -32,10 +34,10 @@ constexpr auto kLevel = R"({"entities": [
 struct CharacterWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
-	CharacterWorld() {
+	explicit CharacterWorld(const char* const level = kLevel) {
 		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
-		engine::level::LoadLevelFromSource(World(), kLevel);
+		engine::level::LoadLevelFromSource(World(), level);
 	}
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
@@ -225,3 +227,95 @@ TEST(CharacterBody, ADestroyedCharacterNoLongerBlocks) {
 }
 
 } // namespace
+
+namespace {
+
+// A wall whose +x face is at x = 0, and a walker above it. Under gravity along -x the wall is the floor.
+constexpr auto kSidewaysLevel = R"({"entities": [
+	{"name": "Wall", "components": {
+		"rigid_body": {"motion_type": "static", "mass": 0.0, "use_gravity": false},
+		"collision_shape": {"type": "box", "box_half_extents": [0.25, 20.0, 20.0]},
+		"transform": {"position": [-0.25, 0.0, 0.0]}
+	}},
+	{"name": "Walker", "components": {
+		"character_body": {},
+		"collision_shape": {"type": "capsule", "capsule_radius": 0.5, "capsule_height": 1.0, "offset": [0.0, 1.0, 0.0]},
+		"transform": {"position": [3.0, 0.0, 0.0]}
+	}}
+]})";
+
+// Peak height above the floor reached by a grounded walker that requests `jump_speed`, and whether it landed again.
+struct JumpResult {
+	float peak{0.0F};
+	bool landed{false};
+};
+
+JumpResult JumpOnce(const CharacterWorld& w, const flecs::entity walker, const float jump_speed) {
+	walker.set<CharacterMove>({.jump_speed = jump_speed});
+	JumpResult result;
+	for (int i = 0; i < 120; ++i) {
+		w.Step(1);
+		result.peak = std::max(result.peak, walker.get<Transform>().position.y);
+		if (i > 5 && walker.get<CharacterState>().grounded) {
+			result.landed = true;
+			break;
+		}
+	}
+	return result;
+}
+
+} // namespace
+
+TEST(CharacterJump, AGroundedCharacterLeavesTheGroundAndLandsAgain) {
+	const CharacterWorld w;
+	w.Step(120);
+	const auto walker = w.World().lookup("Walker");
+	ASSERT_TRUE(walker.get<CharacterState>().grounded);
+
+	const JumpResult result = JumpOnce(w, walker, 5.0F);
+
+	// v^2 / 2g = 1.27 m
+	EXPECT_NEAR(result.peak, 1.27F, 0.15F);
+	EXPECT_TRUE(result.landed);
+	EXPECT_NEAR(walker.get<Transform>().position.y, 0.0F, 0.05F);
+	EXPECT_FLOAT_EQ(walker.get<CharacterMove>().jump_speed, 0.0F); // consumed
+}
+
+TEST(CharacterJump, ARequestWhileAirborneDoesNothing) {
+	const CharacterWorld w;
+	w.Step(10); // still falling from y = 3
+	const auto walker = w.World().lookup("Walker");
+	ASSERT_FALSE(walker.get<CharacterState>().grounded);
+	const float vy_before = walker.get<CharacterState>().velocity.y;
+
+	walker.set<CharacterMove>({.jump_speed = 5.0F});
+	w.Step(1);
+
+	EXPECT_LT(walker.get<CharacterState>().velocity.y, vy_before); // still accelerating downward
+	EXPECT_FLOAT_EQ(walker.get<CharacterMove>().jump_speed, 0.0F); // spent, not saved for the landing
+	w.Step(120);
+	EXPECT_TRUE(walker.get<CharacterState>().grounded);
+	EXPECT_NEAR(walker.get<Transform>().position.y, 0.0F, 0.05F); // it didn't jump on landing
+}
+
+TEST(CharacterJump, GoesAlongUpWhenGravityPointsOffWorldY) {
+	const CharacterWorld w(kSidewaysLevel);
+	const auto walker = w.World().lookup("Walker");
+	walker.set<Gravity>({.acceleration = {-9.81F, 0.0F, 0.0F}});
+	w.Step(120);
+	ASSERT_TRUE(walker.get<CharacterState>().grounded);
+	ASSERT_NEAR(walker.get<Transform>().position.x, 0.0F, 0.05F);
+
+	walker.set<CharacterMove>({.jump_speed = 5.0F});
+	float peak_x = 0.0F;
+	float max_off_axis = 0.0F;
+	for (int i = 0; i < 30; ++i) {
+		w.Step(1);
+		const glm::vec3 p = walker.get<Transform>().position;
+		peak_x = std::max(peak_x, p.x);
+		max_off_axis = std::max({max_off_axis, std::abs(p.y), std::abs(p.z)});
+	}
+
+	EXPECT_NEAR(peak_x, 1.27F, 0.15F);
+	EXPECT_LT(max_off_axis, 0.05F);
+}

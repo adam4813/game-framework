@@ -238,7 +238,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 			.src<JoltBackend>()
 			.each([](const flecs::entity& e, const CollisionShape&, JoltBackend& sys) { sys.RemoveCharacter(e.id()); });
 
-	auto characters = world.query_builder<const CharacterMove*, const Gravity*>().with<CharacterBody>().build();
+	auto characters = world.query_builder<CharacterMove*, const Gravity*>().with<CharacterBody>().build();
 
 	// === SYSTEM: Step physics simulation ===
 	// Steps the characters and then the world exactly once per Tick, by the fixed dt.
@@ -258,8 +258,9 @@ JoltModule::JoltModule(const flecs::world& world) {
 
 				// Characters move first so the simulation step sees their new positions.
 				// StepCharacterTick steps a single character the same way.
-				characters.each([&](const flecs::entity e, const CharacterMove* move, const Gravity* gravity) {
+				characters.each([&](const flecs::entity e, CharacterMove* move, const Gravity* gravity) {
 					sys.StepCharacter(e.id(), dt, MakeCharacterStepInput(move, gravity, cfg.gravity));
+					ConsumeJumpRequest(move);
 				});
 				sys.StepSimulation(dt);
 

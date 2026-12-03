@@ -9,8 +9,14 @@ CharacterStepInput
 MakeCharacterStepInput(const CharacterMove* move, const Gravity* gravity, const glm::vec3& world_gravity) {
 	return {
 		.move_velocity = move ? move->velocity : glm::vec3{0.0F},
-		.gravity = gravity ? gravity->acceleration : world_gravity
+		.gravity = gravity ? gravity->acceleration : world_gravity,
+		.jump_speed = move ? move->jump_speed : 0.0F
 	};
+}
+
+void ConsumeJumpRequest(CharacterMove* const move) {
+	// In place, without modified<>: the request is spent whether or not the character could jump.
+	if (move && move->jump_speed != 0.0F) move->jump_speed = 0.0F;
 }
 
 void WriteCharacterBack(
@@ -67,6 +73,7 @@ void StepCharacterTick(const flecs::entity character) {
 		dt,
 		MakeCharacterStepInput(character.try_get<CharacterMove>(), character.try_get<Gravity>(), world_gravity)
 	);
+	ConsumeJumpRequest(character.try_get_mut<CharacterMove>());
 	WriteBackToComponents(backend, character);
 }
 

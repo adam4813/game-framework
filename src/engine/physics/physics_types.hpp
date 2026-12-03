@@ -136,6 +136,8 @@ struct CharacterStepInput {
 	glm::vec3 move_velocity{0.0F};
 	/// Acceleration the character feels; its up is -normalize(gravity).
 	glm::vec3 gravity{0.0F, -9.81F, 0.0F};
+	/// Speed along up to leave the ground at; applies only when grounded (and not in free movement), else ignored.
+	float jump_speed{0.0F};
 };
 
 // A character's state after stepping. `position` is the entity position (the capsule center minus the shape

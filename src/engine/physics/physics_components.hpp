@@ -75,6 +75,10 @@ struct CharacterBody {
 /// except under zero gravity, where the character moves freely at all of it. Without it the desired velocity is zero.
 struct CharacterMove {
 	glm::vec3 velocity{0.0F};
+	/// One-shot jump request: the speed (m/s) along up the character leaves the ground at. The next step applies it
+	/// when the character is grounded, then resets this to 0 (when it isn't grounded, or moves freely under zero
+	/// gravity, the request is dropped). Set it for one Tick per jump.
+	float jump_speed{0.0F};
 };
 
 /// The single acceleration an entity feels, which also defines its up (-normalize(acceleration), world Y when zero).

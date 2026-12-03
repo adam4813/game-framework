@@ -95,7 +95,7 @@ All keyboard codes are available as `Key_<Name>` int constants, e.g. `Key_Space`
 `CharacterBody`, `CharacterMove`, `Gravity`, `CharacterState`
 
 `CharacterState.ground_entity` is not exposed to scripts (the binding skips entity-id members); read it through the
-REST API. `CharacterMove.velocity` is the field a script writes each frame to walk a character.
+REST API. `CharacterMove.velocity` is the field a script writes each frame to walk a character; `CharacterMove.jump_speed` requests a jump.
 
 `CollisionShape` fields scripts can set: `type` (an int, use the constants below), `offset`, `mesh_path`.
 

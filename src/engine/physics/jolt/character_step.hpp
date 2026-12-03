@@ -40,6 +40,9 @@ void StepCharacterTick(flecs::entity character);
 [[nodiscard]] CharacterStepInput
 MakeCharacterStepInput(const CharacterMove* move, const Gravity* gravity, const glm::vec3& world_gravity);
 
+/// Resets `move->jump_speed` to 0 in place (null: nothing to do): a request lasts one step.
+void ConsumeJumpRequest(CharacterMove* move);
+
 /// Writes a stepped character's position to `local` (never its rotation, which the game owns) and its ground state and
 /// velocity to `state`, and records the position as written so `CharacterTeleport` doesn't take it for a teleport. In
 /// place, without `modified<>`: `TransformPropagation` recomputes `WorldTransform` every Frame.
