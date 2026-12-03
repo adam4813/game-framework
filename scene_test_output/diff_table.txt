@@ -9,7 +9,9 @@
 | TestAnimated#AnimationPlayer.speed              | 1.500000                | 1.500000                | 1.500000                | [MATCH]     |
 | TestAnimated#AnimationPlayer.time               | 0                       | 0                       | 0                       | [MATCH]     |
 | TestAnimated#SkeletalAnimationSet.path          | ./models/character.glb  | ./models/character.glb  | ./models/character.glb  | [MATCH]     |
+| TestAudio#SoundEffect.min_gap                   | 0                       | 0                       | 0                       | [MATCH]     |
 | TestAudio#SoundEffect.path                      | ./audio/sfx/jump.wav    | ./audio/sfx/jump.wav    | ./audio/sfx/jump.wav    | [MATCH]     |
+| TestAudio#SoundEffect.pitch_spread              | 0                       | 0                       | 0                       | [MATCH]     |
 | TestAudio#SoundEffect.playing                   | false                   | false                   | false                   | [MATCH]     |
 | TestBTree#BehaviorTree.tick_interval            | 0.100000                | 0.100000                | 0.100000                | [MATCH]     |
 | TestBTree#BehaviorTree.tick_timer               | 0                       | 0                       | 0                       | [MATCH]     |
