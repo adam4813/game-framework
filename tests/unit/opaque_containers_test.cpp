@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include "engine/core/core_module.hpp"
 #include "engine/ecs/ecs.hpp"
 
 namespace {
@@ -27,12 +28,7 @@ struct Bag {
 
 flecs::world MakeWorld() {
 	flecs::world world;
-	world.component<std::string>("string").opaque(flecs::String)
-		.assign_string([](std::string* data, const char* value) { *data = value; })
-		.serialize([](const flecs::serializer* s, const std::string* data) {
-			const char* str = data->c_str();
-			return s->value(flecs::String, &str);
-		});
+	world.import<engine::core::CoreModule>(); // std::string
 	world.component<Point>().member<float>("x").member<float>("y");
 	engine::ecs::RegisterVector<int>(world);
 	engine::ecs::RegisterVector<Point>(world);
