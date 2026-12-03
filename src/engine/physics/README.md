@@ -348,9 +348,8 @@ a `.multi_threaded()` system must not call into physics: not the queries (raycas
 `RestoreCharacter` / `StepCharacterTick`. Setting a physics component from one is fine, since the command merges, and
 fires the observer, on the main thread. Gather what a worker needs in a main-thread system first.
 
-`set_threads(n)` with `n > 1` gives the world several stages, so a component first reached inside a system asserts
-(`INVALID_WHILE_READONLY`). That comes from the game's `set_threads` call, not from physics: pre-register components
-(`CODING_STANDARDS.md`, "Registration and reflection").
+Physics adds no rule of its own for component registration: every type is registered before use, and an unregistered
+one panics at first use (`CODING_STANDARDS.md`, "Registration and reflection").
 
 ## Changes made by a system earlier in the Tick
 

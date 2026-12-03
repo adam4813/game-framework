@@ -27,7 +27,7 @@ constexpr glm::ivec2 kDirs[8] = {
 };
 
 // Self-contained splitmix32 so each creature carries its own deterministic wander stream — no shared
-// RNG singleton (which would be unsafe to lazily create inside the readonly BT system).
+// RNG singleton for the BT system to create and share.
 std::uint32_t NextRng(std::uint32_t& s) {
 	s += 0x9E3779B9u;
 	std::uint32_t z = s;

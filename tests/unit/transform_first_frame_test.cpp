@@ -27,6 +27,8 @@ struct World {
 	flecs::world& world = *ctx->GetWorld();
 
 	World() {
+		world.component<Tag>();
+		world.component<Payload>();
 		ctx->GetModuleRegistry().Import(world, {"dialog"});
 		engine::scene::RegisterScene<GameTestScene>(world, std::make_shared<GameLikeScene>());
 	}
