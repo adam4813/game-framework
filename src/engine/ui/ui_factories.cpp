@@ -213,4 +213,27 @@ flecs::entity CreatePrompt(
 	return modal;
 }
 
+flecs::entity
+ConfigureBadge(const flecs::entity entity, const BadgeCorner corner, std::string text, const BadgeStyle& style) {
+	// The anchor and the pivot default to the same fraction, so the chip's own corner meets the parent's.
+	const bool right = corner == BadgeCorner::TopRight || corner == BadgeCorner::BottomRight;
+	const bool bottom = corner == BadgeCorner::BottomLeft || corner == BadgeCorner::BottomRight;
+	entity.set<UIRect>({{.x = 0.0F, .y = 0.0F, .w = style.size.x, .h = style.size.y}});
+	entity.set<UIAnchor>({.anchor = {right ? 1.0F : 0.0F, bottom ? 1.0F : 0.0F}, .offset = style.offset});
+	entity.set<Panel>({.color = style.color, .border_thickness = 0.0F, .roundness = 0.5F});
+	entity.set<Label>({.text = std::move(text), .font_size = style.font_size, .color = style.text_color});
+	return entity;
+}
+
+flecs::entity CreateBadge(
+	const flecs::world& world,
+	const flecs::entity parent,
+	const BadgeCorner corner,
+	std::string text,
+	const BadgeStyle& style
+) {
+	const flecs::entity badge = world.entity().child_of(parent);
+	return ConfigureBadge(badge, corner, std::move(text), style);
+}
+
 } // namespace engine::ui

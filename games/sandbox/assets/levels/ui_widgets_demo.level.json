@@ -156,6 +156,21 @@
 				},
 				{
 					"components": {
+						"ui_rect": [838, 506, 40, 40],
+						"image": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [0, 0, 32, 32]}
+					},
+					"children": [
+						{
+							"components": {
+								"badge": {"corner": "bottom_right", "text": "0", "size": [26, 16], "font_size": 12, "offset": [-4, -4]},
+								"data_binding": {"source": "blackboard", "key": "volume", "mode": "to_ui"}
+							},
+							"refs": {"binding_source": "UIDemoState"}
+						}
+					]
+				},
+				{
+					"components": {
 						"ui_rect": [460, 566, 120, 40],
 						"button": {"label": "Small", "font_size": 16, "texture": "textures/ui_frame.png", "nine_slice": [8, 8, 8, 8]}
 					}

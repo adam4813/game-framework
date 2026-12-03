@@ -45,7 +45,7 @@ Deferred-render types (`UIDrawCommand`, `UIDrawList` with `Push*`/`BeginClip`/`E
 
 `ui_factories.hpp` provides `Create*` convenience factories: `CreatePanel`, `CreateLabel`,
 `CreateButton`, `CreateProgressBar`, `CreateSlider`, `CreateSpinner`, `CreateStack`, `CreateScrollRect`,
-`CreateModal`, `CreatePrompt`. Parent elements with `.child_of(parent)` to control layout and draw order (children
+`CreateModal`, `CreatePrompt`, `CreateBadge` (see Badge, under Image). Parent elements with `.child_of(parent)` to control layout and draw order (children
 composite on top of parents).
 
 ```cpp
@@ -131,6 +131,26 @@ JSON: `"image": {"texture": "...", "fill": 0.4, "fill_mode": "horizontal", "over
 `"data_binding": {"source": "entity_field", "component": "engine::timer::TimerModule::Cooldown", "member": "progress", "mode": "to_ui"}`
 with a `binding_source` ref to the entity holding the `Cooldown`. Scripts name the modes `FillMode_Vertical` and
 `FillMode_Horizontal`.
+### Badge
+
+A badge is a small value chip (a stack count, a level, a charge number) pinned to a corner of its parent: a rounded
+`Panel` plus a centered `Label` placed through `UIAnchor`, so it follows the parent when that moves. Put one on an
+`Image` or on a `Button` with an icon.
+
+```cpp
+const auto badge = CreateBadge(world, icon, BadgeCorner::BottomRight, "0", {.size = {26, 16}, .offset = {-4, -4}});
+BindToBlackboard(badge, state, "stack", BindMode::ToUI); // the text follows the value
+```
+
+`BadgeStyle` holds `size`, `offset` (inward from the corner, so a negative value overhangs the parent), `font_size`,
+`color` and `text_color`. `ConfigureBadge(entity, corner, text, style)` turns an existing entity into a badge.
+
+JSON: nest the badge entity under the icon, with a `badge` preset and the usual `data_binding`:
+`"badge": {"corner": "bottom_right", "text": "0", "size": [26, 16], "offset": [-4, -4], "font_size": 12, "color": [..], "text_color": [..]}`.
+`corner` is `top_left`, `top_right` (the default), `bottom_left` or `bottom_right`. `badge` is a preset, not a
+component: it sets `ui_rect`, `ui_anchor`, `panel` and `label` on the entity, so don't author those beside it. The
+sandbox demo level (`ui_widgets_demo.level.json`) has an example.
+
 Not yet: nine-slice for `Panel`/`Button`, and an icon slot on `Button` (tracked as follow-ups).
 
 ## Phases
