@@ -6,6 +6,7 @@
 #include <list>
 #include <map>
 #include <set>
+#include <string>
 #include <vector>
 
 #include <flecs.h>
@@ -14,8 +15,16 @@ namespace engine::ecs {
 
 /**
  * Reflects a std container as a Flecs vector, so a component can have one as a member and the Explorer, REST API and
- * JSON loaders read and write it element by element. The element type must be reflected first (register
- * `world.component<Element>()`, with its members, before the container). Call once per element type, per world.
+ * JSON loaders read and write it element by element.
+ *
+ * `CoreModule` registers the common instantiations (vector, deque and list of int, float, string, vec2/3/4 and Rgba;
+ * set of int and string; map from int or string to int, float or string), so a component holding one of those needs
+ * nothing more. A module whose component holds a container of its own type registers that instantiation after the
+ * element type: `world.component<Fact>().member(...); ecs::RegisterVector<Fact>(world);`. Call once per type, per
+ * world.
+ *
+ * Each container is named after its element's Flecs name (`vector<i32>`, `map<string, f32>`), in the registering
+ * module's scope like the core module's `string`.
  *
  * Writable (serialize and deserialize): `RegisterVector`, `RegisterDeque`, `RegisterList`.
  * Read-only (serialize only; loading JSON into one does nothing): `RegisterSet`, `RegisterMap`. A set or map slot
@@ -31,6 +40,13 @@ namespace engine::ecs {
 
 namespace detail {
 
+// The Flecs name of a registered type (`i32`, `string`, `vec3`). Asserts when T isn't registered, which catches a
+// container registered before its element.
+template<typename T>
+std::string FlecsName(const flecs::world& world) {
+	return world.entity(world.id<T>()).name().c_str();
+}
+
 template<typename Container, typename Element>
 flecs::opaque<Container, Element> SequenceOpaque(flecs::world& w) {
 	return flecs::opaque<Container, Element>()
@@ -45,43 +61,12 @@ flecs::opaque<Container, Element> SequenceOpaque(flecs::world& w) {
 		.resize([](Container* data, const size_t size) { data->resize(size); });
 }
 
-} // namespace detail
-
-/// std::vector<Element> as a Flecs vector of Element.
-template<typename Element>
-void RegisterVector(flecs::world& world) {
-	using Vector = std::vector<Element>;
-	world.component<Vector>().opaque([](flecs::world& w) {
-		return detail::SequenceOpaque<Vector, Element>(w).ensure_element([](Vector* data, const size_t element) {
-			if (data->size() <= element) {
-				data->resize(element + 1);
-			}
-			return &(*data)[element];
-		});
-	});
-}
-
-/// std::deque<Element> as a Flecs vector of Element. Also the way to reflect a queue.
-template<typename Element>
-void RegisterDeque(flecs::world& world) {
-	using Deque = std::deque<Element>;
-	world.component<Deque>().opaque([](flecs::world& w) {
-		return detail::SequenceOpaque<Deque, Element>(w).ensure_element([](Deque* data, const size_t element) {
-			if (data->size() <= element) {
-				data->resize(element + 1);
-			}
-			return &(*data)[element];
-		});
-	});
-}
-
-/// std::list<Element> as a Flecs vector of Element. Loading walks to each element, so it is O(n^2): fine for the
-/// short lists a component holds, a reason to prefer a vector for long ones.
-template<typename Element>
-void RegisterList(flecs::world& world) {
-	using List = std::list<Element>;
-	world.component<List>().opaque([](flecs::world& w) {
-		return detail::SequenceOpaque<List, Element>(w).ensure_element([](List* data, const size_t element) {
+// Registers a resizable, indexable-by-walk sequence (vector, deque, list) as `<kind><Element>`.
+template<typename Container, typename Element>
+void RegisterSequence(const flecs::world& world, const char* kind) {
+	const std::string name = std::string{kind} + "<" + FlecsName<Element>(world) + ">";
+	world.component<Container>(name.c_str()).opaque([](flecs::world& w) {
+		return SequenceOpaque<Container, Element>(w).ensure_element([](Container* data, const size_t element) {
 			if (data->size() <= element) {
 				data->resize(element + 1);
 			}
@@ -90,11 +75,33 @@ void RegisterList(flecs::world& world) {
 	});
 }
 
+} // namespace detail
+
+/// std::vector<Element> as a Flecs vector of Element.
+template<typename Element>
+void RegisterVector(const flecs::world& world) {
+	detail::RegisterSequence<std::vector<Element>, Element>(world, "vector");
+}
+
+/// std::deque<Element> as a Flecs vector of Element. Also the way to reflect a queue.
+template<typename Element>
+void RegisterDeque(const flecs::world& world) {
+	detail::RegisterSequence<std::deque<Element>, Element>(world, "deque");
+}
+
+/// std::list<Element> as a Flecs vector of Element. Loading walks to each element, so it is O(n^2): fine for the
+/// short lists a component holds, a reason to prefer a vector for long ones.
+template<typename Element>
+void RegisterList(const flecs::world& world) {
+	detail::RegisterSequence<std::list<Element>, Element>(world, "list");
+}
+
 /// std::set<Element> as a Flecs vector of Element, in key order. Read-only.
 template<typename Element>
-void RegisterSet(flecs::world& world) {
+void RegisterSet(const flecs::world& world) {
 	using Set = std::set<Element>;
-	world.component<Set>().opaque([](flecs::world& w) {
+	const std::string name = "set<" + detail::FlecsName<Element>(world) + ">";
+	world.component<Set>(name.c_str()).opaque([](flecs::world& w) {
 		return flecs::opaque<Set, Element>()
 			.as_type(w.vector<Element>())
 			.serialize([](const flecs::serializer* s, const Set* data) {
@@ -114,14 +121,15 @@ struct MapEntry {
 	Value value;
 };
 
-/// std::map<Key, Value> as a Flecs vector of `MapEntry<Key, Value>`, in key order. Read-only. Key and Value must be
-/// reflected first. Registers the entry type too.
+/// std::map<Key, Value> as a Flecs vector of `MapEntry<Key, Value>`, in key order. Read-only. Registers the entry
+/// type too, as `map_entry<Key, Value>`.
 template<typename Key, typename Value>
-void RegisterMap(flecs::world& world) {
+void RegisterMap(const flecs::world& world) {
 	using Entry = MapEntry<Key, Value>;
 	using Map = std::map<Key, Value>;
-	world.component<Entry>().template member<Key>("key").template member<Value>("value");
-	world.component<Map>().opaque([](flecs::world& w) {
+	const std::string args = detail::FlecsName<Key>(world) + ", " + detail::FlecsName<Value>(world) + ">";
+	world.component<Entry>(("map_entry<" + args).c_str()).template member<Key>("key").template member<Value>("value");
+	world.component<Map>(("map<" + args).c_str()).opaque([](flecs::world& w) {
 		return flecs::opaque<Map, Entry>()
 			.as_type(w.vector<Entry>())
 			.serialize([](const flecs::serializer* s, const Map* data) {

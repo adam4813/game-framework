@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include <glm/glm.hpp>
 #include <gtest/gtest.h>
 
 #include "engine/core/core_module.hpp"
@@ -28,14 +29,10 @@ struct Bag {
 
 flecs::world MakeWorld() {
 	flecs::world world;
-	world.import<engine::core::CoreModule>(); // std::string
+	// CoreModule registers every container here but the vector of the test's own Point.
+	world.import<engine::core::CoreModule>();
 	world.component<Point>().member<float>("x").member<float>("y");
-	engine::ecs::RegisterVector<int>(world);
 	engine::ecs::RegisterVector<Point>(world);
-	engine::ecs::RegisterDeque<std::string>(world);
-	engine::ecs::RegisterList<int>(world);
-	engine::ecs::RegisterSet<int>(world);
-	engine::ecs::RegisterMap<std::string, int>(world);
 	world.component<Bag>()
 		.member("ints", &Bag::ints)
 		.member("points", &Bag::points)
@@ -77,4 +74,12 @@ TEST(OpaqueContainers, JsonLoadsWritableContainers) {
 	EXPECT_FLOAT_EQ(bag.points[1].y, 4.0F);
 	EXPECT_EQ(bag.names, (std::deque<std::string>{"a", "b"}));
 	EXPECT_EQ(bag.chain, (std::list<int>{7, 8, 9}));
+}
+
+TEST(OpaqueContainers, CoreModuleNamesContainersAfterTheirElements) {
+	flecs::world world = MakeWorld();
+	EXPECT_STREQ(world.component<std::vector<int>>().name().c_str(), "vector<i32>");
+	EXPECT_STREQ(world.component<std::list<glm::vec3>>().name().c_str(), "list<vec3>");
+	EXPECT_STREQ((world.component<std::map<std::string, float>>().name().c_str()), "map<string, f32>");
+	EXPECT_STREQ(world.component<std::vector<Point>>().name().c_str(), "vector<Point>");
 }
