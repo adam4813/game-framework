@@ -291,3 +291,8 @@ add_engine_test(ui_keyboard_capture_test
 add_engine_test(transform_first_frame_test
     transform_first_frame_test.cpp
 )
+
+# Opaque std containers: vector, deque, list, set and map serialize through Flecs; the writable ones load from JSON
+add_engine_test(opaque_containers_test
+    opaque_containers_test.cpp
+)
