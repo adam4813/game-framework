@@ -33,7 +33,9 @@
       "components": {
         "SoundEffect": {
           "handle": -1,
+          "min_gap": 0,
           "path": "./audio/sfx/jump.wav",
+          "pitch_spread": 0,
           "playing": false
         }
       },
