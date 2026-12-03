@@ -339,9 +339,12 @@ JoltModule::JoltModule(const flecs::world& world) {
 	// after a level load or spawn, or a teleport. Covers a body created before its transform arrived
 	// (JSON component order puts rigid_body before transform), which starts at the identity. OnSet,
 	// not OnAdd: an undeferred set fires OnAdd with the default value, which would pin it to the origin.
+	// RigidBody is a filter term so a RigidBody set doesn't trigger it: a plain with<RigidBody>() would, moving the body
+	// back to a WorldTransform that may be stale (a kinematic body without PhysicsVelocity isn't written back).
 	std::ignore = world.observer<const spatial::WorldTransform, JoltBackend>("PhysicsSetBodyTransform")
 					  .event(flecs::OnSet)
 					  .with<RigidBody>()
+					  .filter()
 					  .term_at<JoltBackend>()
 					  .src<JoltBackend>()
 					  .each([](const flecs::entity e, const spatial::WorldTransform& wt, JoltBackend& sys) {
@@ -350,8 +353,14 @@ JoltModule::JoltModule(const flecs::world& world) {
 						  }
 					  });
 
-	// === SYSTEM: Sync physics state back to ECS ===
-	std::ignore = world.system<const spatial::WorldTransform, const RigidBody>("PhysicsSyncToBackend")
+	// === SYSTEM: Push a changed WorldTransform to its body ===
+	// Catches a WorldTransform written in place (no set, so PhysicsSetBodyTransform doesn't see it). Change detection
+	// watches WorldTransform only: RigidBody is a filter term, which it ignores (a plain with<RigidBody>() is an InOut
+	// term and would count). A RigidBody set reaches the body through PhysicsSyncBody and must not teleport it, or a
+	// kinematic body without PhysicsVelocity (whose WorldTransform isn't written back) would snap back to a stale one.
+	std::ignore = world.system<const spatial::WorldTransform>("PhysicsSyncToBackend")
+					  .with<RigidBody>()
+					  .filter()
 					  .kind(flecs::OnValidate)
 					  .detect_changes()
 					  .run([](flecs::iter& it) {

@@ -30,7 +30,7 @@ engine::physics::PhysicsModule physics_module(world);
 // - PhysicsApplyForces — applies PhysicsForce components each Tick
 // - PhysicsApplyImpulses — applies PhysicsImpulse components and removes them
 // - PhysicsStep — steps the characters and the world once per Tick
-// - PhysicsSyncToBackend — syncs ECS state to Jolt on component changes (OnSet observer)
+// - PhysicsSyncToBackend — pushes a WorldTransform written in place to its body (change detection, per Frame)
 // - PhysicsRemoveBody — removes bodies when RigidBody removed (OnRemove observer)
 // - PhysicsSyncFromBackend — syncs dynamic bodies back from Jolt
 // - PhysicsCollisionEvents — each Frame, distributes the collision events of that Frame's Ticks to entities
@@ -84,7 +84,12 @@ Setting `RigidBody` or `CollisionShape` again (from C++, a script or the REST AP
   once and the old body keeps its shape, and stays static if it was created static, but takes the rest of the change.
   Setting the same values again doesn't retry; a different shape does.
 - A dynamic body gets `PhysicsVelocity` if it lacks one. A body set to static stops where it is.
-- Moving a body is a `Transform` set (a teleport), not a `RigidBody` set.
+- Moving a body is a `Transform` set (a teleport), not a `RigidBody` set. A `RigidBody` set never moves the body: only
+  a changed `WorldTransform` (set, or written in place by a system) is pushed to Jolt.
+- **Kinematic bodies and write-back:** only a body with `PhysicsVelocity` has its `WorldTransform` written back from
+  Jolt each Tick (dynamic bodies get one automatically). A kinematic body the game drives through `Transform` stays
+  ECS-authoritative and needs none. One that Jolt moves by velocity (`PhysicsVelocityOverride`) needs a
+  `PhysicsVelocity` too, or its `WorldTransform` stays where it was last set while the body moves on.
 
 ### Mesh colliders
 
@@ -406,8 +411,12 @@ All systems follow Flecs 4.x best practices:
   changed shape)
 - PhysicsSetBodyTransform (OnSet WorldTransform + has RigidBody — moves the body to the seeded transform; setting a
   rigid body's `Transform` teleports it)
-- PhysicsSyncToBackend (OnSet — syncs ECS transform changes to Jolt)
 - PhysicsRemoveBody (OnRemove)
+
+4. **Change detection** (`.detect_changes()`):
+
+- PhysicsSyncToBackend (OnValidate — pushes a `WorldTransform` written in place to its body; watches `WorldTransform`
+  only, so a `RigidBody` set doesn't teleport the body)
 
 Systems run in `OnUpdate` (logic) or `OnStore` (debug rendering), scoped to `scene::GameScene` via
 `.add<scene::GameScene>()` on the system entity, with proper ordering for the physics simulation pipeline.
