@@ -260,6 +260,14 @@ body is built.
 | `Easing_EaseInQuad`    | 1     |
 | `Easing_EaseOutQuad`   | 2     |
 | `Easing_EaseInOutQuad` | 3     |
+| `Easing_SmoothStep`    | 4     |
+| `Easing_EaseInCubic`   | 5     |
+| `Easing_EaseOutCubic`  | 6     |
+| `Easing_EaseInOutCubic`| 7     |
+| `Easing_EaseOutBack`   | 8     |
+| `Easing_EaseOutElastic`| 9     |
+
+`EaseOutBack` and `EaseOutElastic` overshoot 1 before settling.
 
 ---
 

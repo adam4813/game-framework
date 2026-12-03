@@ -2,7 +2,24 @@
 
 namespace engine::timer {
 
-enum class EasingType : int { Linear, EaseInQuad, EaseOutQuad, EaseInOutQuad };
+// Easing curves. Every curve maps 0 to 0 and 1 to 1. Values are appended only: scripts and saved data hold the ints.
+// EaseOutBack and EaseOutElastic overshoot 1 before settling, so their output leaves [0, 1]; all others stay inside it.
+enum class EasingType : int {
+	Linear,
+	EaseInQuad,
+	EaseOutQuad,
+	EaseInOutQuad,
+	SmoothStep,
+	EaseInCubic,
+	EaseOutCubic,
+	EaseInOutCubic,
+	EaseOutBack,
+	EaseOutElastic
+};
+
+// Evaluates an easing curve at `t`. Pure and world-free: usable from UI animation, scripts and tests. `t` is clamped
+// to [0, 1].
+[[nodiscard]] float Ease(EasingType type, float t);
 
 struct Timer {
 	float remaining{0.0F};

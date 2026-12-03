@@ -1,6 +1,7 @@
 #include "timer_module.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <spdlog/spdlog.h>
 #include <string>
 
@@ -12,20 +13,43 @@
 #include "engine/scripting/scripting.hpp"
 #include "timer_components.hpp"
 
-namespace {
+namespace engine::timer {
 
-float ApplyEasing(const engine::timer::EasingType type, const float t) {
+float Ease(const EasingType type, float t) {
+	t = std::clamp(t, 0.0F, 1.0F);
 	switch (type) {
-	case engine::timer::EasingType::EaseInQuad: return t * t;
-	case engine::timer::EasingType::EaseOutQuad: return t * (2.0F - t);
-	case engine::timer::EasingType::EaseInOutQuad: return t < 0.5F ? 2.0F * t * t : -1.0F + (4.0F - 2.0F * t) * t;
+	case EasingType::EaseInQuad: return t * t;
+	case EasingType::EaseOutQuad: return t * (2.0F - t);
+	case EasingType::EaseInOutQuad: return t < 0.5F ? 2.0F * t * t : -1.0F + (4.0F - 2.0F * t) * t;
+	case EasingType::SmoothStep: return t * t * (3.0F - 2.0F * t);
+	case EasingType::EaseInCubic: return t * t * t;
+	case EasingType::EaseOutCubic:
+	{
+		const float u = 1.0F - t;
+		return 1.0F - u * u * u;
+	}
+	case EasingType::EaseInOutCubic:
+	{
+		if (t < 0.5F) return 4.0F * t * t * t;
+		const float u = -2.0F * t + 2.0F;
+		return 1.0F - u * u * u / 2.0F;
+	}
+	case EasingType::EaseOutBack:
+	{
+		constexpr float c1 = 1.70158F;
+		constexpr float c3 = c1 + 1.0F;
+		const float u = t - 1.0F;
+		return 1.0F + c3 * u * u * u + c1 * u * u;
+	}
+	case EasingType::EaseOutElastic:
+	{
+		if (t <= 0.0F || t >= 1.0F) return t; // exact endpoints
+		constexpr float c4 = 2.0F * 3.14159265358979F / 3.0F;
+		return std::pow(2.0F, -10.0F * t) * std::sin((t * 10.0F - 0.75F) * c4) + 1.0F;
+	}
 	default: return t; // Linear
 	}
 }
-
-} // namespace
-
-namespace engine::timer {
 
 TimerModule::TimerModule(const flecs::world& world) {
 	// === Reflection ===
@@ -35,7 +59,17 @@ TimerModule::TimerModule(const flecs::world& world) {
 		.member<bool>("repeat")
 		.member<bool>("expired");
 	world.component<Cooldown>().member<float>("remaining").member<float>("duration").member<float>("progress");
-	world.component<EasingType>();
+	world.component<EasingType>()
+		.constant("Linear", EasingType::Linear)
+		.constant("EaseInQuad", EasingType::EaseInQuad)
+		.constant("EaseOutQuad", EasingType::EaseOutQuad)
+		.constant("EaseInOutQuad", EasingType::EaseInOutQuad)
+		.constant("SmoothStep", EasingType::SmoothStep)
+		.constant("EaseInCubic", EasingType::EaseInCubic)
+		.constant("EaseOutCubic", EasingType::EaseOutCubic)
+		.constant("EaseInOutCubic", EasingType::EaseInOutCubic)
+		.constant("EaseOutBack", EasingType::EaseOutBack)
+		.constant("EaseOutElastic", EasingType::EaseOutElastic);
 	world.component<Tween>()
 		.member<float>("elapsed")
 		.member<float>("duration")
@@ -52,22 +86,19 @@ TimerModule::TimerModule(const flecs::world& world) {
 	scripting::RegisterComponentForScripts(world, world.component<Tween>());
 
 	// Expose EasingType enum values as integer constants so scripts can use readable names.
-	scripting::RegisterGlobalConstantsForScripts(
+	scripting::RegisterEnumConstantsForScripts<EasingType>(
 		world,
-		{
-			{.name = "Easing_Linear",
-			 .type = scripting::ScriptValueType::MakeInt(),
-			 .value_str = std::to_string(static_cast<int>(EasingType::Linear))},
-			{.name = "Easing_EaseInQuad",
-			 .type = scripting::ScriptValueType::MakeInt(),
-			 .value_str = std::to_string(static_cast<int>(EasingType::EaseInQuad))},
-			{.name = "Easing_EaseOutQuad",
-			 .type = scripting::ScriptValueType::MakeInt(),
-			 .value_str = std::to_string(static_cast<int>(EasingType::EaseOutQuad))},
-			{.name = "Easing_EaseInOutQuad",
-			 .type = scripting::ScriptValueType::MakeInt(),
-			 .value_str = std::to_string(static_cast<int>(EasingType::EaseInOutQuad))},
-		}
+		"Easing",
+		{{"Linear", EasingType::Linear},
+		 {"EaseInQuad", EasingType::EaseInQuad},
+		 {"EaseOutQuad", EasingType::EaseOutQuad},
+		 {"EaseInOutQuad", EasingType::EaseInOutQuad},
+		 {"SmoothStep", EasingType::SmoothStep},
+		 {"EaseInCubic", EasingType::EaseInCubic},
+		 {"EaseOutCubic", EasingType::EaseOutCubic},
+		 {"EaseInOutCubic", EasingType::EaseInOutCubic},
+		 {"EaseOutBack", EasingType::EaseOutBack},
+		 {"EaseOutElastic", EasingType::EaseOutElastic}}
 	);
 
 	// === Level loader ===
@@ -134,7 +165,7 @@ TimerModule::TimerModule(const flecs::world& world) {
 						  tw.elapsed += it.delta_time();
 						  const float normalised =
 							  tw.duration > 0.0F ? std::clamp(tw.elapsed / tw.duration, 0.0F, 1.0F) : 1.0F;
-						  const float eased = ApplyEasing(tw.easing, normalised);
+						  const float eased = Ease(tw.easing, normalised);
 						  tw.value = tw.from + (tw.to - tw.from) * eased;
 						  tw.done = tw.elapsed >= tw.duration;
 					  })
