@@ -899,7 +899,9 @@ void DrawLitMeshWithFallbackTexture(
 	constexpr float kOff = 0.0f;
 	constexpr float kOn = 1.0f;
 	SetShaderValue(lit.shader, lit.loc_shadow_pass, &kOff, SHADER_UNIFORM_FLOAT);
-	const float unlit = material.unlit ? kOn : kOff;
+	// Wire edges carry the faces' normals, so lighting them leaves the edges on a lit scene's dark side near black
+	// and unreadable. Draw them at the flat tint instead.
+	const float unlit = (material.unlit || wireframe) ? kOn : kOff;
 	SetShaderValue(lit.shader, lit.loc_unlit, &unlit, SHADER_UNIFORM_FLOAT);
 
 	if (wireframe) {
@@ -1981,7 +1983,7 @@ BatchStats RaylibBackend::SubmitBatch(const std::span<const RenderCommand> comma
 
 		// Instancing handles the default lit path (no custom shader, not wireframe). Everything else
 		// falls back to per-item immediate draws, which already support those cases.
-		const bool instanceable = rm != nullptr && g_inst.ready && material.shader < 0 && !material.wireframe;
+		const bool instanceable = rm != nullptr && g_inst.ready && IsInstanceable(material);
 
 		if (!instanceable) {
 			for (uint32_t k = 0; k < group.count; ++k) {
