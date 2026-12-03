@@ -31,6 +31,9 @@ struct Timer {
 struct Cooldown {
 	float remaining{0.0F};
 	float duration{0.0F};
+	// Elapsed fraction 0..1 (1 when ready), written by CooldownAdvance. A reflected field, so a UI element binds to it
+	// (ui::BindToEntityField(image, e, cooldown, "progress")) to drive an Image fill with no game system.
+	float progress{1.0F};
 	[[nodiscard]] bool Ready() const { return remaining <= 0.0F; }
 };
 

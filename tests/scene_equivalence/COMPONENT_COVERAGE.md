@@ -62,10 +62,10 @@ Legend:
 
 | Component                 | Meta fields                                             | Status | Notes                                                                 |
 |---------------------------|---------------------------------------------------------|--------|-----------------------------------------------------------------------|
-| `RigidBody`               | motion_type(enum), mass, linear_damping, angular_damping, friction, restitution, enable_ccd, use_gravity, gravity_scale, layer(enum), collision_mask | ✅     | Scripts name the enums with `Motion_*` / `Layer_*` |
+| `RigidBody`               | motion_type(enum), mass, linear_damping, angular_damping, friction, restitution, enable_ccd, use_gravity, gravity_scale, layer(enum), collision_mask | ✅     | Scripts name the enums with `Motion_*` / `Layer_*`; a game layer's name joins the `layer` enum when registered |
 | `CollisionShape`          | type(enum), offset(vec3), mesh_path(string)             | ✅     | Partial — box_half_extents etc. not in meta; mesh_path only stored    |
 | `PhysicsVelocity`         | linear(vec3), angular(vec3)                             | ✅     |                                                                       |
-| `CharacterBody`           | max_slope_deg, step_height, stick_to_floor, mass, layer(enum), inner_body | ✅     |                                                       |
+| `CharacterBody`           | max_slope_deg, step_height, stick_to_floor, mass, layer(enum), collision_mask, inner_body | ✅     |                                                       |
 | `Gravity`                 | acceleration(vec3)                                      | ✅     |                                                                       |
 | `CharacterMove`           | velocity(vec3)                                          | 🚫     | Runtime input; the game writes it every frame                         |
 | `CharacterState`          | grounded, ground_entity, ground_normal, velocity        | 🚫     | Derived each frame by the physics module; excluded from diff           |
@@ -75,6 +75,7 @@ Legend:
 | `CollisionEvents`         | (none registered)                                       | 🚫     | Runtime per-entity collision list; populated by JoltModule each frame |
 | `IsTrigger`               | (tag)                                                   | 🚫     | Gameplay flag applied by game code; no data to author                 |
 | `IsSleeping`              | (tag)                                                   | 🚫     | Runtime Jolt state; set/cleared by physics backend                    |
+| `CollisionLayers`         | (not reflected; names by index)                         | 🚫     | World singleton registry; the level's `collision_layers` list feeds it. Covered by `collision_layers_test` |
 
 ---
 
@@ -83,7 +84,7 @@ Legend:
 | Component  | Meta fields                                           | Status | Notes                     |
 |------------|-------------------------------------------------------|--------|---------------------------|
 | `Timer`    | remaining, duration, repeat, expired                  | ✅     |                           |
-| `Cooldown` | remaining, duration                                   | ✅     |                           |
+| `Cooldown` | remaining, duration, progress                         | ✅     |                           |
 | `Tween`    | elapsed, duration, from, to, easing(int), value, done | ✅     | EasingType exposed as int |
 
 ---
@@ -92,7 +93,7 @@ Legend:
 
 | Component         | Meta fields                       | Status | Notes                                                       |
 |-------------------|-----------------------------------|--------|-------------------------------------------------------------|
-| `FixedStepConfig` | tick_rate, max_catch_up_ticks     | 🚫     | World singleton set from C++; no level loader               |
+| `FixedStepConfig` | tick_rate, max_catch_up_ticks, run_while_paused | 🚫     | World singleton set from C++; no level loader               |
 | `FixedStepState`  | tick, accumulator, alpha          | 🚫     | Runtime singleton written by the fixed step; not authored   |
 
 ---
@@ -169,11 +170,11 @@ reflected fields are compared.
 |---------------|-------------------------------------------------------------------------------------------------------------------------------------------------|--------|-----------------------------------------------------------------|
 | `UIRect`      | rect(Rect)                                                                                                                                      | ✅     | `core::Rect` value type; set via `.rect.x` etc. in AS           |
 | `UIElement`   | z_index(int), visible(bool)                                                                                                                     | ✅     |                                                                 |
-| `Panel`       | color(Rgba), border_color(Rgba), border_thickness, roundness                                                                                    | ✅     | `texture` (int handle) not meta-reflected                       |
-| `Button`      | label(string), font_size, normal/hover/pressed/border/text colors(Rgba), roundness, hovered, pressed, clicked                                   | ✅     | `hovered`/`pressed`/`clicked` runtime; default-match            |
-| `ProgressBar` | value, min, max, fill_color/track_color/border_color(Rgba), border_thickness, roundness                                                         | ✅     |                                                                 |
+| `Panel`       | color(Rgba), border_color(Rgba), border_thickness, roundness, nine_slice(NineSlice)                                                                                 | ✅     | `texture` (int handle) not meta-reflected                       |
+| `Button`      | label(string), font_size, normal/hover/pressed/border/text colors(Rgba), roundness, nine_slice(NineSlice), icon(Image), icon_placement, hovered, pressed, clicked       | ✅     | `hovered`/`pressed`/`clicked` runtime; default-match            |
+| `ProgressBar` | value, min, max, fill_color/track_color/border_color(Rgba), border_thickness, roundness, nine_slice(NineSlice)                                                      | ✅     |                                                                 |
 | `Spinner`     | color(Rgba), radius, dot_radius, dots(int), speed, phase                                                                                        | ✅     | `phase` runtime; default-match (no systems run)                 |
-| `Image`       | texture(int), fit(FitMode), source(Rect), tint(Rgba)                                                                                            | ✅     | `texture` left -1 (no file loads headless); `fit` via `FitMode_*` |
+| `Image`       | texture(int), fit(FitMode), source(Rect), tint(Rgba), fill(float), fill_mode(FillMode), overlay_color(Rgba)                                                                                            | ✅     | `texture` left -1 (no file loads headless); `fit` via `FitMode_*` |
 | `Stack`       | direction(StackDirection), spacing, padding, stretch                                                                                            | ✅     | Scripts name `direction` with `StackDirection_*`                |
 | `UIAnchor`    | anchor(vec2), pivot(vec2), offset(vec2)                                                                                                         | ✅     | `pivot` default -1 (= anchor)                                   |
 | `ScrollRect`  | scroll(vec2), content_size(vec2), vertical, horizontal, scrollbar_thickness, wheel_speed, track_color/thumb_color(Rgba), dragging_v, dragging_h | ✅     | `scroll`/`content_size`/`dragging_*` runtime; default-match     |

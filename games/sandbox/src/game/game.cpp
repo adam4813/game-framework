@@ -7,10 +7,12 @@
 #include <spdlog/spdlog.h>
 
 #include "cube_scene.hpp"
+#include "display_settings.hpp"
 #include "engine/engine.hpp"
 #include "lights_scene.hpp"
 #include "meta_save_example.hpp"
 #include "noise_scene.hpp"
+#include "raycast_scene.hpp"
 #include "synth_scene.hpp"
 #include "tilemap_scene.hpp"
 #include "title_scene.hpp"
@@ -26,7 +28,13 @@ GameModule::GameModule(flecs::world& world) {
 
 	// Import engine subsystems used by sandbox scenes.
 	auto& registry = world.get<EngineContextRef>().ptr->GetModuleRegistry();
-	registry.Import(world, {"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles", "dialog"});
+	registry.Import(
+		world,
+		{"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles", "dialog", "settings"}
+	);
+	// Settings: the engine's "audio" section plus the sandbox's own "display" one, saved in one slot.
+	RegisterDisplaySettings(world);
+	settings::LoadSettings(world, "sandbox_settings");
 
 	world.set<GameData>({});
 
@@ -71,6 +79,9 @@ GameModule::GameModule(flecs::world& world) {
 
 	LightsScene::RegisterComponents(world);
 	scene::RegisterScene<LightsSceneTag>(world, std::make_shared<LightsScene>());
+
+	RaycastScene::RegisterComponents(world);
+	scene::RegisterScene<RaycastSceneTag>(world, std::make_shared<RaycastScene>());
 
 	scene::ActivateScene<TitleSceneTag>(world);
 

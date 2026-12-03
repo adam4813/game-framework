@@ -18,6 +18,10 @@ struct SoundEffect {
 	std::string path;
 	int handle{-1};
 	bool playing{false};
+	// Play options (see PlayOptions): the least world time, in seconds, between two plays of this sound, and how far
+	// its pitch may stray from 1 either way. 0 means no gap / no jitter.
+	float min_gap{0.0F};
+	float pitch_spread{0.0F};
 
 	void Fire() { playing = true; }
 };
@@ -32,6 +36,14 @@ struct Music {
 	bool loop{true};
 	float volume{1.0F};
 	bool playing{false};
+};
+
+// Singleton: the master gain of each channel, 0..1, on top of each sound's own level. MusicPlayback plays a track at
+// `Music::volume * music_gain` every frame, so a change reaches a playing track at once; audio::PlaySound plays a
+// sound effect at `effects_gain`. The settings module writes it from the player's AudioSettings.
+struct AudioMix {
+	float music_gain{1.0F};
+	float effects_gain{1.0F};
 };
 
 } // namespace engine::audio

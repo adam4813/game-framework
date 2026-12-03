@@ -19,6 +19,11 @@ class JoltBackend;
 // so a `set<CharacterMove>` between two steps reaches the next one instead of waiting in the command queue (an
 // immediate system's commands are still deferred). Both use the physics step's temp allocator, which is free between
 // backend calls, so they must not run while another thread is in the backend: never from a `multi_threaded` system.
+//
+// A Tick's `PhysicsStep` agrees with a replay of it only if it sees the same components. `StepCharacterTick` runs
+// undeferred and sees an added or removed `CharacterMove` / `Gravity` at once; `PhysicsStep` sees it on the same Tick
+// when the system that made the change declares `.write<T>()` (physics README, "Changes made by a system earlier in
+// the Tick").
 
 /// Puts a character back to `position` (the entity's, at its feet) and `velocity`, as a Server correction gives them:
 /// moves it there, re-detects its ground contacts, and writes the position to its `Transform` (never the rotation) and
@@ -39,6 +44,9 @@ void StepCharacterTick(flecs::entity character);
 /// (absent: `world_gravity`).
 [[nodiscard]] CharacterStepInput
 MakeCharacterStepInput(const CharacterMove* move, const Gravity* gravity, const glm::vec3& world_gravity);
+
+/// Resets `move->jump_speed` to 0 in place (null: nothing to do): a request lasts one step.
+void ConsumeJumpRequest(CharacterMove* move);
 
 /// Writes a stepped character's position to `local` (never its rotation, which the game owns) and its ground state and
 /// velocity to `state`, and records the position as written so `CharacterTeleport` doesn't take it for a teleport. In

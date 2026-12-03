@@ -1,10 +1,13 @@
 #include <memory>
+#include <tuple>
+#include <utility>
 
 #include <gtest/gtest.h>
 
 #include <glm/glm.hpp>
 
 #include "engine/engine.hpp"
+#include "engine/physics/jolt/jolt_backend.hpp"
 
 using engine::physics::CollisionLayer;
 using engine::physics::CollisionShape;
@@ -22,7 +25,8 @@ constexpr float kTickDt = 1.0F / 60.0F;
 constexpr float kTolerance = 1e-3F;
 
 // No floor: Faller and Twin fall freely side by side, Ledge hangs in the air (static), Floater drifts in zero gravity
-// with no damping, and Wall is a 1 m static box centered on (0, 1, 10).
+// with no damping, Wall is a 1 m static box centered on (0, 1, 10), and Mover is a kinematic box without
+// PhysicsVelocity at (0, 0, 40), so its WorldTransform isn't written back from Jolt.
 constexpr auto kLevel = R"({"entities": [
 	{"name": "Faller", "components": {
 		"rigid_body": {"motion_type": "dynamic"},
@@ -48,6 +52,11 @@ constexpr auto kLevel = R"({"entities": [
 		"rigid_body": {"motion_type": "static"},
 		"collision_shape": {"type": "box", "box_half_extents": [0.5, 0.5, 0.5]},
 		"transform": {"position": [0.0, 1.0, 10.0]}
+	}},
+	{"name": "Mover", "components": {
+		"rigid_body": {"motion_type": "kinematic"},
+		"collision_shape": {"type": "box", "box_half_extents": [0.5, 0.5, 0.5]},
+		"transform": {"position": [0.0, 0.0, 40.0]}
 	}}
 ]})";
 
@@ -203,6 +212,46 @@ TEST(RigidBodyUpdate, SettingTheSameValuesAgainLeavesTheBodyAlone) {
 		w.Get("Twin").get<PhysicsVelocity>().linear.y,
 		kTolerance
 	);
+}
+
+// Where Jolt has the body, which for Mover (no PhysicsVelocity) its WorldTransform doesn't follow.
+glm::vec3 JoltPosition(const UpdateWorld& w, const char* name) {
+	return w.World().get<engine::physics::JoltBackend>().GetPhysicsSyncResult(w.Get(name).id()).position;
+}
+
+TEST(RigidBodyUpdate, AMovingKinematicBodyKeepsItsPositionAfterARigidBodyChange) {
+	const UpdateWorld w;
+	w.Get("Mover").set<engine::physics::PhysicsVelocityOverride>({.linear = {1.0F, 0.0F, 0.0F}});
+	w.Ticks(30);
+	const float moved_x = JoltPosition(w, "Mover").x;
+	ASSERT_GT(moved_x, 0.4F); // about 0.5 m at 1 m/s for half a second
+	ASSERT_NEAR(w.Get("Mover").get<WorldTransform>().position.x, 0.0F, kTolerance); // stale: not written back
+
+	w.Edit("Mover", [](RigidBody& rb) { rb.friction = 0.9F; });
+	w.Ticks(1);
+
+	// It carried on from where Jolt had it, not from its stale WorldTransform.
+	EXPECT_NEAR(JoltPosition(w, "Mover").x, moved_x + 1.0F * kTickDt, kTolerance);
+}
+
+// A WorldTransform changed in place by a system (no set, so no OnSet) still reaches the body.
+TEST(RigidBodyUpdate, AWorldTransformChangedInPlaceStillMovesTheBody) {
+	const UpdateWorld w;
+	const flecs::entity mover = w.Get("Mover");
+	bool done = false;
+	std::ignore = w.World()
+					  .system<WorldTransform>("MoveMover")
+					  .with<RigidBody>()
+					  .kind(flecs::OnUpdate)
+					  .each([mover, &done](const flecs::entity e, WorldTransform& wt) {
+						  if (e != mover || std::exchange(done, true)) return;
+						  wt.position = {3.0F, 0.0F, 40.0F};
+						  wt.ComputeMatrix();
+					  });
+	w.Ticks(1);
+
+	EXPECT_TRUE(done);
+	EXPECT_NEAR(JoltPosition(w, "Mover").x, 3.0F, kTolerance);
 }
 
 } // namespace

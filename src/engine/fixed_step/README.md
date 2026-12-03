@@ -63,20 +63,23 @@ world.system<const Thrust, Velocity>("ShipThrust")
 - **Simulation goes on the Tick; presentation stays per Frame.** The Framework's physics (forces, impulses, velocity
   overrides, character teleport, the character and world step, and their write-back to `Transform`) is FixedStep.
   Animation, particles, the camera and rendering are not.
-- **No `Pausable`**: pause stops the whole fixed step, so a FixedStep system never needs it.
+- **No `Pausable`**: pause stops the whole fixed step (unless `run_while_paused` is set), so a FixedStep system never needs it.
 - **Never in a Frame pipeline.** `world.progress()` alone never runs a FixedStep or FrameSample system, so code that
   drives a world calls `RunFrame`, not `progress`.
 
 ## Scenes
 
-A scene builds a fixed-step pipeline next to its Frame pipelines, with the same mode filter, so a gameplay-only
-simulation system stays out of a menu (see `SceneBase::InitializePipeline`):
+A scene builds its Frame pipeline, paused pipeline and fixed-step pipeline from one mode filter, so a gameplay-only
+simulation system stays out of a menu and no pipeline can miss the filter (see `SceneBase::BuildPipelines`). The
+default `InitializePipeline` is a gameplay scene (excludes `scene::MenuScene`, pausable); a menu overrides it:
 
 ```cpp
-pipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().build();
-pausedPipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().without<ecs::Pausable>().build();
-fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<scene::MenuScene>().build();
+void InitializePipeline(const flecs::world& world) override {
+	BuildPipelines(world, {.excluded_tag = world.id<scene::GameScene>(), .pausable = false});
+}
 ```
+
+The fixed step has no paused variant, because pause stops the Ticks, so `.pausable` only adds the paused Frame pipeline.
 
 A Tick runs the active scene's fixed-step pipeline, or every FixedStep system when no scene is active or the active
 one built none.
@@ -86,6 +89,25 @@ one built none.
 Pause is data (ADR 0004). With `scene::Paused` on the world, `RunFrame` runs no Tick, the accumulator doesn't fill
 (paused time isn't saved up for when the world resumes) and the counter stops. The sample and the Frame pipeline (the
 scene's paused pipeline) keep running, so the pause menu works.
+
+### Ticking through a pause
+
+A shared world (an online Client) can't freeze behind a pause menu: it would stop applying Replication and sending
+Input Commands. Set `FixedStepConfig::run_while_paused` (default off) and `RunFrame` runs Ticks while `Paused` is set,
+at the fixed rate, exactly as it does unpaused:
+
+```cpp
+world.set<engine::fixed_step::FixedStepConfig>({.run_while_paused = true});
+```
+
+The flag changes only the Tick gate:
+
+- **Keeps running**: the Ticks (the active scene's fixed-step pipeline, so which systems run inside a Tick is the
+  game's decision), the accumulator, `FixedStepState::tick` and `alpha`.
+- **Still stops**: `Pausable` systems in the Frame pipeline (the scene's paused pipeline drops them), as today.
+- **Un-pausing**: the accumulator never stopped, so resuming runs no catch-up burst of Ticks.
+- **Physics**: the Framework's physics systems are FixedStep, so they step through the pause too. A game that wants
+  them held still while paused shouldn't set the flag.
 
 Pause gates the clock, not the caller: `RunTick` still runs and counts its Tick while paused. It's an explicit request
 (a correction's re-simulation, a debug single-step), so the caller decides whether a paused world should advance.

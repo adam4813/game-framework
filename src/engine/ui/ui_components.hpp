@@ -41,6 +41,20 @@ struct UIElement {
 	bool visible{true};
 };
 
+// Nine-slice insets for a textured Panel or Button background, in texels measured inward from each edge of the
+// texture. The four corners keep their native size, the four edges and the center stretch to fill the rest of
+// the element (or repeat 1:1 when `tile` is set). All insets zero (the default) means no nine-slice: the texture
+// tiles at 1:1 as before. A target smaller than the insets shrinks the corners proportionally.
+struct NineSlice {
+	float left{0.0F};
+	float top{0.0F};
+	float right{0.0F};
+	float bottom{0.0F};
+	bool tile{false}; // edges and center repeat instead of stretching
+
+	[[nodiscard]] bool Active() const { return left > 0.0F || top > 0.0F || right > 0.0F || bottom > 0.0F; }
+};
+
 // Filled background box with an optional border. Used on its own for containers/backdrops or
 // combined with a Label to make a titled panel.
 struct Panel {
@@ -49,6 +63,7 @@ struct Panel {
 	float border_thickness{2.0F};
 	float roundness{0.0F}; // 0 = square corners; >0 = rounded (fraction of the shorter side)
 	int texture{-1};       // optional texture handle (from platform LoadTexture); -1 = solid color fill
+	NineSlice nine_slice{}; // optional insets: draw `texture` as a nine-slice instead of tiling it
 };
 
 // How an Image's source region maps into its UIRect.
@@ -73,15 +88,38 @@ inline constexpr std::array<FitModeName, 4> kFitModeNames{{
 	{.json = "tile", .name = "Tile", .mode = FitMode::Tile},
 }};
 
+// Which way an Image's fill overlay runs. The fill grows from the bottom (Vertical) or the left (Horizontal), and the
+// overlay covers the unfilled remainder. Keeps the default `int` underlying type: reflected enums are serialized as 4
+// bytes.
+enum class FillMode { Vertical, Horizontal };
+
+// The one name table for FillMode: `json` is the level-JSON spelling, `name` the reflected constant and script
+// constant suffix (FillMode_<name>). Add a new FillMode here too.
+struct FillModeName {
+	std::string_view json;
+	std::string_view name;
+	FillMode mode;
+};
+inline constexpr std::array<FillModeName, 2> kFillModeNames{{
+	{.json = "vertical", .name = "Vertical", .mode = FillMode::Vertical},
+	{.json = "horizontal", .name = "Horizontal", .mode = FillMode::Horizontal},
+}};
+
 // A texture drawn into the element's UIRect: an icon, a crosshair, a portrait. `source` selects a
 // sub-rectangle of the texture in texels (an atlas cell); a zero width or height means the whole
 // texture. `tint` multiplies the texels (white leaves them unchanged). An Image with no texture
 // (`texture` < 0) draws nothing. Combine with a Panel on the same entity for a backdrop.
+// `fill` (0..1, clamped) is the visible portion for a cooldown or progress mask: `overlay_color` is drawn over the
+// unfilled remainder, growing from the bottom (Vertical) or left (Horizontal). The default 1 draws no overlay. Bind
+// `fill` to a data point (blackboard key or reflected field such as timer::Cooldown.progress) like a ProgressBar.
 struct Image {
 	int texture{-1}; // texture handle (from LoadTexture); -1 = nothing drawn
 	FitMode fit{FitMode::Stretch};
 	core::Rect source{};
 	core::Rgba tint{.r = 255, .g = 255, .b = 255, .a = 255};
+	float fill{1.0F};
+	FillMode fill_mode{FillMode::Vertical};
+	core::Rgba overlay_color{.r = 0, .g = 0, .b = 0, .a = 160};
 };
 
 // Horizontal text placement of a Label within its UIRect.
@@ -101,6 +139,24 @@ struct Label {
 	core::Rgba outline_color{.r = 0, .g = 0, .b = 0, .a = 255};
 };
 
+// Where a Button's icon sits relative to its label.
+//   Beside:   the icon is left of the label, the pair centered together (just the icon when the label is empty).
+//   IconOnly: the icon fills the button's inner area and the label is not drawn.
+// Keeps the default `int` underlying type: reflected enums are serialized as 4 bytes.
+enum class IconPlacement { Beside, IconOnly };
+
+// The one name table for IconPlacement: `json` is the level-JSON spelling, `name` the reflected constant and
+// script constant suffix (IconPlacement_<name>). Add a new IconPlacement here too.
+struct IconPlacementName {
+	std::string_view json;
+	std::string_view name;
+	IconPlacement placement;
+};
+inline constexpr std::array<IconPlacementName, 2> kIconPlacementNames{{
+	{.json = "beside", .name = "Beside", .placement = IconPlacement::Beside},
+	{.json = "icon_only", .name = "IconOnly", .placement = IconPlacement::IconOnly},
+}};
+
 // Clickable button. The stylable fields describe its look; the trailing fields are runtime state
 // written each frame by UIButtonInteraction (never set them by hand). When a click completes the
 // interaction system invokes the entity's OnClick handler and fires its audio::SoundEffect, if
@@ -116,6 +172,11 @@ struct Button {
 	float roundness{0.25F};
 	float border_thickness{2.0F};
 	int texture{-1}; // optional background texture handle (from LoadTexture); -1 = solid color fill
+	NineSlice nine_slice{}; // optional insets: draw `texture` as a nine-slice instead of tiling it
+	// Optional icon: an Image's texture, fit, source rect and tint, drawn by the same path as Image. A
+	// texture of -1 means no icon and the button draws exactly as before.
+	Image icon{};
+	IconPlacement icon_placement{IconPlacement::Beside};
 
 	// === Runtime interaction state (written by UIButtonInteraction) ===
 	bool hovered{false}; // cursor is over the button this frame

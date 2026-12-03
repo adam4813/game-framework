@@ -76,6 +76,7 @@ InputModule::InputModule(const flecs::world& world) {
 		.member<KeyState>("middle")
 		.member<MouseCoord>("window_position")
 		.member<MouseCoord>("relative")
+		.member<MouseCoord>("raw_relative")
 		.member<MouseCoord>("view")
 		.member<MouseCoord>("scroll");
 
@@ -201,10 +202,13 @@ InputModule::InputModule(const flecs::world& world) {
 
 		// Mouse relative motion and scroll
 		const auto delta = mouse_free ? platform.ptr->MouseDelta() : glm::vec2{0.0f};
+		const auto raw_delta = mouse_free ? platform.ptr->MouseDeltaRaw() : glm::vec2{0.0f};
 		const auto scroll = mouse_free ? platform.ptr->MouseWheel() : glm::vec2{0.0f};
 		raw.relative = {delta.x, delta.y};
+		raw.raw_relative = {raw_delta.x, raw_delta.y};
 		raw.scroll = {scroll.x, scroll.y};
 		mouse.relative = game_mouse_free ? raw.relative : MouseCoord{};
+		mouse.raw_relative = game_mouse_free ? raw.raw_relative : MouseCoord{};
 		mouse.scroll = game_mouse_free ? raw.scroll : MouseCoord{};
 
 		// Printable text typed this frame (drains the platform character queue exactly once per frame,

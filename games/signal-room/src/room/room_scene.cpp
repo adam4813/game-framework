@@ -62,13 +62,6 @@ std::string JoinIds(const std::vector<std::string>& ids) {
 
 } // namespace
 
-void RoomScene::InitializePipeline(const flecs::world& world) {
-	pipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().build();
-	// The Briefing and results screens hold the Room: the same systems minus the Pausable ones.
-	pausedPipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().without<ecs::Pausable>().build();
-	fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<scene::MenuScene>().build();
-}
-
 void RoomScene::Load(flecs::world& world) {
 	// Activated from a system (panel buttons), Load runs inside a deferred merge: suspend deferral so
 	// the Layout's entities and singletons exist before the floor is built from them.

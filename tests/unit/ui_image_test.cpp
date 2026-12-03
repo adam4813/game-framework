@@ -43,6 +43,7 @@ public:
 		draws.push_back({.texture = texture, .src = src, .dest = dest, .tint = tint});
 	}
 	void BeginScissor(const Rect r) override { scissors.push_back(r); }
+	[[nodiscard]] float MeasureText(std::string_view, float) const override { return 40.0F; }
 };
 
 void ExpectRect(const Rect actual, const Rect expected) {
@@ -80,11 +81,11 @@ struct UiWorld {
 	}
 
 	// The textured commands the build pass queued.
-	std::vector<UIDrawCommand> Build() const {
+	std::vector<UIDrawCommand> Build(const UIDrawKind kind = UIDrawKind::TexturedRect) const {
 		RunSystem("UIBuildDrawList");
 		std::vector<UIDrawCommand> out;
 		for (const auto& c : World().get<UIDrawList>().commands) {
-			if (c.kind == UIDrawKind::TexturedRect) {
+			if (c.kind == kind) {
 				out.push_back(c);
 			}
 		}
@@ -285,6 +286,354 @@ TEST(UiImage, AnUnknownFitNameInJsonKeepsTheDefault) {
 	);
 
 	EXPECT_EQ(w.World().lookup("Icon").get<Image>().fit, Image{}.fit);
+}
+
+// --- Button icon ---
+
+using engine::ui::Button;
+using engine::ui::IconPlacement;
+
+TEST(UiButtonIcon, AButtonWithoutAnIconDrawsOnlyItsLabel) {
+	const UiWorld w;
+	w.World().entity("B").set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 120, .h = 40}}).set<Button>({.label = "Go"});
+
+	EXPECT_TRUE(w.Build().empty());
+	EXPECT_EQ(w.Build(UIDrawKind::Text).size(), 1U);
+}
+
+TEST(UiButtonIcon, AnIconBesideTheLabelDrawsBothWithTheIconLeftOfTheText) {
+	const UiWorld w;
+	w.World()
+		.entity("B")
+		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 120, .h = 40}})
+		.set<Button>({.label = "Go", .icon = {.texture = kWideTexture, .fit = FitMode::Fit}});
+
+	const auto icons = w.Build();
+	const auto texts = w.Build(UIDrawKind::Text);
+
+	ASSERT_EQ(icons.size(), 1U);
+	ASSERT_EQ(texts.size(), 1U);
+	// Content is 28 high (40 less 6 padding a side); icon 28 + gap 6 + text 40 = 74 wide, centered in 120.
+	// Fit letterboxes the 2:1 texture into the 28 square: 28 x 14, centered vertically.
+	ExpectRect(icons[0].rect, {.x = 23, .y = 13, .w = 28, .h = 14});
+	EXPECT_FLOAT_EQ(texts[0].p0.x, 23.0F + 28.0F + 6.0F);
+}
+
+TEST(UiButtonIcon, AnIconOnlyButtonDrawsNoLabel) {
+	const UiWorld w;
+	w.World()
+		.entity("B")
+		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 40, .h = 40}})
+		.set<Button>(
+			{.label = "Go",
+			 .icon = {.texture = kWideTexture, .fit = FitMode::Stretch},
+			 .icon_placement = IconPlacement::IconOnly}
+		);
+
+	const auto icons = w.Build();
+
+	ASSERT_EQ(icons.size(), 1U);
+	ExpectRect(icons[0].rect, {.x = 6, .y = 6, .w = 28, .h = 28});
+	EXPECT_TRUE(w.Build(UIDrawKind::Text).empty());
+}
+
+TEST(UiButtonIcon, TheIconHonorsSourceRectAndTint) {
+	const UiWorld w;
+	w.World()
+		.entity("B")
+		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 40, .h = 40}})
+		.set<Button>(
+			{.icon =
+				 {.texture = kWideTexture,
+				  .fit = FitMode::Stretch,
+				  .source = {.x = 32, .y = 0, .w = 32, .h = 32},
+				  .tint = {.r = 255, .g = 0, .b = 0, .a = 255}},
+			 .icon_placement = IconPlacement::IconOnly}
+		);
+
+	const auto icons = w.Build();
+
+	ASSERT_EQ(icons.size(), 1U);
+	ExpectRect(icons[0].src, {.x = 32, .y = 0, .w = 32, .h = 32});
+	EXPECT_EQ(icons[0].color.g, 0);
+}
+
+TEST(UiButtonIcon, AnIconAuthoredInLevelJsonLoads) {
+	const UiWorld w;
+	engine::level::LoadLevelFromSource(
+		w.World(),
+		R"({"entities": [{"name": "B", "components": {"ui_rect": [0, 0, 40, 40], "button": {
+			"label": "Go", "icon_placement": "icon_only",
+			"icon": {"texture": "ui/atlas.png", "fit": "fit", "source": [0, 0, 16, 16], "tint": [255, 0, 0, 255]}
+		}}}]})"
+	);
+
+	const auto& b = w.World().lookup("B").get<Button>();
+	EXPECT_EQ(b.icon.texture, kWideTexture);
+	EXPECT_EQ(b.icon.fit, FitMode::Fit);
+	ExpectRect(b.icon.source, {.x = 0, .y = 0, .w = 16, .h = 16});
+	EXPECT_EQ(b.icon.tint.g, 0);
+	EXPECT_EQ(b.icon_placement, IconPlacement::IconOnly);
+}
+
+// --- Nine-slice ---
+
+using engine::ui::ForEachNineSliceRect;
+using engine::ui::ImageRects;
+using engine::ui::NineSlice;
+using engine::ui::Panel;
+
+std::vector<ImageRects> Slice(const NineSlice& nine, const Rect dest) {
+	std::vector<ImageRects> out;
+	ForEachNineSliceRect(nine, dest, {64.0F, 32.0F}, [&](const ImageRects& r) { out.push_back(r); });
+	return out;
+}
+
+TEST(UiNineSlice, CornersKeepNativeSizeAtAnyTargetSize) {
+	const NineSlice nine{.left = 8, .top = 4, .right = 12, .bottom = 6};
+	for (const float size : {100.0F, 300.0F}) {
+		const auto pieces = Slice(nine, {.x = 10, .y = 20, .w = size, .h = size});
+
+		ASSERT_EQ(pieces.size(), 9U);
+		ExpectRect(pieces[0].dest, {.x = 10, .y = 20, .w = 8, .h = 4});
+		ExpectRect(pieces[0].src, {.x = 0, .y = 0, .w = 8, .h = 4});
+		ExpectRect(pieces[2].dest, {.x = 10 + size - 12, .y = 20, .w = 12, .h = 4});
+		ExpectRect(pieces[2].src, {.x = 52, .y = 0, .w = 12, .h = 4});
+		ExpectRect(pieces[6].dest, {.x = 10, .y = 20 + size - 6, .w = 8, .h = 6});
+		ExpectRect(pieces[8].dest, {.x = 10 + size - 12, .y = 20 + size - 6, .w = 12, .h = 6});
+		// The center stretches over the rest.
+		ExpectRect(pieces[4].dest, {.x = 18, .y = 24, .w = size - 20, .h = size - 10});
+		ExpectRect(pieces[4].src, {.x = 8, .y = 4, .w = 44, .h = 22});
+	}
+}
+
+TEST(UiNineSlice, ATargetSmallerThanTheInsetsShrinksTheCornersWithoutNegativeSizes) {
+	const NineSlice nine{.left = 16, .top = 8, .right = 16, .bottom = 8};
+	const auto pieces = Slice(nine, {.x = 0, .y = 0, .w = 10, .h = 4});
+
+	// Only the four corners remain: the edges and center have no room.
+	ASSERT_EQ(pieces.size(), 4U);
+	float covered = 0.0F;
+	for (const auto& p : pieces) {
+		EXPECT_GT(p.dest.w, 0.0F);
+		EXPECT_GT(p.dest.h, 0.0F);
+		EXPECT_GE(p.dest.x, 0.0F);
+		EXPECT_LE(p.dest.x + p.dest.w, 10.0F + 0.001F);
+		EXPECT_LE(p.dest.y + p.dest.h, 4.0F + 0.001F);
+		covered += p.dest.w * p.dest.h;
+	}
+	EXPECT_NEAR(covered, 40.0F, 0.001F);
+	EXPECT_TRUE(Slice(nine, {.x = 0, .y = 0, .w = 0, .h = 5}).empty());
+}
+
+TEST(UiNineSlice, InsetsLargerThanTheTextureAreShrunk) {
+	const NineSlice nine{.left = 50, .top = 0, .right = 50, .bottom = 0};
+	const auto pieces = Slice(nine, {.x = 0, .y = 0, .w = 200, .h = 40});
+
+	ASSERT_EQ(pieces.size(), 2U);
+	ExpectRect(pieces[0].src, {.x = 0, .y = 0, .w = 32, .h = 32});
+	ExpectRect(pieces[1].src, {.x = 32, .y = 0, .w = 32, .h = 32});
+}
+
+TEST(UiNineSlice, TileRepeatsTheEdgesAndCropsTheLastRepeat) {
+	const NineSlice nine{.left = 8, .top = 8, .right = 8, .bottom = 8, .tile = true};
+	const auto pieces = Slice(nine, {.x = 0, .y = 0, .w = 16 + 100, .h = 16});
+
+	// Corners: 4; the top and bottom edges (48 texels wide) each repeat 3 times over 100 px (48, 48, 4).
+	// Center and the side edges have no height left.
+	ASSERT_EQ(pieces.size(), 10U);
+	const auto& last_top = pieces[3];
+	ExpectRect(last_top.dest, {.x = 8 + 96, .y = 0, .w = 4, .h = 8});
+	ExpectRect(last_top.src, {.x = 8, .y = 0, .w = 4, .h = 8});
+}
+
+TEST(UiNineSlice, APanelWithInsetsDrawsNinePiecesAndWithoutDrawsOne) {
+	const UiWorld w;
+	w.World()
+		.entity("Framed")
+		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 200, .h = 100}})
+		.set<Panel>({.texture = kWideTexture, .nine_slice = {.left = 8, .top = 8, .right = 8, .bottom = 8}});
+	w.World()
+		.entity("Plain")
+		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 200, .h = 100}})
+		.set<Panel>({.texture = kWideTexture});
+
+	const auto cmds = w.Build();
+
+	ASSERT_EQ(cmds.size(), 10U);
+}
+
+TEST(UiNineSlice, AButtonWithInsetsKeepsItsHoverTintOnEveryPiece) {
+	const UiWorld w;
+	w.World()
+		.entity("B")
+		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 120, .h = 40}})
+		.set<Button>({.texture = kWideTexture, .nine_slice = {.left = 8, .top = 8, .right = 8, .bottom = 8}});
+
+	const auto cmds = w.Build();
+
+	ASSERT_EQ(cmds.size(), 9U);
+	for (const auto& c : cmds) {
+		EXPECT_EQ(c.color.r, 225);
+	}
+}
+
+TEST(UiNineSlice, InsetsAuthoredInLevelJsonLoad) {
+	const UiWorld w;
+	engine::level::LoadLevelFromSource(
+		w.World(),
+		R"({"entities": [
+			{"name": "P", "components": {"ui_rect": [0, 0, 80, 80],
+				"panel": {"texture": "ui/frame.png", "nine_slice": [4, 5, 6, 7]}}},
+			{"name": "B", "components": {"ui_rect": [0, 0, 80, 30],
+				"button": {"texture": "ui/btn.png", "nine_slice": {"left": 3, "top": 3, "right": 3, "bottom": 3, "tile": true}}}}
+		]})"
+	);
+
+	const auto& n = w.World().lookup("P").get<Panel>().nine_slice;
+	EXPECT_FLOAT_EQ(n.left, 4.0F);
+	EXPECT_FLOAT_EQ(n.top, 5.0F);
+	EXPECT_FLOAT_EQ(n.right, 6.0F);
+	EXPECT_FLOAT_EQ(n.bottom, 7.0F);
+	EXPECT_FALSE(n.tile);
+	const auto& bn = w.World().lookup("B").get<Button>().nine_slice;
+	EXPECT_TRUE(bn.Active());
+	EXPECT_TRUE(bn.tile);
+}
+
+// ── Fill overlay ─────────────────────────────────────────────────────────────────────────────────────────────
+
+constexpr Rect kFillRect{.x = 10, .y = 20, .w = 100, .h = 80};
+
+// The solid rects the build pass queued, in order. An unfilled Image queues none.
+std::vector<UIDrawCommand> Overlays(const UiWorld& w) { return w.Build(UIDrawKind::Rect); }
+
+TEST(UiImageFill, VerticalOverlayCoversTheTopUnfilledPart) {
+	const UiWorld w;
+	w.Add("Icon", kFillRect, {.texture = kWideTexture, .fill = 0.25F, .fill_mode = engine::ui::FillMode::Vertical});
+
+	const auto overlays = Overlays(w);
+
+	ASSERT_EQ(overlays.size(), 1U);
+	// 75% unfilled: the top 60 of the 80 pixels.
+	ExpectRect(overlays[0].rect, {.x = 10, .y = 20, .w = 100, .h = 60});
+	EXPECT_EQ(overlays[0].color.a, 160);
+}
+
+TEST(UiImageFill, HorizontalOverlayCoversTheRightUnfilledPart) {
+	const UiWorld w;
+	w.Add(
+		"Icon",
+		kFillRect,
+		{.texture = kWideTexture,
+		 .fill = 0.4F,
+		 .fill_mode = engine::ui::FillMode::Horizontal,
+		 .overlay_color = {.r = 1, .g = 2, .b = 3, .a = 4}}
+	);
+
+	const auto overlays = Overlays(w);
+
+	ASSERT_EQ(overlays.size(), 1U);
+	// 60% unfilled: the right 60 of the 100 pixels.
+	ExpectRect(overlays[0].rect, {.x = 50, .y = 20, .w = 60, .h = 80});
+	EXPECT_EQ(overlays[0].color.r, 1);
+	EXPECT_EQ(overlays[0].color.a, 4);
+}
+
+TEST(UiImageFill, EmptyFillCoversTheWholeImageAndFullFillDrawsNoOverlay) {
+	const UiWorld w;
+	w.Add("Empty", kFillRect, {.texture = kWideTexture, .fill = 0.0F});
+	const auto empty = Overlays(w);
+	ASSERT_EQ(empty.size(), 1U);
+	ExpectRect(empty[0].rect, kFillRect);
+
+	const UiWorld full;
+	full.Add("Full", kFillRect, {.texture = kWideTexture, .fill = 1.0F});
+	EXPECT_TRUE(Overlays(full).empty());
+}
+
+TEST(UiImageFill, ValuesOutsideZeroToOneAreClamped) {
+	const UiWorld low;
+	low.Add("Low", kFillRect, {.texture = kWideTexture, .fill = -3.0F});
+	const auto below = Overlays(low);
+	ASSERT_EQ(below.size(), 1U);
+	ExpectRect(below[0].rect, kFillRect);
+
+	const UiWorld high;
+	high.Add("High", kFillRect, {.texture = kWideTexture, .fill = 7.0F});
+	EXPECT_TRUE(Overlays(high).empty());
+}
+
+TEST(UiImageFill, TheOverlayFollowsTheFittedImageRect) {
+	const UiWorld w;
+	w.Add("Icon", {.x = 10, .y = 20, .w = 100, .h = 100}, {.texture = kWideTexture, .fit = FitMode::Fit, .fill = 0.5F});
+
+	const auto overlays = Overlays(w);
+
+	ASSERT_EQ(overlays.size(), 1U);
+	// The letterboxed image is 100x50 at y=45; the overlay covers the top half of that, not of the element.
+	ExpectRect(overlays[0].rect, {.x = 10, .y = 45, .w = 100, .h = 25});
+}
+
+TEST(UiImageFill, ADefaultImageDrawsNoOverlay) {
+	const UiWorld w;
+	w.Add("Icon", kFillRect, {.texture = kWideTexture});
+
+	EXPECT_TRUE(Overlays(w).empty());
+}
+
+TEST(UiImageFill, BindsToABlackboardValue) {
+	const UiWorld w;
+	auto bb = w.World().entity("State").set<engine::ai::Blackboard>({});
+	bb.get_mut<engine::ai::Blackboard>().SetFloat("charge", 0.5F);
+	const auto icon = w.Add("Icon", kFillRect, {.texture = kWideTexture});
+	engine::ui::BindToBlackboard(icon, bb, "charge", engine::ui::BindMode::ToUI);
+
+	w.RunSystem("UIDataBindingSync");
+	EXPECT_FLOAT_EQ(icon.get<Image>().fill, 0.5F);
+
+	bb.get_mut<engine::ai::Blackboard>().SetFloat("charge", 0.9F);
+	w.RunSystem("UIDataBindingSync");
+	EXPECT_FLOAT_EQ(icon.get<Image>().fill, 0.9F);
+}
+
+TEST(UiImageFill, ACooldownDrivesTheFillWithNoGameSystem) {
+	const UiWorld w;
+	const auto ability =
+		w.World().entity("Ability").set<engine::timer::Cooldown>({.remaining = 1.0F, .duration = 4.0F});
+	const auto icon = w.Add("Icon", kFillRect, {.texture = kWideTexture});
+	engine::ui::BindToEntityField(
+		icon,
+		ability,
+		w.World().component<engine::timer::Cooldown>(),
+		"progress",
+		engine::ui::BindMode::ToUI
+	);
+
+	w.RunSystem("CooldownAdvance");
+	w.RunSystem("UIDataBindingSync");
+
+	// 1 of 4 seconds left: 75% elapsed, so the overlay covers the top quarter.
+	EXPECT_NEAR(icon.get<Image>().fill, 0.75F, 0.01F);
+	const auto overlays = Overlays(w);
+	ASSERT_EQ(overlays.size(), 1U);
+	EXPECT_NEAR(overlays[0].rect.h, 20.0F, 1.0F);
+}
+
+TEST(UiImageFill, FillAuthoredInLevelJsonLoads) {
+	const UiWorld w;
+	engine::level::LoadLevelFromSource(
+		w.World(),
+		R"({"entities": [
+			{"name": "I", "components": {"ui_rect": [0, 0, 40, 40],
+				"image": {"texture": "ui/icon.png", "fill": 0.3, "fill_mode": "horizontal", "overlay_color": [10, 20, 30, 40]}}}
+		]})"
+	);
+
+	const auto& image = w.World().lookup("I").get<Image>();
+	EXPECT_FLOAT_EQ(image.fill, 0.3F);
+	EXPECT_EQ(image.fill_mode, engine::ui::FillMode::Horizontal);
+	EXPECT_EQ(image.overlay_color.g, 20);
 }
 
 } // namespace

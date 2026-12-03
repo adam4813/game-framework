@@ -42,8 +42,8 @@ void RunFrame(flecs::world& world, const float dt) {
 	const auto& pipelines = world.get<FixedStepPipelines>();
 	world.run_pipeline(pipelines.sample, dt);
 
-	if (!world.has<scene::Paused>()) {
-		const auto& config = world.get<FixedStepConfig>();
+	const auto& config = world.get<FixedStepConfig>();
+	if (config.run_while_paused || !world.has<scene::Paused>()) {
 		const float tick_dt = config.TickDeltaTime();
 		const flecs::entity pipeline = TickPipeline(pipelines);
 

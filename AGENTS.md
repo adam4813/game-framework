@@ -46,6 +46,15 @@ Working examples of engine features (scenes, level JSON, particles, nav graphs, 
     (one build covers the games and the tests)
   - `cmake --preset wasm && cmake --build --preset wasm-release`
 
+- **Wait on the exit code, never on log text.** Run a long build or test with `run_in_background` and act on its
+  completion notice, which carries the exit code. To watch a log instead, end the command with
+  `; echo "EXIT=$?" >> "$log"` and poll for `^EXIT=` in a bounded loop
+  (`for i in $(seq 120); do grep -q '^EXIT=' "$log" && break; sleep 10; done`). Progress text is not a finish line:
+  ninja's last line is `[N-1/N] … Linking`, `N` changes as files are added, and ctest prints no summary when it
+  crashes, so a watcher keyed on them never wakes. Write logs to `$CLAUDE_JOB_DIR/tmp/`; parallel agents share
+  `/tmp` and overwrite each other's logs. A subagent stops every background shell and Monitor it started before its
+  handback.
+
 - **CI skips what didn't change**: `.github/actions/changed-targets/changed-targets.sh` decides. A new top-level
   folder that nothing builds from goes in that script's ignore list.
 
@@ -96,6 +105,12 @@ A bump can move other ports (flecs 4.1.0 → 4.2.0 drops the world's deferred mo
   git rev-parse --show-toplevel   # must end with your worktree name, not the main repo
   git rev-parse --abbrev-ref HEAD  # must equal your feature branch
   ```
+- **Create and remove an agent worktree with `tools/agent-worktree.js`, never bare `git worktree`.**
+  `node tools/agent-worktree.js add ../pinball-<slug> <branch> <base>` turns clangd's background index off in that
+  worktree. Without it, Claude Code's clangd indexes every worktree that has a build (8 GB for two). When the work is
+  pushed, run `node tools/agent-worktree.js remove ../pinball-<slug>`. It stops processes started from the worktree,
+  restarts the session's clangd to drop the worktree's index, and deletes the worktree. Both commands exit non-zero
+  when a step fails.
 
 ## Debugging and Inspection
 

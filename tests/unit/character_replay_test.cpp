@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <memory>
 #include <tuple>
 
@@ -167,6 +168,25 @@ TEST(CharacterReplay, SteppingOneCharacterLeavesTheRestOfTheWorldAlone) {
 	EXPECT_EQ(w.World().get<engine::fixed_step::FixedStepState>().tick, tick_before);
 }
 
+// The replayed walker runs into the other character where it stands now, and the other one doesn't move.
+TEST(CharacterReplay, AReplayedCharacterIsBlockedByAnotherCharacterWithoutMovingIt) {
+	const ReplayWorld w;
+	const auto walker = w.Walker();
+	const auto other = w.World().lookup("Other");
+	w.Backend().SetCharacterPosition(other.id(), {2.0F, 0.0F, 0.0F});
+	other.set<Transform>({.position = {2.0F, 0.0F, 0.0F}});
+	engine::physics::RestoreCharacter(walker, {0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 0.0F});
+	const glm::vec3 other_before = w.Backend().GetCharacterSyncResult(other.id()).position;
+
+	walker.set<CharacterMove>({.velocity = {5.0F, 0.0F, 0.0F}});
+	for (int i = 0; i < 90; ++i) {
+		engine::physics::StepCharacterTick(walker);
+	}
+
+	EXPECT_NEAR(walker.get<Transform>().position.x, 1.0F, 0.1F); // capsule centers one diameter apart
+	EXPECT_EQ(w.Backend().GetCharacterSyncResult(other.id()).position, other_before);
+}
+
 // A correction moves the character's inner body with it, so rays find the character where the replay left it.
 TEST(CharacterReplay, RaycastsHitAReplayedCharacterAtItsCorrectedPosition) {
 	const ReplayWorld w;
@@ -222,6 +242,32 @@ TEST(CharacterReplay, AStepLandsWhereATickWould) {
 	EXPECT_NEAR(replayed_position.y, ticked_position.y, 1e-5F);
 	EXPECT_NEAR(replayed_position.z, ticked_position.z, 1e-5F);
 	EXPECT_EQ(replayed.Walker().get<CharacterState>().grounded, ticked.Walker().get<CharacterState>().grounded);
+}
+
+// The jump request goes through the same step either way, and a replay consumes it as a Tick does.
+TEST(CharacterReplay, AStepReproducesTheJumpATickMakes) {
+	const ReplayWorld ticked;
+	const ReplayWorld replayed;
+	for (const ReplayWorld* w : {&ticked, &replayed}) {
+		ASSERT_TRUE(w->Walker().get<CharacterState>().grounded);
+		w->Walker().set<CharacterMove>({.velocity = {1.0F, 0.0F, 0.0F}, .jump_speed = 5.0F});
+	}
+
+	float peak = 0.0F;
+	for (int i = 0; i < 20; ++i) {
+		engine::fixed_step::RunTick(ticked.World());
+		engine::physics::StepCharacterTick(replayed.Walker());
+		const glm::vec3 a = ticked.Walker().get<Transform>().position;
+		const glm::vec3 b = replayed.Walker().get<Transform>().position;
+		EXPECT_NEAR(b.x, a.x, 1e-5F);
+		EXPECT_NEAR(b.y, a.y, 1e-5F);
+		EXPECT_NEAR(b.z, a.z, 1e-5F);
+		EXPECT_EQ(replayed.Walker().get<CharacterState>().grounded, ticked.Walker().get<CharacterState>().grounded);
+		peak = std::max(peak, a.y);
+	}
+	EXPECT_GT(peak, 0.5F); // it did jump
+	EXPECT_FLOAT_EQ(replayed.Walker().get<CharacterMove>().jump_speed, 0.0F);
+	EXPECT_FLOAT_EQ(ticked.Walker().get<CharacterMove>().jump_speed, 0.0F);
 }
 
 } // namespace

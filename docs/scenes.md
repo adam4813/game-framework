@@ -11,7 +11,7 @@ All lifecycle methods are virtual with empty defaults — override only what you
 
 | Method                      | When it runs                                                              | Typical use                                                                                                                          |
 |-----------------------------|---------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| `InitializePipeline(world)` | Once, when `SceneComponent` is **set** (`OnSceneComponentAdded` observer) | Build this scene's pipelines: the running `pipeline_`, a `pausedPipeline_` excluding `ecs::Pausable` if it pauses, and the `fixedStepPipeline_` its Ticks run. |
+| `InitializePipeline(world)` | Once, when `SceneComponent` is **set** (`OnSceneComponentAdded` observer) | Build this scene's pipelines. The default is a gameplay scene: `BuildPipelines(world, {.excluded_tag = world.id<scene::MenuScene>(), .pausable = true})`. A menu overrides it with `.excluded_tag = world.id<scene::GameScene>()`. |
 | `Load()`                    | Once, when the scene becomes **Active** (`OnSceneActivate` observer)      | Create the scene's entities (world objects, UI roots). Sets the world pipeline first, then calls `Load()`.                           |
 | `Unload()`                  | Once, when the scene stops being Active (`OnSceneDeactivate` observer)    | **Destroy everything `Load()` created** so re-activation doesn't duplicate entities or leak.                                         |
 | `Tick(world, dt)`           | Every frame while active (`ActiveSceneTick`, `OnUpdate`)                  | Per-frame scene logic; e.g. open the pause modal while paused.                                                                       |
@@ -34,12 +34,12 @@ auto sys = world.system("MySystem").kind(flecs::OnUpdate).run([...]).child_of(sc
 ```
 
 The scene builds its pipelines to exclude the *other* scene's tag, so untagged (engine) systems run in every scene while
-scene-specific systems are isolated. It starts from the Framework's builders: `ecs::FramePipeline` already leaves out
-the systems the fixed step runs, and `ecs::FixedStepPipeline` holds only those, so both get the same mode filter:
+scene-specific systems are isolated. `SceneBase::BuildPipelines` builds them all from that one filter, on top of the
+Framework's `ecs::FramePipeline` (which leaves out the systems the fixed step runs) and `ecs::FixedStepPipeline`, so a
+menu can't run gameplay simulation by missing one:
 
 ```cpp
-pipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().build();
-fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<scene::MenuScene>().build();
+BuildPipelines(world, {.excluded_tag = world.id<scene::MenuScene>(), .pausable = true});
 ```
 
 ## Registration, activation, reload
@@ -81,10 +81,10 @@ scene::ActivateScene(world, scene::SceneId::Title);   // start on the title scre
 
 ## Pausing a scene
 
-See [architecture.md](architecture.md#the-pause-model). A pausable scene overrides
-`InitializePipeline` to build both a running and a paused pipeline; toggling
+See [architecture.md](architecture.md#the-pause-model). A pausable scene takes the default `InitializePipeline`, which builds both a running and a paused pipeline; toggling
 `world.add/remove<scene::Paused>()` swaps them via the `OnPauseStateChanged` observer. `CubeScene`
-does this; `TitleScene` has nothing to pause, so it relies on the `GetPausedPipeline()` fallback.
+takes the default; `TitleScene` has nothing to pause, so it passes `.pausable = false` and relies on the
+`GetPausedPipeline()` fallback.
 
 ## The deferred-write hazard (read this before writing `Load()`)
 

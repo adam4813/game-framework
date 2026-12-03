@@ -31,11 +31,22 @@ UIModule::UIModule(const flecs::world& world) {
 	world.component<core::Rect>().member<float>("x").member<float>("y").member<float>("w").member<float>("h");
 	world.component<UIRect>().member<core::Rect>("rect");
 	world.component<UIElement>().member<int>("z_index").member<bool>("visible");
+	world.component<NineSlice>()
+		.member<float>("left")
+		.member<float>("top")
+		.member<float>("right")
+		.member<float>("bottom")
+		.member<bool>("tile");
 	world.component<Panel>()
 		.member<core::Rgba>("color")
 		.member<core::Rgba>("border_color")
 		.member<float>("border_thickness")
-		.member<float>("roundness");
+		.member<float>("roundness")
+		.member<NineSlice>("nine_slice");
+	auto fill_mode = world.component<FillMode>();
+	for (const auto& entry : kFillModeNames) {
+		fill_mode.constant(std::string{entry.name}.c_str(), entry.mode);
+	}
 	auto fit_mode = world.component<FitMode>();
 	for (const auto& entry : kFitModeNames) {
 		fit_mode.constant(std::string{entry.name}.c_str(), entry.mode);
@@ -44,7 +55,10 @@ UIModule::UIModule(const flecs::world& world) {
 		.member<int>("texture")
 		.member<FitMode>("fit")
 		.member<core::Rect>("source")
-		.member<core::Rgba>("tint");
+		.member<core::Rgba>("tint")
+		.member<float>("fill")
+		.member<FillMode>("fill_mode")
+		.member<core::Rgba>("overlay_color");
 	world.component<TextAlign>()
 		.constant("Left", TextAlign::Left)
 		.constant("Center", TextAlign::Center)
@@ -68,6 +82,10 @@ UIModule::UIModule(const flecs::world& world) {
 		.member("color", &Label::color)
 		.member("outline", &Label::outline)
 		.member("outline_color", &Label::outline_color);
+	auto icon_placement = world.component<IconPlacement>();
+	for (const auto& entry : kIconPlacementNames) {
+		icon_placement.constant(std::string{entry.name}.c_str(), entry.placement);
+	}
 	world.component<Button>()
 		.member("label", &Button::label)
 		.member("font_size", &Button::font_size)
@@ -78,6 +96,9 @@ UIModule::UIModule(const flecs::world& world) {
 		.member("text_color", &Button::text_color)
 		.member("roundness", &Button::roundness)
 		.member("border_thickness", &Button::border_thickness)
+		.member("nine_slice", &Button::nine_slice)
+		.member("icon", &Button::icon)
+		.member("icon_placement", &Button::icon_placement)
 		.member("hovered", &Button::hovered)
 		.member("pressed", &Button::pressed)
 		.member("clicked", &Button::clicked);
@@ -208,7 +229,7 @@ UIModule::UIModule(const flecs::world& world) {
 	scripting::RegisterComponentForScripts(world, world.component<UIElement>());
 	scripting::RegisterComponentForScripts(world, world.component<Panel>());
 	scripting::RegisterComponentForScripts(world, world.component<Image>());
-	// Scripts bind Image.fit as an int; FitMode_* name its values.
+	// Scripts bind Image.fit and Button.icon_placement as ints; FitMode_* and IconPlacement_* name their values.
 	{
 		std::vector<scripting::ScriptConstant> fit_constants;
 		for (const auto& entry : kFitModeNames) {
@@ -216,6 +237,20 @@ UIModule::UIModule(const flecs::world& world) {
 				{.name = "FitMode_" + std::string{entry.name},
 				 .type = scripting::ScriptValueType::MakeInt(),
 				 .value_str = std::to_string(static_cast<int>(entry.mode))}
+			);
+		}
+		for (const auto& entry : kFillModeNames) {
+			fit_constants.push_back(
+				{.name = "FillMode_" + std::string{entry.name},
+				 .type = scripting::ScriptValueType::MakeInt(),
+				 .value_str = std::to_string(static_cast<int>(entry.mode))}
+			);
+		}
+		for (const auto& entry : kIconPlacementNames) {
+			fit_constants.push_back(
+				{.name = "IconPlacement_" + std::string{entry.name},
+				 .type = scripting::ScriptValueType::MakeInt(),
+				 .value_str = std::to_string(static_cast<int>(entry.placement))}
 			);
 		}
 		scripting::RegisterGlobalConstantsForScripts(world, fit_constants);

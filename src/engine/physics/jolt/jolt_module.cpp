@@ -104,6 +104,11 @@ JoltModule::JoltModule(const flecs::world& world) {
 
 	// The simulation systems below are FixedStep: each runs once per Tick, in phase order, with the fixed dt (see
 	// engine/fixed_step/README.md). Pause stops the whole fixed step, so they don't carry Pausable.
+	//
+	// Threading: every system and observer in this module runs on the main thread. None is .multi_threaded(), and
+	// none may become one: JoltBackend's bookkeeping takes no lock. Jolt's own job threads run only inside
+	// PhysicsSystem::Update (PhysicsStep), where they call the contact listeners, which lock what they share. See the
+	// physics README, "Threading".
 
 	// === SYSTEM: Apply forces each Tick ===
 	// Runs once per entity that has PhysicsForce
@@ -238,10 +243,24 @@ JoltModule::JoltModule(const flecs::world& world) {
 			.src<JoltBackend>()
 			.each([](const flecs::entity& e, const CollisionShape&, JoltBackend& sys) { sys.RemoveCharacter(e.id()); });
 
-	auto characters = world.query_builder<const CharacterMove*, const Gravity*>().with<CharacterBody>().build();
+	// A body with Gravity falls by it instead of the world gravity, and Gravity removed puts it back.
+	std::ignore =
+		world.observer<const Gravity, JoltBackend>("BodyGravityRemove")
+			.event(flecs::OnRemove)
+			.with<RigidBody>()
+			.term_at<JoltBackend>()
+			.src<JoltBackend>()
+			.each([](const flecs::entity e, const Gravity&, JoltBackend& sys) { sys.ClearBodyGravity(e.id()); });
+	auto body_gravity = world.query_builder<const Gravity>().with<RigidBody>().build();
+
+	auto characters = world.query_builder<CharacterMove*, const Gravity*>().with<CharacterBody>().build();
 
 	// === SYSTEM: Step physics simulation ===
-	// Steps the characters and then the world exactly once per Tick, by the fixed dt.
+	// Steps the characters and then the world exactly once per Tick, by the fixed dt. The characters step on this (the
+	// main) thread; StepSimulation hands the world step to Jolt's job threads and returns once they finish.
+	// It steps through its own queries, which the pipeline can't see, so the read<>() terms below declare what they
+	// read. They match nothing; they make the pipeline merge before this step when an earlier system of the Tick
+	// declares a write<>() of one of these, so a component added or removed then reaches this Tick's step.
 	std::ignore =
 		world.system<const JoltBackend, const PhysicsWorldConfig>("PhysicsStep")
 			.kind(flecs::OnUpdate)
@@ -249,7 +268,11 @@ JoltModule::JoltModule(const flecs::world& world) {
 			.src<JoltBackend>()
 			.term_at<PhysicsWorldConfig>()
 			.src<PhysicsWorldConfig>()
-			.run([characters](flecs::iter& it) {
+			.read<CharacterBody>()
+			.read<CharacterMove>()
+			.read<Gravity>()
+			.read<RigidBody>()
+			.run([characters, body_gravity](flecs::iter& it) {
 				auto& sys = it.world().get_mut<JoltBackend>();
 				const auto& cfg = it.world().get<PhysicsWorldConfig>();
 				const float dt = it.delta_time();
@@ -258,8 +281,12 @@ JoltModule::JoltModule(const flecs::world& world) {
 
 				// Characters move first so the simulation step sees their new positions.
 				// StepCharacterTick steps a single character the same way.
-				characters.each([&](const flecs::entity e, const CharacterMove* move, const Gravity* gravity) {
+				characters.each([&](const flecs::entity e, CharacterMove* move, const Gravity* gravity) {
 					sys.StepCharacter(e.id(), dt, MakeCharacterStepInput(move, gravity, cfg.gravity));
+					ConsumeJumpRequest(move);
+				});
+				body_gravity.each([&](const flecs::entity e, const Gravity& gravity) {
+					sys.ApplyBodyGravity(e.id(), gravity.acceleration);
 				});
 				sys.StepSimulation(dt);
 
@@ -318,9 +345,12 @@ JoltModule::JoltModule(const flecs::world& world) {
 	// after a level load or spawn, or a teleport. Covers a body created before its transform arrived
 	// (JSON component order puts rigid_body before transform), which starts at the identity. OnSet,
 	// not OnAdd: an undeferred set fires OnAdd with the default value, which would pin it to the origin.
+	// RigidBody is a filter term so a RigidBody set doesn't trigger it: a plain with<RigidBody>() would, moving the body
+	// back to a WorldTransform that may be stale (a kinematic body without PhysicsVelocity isn't written back).
 	std::ignore = world.observer<const spatial::WorldTransform, JoltBackend>("PhysicsSetBodyTransform")
 					  .event(flecs::OnSet)
 					  .with<RigidBody>()
+					  .filter()
 					  .term_at<JoltBackend>()
 					  .src<JoltBackend>()
 					  .each([](const flecs::entity e, const spatial::WorldTransform& wt, JoltBackend& sys) {
@@ -329,8 +359,14 @@ JoltModule::JoltModule(const flecs::world& world) {
 						  }
 					  });
 
-	// === SYSTEM: Sync physics state back to ECS ===
-	std::ignore = world.system<const spatial::WorldTransform, const RigidBody>("PhysicsSyncToBackend")
+	// === SYSTEM: Push a changed WorldTransform to its body ===
+	// Catches a WorldTransform written in place (no set, so PhysicsSetBodyTransform doesn't see it). Change detection
+	// watches WorldTransform only: RigidBody is a filter term, which it ignores (a plain with<RigidBody>() is an InOut
+	// term and would count). A RigidBody set reaches the body through PhysicsSyncBody and must not teleport it, or a
+	// kinematic body without PhysicsVelocity (whose WorldTransform isn't written back) would snap back to a stale one.
+	std::ignore = world.system<const spatial::WorldTransform>("PhysicsSyncToBackend")
+					  .with<RigidBody>()
+					  .filter()
 					  .kind(flecs::OnValidate)
 					  .detect_changes()
 					  .run([](flecs::iter& it) {
@@ -394,10 +430,13 @@ JoltModule::JoltModule(const flecs::world& world) {
 			.add<scene::GameScene>();
 
 	// === SYSTEM: Distribute collision events ===
-	// Per Frame, not per Tick: clears the previous Frame's events and distributes the ones this Frame's Ticks produced
+	// Per Frame, not per Tick: clears the previous Frame's events and distributes the ones this Frame's Ticks produced.
+	// Like PhysicsStep, it reads through its own query, so read<CollisionEvents>() lets a CollisionEvents added earlier
+	// in the Frame by a system declaring write<CollisionEvents>() receive this Frame's events.
 	std::ignore =
 		world.system("PhysicsCollisionEvents")
 			.kind(flecs::PostFrame)
+			.read<CollisionEvents>()
 			.run([](const flecs::iter& it) {
 				const auto ecs_world = it.world();
 				auto& sys = ecs_world.get_mut<JoltBackend>();

@@ -35,7 +35,8 @@ flecs::entity RegisterScene(const flecs::world& world, std::shared_ptr<SceneBase
 	return world.entity().add<SceneTag>().template set<SceneComponent>({std::move(scene)});
 }
 
-// Find the registered scene entity by tag type. Invalid entity if none is registered.
+// Find the registered scene entity by tag type: the entity with both SceneTag and SceneComponent, as RegisterScene
+// creates it. Other entities that carry SceneTag (a system, say) are ignored. Invalid entity if none is registered.
 //
 // Example:
 //   auto entity = FindScene<CubeScene>(world);
@@ -43,11 +44,13 @@ flecs::entity RegisterScene(const flecs::world& world, std::shared_ptr<SceneBase
 template<typename SceneTag>
 [[nodiscard]] flecs::entity FindScene(const flecs::world& world) {
 	flecs::entity result;
-	world.query_builder().with<SceneTag>().build().each([&result](const flecs::entity& e) {
-		if (!result) {
-			result = e;
+	world.query_builder().with<SceneTag>().template with<SceneComponent>().build().each(
+		[&result](const flecs::entity& e) {
+			if (!result) {
+				result = e;
+			}
 		}
-	});
+	);
 	return result;
 }
 

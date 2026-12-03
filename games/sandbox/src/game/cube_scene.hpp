@@ -17,7 +17,6 @@ public:
 	explicit CubeScene() = default;
 	~CubeScene() override = default;
 
-	void InitializePipeline(const flecs::world& world) override;
 	void Load(flecs::world& world) override;
 	void Tick(const flecs::world& world, float deltaTime) override;
 	void HandleInput(const flecs::world& world, const engine::input::InputState& input) override;
@@ -36,6 +35,7 @@ private:
 	flecs::entity uiRoot_;
 	flecs::entity hud_;
 	flecs::entity pauseModal_;
+	flecs::entity settingsModal_; // opened from the pause menu
 
 	// Runtime albedo demo: a texture this scene uploads and owns, shown on the level's RuntimeAlbedoQuad and
 	// refilled once a second.

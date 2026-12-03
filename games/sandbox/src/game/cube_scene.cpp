@@ -57,12 +57,6 @@ std::vector<uint8_t> FillRuntimeTexture(const int step) {
 
 } // namespace
 
-void CubeScene::InitializePipeline(const flecs::world& world) {
-	pipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().build();
-	pausedPipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().without<ecs::Pausable>().build();
-	fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<scene::MenuScene>().build();
-}
-
 void CubeScene::Load(flecs::world& world) {
 	// Restore the debug-menu default each activation — Unload disables it, so without this it would
 	// stay off after the first Game→Title→Game round-trip.
@@ -153,11 +147,13 @@ void CubeScene::BuildUI(const flecs::world& world) {
 	pauseModal_ =
 		ui::CreatePrompt(
 			world,
-			{.x = w / 2.0F - 200.0F, .y = h / 2.0F - 130.0F, .w = 400.0F, .h = 240.0F},
+			{.x = w / 2.0F - 260.0F, .y = h / 2.0F - 130.0F, .w = 520.0F, .h = 240.0F},
 			"Paused",
 			"",
 			{
 				{.label = "Resume", .on_click = [](const flecs::entity e) { e.world().remove<scene::Paused>(); }},
+				{.label = "Settings",
+				 .on_click = [this](flecs::entity) { settingsModal_.get_mut<ui::Modal>().open = true; }},
 				{.label = "Quit to Title",
 				 .on_click =
 					 [onQuit = onQuitPressed](flecs::entity) {
@@ -169,6 +165,7 @@ void CubeScene::BuildUI(const flecs::world& world) {
 		)
 			.set<ui::Modal>({.open = false})
 			.child_of(uiRoot_);
+	settingsModal_ = settings::BuildSettingsModal(world, uiRoot_, w, h);
 }
 
 void CubeScene::Tick(const flecs::world& world, const float deltaTime) {
@@ -219,6 +216,7 @@ void CubeScene::Unload(flecs::world& world) {
 	// hud_/pauseModal_ were children of uiRoot_ and are already destroyed; clear the stale handles.
 	hud_ = flecs::entity{};
 	pauseModal_ = flecs::entity{};
+	settingsModal_ = flecs::entity{};
 
 	// Clear pause state and reset game data when unloading the scene.
 	world.remove<scene::Paused>();

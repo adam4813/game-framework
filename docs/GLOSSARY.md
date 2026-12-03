@@ -37,7 +37,7 @@ One pass of the game loop, `fixed_step::RunFrame(world, dt)`: sample input (the 
 _Avoid_: tick (a Tick is the simulation's step; `App::Tick` and `SceneBase::Tick` are per-Frame and predate the term), update
 
 **Tick**:
-One fixed step of the simulation: every `FixedStep` System runs once, in phase order, with the fixed dt (`1 / FixedStepConfig::tick_rate`). A Frame runs as many Ticks as its accumulated time holds, up to a catch-up cap; pause runs none. `FixedStepState::tick` counts the Ticks that ran, so things can be stamped against it.
+One fixed step of the simulation: every `FixedStep` System runs once, in phase order, with the fixed dt (`1 / FixedStepConfig::tick_rate`). A Frame runs as many Ticks as its accumulated time holds, up to a catch-up cap; pause runs none (unless `FixedStepConfig::run_while_paused`). `FixedStepState::tick` counts the Ticks that ran, so things can be stamped against it.
 _Avoid_: step, substep, fixed update, frame (a Frame renders; a Tick simulates)
 
 **FixedStep**:
@@ -129,7 +129,7 @@ The rigid body that gives a Character Body presence to everything else: the same
 _Avoid_: hitbox, proxy body
 
 **Collision Layer**:
-The category a body or character sits on (default, player, enemy, obstacle, trigger). Raycasts choose which layers they hit; contacts between bodies ignore it.
+The named category a body or character sits on: one of the five built-in layers (Default, Player, Enemy, Obstacle, Trigger) or one a game registers, up to 32 in all. Collision masks say which layers a body collides with (both sides must agree), and queries choose which layers they hit.
 _Avoid_: collision group, physics layer
 
 **Gravity**:

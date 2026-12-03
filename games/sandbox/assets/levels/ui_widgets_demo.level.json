@@ -5,9 +5,15 @@
 			"name": "UIDemoState"
 		},
 		{
+			"name": "UIDemoCooldown",
+			"components": {
+				"cooldown": {"remaining": 120, "duration": 120}
+			}
+		},
+		{
 			"name": "UIBindingDemoModal",
 			"components": {
-				"ui_rect": [440, 90, 400, 470],
+				"ui_rect": [440, 90, 400, 570],
 				"ui_element": {"z_index": 1500},
 				"modal": {"open": false, "close_on_backdrop": true},
 				"panel": {"color": [40, 46, 40, 255], "roundness": 0.06}
@@ -107,6 +113,63 @@
 					"components": {
 						"ui_rect": [460, 474, 360, 20],
 						"label": {"text": "Click outside this panel to close", "font_size": 13, "color": [140, 150, 140, 255]}
+					}
+				},
+				{
+					"components": {
+						"ui_rect": [460, 506, 160, 40],
+						"button": {
+							"label": "With icon",
+							"font_size": 18,
+							"icon": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [0, 0, 32, 32]}
+						}
+					}
+				},
+				{
+					"components": {
+						"ui_rect": [640, 506, 40, 40],
+						"button": {
+							"icon_placement": "icon_only",
+							"icon": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [32, 0, 32, 32]}
+						}
+					}
+				},
+				{
+					"components": {
+						"ui_rect": [700, 506, 40, 40],
+						"image": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [0, 0, 32, 32], "fill": 0.4}
+					}
+				},
+				{
+					"components": {
+						"ui_rect": [746, 506, 40, 40],
+						"image": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [0, 0, 32, 32], "fill": 0.7, "fill_mode": "horizontal"}
+					}
+				},
+				{
+					"components": {
+						"ui_rect": [792, 506, 40, 40],
+						"image": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [0, 0, 32, 32], "fill": 0, "overlay_color": [0, 0, 0, 200]},
+						"data_binding": {"source": "entity_field", "component": "engine::timer::TimerModule::Cooldown", "member": "progress", "mode": "to_ui"}
+					},
+					"refs": {"binding_source": "UIDemoCooldown"}
+				},
+				{
+					"components": {
+						"ui_rect": [460, 566, 120, 40],
+						"button": {"label": "Small", "font_size": 16, "texture": "textures/ui_frame.png", "nine_slice": [8, 8, 8, 8]}
+					}
+				},
+				{
+					"components": {
+						"ui_rect": [600, 566, 220, 80],
+						"button": {"label": "Wide nine-slice", "font_size": 18, "texture": "textures/ui_frame.png", "nine_slice": [8, 8, 8, 8]}
+					}
+				},
+				{
+					"components": {
+						"ui_rect": [460, 616, 120, 30],
+						"panel": {"color": [255, 255, 255, 255], "border_thickness": 0, "texture": "textures/ui_frame.png", "nine_slice": [8, 8, 8, 8]}
 					}
 				}
 			]

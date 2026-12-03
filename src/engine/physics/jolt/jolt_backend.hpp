@@ -24,9 +24,18 @@ class ObjectVsBroadPhaseLayerFilter;
 class ObjectLayerPairFilter;
 class BodyID;
 class ContactListener;
+class CharacterContactListener;
+class CharacterVsCharacterCollisionSimple;
 } // namespace JPH
 
 namespace engine::physics {
+
+/// What the contact listeners need to know about one body or character to apply the mask rule.
+struct CollisionFilter {
+	uint32_t layer_bit{0xFFFFFFFFU}; // LayerBit of the entity's CollisionLayer
+	uint32_t mask{0xFFFFFFFFU};
+};
+using CollisionFilterTable = std::unordered_map<flecs::entity_t, CollisionFilter>;
 
 class JoltDebugRendererAdapter;
 struct CharacterRecord; // defined in jolt_backend.cpp
@@ -90,6 +99,15 @@ public:
 	/// Apply force and torque to body
 	void ApplyForce(flecs::entity_t entity, const glm::vec3& force, const glm::vec3& torque);
 
+	/// Make a dynamic body accelerate by `acceleration` instead of the world gravity: zeroes its Jolt gravity factor and
+	/// adds `mass * acceleration * gravity_scale` as a force for the next step (nothing when `use_gravity` is off). Call
+	/// it every step; forces don't persist. Wakes the body when `acceleration` changed since the last call. Does nothing
+	/// for a missing, kinematic or static body.
+	void ApplyBodyGravity(flecs::entity_t entity, const glm::vec3& acceleration);
+
+	/// Return a body `ApplyBodyGravity` took over to the world gravity (its `use_gravity` / `gravity_scale`).
+	void ClearBodyGravity(flecs::entity_t entity);
+
 	/// Apply impulse to body
 	void ApplyImpulse(flecs::entity_t entity, const glm::vec3& impulse, const glm::vec3& point);
 
@@ -140,7 +158,9 @@ public:
 	void SetCharacterWrittenPosition(flecs::entity_t entity, const glm::vec3& position);
 
 	/// Takes the collision events of every StepSimulation call since the last take, leaving none, so a Frame that ran
-	/// several Ticks delivers them all and a Frame that ran none delivers nothing twice.
+	/// several Ticks delivers them all and a Frame that ran none delivers nothing twice. Sorted by (entity_a, entity_b),
+	/// stable, so the order doesn't depend on Jolt's thread timing. Safe to call during a step: it takes the same lock
+	/// as the job threads that record the events.
 	[[nodiscard]] std::vector<CollisionInfo> TakeCollisionEvents();
 
 	/// The closest hit; see `engine::physics::Raycast` (physics_queries.hpp), the public entry point, for the contract.
@@ -148,6 +168,20 @@ public:
 
 	/// Every hit, one per body, sorted by distance; see `engine::physics::RaycastAll`.
 	[[nodiscard]] std::vector<RaycastResult> RaycastAll(const Ray& ray, const RaycastFilter& filter = {}) const;
+
+	/// The first body `shape` (a sphere, capsule or box with sizes > 0) touches, swept along `ray`; see
+	/// `engine::physics::SphereCast` for the contract.
+	[[nodiscard]] std::optional<RaycastResult>
+	CastShape(const ShapeConfig& shape, const Ray& ray, const RaycastFilter& filter = {}) const;
+
+	/// Every entity `shape` (a sphere, capsule or box with sizes > 0) placed at `center`, turned by `rotation`, touches,
+	/// sorted by entity id; see `engine::physics::OverlapSphere`.
+	[[nodiscard]] std::vector<flecs::entity_t> Overlap(
+		const ShapeConfig& shape,
+		glm::vec3 center,
+		const glm::quat& rotation,
+		const RaycastFilter& filter = {}
+	) const;
 
 	/// Check if initialized
 	[[nodiscard]] bool IsInitialized() const { return initialized_; }
@@ -161,6 +195,10 @@ public:
 #endif
 
 private:
+	// Take a character out of the character-vs-character set, then destroy it. Safe for an unknown entity.
+	void DetachCharacter(flecs::entity_t entity);
+	void DetachAllCharacters();
+
 	// True while a character or the world steps; a query made then hits nothing (Jolt's state is mid-update).
 	[[nodiscard]] bool RejectQueryWhileStepping() const;
 
@@ -179,6 +217,13 @@ private:
 	std::unique_ptr<JPH::ObjectLayerPairFilter> object_layer_pair_filter_;
 	std::unique_ptr<JPH::PhysicsSystem> physics_system_;
 	std::unique_ptr<JPH::ContactListener> contact_listener_;
+	std::unique_ptr<JPH::CharacterContactListener> character_listener_;
+	// The set every character is registered with so characters collide with each other.
+	std::unique_ptr<JPH::CharacterVsCharacterCollisionSimple> character_vs_character_;
+
+	// Each rigid body's and character's layer and mask by entity (the Jolt user data), which the contact listeners read to
+	// apply the symmetric mask rule. Written outside the step; an entity with no entry collides with everything.
+	CollisionFilterTable collision_filters_;
 
 	// Built mesh shapes by resolved path, so entities sharing a model file share one shape. Cleared on Shutdown.
 	std::unique_ptr<MeshShapeCache> mesh_shape_cache_;
@@ -206,6 +251,8 @@ private:
 
 	// Entity to Jolt body mapping
 	std::unordered_map<flecs::entity_t, BodyRecord> entity_to_body_;
+	/// Bodies running on their own `Gravity`, with the acceleration last applied.
+	std::unordered_map<flecs::entity_t, glm::vec3> body_gravity_;
 
 #ifdef ENGINE_PHYSICS_DEBUG_RENDERER
 	JoltDebugRendererAdapter* debug_renderer_ = nullptr;

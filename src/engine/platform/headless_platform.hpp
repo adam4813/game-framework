@@ -61,6 +61,7 @@ public:
 
 	[[nodiscard]] glm::vec2 MousePosition() const override { return {}; }
 	[[nodiscard]] glm::vec2 MouseDelta() const override { return {}; }
+	[[nodiscard]] glm::vec2 MouseDeltaRaw() const override { return {}; }
 	[[nodiscard]] glm::vec2 MouseWheel() const override { return {}; }
 	// Remembers the request, so a game that locks the cursor reads back what it asked for.
 	void SetCursorLocked(const bool locked) override { cursorLocked_ = locked; }

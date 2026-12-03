@@ -43,6 +43,11 @@ add_engine_test(light_clusters_test
     light_clusters_test.cpp
 )
 
+# Uniform 2D grid: near queries match a brute-force scan, edge clamping, buffer reuse
+add_engine_test(uniform_grid_2d_test
+    uniform_grid_2d_test.cpp
+)
+
 # Shader files: the prepended GLSL header and #include expansion
 add_engine_test(shader_source_test
     shader_source_test.cpp
@@ -68,7 +73,7 @@ add_engine_test(translucent_pass_test
     translucent_pass_test.cpp
 )
 
-# UI Image: fit modes, atlas sub-rect and tint resolved into the draw list, under ScrollRect and Modal, and JSON
+# UI Image: fit modes, atlas sub-rect, tint, fill overlay resolved into the draw list, under ScrollRect and Modal, and JSON
 add_engine_test(ui_image_test
     ui_image_test.cpp
 )
@@ -89,6 +94,11 @@ add_engine_test(scene_load_order_test
     scene_load_order_test.cpp
 )
 
+# FindScene, ActivateScene and ReloadScene resolve the scene entity, not another entity carrying its tag
+add_engine_test(scene_find_test
+    scene_find_test.cpp
+)
+
 # JSON field parsers and Level loading of malformed component values
 add_engine_test(json_loading_test
     json_loading_test.cpp
@@ -104,9 +114,30 @@ add_engine_test(character_replay_test
     character_replay_test.cpp
 )
 
+# Characters pushing dynamic bodies: strength, clamp and the replay rule
+add_engine_test(character_push_test
+    character_push_test.cpp
+)
+
+# Gravity on rigid bodies: a per-entity acceleration, live changes and removal
+add_engine_test(body_gravity_test
+    body_gravity_test.cpp
+)
+
 # Path assets: an empty path keeps a runtime handle, a path acquires, and removal frees only what the registry loaded
 add_engine_test(path_asset_test
     path_asset_test.cpp
+)
+
+# Settings: registered sections round-trip through a save slot, bad slots keep defaults, the audio section drives the
+# mix, and the modal lists every section
+add_engine_test(settings_test
+    settings_test.cpp
+)
+
+# Audio play options: min_gap drops repeats, pitch_spread jitters from a seedable stream that leaves RngState alone
+add_engine_test(audio_play_options_test
+    audio_play_options_test.cpp
 )
 
 # Line queue: a 3D line pushed from C++ or a script (DrawLine3D) is drawn in that frame's 3D pass, once, and never
@@ -147,9 +178,21 @@ add_engine_test(fixed_step_test
     fixed_step_test.cpp
 )
 
+# Game-defined collision layers: the registry (built-ins, next bit, re-registering, the 32-layer cap, names), bodies
+# and characters on game layers by name in level JSON, unknown names, raycasts, serialization, script lookups
+add_engine_test(collision_layers_test
+    collision_layers_test.cpp
+)
+
 # Raycast queries: closest hit and normal, sorted RaycastAll, layer masks, ignore lists, degenerate rays, inner bodies
 add_engine_test(physics_raycast_test
     physics_raycast_test.cpp
+)
+
+# Shape queries: sphere and capsule casts (nearest hit, radius, height, start inside), sphere/capsule/box overlaps,
+# layer masks, ignore lists, degenerate shapes, character inner bodies
+add_engine_test(physics_shape_query_test
+    physics_shape_query_test.cpp
 )
 
 # Raycast debug drawing: a hit's ray, hit marker and normal, a miss, RaycastAll's hits, persistence, disabled
@@ -157,7 +200,8 @@ add_engine_test(physics_ray_debug_test
     physics_ray_debug_test.cpp
 )
 
-# Raycast script bindings, headless: Raycast, RaycastFilter (ignore, layer mask) and RaycastAll's array of hits
+# Physics query script bindings, headless: Raycast, RaycastFilter (ignore, layer mask), RaycastAll's array of hits,
+# SphereCast / CapsuleCast and the Overlap* arrays of entities
 add_engine_test(raycast_script_test
     raycast_script_test.cpp
 )
@@ -197,6 +241,16 @@ add_engine_test(rigid_body_update_test
     rigid_body_update_test.cpp
 )
 
+# collision_mask on RigidBody and CharacterBody: the symmetric rule between bodies, floors and characters
+add_engine_test(collision_mask_test
+    collision_mask_test.cpp
+)
+
+# Contact events from Jolt's job threads: hundreds of bodies landing together, every event intact and in pair order
+add_engine_test(contact_events_test
+    contact_events_test.cpp
+)
+
 # UIAnchor: anchored placement against the parent rect or canvas, pivot default, offset sign, Stack interplay
 add_engine_test(ui_anchor_test
     ui_anchor_test.cpp
@@ -207,7 +261,18 @@ add_engine_test(ui_pointer_capture_test
     ui_pointer_capture_test.cpp
 )
 
+# mouse.raw_relative: the unscaled look delta doesn't follow canvas scale; mouse.relative still does
+add_engine_test(input_raw_mouse_delta_test
+    input_raw_mouse_delta_test.cpp
+)
+
 # UICapture.keyboard: a focused text field takes the keyboard from gameplay but still edits from RawInput
 add_engine_test(ui_keyboard_capture_test
     ui_keyboard_capture_test.cpp
+)
+
+# A system-spawned entity and its children have composed WorldTransforms before PreStore, paused or not;
+# propagation keeps non-Pausable movers (DialogTween) visible while paused
+add_engine_test(transform_first_frame_test
+    transform_first_frame_test.cpp
 )

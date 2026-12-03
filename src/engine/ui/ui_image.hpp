@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <utility>
 
 #include <glm/glm.hpp>
 
@@ -46,6 +48,94 @@ ResolveImageRects(const FitMode fit, const core::Rect dest, const core::Rect sou
 	}
 	}
 	return {.src = src, .dest = dest};
+}
+
+// The part of `dest` an Image's fill overlay covers: the unfilled portion. `fill` is clamped to 0..1 (NaN counts
+// as 0). Vertical fills from the bottom up, so the overlay covers the top (1 - fill) of the height; Horizontal
+// fills from the left, so the overlay covers the right (1 - fill) of the width. Returns an empty rect (zero width
+// or height) when fully filled.
+[[nodiscard]] inline core::Rect FillOverlayRect(const FillMode mode, const core::Rect dest, const float fill) {
+	const float f = fill > 0.0F ? std::min(fill, 1.0F) : 0.0F;
+	const float unfilled = 1.0F - f;
+	if (mode == FillMode::Horizontal) {
+		const float w = dest.w * unfilled;
+		return {.x = dest.x + dest.w - w, .y = dest.y, .w = w, .h = dest.h};
+	}
+	return {.x = dest.x, .y = dest.y, .w = dest.w, .h = dest.h * unfilled};
+}
+
+// Splits a nine-slice into draw rects. `texture_size` is the whole texture in texels, `dest` the element's rect in
+// pixels. Calls `emit(ImageRects)` for each piece (up to nine when stretching; edges and center repeat into several
+// when `nine.tile` is set, the last repeat cropped). Corners keep their native size; insets larger than the texture
+// or the target shrink proportionally, so no piece has a negative size and nothing overdraws. Does nothing for an
+// empty target or an unknown texture size. Pure and allocation-free, so it is tested without a window.
+template<typename Emit>
+void ForEachNineSliceRect(const NineSlice& nine, const core::Rect dest, const glm::vec2 texture_size, Emit&& emit) {
+	if (dest.w <= 0.0F || dest.h <= 0.0F || texture_size.x <= 0.0F || texture_size.y <= 0.0F) {
+		return;
+	}
+	// Source insets, shrunk when a pair exceeds the texture.
+	const auto clamp_pair = [](float a, float b, const float total) {
+		a = std::max(a, 0.0F);
+		b = std::max(b, 0.0F);
+		if (a + b > total && a + b > 0.0F) {
+			const float f = total / (a + b);
+			a *= f;
+			b *= f;
+		}
+		return std::pair{a, b};
+	};
+	const auto [sl, sr] = clamp_pair(nine.left, nine.right, texture_size.x);
+	const auto [st, sb] = clamp_pair(nine.top, nine.bottom, texture_size.y);
+	// Destination insets, shrunk when a pair exceeds the target.
+	const auto [dl, dr] = clamp_pair(sl, sr, dest.w);
+	const auto [dt, db] = clamp_pair(st, sb, dest.h);
+
+	// One axis: three bands of {src offset, src size, dest offset, dest size, repeatable}.
+	struct Band {
+		float s0, sn, d0, dn;
+		bool repeat;
+	};
+	const auto bands = [](const float sa,
+						  const float sb2,
+						  const float da,
+						  const float db2,
+						  const float tex,
+						  const float size,
+						  const bool tile) {
+		return std::array<Band, 3>{{
+			{0.0F, sa, 0.0F, da, false},
+			{sa, tex - sa - sb2, da, size - da - db2, tile},
+			{tex - sb2, sb2, size - db2, db2, false},
+		}};
+	};
+	const auto xs = bands(sl, sr, dl, dr, texture_size.x, dest.w, nine.tile);
+	const auto ys = bands(st, sb, dt, db, texture_size.y, dest.h, nine.tile);
+
+	for (const Band& y : ys) {
+		for (const Band& x : xs) {
+			if (x.sn <= 0.0F || y.sn <= 0.0F || x.dn <= 0.0F || y.dn <= 0.0F) {
+				continue;
+			}
+			const float step_x = x.repeat ? x.sn : x.dn;
+			const float step_y = y.repeat ? y.sn : y.dn;
+			for (float oy = 0.0F; oy < y.dn; oy += step_y) {
+				const float h = std::min(step_y, y.dn - oy);
+				for (float ox = 0.0F; ox < x.dn; ox += step_x) {
+					const float w = std::min(step_x, x.dn - ox);
+					// A repeated piece is cropped 1:1; a stretched one maps its whole band.
+					const float sw = x.repeat ? w : x.sn;
+					const float sh = y.repeat ? h : y.sn;
+					emit(
+						ImageRects{
+							.src = {.x = x.s0, .y = y.s0, .w = sw, .h = sh},
+							.dest = {.x = dest.x + x.d0 + ox, .y = dest.y + y.d0 + oy, .w = w, .h = h}
+						}
+					);
+				}
+			}
+		}
+	}
 }
 
 } // namespace engine::ui

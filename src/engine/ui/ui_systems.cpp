@@ -102,11 +102,12 @@ bool ElementInteractable(const flecs::entity entity, const glm::vec2 mouse, cons
 		   && (!modal_state.any_open || InsideOpenModal(entity));
 }
 
-// Play an element's audio::SoundEffect, if present (direct platform call). Shared by click
-// dispatch and the toggle/select controls so every interactive widget can click audibly.
+// Play an element's audio::SoundEffect, if present, now (through audio::PlaySound, so its play options and the
+// effects gain apply). Shared by click dispatch and the toggle/select controls so every interactive widget can click
+// audibly.
 void PlayElementSound(const flecs::entity entity) {
-	if (const auto* sfx = entity.try_get<audio::SoundEffect>(); sfx != nullptr && sfx->handle >= 0) {
-		entity.world().get<platform::PlatformRef>().ptr->PlaySound(sfx->handle);
+	if (const auto* sfx = entity.try_get<audio::SoundEffect>(); sfx != nullptr) {
+		audio::PlaySound(entity.world(), sfx->handle, {.min_gap = sfx->min_gap, .pitch_spread = sfx->pitch_spread});
 	}
 }
 
@@ -120,6 +121,10 @@ void DispatchClick(const flecs::entity entity) {
 		on_click->callback(entity);
 	}
 }
+
+// Button icon layout: padding inside the button rect around its content, and the gap between icon and label.
+constexpr float kButtonIconPadding = 6.0F;
+constexpr float kButtonIconGap = 6.0F;
 
 // Centre `text` horizontally within `r` for the given alignment and vertically in all cases.
 glm::vec2 PlaceText(
@@ -181,6 +186,26 @@ WrapText(const platform::Platform* platform, const std::string& text, const floa
 	return lines;
 }
 
+// A Panel or Button background texture: a nine-slice when insets are set and the texture's size is known,
+// otherwise tiled 1:1 into `r`.
+void PushTextureBackground(
+	UIDrawList& list,
+	const platform::Platform* platform,
+	const int texture,
+	const NineSlice& nine,
+	const core::Rect r,
+	const core::Rgba tint
+) {
+	const glm::vec2 size = nine.Active() ? platform->TextureSize(texture) : glm::vec2{0.0F};
+	if (size.x <= 0.0F || size.y <= 0.0F) {
+		list.PushTexturedRect(texture, r, tint);
+		return;
+	}
+	ForEachNineSliceRect(nine, r, size, [&](const ImageRects& piece) {
+		list.PushTexturedRect(texture, piece.dest, piece.src, tint);
+	});
+}
+
 // Append the draw commands for a single UI element (all its visual components) at layer `z`. The
 // draw list stamps `z` (via SetLayer) and an auto-incrementing sequence onto each pushed command,
 // so the paint order is (layer, push-order) with no reliance on iteration order.
@@ -210,7 +235,7 @@ void EmitElement(
 
 	if (const auto* panel = entity.try_get<Panel>()) {
 		if (panel->texture >= 0) {
-			list.PushTexturedRect(panel->texture, r, panel->color);
+			PushTextureBackground(list, platform, panel->texture, panel->nine_slice, r, panel->color);
 			if (panel->border_thickness > 0.0F) {
 				if (panel->roundness > 0.0F) {
 					list.PushRoundedRectLines(r, panel->roundness, panel->border_thickness, panel->border_color);
@@ -238,6 +263,12 @@ void EmitElement(
 		const auto [src, dest] =
 			ResolveImageRects(image->fit, r, image->source, platform->TextureSize(image->texture));
 		list.PushTexturedRect(image->texture, dest, src, image->tint);
+		if (image->fill < 1.0F || std::isnan(image->fill)) {
+			const core::Rect overlay = FillOverlayRect(image->fill_mode, dest, image->fill);
+			if (overlay.w > 0.0F && overlay.h > 0.0F) {
+				list.PushRect(overlay, image->overlay_color);
+			}
+		}
 	}
 
 	if (const auto* slider = entity.try_get<Slider>()) {
@@ -307,13 +338,49 @@ void EmitElement(
 										? core::Rgba{.r = 170, .g = 170, .b = 170, .a = 255}
 										: (button->hovered ? core::Rgba{.r = 255, .g = 255, .b = 255, .a = 255}
 														   : core::Rgba{.r = 225, .g = 225, .b = 225, .a = 255});
-			list.PushTexturedRect(button->texture, r, tint);
+			PushTextureBackground(list, platform, button->texture, button->nine_slice, r, tint);
 		}
 		else {
 			list.PushRoundedRect(r, button->roundness, fill);
 		}
 		list.PushRoundedRectLines(r, button->roundness, button->border_thickness, button->border_color);
-		if (!button->label.empty()) {
+		const bool has_icon = button->icon.texture >= 0;
+		const bool icon_only = has_icon && button->icon_placement == IconPlacement::IconOnly;
+		const bool has_label = !button->label.empty() && !icon_only;
+		// Content area inside the border/padding; the icon and label are placed within it.
+		const core::Rect inner{
+			.x = r.x + kButtonIconPadding,
+			.y = r.y + kButtonIconPadding,
+			.w = std::max(0.0F, r.w - 2.0F * kButtonIconPadding),
+			.h = std::max(0.0F, r.h - 2.0F * kButtonIconPadding)
+		};
+		const auto push_icon = [&](const core::Rect box) {
+			const auto [src, dest] = ResolveImageRects(
+				button->icon.fit,
+				box,
+				button->icon.source,
+				platform->TextureSize(button->icon.texture)
+			);
+			list.PushTexturedRect(button->icon.texture, dest, src, button->icon.tint);
+		};
+		if (icon_only) {
+			push_icon(inner);
+		}
+		else if (has_icon) {
+			// A square icon box the height of the content, then the label, centered together.
+			const float side = inner.h;
+			const float text_width = has_label ? platform->MeasureText(button->label, button->font_size) : 0.0F;
+			const float gap = has_label ? kButtonIconGap : 0.0F;
+			const float group_w = side + gap + text_width;
+			const float x0 = r.x + (r.w - group_w) / 2.0F;
+			push_icon({.x = x0, .y = inner.y, .w = side, .h = side});
+			if (has_label) {
+				const core::Rect text_box{.x = x0 + side + gap, .y = r.y, .w = text_width, .h = r.h};
+				const glm::vec2 pos = PlaceText(platform, text_box, button->label, button->font_size, TextAlign::Left);
+				list.PushText(button->label, pos.x, pos.y, button->font_size, button->text_color);
+			}
+		}
+		else if (has_label) {
 			const glm::vec2 pos = PlaceText(platform, r, button->label, button->font_size, TextAlign::Center);
 			list.PushText(button->label, pos.x, pos.y, button->font_size, button->text_color);
 		}

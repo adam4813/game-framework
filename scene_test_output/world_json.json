@@ -232,10 +232,12 @@
     "TestCharacter": {
       "components": {
         "CharacterBody": {
+          "collision_mask": 4294967295,
           "inner_body": false,
           "layer": "Enemy",
           "mass": 60,
           "max_slope_deg": 40,
+          "push_strength": 0,
           "step_height": 0.3000000119,
           "stick_to_floor": 0.400000006
         },
@@ -897,6 +899,7 @@
       "components": {
         "Cooldown": {
           "duration": 2,
+          "progress": 1,
           "remaining": 2
         },
         "Timer": {
@@ -971,7 +974,39 @@
             "r": 56
           },
           "hovered": false,
+          "icon": {
+            "fill": 1,
+            "fill_mode": "Vertical",
+            "fit": "Stretch",
+            "overlay_color": {
+              "a": 160,
+              "b": 0,
+              "g": 0,
+              "r": 0
+            },
+            "source": {
+              "h": 0,
+              "w": 0,
+              "x": 0,
+              "y": 0
+            },
+            "texture": -1,
+            "tint": {
+              "a": 255,
+              "b": 255,
+              "g": 255,
+              "r": 255
+            }
+          },
+          "icon_placement": "Beside",
           "label": "OK",
+          "nine_slice": {
+            "bottom": 0,
+            "left": 0,
+            "right": 0,
+            "tile": false,
+            "top": 0
+          },
           "normal": {
             "a": 255,
             "b": 70,
@@ -1108,7 +1143,15 @@
     "TestUIImage": {
       "components": {
         "Image": {
+          "fill": 1,
+          "fill_mode": "Vertical",
           "fit": "Fill",
+          "overlay_color": {
+            "a": 160,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
           "source": {
             "h": 32,
             "w": 32,
@@ -1206,6 +1249,13 @@
             "b": 40,
             "g": 46,
             "r": 40
+          },
+          "nine_slice": {
+            "bottom": 0,
+            "left": "NaN",
+            "right": 0,
+            "tile": false,
+            "top": 0
           },
           "roundness": 0.1000000015
         },

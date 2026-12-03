@@ -9,8 +9,14 @@ CharacterStepInput
 MakeCharacterStepInput(const CharacterMove* move, const Gravity* gravity, const glm::vec3& world_gravity) {
 	return {
 		.move_velocity = move ? move->velocity : glm::vec3{0.0F},
-		.gravity = gravity ? gravity->acceleration : world_gravity
+		.gravity = gravity ? gravity->acceleration : world_gravity,
+		.jump_speed = move ? move->jump_speed : 0.0F
 	};
+}
+
+void ConsumeJumpRequest(CharacterMove* const move) {
+	// In place, without modified<>: the request is spent whether or not the character could jump.
+	if (move && move->jump_speed != 0.0F) move->jump_speed = 0.0F;
 }
 
 void WriteCharacterBack(
@@ -62,11 +68,12 @@ void StepCharacterTick(const flecs::entity character) {
 	// The dt RunTick gives PhysicsStep. No fallback: a world without the fixed step must fail here as it does there.
 	const float dt = world.get<fixed_step::FixedStepConfig>().TickDeltaTime();
 	const glm::vec3 world_gravity = world.get<PhysicsWorldConfig>().gravity;
-	backend.StepCharacter(
-		character.id(),
-		dt,
-		MakeCharacterStepInput(character.try_get<CharacterMove>(), character.try_get<Gravity>(), world_gravity)
-	);
+	// Replay moves no other body: a push can't be undone, so the replayed step only moves the character.
+	CharacterStepInput input =
+		MakeCharacterStepInput(character.try_get<CharacterMove>(), character.try_get<Gravity>(), world_gravity);
+	input.push_bodies = false;
+	backend.StepCharacter(character.id(), dt, input);
+	ConsumeJumpRequest(character.try_get_mut<CharacterMove>());
 	WriteBackToComponents(backend, character);
 }
 

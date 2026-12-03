@@ -25,9 +25,10 @@ struct RigidBody {
 	bool enable_ccd{false};
 	bool use_gravity{true};
 	float gravity_scale{1.0F};
-	/// The layer raycasts filter on.
+	/// The layer raycasts and contact masks refer to.
 	CollisionLayer layer{CollisionLayer::Default};
-	/// Stored only: body-vs-body contacts don't filter on it yet.
+	/// The layers this body collides with (`LayerBit`s). Symmetric: two bodies collide only when each one's mask
+	/// includes the other's layer. The default collides with every layer.
 	uint32_t collision_mask{0xFFFFFFFF};
 
 	bool operator==(const RigidBody&) const = default;
@@ -62,15 +63,27 @@ struct CharacterBody {
 	/// The layer of the character's inner body, which raycasts filter on. Like every field here, read once, when the
 	/// character is created; changing it later has no effect.
 	CollisionLayer layer{CollisionLayer::Player};
+	/// The layers the character collides with, with the same symmetric meaning as `RigidBody::collision_mask`. Read
+	/// once, when the character is created.
+	uint32_t collision_mask{0xFFFFFFFF};
 	/// Give the character a kinematic inner body (the same capsule, on `layer`), so raycasts hit it, dynamic bodies
 	/// bounce off it and other characters are blocked by it. Off: rays and characters pass through.
 	bool inner_body{true};
+	/// The most force (newtons) the character pushes a dynamic body it walks into with; the impulse per step is capped
+	/// at this times the step. 0 (the default) pushes nothing: the body is an obstacle. Roughly, strength / (mass * g)
+	/// is how heavy a resting body may be, in multiples of its weight, before the character can't shove it along the
+	/// floor. Read once, when the character is created.
+	float push_strength{0.0F};
 };
 
 /// Desired velocity, written by the game each frame. Only the part perpendicular to the character's up is used,
 /// except under zero gravity, where the character moves freely at all of it. Without it the desired velocity is zero.
 struct CharacterMove {
 	glm::vec3 velocity{0.0F};
+	/// One-shot jump request: the speed (m/s) along up the character leaves the ground at. The next step applies it
+	/// when the character is grounded, then resets this to 0 (when it isn't grounded, or moves freely under zero
+	/// gravity, the request is dropped). Set it for one Tick per jump.
+	float jump_speed{0.0F};
 };
 
 /// The single acceleration an entity feels, which also defines its up (-normalize(acceleration), world Y when zero).

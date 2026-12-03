@@ -21,7 +21,12 @@ inline constexpr std::string_view kFileRefSigil = "@file:";
 struct FileRefDocument {
 	nlohmann::json doc;
 	std::filesystem::path dir;
+	std::filesystem::path identity; // the file as FileRefIdentity names it, for a caller tracking which files are open
 };
+
+// The file `path` really is, for cycle checks: canonical, so a case alias on a case-insensitive filesystem, a symlink or
+// a junction compares equal to the file it names.
+[[nodiscard]] std::filesystem::path FileRefIdentity(const std::filesystem::path& path);
 
 // Load the file `ref` names (an `"@file:"` string), resolving its path against `base_dir`. The returned document is
 // as parsed: references inside it are left in place, for a caller that resolves them itself (the level loader builds

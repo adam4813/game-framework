@@ -34,6 +34,20 @@ FitMode ParseFit(const std::string& s, const FitMode def) {
 	return def;
 }
 
+FillMode ParseFillMode(const std::string& s, const FillMode def) {
+	for (const auto& entry : kFillModeNames) {
+		if (s == entry.json) return entry.mode;
+	}
+	return def;
+}
+
+IconPlacement ParseIconPlacement(const std::string& s, const IconPlacement def) {
+	for (const auto& entry : kIconPlacementNames) {
+		if (s == entry.json) return entry.placement;
+	}
+	return def;
+}
+
 StackDirection ParseDirection(const std::string& s, const StackDirection def) {
 	if (s == "horizontal") return StackDirection::Horizontal;
 	if (s == "vertical") return StackDirection::Vertical;
@@ -59,6 +73,33 @@ core::Rect ParseRect(const json& j) {
 	return {};
 }
 
+// "nine_slice": [left, top, right, bottom] or {"left", "top", "right", "bottom", "tile"} in texels. Absent or
+// malformed leaves `def` (no nine-slice).
+NineSlice ParseNineSlice(const json& j, const char* key, const NineSlice def) {
+	if (!j.contains(key)) {
+		return def;
+	}
+	const json& n = j[key];
+	NineSlice out{};
+	if (n.is_array() && n.size() >= 4) {
+		out.left = n[0].get<float>();
+		out.top = n[1].get<float>();
+		out.right = n[2].get<float>();
+		out.bottom = n[3].get<float>();
+	}
+	else if (n.is_object()) {
+		out.left = n.value("left", 0.0F);
+		out.top = n.value("top", 0.0F);
+		out.right = n.value("right", 0.0F);
+		out.bottom = n.value("bottom", 0.0F);
+		out.tile = n.value("tile", false);
+	}
+	else {
+		return def;
+	}
+	return out;
+}
+
 } // namespace
 
 void RegisterUILevelLoaders(const flecs::world& world) {
@@ -78,6 +119,7 @@ void RegisterUILevelLoaders(const flecs::world& world) {
 		p.border_thickness = j.value("border_thickness", p.border_thickness);
 		p.roundness = j.value("roundness", p.roundness);
 		p.texture = LoadTextureField(e.world(), j);
+		p.nine_slice = ParseNineSlice(j, "nine_slice", p.nine_slice);
 		e.set<Panel>(p);
 	});
 	level::RegisterComponentLoader(world, "image", [](const flecs::entity e, const json& j) {
@@ -88,6 +130,9 @@ void RegisterUILevelLoaders(const flecs::world& world) {
 			image.source = ParseRect(j["source"]);
 		}
 		image.tint = JRgba(j, "tint", image.tint);
+		image.fill = j.value("fill", image.fill);
+		image.fill_mode = ParseFillMode(j.value("fill_mode", std::string{}), image.fill_mode);
+		image.overlay_color = JRgba(j, "overlay_color", image.overlay_color);
 		e.set<Image>(image);
 	});
 	level::RegisterComponentLoader(world, "label", [](const flecs::entity e, const json& j) {
@@ -114,6 +159,17 @@ void RegisterUILevelLoaders(const flecs::world& world) {
 		b.roundness = j.value("roundness", b.roundness);
 		b.border_thickness = j.value("border_thickness", b.border_thickness);
 		b.texture = LoadTextureField(e.world(), j);
+		b.nine_slice = ParseNineSlice(j, "nine_slice", b.nine_slice);
+		if (j.contains("icon")) {
+			const json& icon = j["icon"];
+			b.icon.texture = LoadTextureField(e.world(), icon);
+			b.icon.fit = ParseFit(icon.value("fit", std::string{}), b.icon.fit);
+			if (icon.contains("source")) {
+				b.icon.source = ParseRect(icon["source"]);
+			}
+			b.icon.tint = JRgba(icon, "tint", b.icon.tint);
+		}
+		b.icon_placement = ParseIconPlacement(j.value("icon_placement", std::string{}), b.icon_placement);
 		e.set<Button>(std::move(b));
 	});
 	level::RegisterComponentLoader(world, "progress_bar", [](const flecs::entity e, const json& j) {

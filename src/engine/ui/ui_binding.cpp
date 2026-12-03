@@ -78,6 +78,7 @@ BindingValue GetWidgetValue(const flecs::entity e) {
 	if (const auto* dd = e.try_get<Dropdown>()) return BindingValue::FromNumber(dd->selected);
 	if (const auto* cb = e.try_get<Checkbox>()) return BindingValue::FromBool(cb->checked);
 	if (const auto* rb = e.try_get<Radio>()) return BindingValue::FromBool(rb->selected);
+	if (const auto* im = e.try_get<Image>()) return BindingValue::FromNumber(im->fill);
 	return {};
 }
 
@@ -112,6 +113,9 @@ void SetWidgetValue(const flecs::entity e, const BindingValue& v) {
 	}
 	else if (e.has<Radio>()) {
 		e.get_mut<Radio>().selected = v.AsBool();
+	}
+	else if (e.has<Image>()) {
+		e.get_mut<Image>().fill = static_cast<float>(v.AsNumber());
 	}
 }
 
@@ -189,7 +193,8 @@ BindingValue ReadEntityField(const flecs::world& world, const flecs::entity sour
 		return {};
 	}
 	ecs_meta_cursor_t cur = ecs_meta_cursor(world.c_ptr(), bind.component, const_cast<void*>(ptr));
-	if (ecs_meta_member(&cur, bind.member.c_str()) != 0) {
+	// The cursor starts at the struct itself; push into it before addressing a member (Flecs 4).
+	if (ecs_meta_push(&cur) != 0 || ecs_meta_member(&cur, bind.member.c_str()) != 0) {
 		return {};
 	}
 	switch (ClassifyMetaType(ecs_meta_get_type(&cur))) {
@@ -223,7 +228,7 @@ void WriteEntityField(
 		return;
 	}
 	ecs_meta_cursor_t cur = ecs_meta_cursor(world.c_ptr(), bind.component, ptr);
-	if (ecs_meta_member(&cur, bind.member.c_str()) != 0) {
+	if (ecs_meta_push(&cur) != 0 || ecs_meta_member(&cur, bind.member.c_str()) != 0) {
 		return;
 	}
 	switch (v.kind) {

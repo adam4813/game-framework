@@ -49,7 +49,7 @@ All three systems use `.each()`, run in `flecs::OnUpdate`, carry `.add<engine::e
 | System            | Component  | Behaviour                                                                  |
 |-------------------|------------|----------------------------------------------------------------------------|
 | `TimerAdvance`    | `Timer`    | Decrements `remaining`; sets `expired = true` at zero; resets if `repeat`. |
-| `CooldownAdvance` | `Cooldown` | Decrements `remaining`, clamped to zero.                                   |
+| `CooldownAdvance` | `Cooldown` | Decrements `remaining`, clamped to zero; writes `progress` (elapsed fraction, 1 when ready). |
 | `TweenAdvance`    | `Tween`    | Advances `elapsed`, applies easing, writes `value`; sets `done` at end.    |
 
 ## Easing curves

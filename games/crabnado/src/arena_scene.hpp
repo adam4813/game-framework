@@ -24,7 +24,6 @@ struct ArenaSceneTag {};
 // pauses the scene and opens the results modal; Esc opens the pause menu.
 class ArenaScene : public engine::scene::SceneBase {
 public:
-	void InitializePipeline(const flecs::world& world) override;
 	void RegisterLoaders(const flecs::world& world) override;
 	void Load(flecs::world& world) override;
 	void Unload(flecs::world& world) override;

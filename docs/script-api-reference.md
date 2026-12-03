@@ -70,7 +70,7 @@ All keyboard codes are available as `Key_<Name>` int constants, e.g. `Key_Space`
 
 | Component     | Key fields                                    |
 |---------------|-----------------------------------------------|
-| `SoundEffect` | `string path`, `bool playing`                 |
+| `SoundEffect` | `string path`, `bool playing`, `float min_gap`, `float pitch_spread` |
 | `Music`       | `string path`, `bool playing`, `bool looping` |
 
 ### Methods on `SoundEffect`
@@ -84,6 +84,8 @@ All keyboard codes are available as `Key_<Name>` int constants, e.g. `Key_Space`
 | Global                   | Returns | Description                                       |
 |--------------------------|---------|---------------------------------------------------|
 | `PlaySoundHandle(int h)` | `void`  | Play a loaded sound by its asset handle directly. |
+| `PlaySoundOptions(int h, float min_gap, float pitch_spread)` | `void` | Play a handle with a minimum gap (seconds of world time since its last play; a play inside it is dropped) and a pitch drawn from 1 +/- `pitch_spread`. |
+| `FindSound(const string &in name)` | `int` | The handle of the `SoundEffect` entity registered under `name` (its level JSON `name`, else its entity name); -1 when none. |
 
 ---
 
@@ -95,19 +97,25 @@ All keyboard codes are available as `Key_<Name>` int constants, e.g. `Key_Space`
 `CharacterBody`, `CharacterMove`, `Gravity`, `CharacterState`
 
 `CharacterState.ground_entity` is not exposed to scripts (the binding skips entity-id members); read it through the
-REST API. `CharacterMove.velocity` is the field a script writes each frame to walk a character.
+REST API. `CharacterMove.velocity` is the field a script writes each frame to walk a character; `CharacterMove.jump_speed` requests a jump. `CharacterBody.push_strength` (newtons, default 0) is how hard the character pushes dynamic bodies it walks into; 0 pushes nothing, and it's read once when the character is created. `Gravity.acceleration` is the entity's gravity, for a character or a dynamic rigid body.
 
 `CollisionShape` fields scripts can set: `type` (an int, use the constants below), `offset`, `mesh_path`.
 
-`RigidBody.layer` and `CharacterBody.layer` are ints (use the `Layer_*` constants); `CharacterBody.inner_body` is a
-`bool`.
+`RigidBody.layer` and `CharacterBody.layer` are ints (a `Layer_*` constant, or `CollisionLayerIndex("Name")` for a
+game's own layer), and `collision_mask` on both is an int of layer bits (`1 << Layer_*`, or `CollisionLayerBit("Name")`);
+`CharacterBody.inner_body` is a `bool`.
 
-### Raycasts (`physics_script_bindings.cpp`)
+### Raycasts, shape casts and overlaps (`physics_script_bindings.cpp`)
 
 | Global | Returns | Description |
 |---|---|---|
 | `Raycast(const vec3 &in origin, const vec3 &in direction, float max_distance, const RaycastFilter &in filter)` | `RaycastHit` | The closest hit; `hit` is `false` on a miss. |
 | `RaycastAll(const vec3 &in origin, const vec3 &in direction, float max_distance, const RaycastFilter &in filter)` | `array<RaycastHit>@` | Every hit, one per body, sorted by distance; empty on a miss. |
+| `SphereCast(const vec3 &in origin, const vec3 &in direction, float max_distance, float radius, const RaycastFilter &in filter)` | `RaycastHit` | The first body a sphere swept along the ray touches. `distance` is how far its center traveled, `point` the contact point. |
+| `CapsuleCast(const vec3 &in origin, const vec3 &in direction, float max_distance, float radius, float height, const RaycastFilter &in filter)` | `RaycastHit` | As `SphereCast`, for an upright capsule (axis along world Y); `height` is its cylinder part, as `CollisionShape.capsule_height`. |
+| `OverlapSphere(const vec3 &in center, float radius, const RaycastFilter &in filter)` | `array<Entity>@` | Every entity whose body touches the sphere, once each, sorted by entity id. |
+| `OverlapCapsule(const vec3 &in center, float radius, float height, const RaycastFilter &in filter)` | `array<Entity>@` | As `OverlapSphere`, for an upright capsule. |
+| `OverlapBox(const vec3 &in center, const vec3 &in half_extents, const RaycastFilter &in filter)` | `array<Entity>@` | As `OverlapSphere`, for an axis-aligned box (C++ can turn it). |
 
 | Value type | Fields |
 |---|---|
@@ -116,7 +124,8 @@ REST API. `CharacterMove.velocity` is the field a script writes each frame to wa
 
 `direction` need not be normalized; a zero direction or `max_distance <= 0` hits nothing. On a miss, `entity` is the
 null Entity (`GetName()` returns `""`). Nothing is ignored implicitly: set `ignore` to the host to cast from inside its
-own body. The queries see the bodies as of the last finished Tick. See `src/engine/physics/README.md`, "Queries".
+own body. A shape that starts touching a body hits it at distance 0; a size `<= 0` hits and overlaps nothing. The
+queries see the bodies as of the last finished Tick. See `src/engine/physics/README.md`, "Queries".
 
 ```angelscript
 RaycastFilter filter;
@@ -127,11 +136,15 @@ if (hit.hit) { Print("aiming at " + hit.entity.GetName()); }
 
 RaycastHit[]@ hits = RaycastAll(eye, forward, 50.0f, RaycastFilter());
 for (uint i = 0; i < hits.length(); ++i) { Print(hits[i].entity.GetName()); }
+
+// Will a 0.4 m ball fit through? What does a blast of radius 3 reach?
+RaycastHit blocked = SphereCast(eye, forward, 10.0f, 0.4f, filter);
+Entity[]@ caught = OverlapSphere(blast_center, 3.0f, filter);
 ```
 
 ### Layer constants
 
-A `RaycastFilter.layer_mask` bit is `1 << Layer_<Name>`.
+The built-in layers. A mask bit (`collision_mask`, `RaycastFilter.layer_mask`) is `1 << Layer_<Name>`.
 
 | Constant         | Value |
 |------------------|-------|
@@ -140,6 +153,21 @@ A `RaycastFilter.layer_mask` bit is `1 << Layer_<Name>`.
 | `Layer_Enemy`    | 2     |
 | `Layer_Obstacle` | 3     |
 | `Layer_Trigger`  | 4     |
+
+A game's own layers (registered in C++ or a level's `collision_layers` singleton, see `src/engine/physics/README.md`,
+"Collision layers") have no constants, since they're registered at runtime. Look them up by name, which works for the
+built-in ones too (case-insensitively):
+
+| Global | Returns | Description |
+|---|---|---|
+| `CollisionLayerIndex(const string &in name)` | `int` | The layer's index, for `RigidBody.layer` / `CharacterBody.layer`; `-1`, with an error logged, for an unknown name. |
+| `CollisionLayerBit(const string &in name)` | `int` | The layer's mask bit, for `collision_mask` and `RaycastFilter.layer_mask`; `0`, with an error logged, for an unknown name. |
+
+```angelscript
+RaycastFilter pickups;
+pickups.layer_mask = CollisionLayerBit("Pickup");
+Entity[]@ nearby = OverlapSphere(self_position, 2.0f, pickups);
+```
 
 ### Motion constants
 

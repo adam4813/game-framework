@@ -35,7 +35,7 @@ composite on top rather than relying on registration order.
 | `UIRect`         | Screen-space position + size. **Every** UI entity carries one.                     |
 | `UIElement`      | Optional `z_index` (layer) + `visible`. Inherited by descendants as a floor.       |
 | `Panel`          | Filled box with optional border/rounding.                                          |
-| `Image`          | A texture in the rect: fit mode, atlas sub-rect, tint (see "Image" below).         |
+| `Image`          | A texture in the rect: fit mode, atlas sub-rect, tint, fill overlay (see "Image" below). |
 | `Label`          | Text with alignment and an optional outline; vertically centred in its rect.       |
 | `Button`         | Clickable; runtime `hovered`/`pressed`/`clicked` state; fires `OnClick` + sound.   |
 | `Slider`         | Interactive horizontal value slider; drag the thumb; fires `on_change`.            |
@@ -158,7 +158,53 @@ JSON: `"image": {"texture": "ui/icons.png", "fit": "fit", "source": [32, 0, 32, 
 (`fit` is `stretch`, `fit`, `fill` or `tile`; `texture` resolves like Panel and Button textures). Scripts read and write
 `Image` fields; `fit` is an int named by `FitMode_Stretch`, `FitMode_Fit`, `FitMode_Fill` and `FitMode_Tile`.
 
-Not yet: nine-slice for `Panel`/`Button`, and an icon slot on `Button` (tracked as follow-ups).
+### Fill overlay
+
+`Image.fill` (0..1, clamped; default 1) draws `overlay_color` (default translucent black) over the unfilled part of the
+image, for a cooldown, charge or loading mask. `fill_mode` picks the direction: `Vertical` fills from the bottom (the
+overlay covers the top), `Horizontal` fills from the left (the overlay covers the right). The overlay is a solid
+`Rect` draw command over the fitted image rect, so it is clipped by a `ScrollRect` like the image. At `fill` 1 no
+command is emitted, so an `Image` that doesn't set `fill` draws as before. The overlay is not applied to `Button.icon`.
+
+`fill` is the Image's bindable value, like `ProgressBar.value`: `data_binding` (or `BindToBlackboard` /
+`BindToEntityField`) drives it with no game system. A cooldown icon binds to `timer::Cooldown.progress` (the elapsed
+fraction, 1 when ready, written by `CooldownAdvance`) with an `entity_field` binding.
+
+JSON: `"image": {"texture": "...", "fill": 0.4, "fill_mode": "horizontal", "overlay_color": [0, 0, 0, 160]}` and
+`"data_binding": {"source": "entity_field", "component": "engine::timer::TimerModule::Cooldown", "member": "progress", "mode": "to_ui"}`
+with a `binding_source` ref to the entity holding the `Cooldown`. Scripts name the modes `FillMode_Vertical` and
+`FillMode_Horizontal`.
+
+### Nine-slice
+
+`Panel.nine_slice` and `Button.nine_slice` (a `NineSlice`: `left`, `top`, `right`, `bottom` insets in texels, plus
+`tile`) draw the element's `texture` as a nine-slice: the four corners keep their native size, and the edges and
+center stretch to fill the rest (or repeat 1:1 with `tile`, the last repeat cropped). All insets zero (the default)
+leaves the texture tiling at 1:1, so existing panels and buttons draw unchanged. The pieces are plain
+`TexturedRect` commands (`ForEachNineSliceRect`, `ui_image.hpp`), up to nine when stretching. A target smaller than
+the insets shrinks the corners proportionally, and insets larger than the texture shrink too, so no piece has a
+negative size or overdraws. A Button keeps its hover and press tint on every piece. The source is the whole texture
+(there is no source rect on `Panel`/`Button`).
+
+JSON: `"panel": {"texture": "ui/frame.png", "nine_slice": [8, 8, 8, 8]}` or
+`"nine_slice": {"left": 8, "top": 8, "right": 8, "bottom": 8, "tile": true}`; the same key works on `button`.
+
+### Button icon
+
+`Button.icon` is an `Image` (texture, fit, source rect, tint) drawn by the same path as a standalone `Image`; a
+texture of `-1` (the default) means no icon, and the button draws exactly as before. `Button.icon_placement` picks the
+layout:
+
+- `Beside` (default): a square icon box the height of the padded button, left of the label, the pair centered together.
+  With an empty label the icon sits alone, centered.
+- `IconOnly`: the icon fills the padded inner area and the label is not drawn. Fit mode letterboxes or crops it there.
+
+Padding and gap are 6 px. Hit-testing and the click, hover and press state still use the whole button rect.
+
+JSON: `"button": {"label": "Go", "icon_placement": "icon_only", "icon": {"texture": "ui/icons.png", "fit": "fit",
+"source": [32, 0, 32, 32], "tint": [255, 255, 255, 255]}}` (`icon_placement` is `beside` or `icon_only`). Scripts reach
+the placement as an int named by `IconPlacement_Beside` / `IconPlacement_IconOnly`. `CreateButton` ignores the theme's
+icon like its label and texture.
 
 ## Authoring UI in JSON
 

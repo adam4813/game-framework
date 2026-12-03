@@ -100,7 +100,8 @@ the entity).
 
 ## Built-in singleton loaders
 
-`ambient_light`, `physics_world`
+`ambient_light`, `collision_layers` (a list of game collision layer names to register, see the physics README),
+`physics_world`
 
 ## Built-in link loaders
 
