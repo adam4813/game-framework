@@ -4,6 +4,130 @@ Framework releases, newest first. Each entry opens with the version's highlight,
 Releases up to 0.10.0 were back-filled from the git tags, so they hold highlights rather than every change. Game Targets carry their own `project()` version, and their
 releases are noted under the Framework release they shipped with.
 
+## 0.13.0 - 2026-12-03
+
+**Highlight: a fuller physics module (jumping, pushing, shape queries, named collision layers), a settings module, and
+a stricter component-registration rule.**
+
+### Breaking changes
+
+- **Components must be registered before use** (#193): the build defines `FLECS_CPP_NO_AUTO_REGISTRATION`, so an
+  unregistered component type panics at first use, naming the type, instead of registering lazily. A Game Target or
+  test fixture registers each type (singletons before they are set) where its owner is set up. The Release test suite
+  keeps the assert; shipping builds don't. New `engine/ecs/registration.hpp` holds `IsRegistered<T>` and
+  `HasSingleton<T>`.
+- **`collision_mask` is enforced** (#154): a contact between two bodies or characters only happens when each mask
+  includes the other's layer. Before, the mask was stored and ignored. Content that set a mask now collides less.
+  `CharacterBody` gains `collision_mask`.
+- **Characters block each other** (#159): every character is registered for character-vs-character collision, with or
+  without an `inner_body`.
+- **`TransformPropagation` is no longer `Pausable`** (#165): a paused scene still propagates `Transform` to
+  `WorldTransform`, so a non-pausable mover like a dialog tween takes effect.
+- **A `RigidBody` set no longer teleports the body** (#186): editing a body field no longer snaps a kinematic body back to
+  its last `WorldTransform`.
+- **`FindScene<Tag>` returns only scene entities** (#152): a system carrying a scene's tag is no longer returned, and
+  `ActivateScene` can't activate it. It returns an invalid entity when no scene matches.
+- **`SceneBase::InitializePipeline` defaults to `BuildPipelines`** (#157): the default excludes `MenuScene` systems from
+  the Frame and fixed-step pipelines and builds a paused pipeline without `Pausable` systems. A scene that relied on
+  the old unfiltered default can override `InitializePipeline`.
+- **`ScriptComponent::instance` is a `ScriptInstanceSlot`** (#178): it has `->`, `get()` and `bool`, and copying it
+  yields an empty slot, so a copied component compiles its own script.
+- **A wireframe material ignores lighting on desktop** (#167): its edges draw at the flat tint.
+- **Farm's private Tracy `perf_trace` hooks are removed** (#177): they duplicated `InstallFlecsSystemZones()`, which every
+  Game Target now gets.
+
+### Added
+
+- **Physics**
+  - Character jump: `CharacterMove.jump_speed` (#163).
+  - Characters push dynamic bodies, strength from `CharacterBody.push_strength`. A replay applies no pushes (#166).
+  - A dynamic `RigidBody` with a `Gravity` falls by that acceleration (#170).
+  - `SphereCast`, `CapsuleCast`, `OverlapSphere`, `OverlapCapsule` and `OverlapBox`, with script bindings (#190).
+  - Game-defined collision layers by name: a `CollisionLayers` registry, `RegisterCollisionLayer`, and a level
+    `collision_layers` singleton. The 5 built-in layers keep their indices, and the cap is 32 (#191).
+  - A sandbox `Raycast` demo scene (#172).
+- **Settings module** (#174): player settings saved as sections of one save slot. A section is any reflected
+  singleton registered with `RegisterSettings<T>`, and audio volume is built in.
+- **Audio play options** (#169): `SoundEffect.min_gap` and `pitch_spread`, `audio::PlaySound` options,
+  `audio::FindSound` and script bindings.
+- **`CameraFollow` and the `FollowTarget` relationship** (#171): a camera tracks any entity with an offset, smoothing and
+  bounds, authored in level JSON.
+- **UI**
+  - A `Button` icon slot (#153).
+  - Nine-slice textures for `Panel` and `Button` (#155).
+  - A fill overlay on `Image` for cooldown and progress masks, and `Cooldown.progress` (#162).
+- **Timer**: `SmoothStep`, cubic, `EaseOutBack` and `EaseOutElastic` easing types, plus the world-free
+  `timer::Ease(EasingType, t)` (#179).
+- **`engine::spatial::UniformGrid2D`** (#180): a reusable 2D uniform-grid index with no ECS dependency.
+- **`mouse.raw_relative`** (#181): an unscaled look delta in window pixels, from `Platform::MouseDeltaRaw()`.
+- **`FixedStepConfig::run_while_paused`** (#161): fixed-step Ticks keep running behind a pause menu.
+- **`engine::RunApp`** (#177): one entry point for a Game Target's startup, logging, window, Remote API and frame loop.
+  All five games' `main.cpp` call it.
+- **`SHELL_FILE` argument for `setup_game_target`** (#173): a game supplies its own WASM shell page.
+
+### Changed
+
+- `PhysicsStep` declares the components its queries read, so a component a system added earlier in the same Tick takes
+  effect that Tick (#185). The earlier system must declare `.write<T>()`.
+- A Frame's collision events come in a stable `(entity_a, entity_b)` order (#184).
+- `Acquire` returns the handle from its first load, so there is one `PlatformLoad` per asset (#176).
+- The `[Flecs]` log handler and Tracy system zones are installed for every Game Target (#177).
+
+### Fixed
+
+- Contact events recorded from Jolt job threads are locked, which fixes heap corruption when many bodies land in
+  one step (#184).
+- `Acquire` remembers a failed load and stops retrying and warning. `ClearFailedAssets` retries (#176).
+- Replacing a `ScriptComponent`'s script destroys the old instance and runs its `OnDestroy` (#178).
+- A child's `WorldTransform` is seeded after its parent's, even when the child's `Transform` was set first (#165).
+- A cyclic `@file:` reference in a level logs an error and is skipped, instead of overflowing the stack (#182).
+- The primitive enqueue iterator finishes when no `Camera` is active, so Debug builds no longer assert on a leak (#164).
+- A UI `EntityField` data binding reads and writes its field (#162).
+- The WASM shell and pre-js files resolve against the Framework, not the game's root (#173).
+
+### Documentation
+
+- Jolt's threading model, in the physics README (#188).
+- Agents wait on exit codes, and `tools/agent-worktree.js` keeps clangd's index in check (#183).
+- The `flecs-systems` skill moves into the repo, rewritten around this framework (#193).
+
+### Pull requests
+
+- #152 fix(scene): FindScene returns only scene entities
+- #153 feat(ui): Button icon slot
+- #154 feat(physics): enforce collision_mask on bodies and characters
+- #155 feat(ui): nine-slice for Panel and Button textures
+- #157 feat(scene): SceneBase::BuildPipelines builds every pipeline from one mode filter
+- #159 feat(physics): character-vs-character collision
+- #161 feat(fixed-step): FixedStepConfig::run_while_paused keeps Ticks running behind a pause menu
+- #162 feat(ui): fill overlay on Image for cooldown and progress masks
+- #163 feat(physics): character jump
+- #164 fix(render): finish the primitive enqueue iterator when no Camera is active
+- #165 fix(spatial): seed children after their parent; propagation runs while paused
+- #166 feat(physics): characters push dynamic bodies
+- #167 fix(render): draw wireframe materials at their flat tint on desktop
+- #169 feat(audio): per-sound play options (min_gap, pitch_spread) and FindSound
+- #170 feat(physics): rigid bodies fall by their own Gravity
+- #171 feat(render): CameraFollow tracks a relationship target with offset, smoothing and bounds
+- #172 feat(sandbox): physics raycast demo scene
+- #173 fix(cmake): resolve the WASM shell and pre-js files against the Framework, add SHELL_FILE override
+- #174 feat(settings): generic settings sections persisted to a save slot, audio built in
+- #176 fix(assets): Acquire remembers failed loads and stores the loaded handle
+- #177 refactor: share the Game Target entry point as engine::RunApp
+- #178 fix(scripting): replace a ScriptComponent's script instead of leaking it
+- #179 feat(timer): more easing types and a world-free Ease function
+- #180 feat(spatial): add reusable 2D uniform-grid index
+- #181 feat(input): add mouse.raw_relative, an unscaled look delta
+- #182 fix(level): guard against @file reference cycles
+- #183 docs(agents): wait on exit codes; agent-worktree.js keeps clangd in check
+- #184 fix(physics): lock contact events recorded from Jolt job threads
+- #185 fix(physics): PhysicsStep declares the components its queries read
+- #186 fix(physics): a RigidBody set no longer teleports the body
+- #188 docs(physics): make Jolt's threading model explicit
+- #190 feat(physics): sphere and capsule casts, sphere/capsule/box overlaps
+- #191 feat(physics): game-defined collision layers by name
+- #193 fix(ecs): require component registration before use
+
 ## 0.12.1 - 2026-11-27
 
 **Highlight: a character under zero gravity moves freely, along every axis.**

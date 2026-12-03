@@ -661,4 +661,4 @@ VCPKG downloads and builds dependencies on first configure. If a build stalls or
 
 ---
 
-**Last updated**: November 2026 **Framework version**: 0.12.1
+**Last updated**: December 2026 **Framework version**: 0.13.0
