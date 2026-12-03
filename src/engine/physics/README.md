@@ -57,6 +57,18 @@ A rigid body's shape sits at `CollisionShape.offset` (and `rotation`, C++ only) 
 type; the body's position stays the entity's. A character's capsule uses `offset` too, to put its origin at the feet
 (see below).
 
+### Gravity on rigid bodies
+
+A dynamic `RigidBody` on an entity with `Gravity` accelerates by that `acceleration` instead of the world gravity, so
+one component drives bodies and characters under localized gravity. Each step, before the simulation, the body's Jolt
+gravity factor is set to 0 and `mass * acceleration * gravity_scale` is applied as a force, so the acceleration doesn't
+depend on mass and `gravity_scale` still scales it. `use_gravity: false` turns it off, as for world gravity.
+
+- Setting `Gravity` on a live body, or changing it, takes effect on the next step and wakes the body.
+- Removing `Gravity` returns the body to the world gravity (`use_gravity` / `gravity_scale`).
+- A body without `Gravity` behaves as before. Kinematic and static bodies ignore it.
+- Gravity volumes and zones aren't built in: a game sets and removes `Gravity` as bodies enter and leave them.
+
 ### Changing a body after creation
 
 Setting `RigidBody` or `CollisionShape` again (from C++, a script or the REST API) reaches the existing body:
@@ -137,7 +149,7 @@ not a rigid body: pairing it with a `rigid_body`, or with a non-capsule shape, l
 |---|---|
 | `CharacterBody` | Authored: max slope (degrees), step height, stick-to-floor distance, mass (defaults are Jolt's), `layer` (default `player`), `inner_body` (default `true`) and `push_strength` (newtons, default 0: no pushing, see **Pushing bodies**). |
 | `CharacterMove` | Runtime input. The game writes `velocity` each frame; only the part perpendicular to up is used, except under zero gravity, where all of it is (free movement). `jump_speed` (m/s along up) is a one-shot jump request, see **Jump**. Absent means zero. |
-| `Gravity` | Authored. The one acceleration an entity feels; up is `-normalize(acceleration)`, or world Y when it's zero. Absent means `PhysicsWorldConfig.gravity`. Only characters read it. |
+| `Gravity` | Authored. The one acceleration an entity feels; up is `-normalize(acceleration)`, or world Y when it's zero. Absent means `PhysicsWorldConfig.gravity`. Read by characters and by dynamic rigid bodies, see **Gravity on rigid bodies**. |
 | `CharacterState` | Runtime, added with `CharacterBody`: `grounded`, `ground_entity`, `ground_normal`, `velocity`. |
 
 `CollisionShape.offset` is the capsule center relative to the entity origin (put the origin at the feet by offsetting

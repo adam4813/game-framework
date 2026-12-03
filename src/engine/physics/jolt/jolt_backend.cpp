@@ -786,6 +786,7 @@ void JoltBackend::RemoveBody(const flecs::entity_t entity) {
 		}
 		entity_to_body_.erase(it);
 		collision_filters_.erase(entity);
+		body_gravity_.erase(entity);
 	}
 }
 
@@ -802,6 +803,36 @@ void JoltBackend::ApplyForce(const flecs::entity_t entity, const glm::vec3& forc
 			body_interface.AddTorque(bid, {torque.x, torque.y, torque.z});
 		}
 	}
+}
+
+void JoltBackend::ApplyBodyGravity(const flecs::entity_t entity, const glm::vec3& acceleration) {
+	const auto it = entity_to_body_.find(entity);
+	if (it == entity_to_body_.end() || it->second.body.motion_type != MotionType::Dynamic) return;
+	const RigidBody& body = it->second.body;
+	auto& body_interface = physics_system_->GetBodyInterface();
+	const JPH::BodyID bid(it->second.id);
+
+	// Re-zeroed every step: a RigidBody change in between reapplies the factor.
+	body_interface.SetGravityFactor(bid, 0.0F);
+	const auto [applied, inserted] = body_gravity_.try_emplace(entity, acceleration);
+	const bool changed = inserted || applied->second != acceleration;
+	applied->second = acceleration;
+	if (changed) body_interface.ActivateBody(bid);
+	if (!body.use_gravity) return;
+
+	const glm::vec3 force = acceleration * (body.mass * body.gravity_scale);
+	body_interface.AddForce(bid, {force.x, force.y, force.z}, JPH::EActivation::DontActivate);
+}
+
+void JoltBackend::ClearBodyGravity(const flecs::entity_t entity) {
+	if (body_gravity_.erase(entity) == 0) return;
+	const auto it = entity_to_body_.find(entity);
+	if (it == entity_to_body_.end() || it->second.body.motion_type != MotionType::Dynamic) return;
+	const RigidBody& body = it->second.body;
+	auto& body_interface = physics_system_->GetBodyInterface();
+	const JPH::BodyID bid(it->second.id);
+	body_interface.SetGravityFactor(bid, body.use_gravity ? body.gravity_scale : 0.0F);
+	body_interface.ActivateBody(bid);
 }
 
 void JoltBackend::ApplyImpulse(const flecs::entity_t entity, const glm::vec3& impulse, const glm::vec3& point) {

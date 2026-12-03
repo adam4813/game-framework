@@ -114,6 +114,11 @@ add_engine_test(character_push_test
     character_push_test.cpp
 )
 
+# Gravity on rigid bodies: a per-entity acceleration, live changes and removal
+add_engine_test(body_gravity_test
+    body_gravity_test.cpp
+)
+
 # Path assets: an empty path keeps a runtime handle, a path acquires, and removal frees only what the registry loaded
 add_engine_test(path_asset_test
     path_asset_test.cpp

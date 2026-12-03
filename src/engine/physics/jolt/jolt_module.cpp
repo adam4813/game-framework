@@ -238,6 +238,16 @@ JoltModule::JoltModule(const flecs::world& world) {
 			.src<JoltBackend>()
 			.each([](const flecs::entity& e, const CollisionShape&, JoltBackend& sys) { sys.RemoveCharacter(e.id()); });
 
+	// A body with Gravity falls by it instead of the world gravity, and Gravity removed puts it back.
+	std::ignore =
+		world.observer<const Gravity, JoltBackend>("BodyGravityRemove")
+			.event(flecs::OnRemove)
+			.with<RigidBody>()
+			.term_at<JoltBackend>()
+			.src<JoltBackend>()
+			.each([](const flecs::entity e, const Gravity&, JoltBackend& sys) { sys.ClearBodyGravity(e.id()); });
+	auto body_gravity = world.query_builder<const Gravity>().with<RigidBody>().build();
+
 	auto characters = world.query_builder<CharacterMove*, const Gravity*>().with<CharacterBody>().build();
 
 	// === SYSTEM: Step physics simulation ===
@@ -249,7 +259,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 			.src<JoltBackend>()
 			.term_at<PhysicsWorldConfig>()
 			.src<PhysicsWorldConfig>()
-			.run([characters](flecs::iter& it) {
+			.run([characters, body_gravity](flecs::iter& it) {
 				auto& sys = it.world().get_mut<JoltBackend>();
 				const auto& cfg = it.world().get<PhysicsWorldConfig>();
 				const float dt = it.delta_time();
@@ -261,6 +271,9 @@ JoltModule::JoltModule(const flecs::world& world) {
 				characters.each([&](const flecs::entity e, CharacterMove* move, const Gravity* gravity) {
 					sys.StepCharacter(e.id(), dt, MakeCharacterStepInput(move, gravity, cfg.gravity));
 					ConsumeJumpRequest(move);
+				});
+				body_gravity.each([&](const flecs::entity e, const Gravity& gravity) {
+					sys.ApplyBodyGravity(e.id(), gravity.acceleration);
 				});
 				sys.StepSimulation(dt);
 
