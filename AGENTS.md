@@ -50,8 +50,12 @@ Working examples of engine features (scenes, level JSON, particles, nav graphs, 
   folder that nothing builds from goes in that script's ignore list.
 
 - **vcpkg ports are cached by hand.** `setup-environment` restores them and `save-vcpkg-cache` saves them after the
-  build, because vcpkg-tool dropped the `x-gha` backend run-vcpkg relied on. A job that sets up the environment ends
+  build, because vcpkg-tool dropped the `x-gha` backend. A job that sets up the environment ends
   with `save-vcpkg-cache`.
+
+- **vcpkg itself is set up by hand, not with `lukka/run-vcpkg`.** `setup-environment` clones it and downloads the
+  vcpkg-tool binary with retries on any error and a cache keyed by its release tag. Its bootstrap's `curl --retry`
+  skips non-5xx codes, so a release-CDN glitch (`curl: (22) ... error: 618`) failed jobs.
 
 - **Same-repo actions use `uses: $/<path>`**, e.g. `uses: $/.github/actions/setup-environment`. It's GitHub's
   self-repository reference: the repo at the running commit, with no checkout needed. Don't "fix" it to `./`, which
