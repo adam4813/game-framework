@@ -266,6 +266,11 @@ add_engine_test(ui_anchor_test
     ui_anchor_test.cpp
 )
 
+# Badge preset: corner placement against the parent, blackboard-bound text, JSON authoring
+add_engine_test(ui_badge_test
+    ui_badge_test.cpp
+)
+
 # UICapture: a UI-owned pointer click, drag or modal is withheld from gameplay by InputPoll
 add_engine_test(ui_pointer_capture_test
     ui_pointer_capture_test.cpp

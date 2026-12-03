@@ -12,6 +12,7 @@
 #include "engine/level/level.hpp"
 #include "ui_binding.hpp"
 #include "ui_components.hpp"
+#include "ui_factories.hpp"
 
 using engine::core::JRgba;
 using nlohmann::json;
@@ -45,6 +46,14 @@ IconPlacement ParseIconPlacement(const std::string& s, const IconPlacement def) 
 	for (const auto& entry : kIconPlacementNames) {
 		if (s == entry.json) return entry.placement;
 	}
+	return def;
+}
+
+BadgeCorner ParseBadgeCorner(const std::string& s, const BadgeCorner def) {
+	if (s == "top_left") return BadgeCorner::TopLeft;
+	if (s == "top_right") return BadgeCorner::TopRight;
+	if (s == "bottom_left") return BadgeCorner::BottomLeft;
+	if (s == "bottom_right") return BadgeCorner::BottomRight;
 	return def;
 }
 
@@ -217,6 +226,18 @@ void RegisterUILevelLoaders(const flecs::world& world) {
 		a.pivot = core::JVec2(j, "pivot", a.pivot);
 		a.offset = core::JVec2(j, "offset", a.offset);
 		e.set<UIAnchor>(a);
+	});
+	// A preset, not a component: sets UIRect, UIAnchor, Panel and Label on the entity (see ConfigureBadge). Nest it as a
+	// child of the icon; "data_binding" on the same entity binds its text.
+	level::RegisterComponentLoader(world, "badge", [](const flecs::entity e, const json& j) {
+		BadgeStyle style{};
+		style.size = core::JVec2(j, "size", style.size);
+		style.offset = core::JVec2(j, "offset", style.offset);
+		style.font_size = j.value("font_size", style.font_size);
+		style.color = JRgba(j, "color", style.color);
+		style.text_color = JRgba(j, "text_color", style.text_color);
+		const auto corner = ParseBadgeCorner(j.value("corner", std::string{}), BadgeCorner::TopRight);
+		ConfigureBadge(e, corner, j.value("text", std::string{}), style);
 	});
 	level::RegisterComponentLoader(world, "scroll_rect", [](const flecs::entity e, const json& j) {
 		ScrollRect s{};

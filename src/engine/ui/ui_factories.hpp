@@ -133,4 +133,32 @@ flecs::entity CreatePrompt(
 	std::vector<PromptButton> buttons
 );
 
+// Which corner of its parent a badge sits in.
+enum class BadgeCorner { TopLeft, TopRight, BottomLeft, BottomRight };
+
+// Look of a badge: a small chip (Panel + Label) pinned to a corner of its parent. `offset` moves it inward from the
+// corner in pixels (UIAnchor's offset), so a negative value overhangs the parent.
+struct BadgeStyle {
+	glm::vec2 size{28.0F, 18.0F};
+	glm::vec2 offset{0.0F};
+	float font_size{14.0F};
+	core::Rgba color{core::colors::Accent};
+	core::Rgba text_color{core::colors::Text};
+};
+
+/// Make `entity` a badge: a UIRect of `style.size`, a rounded Panel, a centered Label showing `text`, and a UIAnchor to
+/// `corner` of its parent. Parent it to the icon (an `Image` or a `Button` with an icon) with `.child_of`; the
+/// anchor places it against the parent's rect. Returns `entity`.
+flecs::entity ConfigureBadge(flecs::entity entity, BadgeCorner corner, std::string text, const BadgeStyle& style = {});
+
+/// Create a badge child of `parent` (see ConfigureBadge). Bind its text to a data point with `BindToBlackboard` or
+/// `BindToEntityField` (ui_binding.hpp) on the returned entity, e.g. a stack count.
+flecs::entity CreateBadge(
+	const flecs::world& world,
+	flecs::entity parent,
+	BadgeCorner corner,
+	std::string text = {},
+	const BadgeStyle& style = {}
+);
+
 } // namespace engine::ui
