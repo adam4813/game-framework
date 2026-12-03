@@ -25,8 +25,10 @@ constexpr const char* kLastPlayedKey = "farm_last";
 } // namespace
 
 void RegisterFarmSave(flecs::world& world) {
-	if (!world.has<save::SaveRegistry>()) return;
+	if (!engine::ecs::HasSingleton<save::SaveRegistry>(world)) return;
 
+	// The save and load handlers create and query the farm grid components.
+	RegisterFarmComponents(world);
 	world.component<FarmSession>().member<int>("seed").member<int>("playerX").member<int>("playerZ");
 
 	if (!world.has<FarmSession>()) world.add<FarmSession>();

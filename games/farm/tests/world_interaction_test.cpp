@@ -24,6 +24,23 @@ using namespace game::farm;
 using namespace engine;
 using namespace engine::tilemap;
 
+namespace {
+
+// What the engine modules and FarmGameModule register in the game, for a bare test world.
+void RegisterTestComponents(const flecs::world& world) {
+	RegisterFarmComponents(world);
+	world.component<ecs::Pausable>();
+	world.component<ecs::OnUI>();
+	world.component<input::InputState>();
+	world.component<PlayerControlled>();
+	world.component<GridPosition>();
+	world.component<GridMover>();
+	world.component<PlayerInventory>();
+	world.component<GameTime>();
+}
+
+} // namespace
+
 // ── ComputeFacingTile ─────────────────────────────────────────────────────────
 
 TEST(FacingTileTest, FacingUp_ZIncreases) {
@@ -66,6 +83,7 @@ protected:
 	CropRegistry registry_;
 
 	void SetUp() override {
+		RegisterTestComponents(world_);
 		registry_.defs["wheat"] = {.typeId = "wheat", .name = "Wheat", .harvestTool = "scythe"};
 		registry_.defs["tomato"] = {.typeId = "tomato", .name = "Tomato", .harvestTool = ""};
 		registry_.defs["carrot"] = {.typeId = "carrot", .name = "Carrot", .harvestTool = ""};
@@ -225,6 +243,7 @@ protected:
 		registry_.defs["wheat"] = {.typeId = "wheat", .name = "Wheat", .harvestTool = "scythe"};
 		registry_.defs["tomato"] = {.typeId = "tomato", .name = "Tomato", .harvestTool = ""};
 
+		RegisterTestComponents(world_);
 		player_ = world_.entity("Player");
 		player_.add<PlayerControlled>();
 		player_.set<GridPosition>({.x = 5, .z = 5});
@@ -341,6 +360,7 @@ TEST_F(ExecuteInteractionTest, Interactable_FiresInteractWithEvent) {
 /// not while the key is held down (state only, pressed=false).
 TEST(WorldInteractionSystemTest, NoDoubleFire_ConfirmConsumedOnPress) {
 	flecs::world world;
+	RegisterTestComponents(world);
 
 	// Set up required singletons.
 	world.set<input::InputState>({});

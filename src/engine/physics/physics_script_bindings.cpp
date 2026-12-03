@@ -252,7 +252,7 @@ void RegisterLayerLookups(const flecs::world& world) {
 
 void RegisterPhysicsScriptBindings(const flecs::world& world) {
 	// The value types hold an Entity, which the backend reflects; without a backend there is nothing to bind to.
-	if (!world.has<scripting::ScriptBackendSingleton>()) return;
+	if (!ecs::HasSingleton<scripting::ScriptBackendSingleton>(world)) return;
 
 	world.component<ScriptRaycastHit>("RaycastHit")
 		.member("hit", &ScriptRaycastHit::hit)

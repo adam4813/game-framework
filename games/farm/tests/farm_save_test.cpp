@@ -28,7 +28,12 @@ protected:
 	flecs::entity playerEntity_;
 
 	void SetUp() override {
+		world_.import<core::CoreModule>(); // registers std::string, which save fields and Item reflect
 		world_.import<save::SaveModule>();
+		// The farm grid save keys tiles by GridPosition; the game registers it in TilemapModule.
+		world_.component<tilemap::GridPosition>();
+		// RegisterGameTime tags its system Pausable; EngineContext registers that tag in the game.
+		world_.component<ecs::Pausable>();
 		RegisterGameTime(world_);
 		RegisterPlayerInventory(world_);
 		RegisterFarmSave(world_);

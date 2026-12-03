@@ -65,6 +65,7 @@ void LoadEnemyTypes(const flecs::world& world, const std::string_view path) {
 		}
 		spdlog::info("[{}] Loaded {} enemy types from '{}'", kLogTag, registry.types.size(), path);
 	}
+	world.component<EnemyRegistry>();
 	world.set<EnemyRegistry>(std::move(registry));
 }
 

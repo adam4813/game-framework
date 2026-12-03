@@ -80,7 +80,7 @@ void DeserializeEntity(const EntitySaveType& type, const flecs::entity& entity, 
 } // namespace
 
 Json SaveToJson(const flecs::world& world) {
-	if (!world.has<SaveRegistry>()) {
+	if (!ecs::HasSingleton<SaveRegistry>(world)) {
 		return Json::object();
 	}
 	const auto& registry = world.get<SaveRegistry>();
@@ -109,7 +109,7 @@ Json SaveToJson(const flecs::world& world) {
 }
 
 void LoadFromJson(flecs::world& world, const Json& document) {
-	if (!world.has<SaveRegistry>()) {
+	if (!ecs::HasSingleton<SaveRegistry>(world)) {
 		return;
 	}
 	const auto& registry = world.get<SaveRegistry>();

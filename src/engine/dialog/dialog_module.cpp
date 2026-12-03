@@ -217,7 +217,7 @@ void RegisterJsonLoaders(const flecs::world& world) {
 // -----------------------------------------------------------------------------
 
 void RegisterScripting(const flecs::world& world) {
-	if (!world.has<scripting::ScriptBackendSingleton>()) return;
+	if (!ecs::HasSingleton<scripting::ScriptBackendSingleton>(world)) return;
 	using namespace scripting;
 
 	const auto entity_type = world.component<ScriptEntityRef>();
@@ -552,9 +552,14 @@ void RegisterScripting(const flecs::world& world) {
 
 DialogModule::DialogModule(const flecs::world& world) {
 	// (1) Singletons
+	world.component<DialogFlags>();
 	world.set<DialogFlags>({});
+	world.component<DialogNodeHandlers>();
 	world.set<DialogNodeHandlers>({});
+	world.component<DialogUI>();
 	world.set<DialogUI>({});
+	// Set when a dialog starts, so a system can be first to reach it.
+	world.component<DialogActive>();
 
 	// (2) Reflection — plain-data payloads. Runtime components hold flecs::entity handles (not
 	// meta-reflectable) and are registered without members.

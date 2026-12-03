@@ -39,6 +39,7 @@ void RegisterRef(const flecs::world& world, std::string_view name, RefLoader loa
 //   level::RegisterTag<game::PlayerControlled>(world, "player_controlled");
 template<typename Tag>
 void RegisterTag(const flecs::world& world, const std::string_view name) {
+	world.component<Tag>();
 	RegisterComponentLoader(world, name, [](const flecs::entity e, const nlohmann::json&) { e.add<Tag>(); });
 }
 

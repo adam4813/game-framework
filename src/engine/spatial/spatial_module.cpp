@@ -132,6 +132,8 @@ SpatialModule::SpatialModule(const flecs::world& world) {
 	// before its children within this system's run. That ordering is what makes the multiply correct:
 	// without it, children could read a stale (previous-frame) parent matrix. The pointer type makes
 	// the term optional, so unparented/root entities match with `parent_wt == nullptr`.
+	// Physics is optional, so register the RigidBody this system skips; PhysicsModule adds its reflection.
+	world.component<physics::RigidBody>();
 	std::ignore =
 		world.system<const Transform, WorldTransform, const WorldTransform*>("TransformPropagation")
 			.term_at(2)

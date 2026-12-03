@@ -43,6 +43,9 @@ NoiseSampler* GetOrRefreshScriptSampler(const flecs::world& world) {
 
 NoiseModule::NoiseModule(const flecs::world& world) {
 	// Default-construct the singletons — backend modules fill in generator factories.
+	world.component<NoiseRegistry>();
+	world.component<NoiseConfig>();
+	world.component<ScriptNoiseSamplerCache>();
 	if (!world.has<NoiseRegistry>()) {
 		world.emplace<NoiseRegistry>();
 	}

@@ -7,13 +7,14 @@
 
 #include "engine/assets/assets.hpp"
 #include "engine/audio/audio.hpp"
+#include "engine/ecs/registration.hpp"
 #include "ui_components.hpp"
 #include "ui_events.hpp"
 
 namespace engine::ui {
 
 void SetDefaultClickSound(const flecs::world& world, std::string path) {
-	if (!world.has<UIConfig>()) {
+	if (!ecs::HasSingleton<UIConfig>(world)) {
 		return;
 	}
 	// Pin one permanent reference to the click sound so it stays cached even as buttons — each
@@ -31,7 +32,7 @@ flecs::entity CreatePanel(const flecs::world& world, const core::Rect rect, cons
 }
 
 flecs::entity CreateLabel(const flecs::world& world, const core::Rect rect, std::string text, const float font_size) {
-	const core::Rgba color = world.has<UIConfig>() ? world.get<UIConfig>().label_color : Label{}.color;
+	const core::Rgba color = ecs::HasSingleton<UIConfig>(world) ? world.get<UIConfig>().label_color : Label{}.color;
 	return world.entity().set<UIRect>({rect}).set<Label>({.text = std::move(text), .font_size = font_size, .color = color});
 }
 
@@ -42,7 +43,7 @@ flecs::entity CreateButton(
 	std::function<void(flecs::entity)> on_click,
 	const int texture
 ) {
-	Button button = world.has<UIConfig>() ? world.get<UIConfig>().button : Button{};
+	Button button = ecs::HasSingleton<UIConfig>(world) ? world.get<UIConfig>().button : Button{};
 	button.label = std::move(label);
 	button.texture = texture;
 	button.nine_slice = NineSlice{};
@@ -54,7 +55,7 @@ flecs::entity CreateButton(
 		entity.set<OnClick>({std::move(on_click)});
 	}
 	// Auto-attach the default click sound so every factory-created button sounds consistent.
-	if (world.has<UIConfig>()) {
+	if (ecs::HasSingleton<UIConfig>(world)) {
 		if (const auto& cfg = world.get<UIConfig>(); !cfg.default_click_sound_path.empty()) {
 			entity.set<audio::SoundEffect>({.path = cfg.default_click_sound_path});
 		}
@@ -97,7 +98,7 @@ flecs::entity CreateScrollRect(const flecs::world& world, const core::Rect rect,
 }
 
 flecs::entity CreateModal(const flecs::world& world, const core::Rect rect, const Modal& modal) {
-	const UIConfig theme = world.has<UIConfig>() ? world.get<UIConfig>() : UIConfig{};
+	const UIConfig theme = ecs::HasSingleton<UIConfig>(world) ? world.get<UIConfig>() : UIConfig{};
 	Modal themed = modal;
 	themed.backdrop_color = theme.modal_backdrop;
 	return world.entity()

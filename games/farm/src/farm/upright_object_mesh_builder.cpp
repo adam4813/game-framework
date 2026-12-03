@@ -133,8 +133,7 @@ SpriteRectResolver MakeTileSetResolver(const engine::tilemap::TileSet* tileset) 
 } // namespace
 
 void UprightObjectMeshBuilder::Register(const flecs::world& world) {
-	// Pre-register the component types in this non-system context so the multi-stage (readonly) world, from main.cpp's
-	// set_threads(4), never has to lazily create them from inside a system (which would crash).
+	// Register the component types before any system or observer uses them (unregistered types panic).
 	world.component<WorldObjectLayer>();
 	world.component<UprightMover>();
 

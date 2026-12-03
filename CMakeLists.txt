@@ -60,6 +60,12 @@ set(GAME_COMPILE_DEFS
     GLM_GTC_INLINE_NAMESPACE
     GLM_EXT_INLINE_NAMESPACE
     GLM_GTX_INLINE_NAMESPACE
+    # A component type must be registered (world.component<T>()) before use; an unregistered one
+    # asserts at first use and names the type. https://www.flecs.dev/flecs/EntitiesComponents.html#registration
+    FLECS_CPP_NO_AUTO_REGISTRATION
+    # That check is an ecs_assert, compiled out under NDEBUG. Test builds keep Flecs' header asserts so the
+    # Release test suite (what CI and the verify steps run) catches a missed registration; shipping builds don't.
+    $<$<BOOL:${BUILD_TESTING}>:FLECS_KEEP_ASSERT>
     $<$<BOOL:${ENABLE_DEBUG_UI}>:ENGINE_DEBUG_UI>
     $<$<NOT:$<BOOL:${ENABLE_PHYSICS_DEBUG_RENDERER}>>:ENGINE_NO_PHYSICS_DEBUG_RENDERER>
     $<$<NOT:$<BOOL:${ENABLE_REST_API}>>:ENGINE_NO_REST_API>

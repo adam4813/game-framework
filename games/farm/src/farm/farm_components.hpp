@@ -103,6 +103,10 @@ struct CropRegistry {
 	std::unordered_map<std::string, std::string> seedToCropId; // seedItemId → typeId
 };
 
+/// Registers every farm component, villager and creature type on `world`. FarmGameModule calls it on import; a test
+/// that builds farm entities on its own world calls it first.
+void RegisterFarmComponents(const flecs::world& world);
+
 /// Return the CropDef for `typeId`, or nullptr if not found.
 [[nodiscard]] inline const CropDef* FindCropDef(const CropRegistry& reg, std::string_view typeId) {
 	const auto it = reg.defs.find(std::string{typeId});

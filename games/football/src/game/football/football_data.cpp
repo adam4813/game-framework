@@ -59,12 +59,14 @@ int LoadContent(const flecs::world& world) {
 	const std::string plays_dir = engine::assets::ResolveAsset(world, "data/plays");
 	PlayRegistry plays;
 	const int loaded_plays = engine::core::LoadRegistryFromDirectory<PlayDef>(plays_dir, "Football", plays, ParsePlay);
+	world.component<PlayRegistry>();
 	world.set<PlayRegistry>(std::move(plays));
 
 	const std::string mods_dir = engine::assets::ResolveAsset(world, "data/modifiers");
 	ModifierRegistry modifiers;
 	const int loaded_mods =
 		engine::core::LoadRegistryFromDirectory<ModifierDef>(mods_dir, "Football", modifiers, ParseModifier);
+	world.component<ModifierRegistry>();
 	world.set<ModifierRegistry>(std::move(modifiers));
 
 	spdlog::info("[Football] Loaded {} plays, {} modifiers", loaded_plays, loaded_mods);
@@ -81,6 +83,7 @@ void InitRun(const flecs::world& world) {
 		{.boss = true, .target = constants::kBossTouchdownYards, .fg_yards = constants::kBossFieldGoalYards}
 	);
 	const int first_target = mode.segments.empty() ? constants::kFirstDownYards : mode.segments.front().target;
+	world.component<GameMode>();
 	world.set<GameMode>(std::move(mode));
 
 	world.set<FootballState>({
@@ -108,12 +111,19 @@ void InitRun(const flecs::world& world) {
 	draw.cards = deck.cards;
 	world.get_mut<engine::ecs::RngState>().Shuffle(draw.cards);
 
+	world.component<Deck>();
 	world.set<Deck>(std::move(deck));
+	world.component<DrawPile>();
 	world.set<DrawPile>(std::move(draw));
+	world.component<DiscardPile>();
 	world.set<DiscardPile>({});
+	world.component<Hand>();
 	world.set<Hand>({});
+	world.component<HandModifiers>();
 	world.set<HandModifiers>({});
+	world.component<LastOutcome>();
 	world.set<LastOutcome>({});
+	world.component<ShopState>();
 	world.set<ShopState>({});
 }
 

@@ -56,9 +56,13 @@ Flecs code. Decisions with history behind them are in `docs/adr/`.
 
 ### Registration and reflection
 
-- **Every component is pre-registered** with `world.component<T>()` in the module constructor (or before anything can
-  reach it), tags and event-only types included. A type first reached inside a system registers lazily and asserts
-  (`INVALID_WHILE_READONLY`) in a multi-stage world.
+- **Every component is registered before use** with `world.component<T>()` in the module constructor (or before
+  anything can reach it), tags, singletons and event-only types included. The build defines
+  `FLECS_CPP_NO_AUTO_REGISTRATION`, so an unregistered type panics at first use (`set`, `add`, `has`, `try_get`,
+  queries) with "component 'T' must be registered before use". Test builds keep the assert in Release too
+  (`FLECS_KEEP_ASSERT`); shipping builds compile it out, so a missed registration there is undefined behavior.
+  Code that must tolerate a world without some module asks `ecs::HasSingleton<T>` / `ecs::IsRegistered<T>`
+  (`engine/ecs/registration.hpp`), never a bare `has<T>()`.
 - **Reflect, then expose to scripts**: `.member<…>()` for the Explorer, then `RegisterComponentForScripts`. Use
   sequential `.member<T>("name")` when every field from first to last is listed in order; use pointer-to-member
   `.member("name", &T::field)` as soon as any field in between is skipped.

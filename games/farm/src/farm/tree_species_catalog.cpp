@@ -95,6 +95,7 @@ TreeSpeciesCatalog LoadTreeSpeciesCatalog(flecs::world& world) {
 
 	// Set the singleton for later (deferred-safe: applied when the scene-load defer scope merges), but
 	// return the local BY VALUE so the caller never holds a reference into deferred singleton storage.
+	world.component<TreeSpeciesCatalog>();
 	world.set<TreeSpeciesCatalog>(catalog);
 	return catalog;
 }

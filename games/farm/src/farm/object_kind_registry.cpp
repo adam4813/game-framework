@@ -45,6 +45,7 @@ void LoadObjectKindRegistry(flecs::world& world) {
 		}
 	}
 
+	world.component<ObjectKindRegistry>();
 	world.set<ObjectKindRegistry>(std::move(registry));
 }
 

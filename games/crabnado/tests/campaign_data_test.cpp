@@ -136,6 +136,7 @@ TEST(CampaignParse, ABadOffscreenBlockIsDroppedAndReported) {
 
 TEST(OffscreenSpawner, EachVolleyComesFromAtLeastTheMinimumTurnAwayFromTheLast) {
 	flecs::world world;
+	world.component<engine::ecs::RngState>();
 	world.set<engine::ecs::RngState>({});
 	constexpr float kPi = 3.14159265F;
 	constexpr float kMinTurn = 60.0F;

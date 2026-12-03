@@ -143,16 +143,16 @@ void RegisterScriptGlobals(const flecs::world& world) {
 } // namespace
 
 void RegisterMetaSaveExample(const flecs::world& world) {
-	// (1) Singleton owned by the example.
-	world.set<MetaProgress>({});
-
-	// (2) Reflection so the components show up in the Flecs Explorer. MetaProgress is exposed to
-	// scripts as a read-only singleton value type (like InputState) via RegisterSingletonForScripts
+	// (1) Registration and reflection, before the singleton is set (unregistered types panic). MetaProgress is
+	// exposed to scripts as a read-only singleton value type (like InputState) via RegisterSingletonForScripts
 	// below — do NOT also RegisterComponentForScripts it, which would register the same name as a
 	// ref type and invalidate the AngelScript configuration.
 	world.component<MetaProgress>().member<int>("parlorTokens").member<int>("scorePoints").member<int>("runsCompleted");
 	world.component<UnlockedUpgrade>().member<std::string>("id").member<int>("level");
 	world.component<PersistTag>();
+
+	// (2) Singleton owned by the example.
+	world.set<MetaProgress>({});
 
 	scripting::RegisterSingletonForScripts(world, world.component<MetaProgress>()); // -> GetMetaProgress()
 

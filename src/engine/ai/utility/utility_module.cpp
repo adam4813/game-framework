@@ -58,6 +58,7 @@ std::vector<UtilityActionDef> ParseUtilityActions(const nlohmann::json& j) {
 
 UtilityModule::UtilityModule(const flecs::world& world) {
 	// === Singletons ===
+	world.component<UtilityActionRegistry>();
 	world.set<UtilityActionRegistry>({});
 
 	// === Reflection ===

@@ -59,8 +59,10 @@ InputModule::InputModule(const flecs::world& world) {
 
 	// Initialize InputState singleton
 	// Platform will update this each frame
+	world.component<InputState>();
 	world.set<InputState>({});
 	// Per-frame typed-text buffer (kept separate so InputState stays a trivially-copyable value type).
+	world.component<TypedText>();
 	world.set<TypedText>({});
 	// What the UI claimed (filled by the UI module) and the mouse before that claim; see input_components.hpp.
 	world.component<UICapture>().member<bool>("pointer").member<bool>("keyboard").member<bool>("pointer_latched");

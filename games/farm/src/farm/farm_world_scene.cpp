@@ -826,6 +826,8 @@ void FarmWorldScene::BuildUI(flecs::world& world) {
 }
 
 void FarmWorldScene::LoadHeadless(flecs::world& world, const int seed) {
+	// Load gets these from FarmGameModule; a headless test world may not have imported it.
+	RegisterFarmComponents(world);
 	sceneRoot_ = world.entity("FarmWorldSceneRoot");
 
 	seed_ = (seed != 0) ? seed : 42;

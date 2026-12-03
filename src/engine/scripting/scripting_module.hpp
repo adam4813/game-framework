@@ -11,6 +11,8 @@
 #include <string>
 #include <utility>
 
+#include "engine/ecs/registration.hpp"
+
 namespace engine::scripting {
 
 // Flecs singleton that owns the active scripting backend.
@@ -23,7 +25,7 @@ struct ScriptBackendSingleton {
 // Free helper — expose a Flecs-meta-registered value type to scripts by name.
 // Call once per value type after registration.
 inline void RegisterValueTypeForScripts(const flecs::world& world, const flecs::entity& type_entity) {
-	if (world.has<ScriptBackendSingleton>()) {
+	if (ecs::HasSingleton<ScriptBackendSingleton>(world)) {
 		world.get_mut<ScriptBackendSingleton>().backend->RegisterValueType(type_entity);
 	}
 }
@@ -31,7 +33,7 @@ inline void RegisterValueTypeForScripts(const flecs::world& world, const flecs::
 // Free helper — expose a Flecs-meta-registered component to scripts by name.
 // Call once per component type after registration.
 inline void RegisterComponentForScripts(const flecs::world& world, const flecs::entity& component_entity) {
-	if (world.has<ScriptBackendSingleton>()) {
+	if (ecs::HasSingleton<ScriptBackendSingleton>(world)) {
 		world.get_mut<ScriptBackendSingleton>().backend->RegisterComponentType(component_entity);
 	}
 }
@@ -39,7 +41,7 @@ inline void RegisterComponentForScripts(const flecs::world& world, const flecs::
 // Free helper — expose a singleton component to scripts as a global `T GetT()` accessor.
 // Call once per singleton type.
 inline void RegisterSingletonForScripts(const flecs::world& world, const flecs::entity& component_entity) {
-	if (world.has<ScriptBackendSingleton>()) {
+	if (ecs::HasSingleton<ScriptBackendSingleton>(world)) {
 		world.get_mut<ScriptBackendSingleton>().backend->RegisterSingletonType(component_entity);
 	}
 }
@@ -54,7 +56,7 @@ inline void RegisterSingletonForScripts(const flecs::world& world, const flecs::
 // name are passed. Call once per method after the component itself has been registered.
 template<auto Method>
 void RegisterComponentMethodForScripts(const flecs::world& world, std::string name) {
-	if (!world.has<ScriptBackendSingleton>()) {
+	if (!ecs::HasSingleton<ScriptBackendSingleton>(world)) {
 		return;
 	}
 	using Traits = detail::MemberFnTraits<decltype(Method)>;
@@ -82,7 +84,7 @@ inline void RegisterGlobalFunctionForScripts(
 	const ScriptMethodSignature& sig,
 	GlobalFunctionThunk thunk
 ) {
-	if (world.has<ScriptBackendSingleton>()) {
+	if (ecs::HasSingleton<ScriptBackendSingleton>(world)) {
 		world.get_mut<ScriptBackendSingleton>().backend->RegisterGlobalFunction(sig, std::move(thunk));
 	}
 }
@@ -99,7 +101,7 @@ inline void RegisterGlobalFunctionForScripts(
 //                            .value_str="vec3(0.0, -9.81, 0.0)"},
 //   });
 inline void RegisterGlobalConstantsForScripts(const flecs::world& world, std::vector<ScriptConstant> constants) {
-	if (world.has<ScriptBackendSingleton>()) {
+	if (ecs::HasSingleton<ScriptBackendSingleton>(world)) {
 		world.get_mut<ScriptBackendSingleton>().backend->RegisterGlobalConstants(std::move(constants));
 	}
 }
@@ -135,7 +137,7 @@ inline void RegisterObjectConstructorForScripts(
 	const ScriptGenericThunk ctor_thunk,
 	const ScriptGenericThunk dtor_thunk = nullptr
 ) {
-	if (world.has<ScriptBackendSingleton>()) {
+	if (ecs::HasSingleton<ScriptBackendSingleton>(world)) {
 		world.get_mut<ScriptBackendSingleton>()
 			.backend->RegisterObjectConstructor(type_entity, params_signature, ctor_thunk, dtor_thunk);
 	}
@@ -152,7 +154,7 @@ inline void RegisterCallbackFunctionForScripts(
 	const ScriptCallbackFunctionDesc& desc,
 	ScriptCallbackSink sink
 ) {
-	if (world.has<ScriptBackendSingleton>()) {
+	if (ecs::HasSingleton<ScriptBackendSingleton>(world)) {
 		world.get_mut<ScriptBackendSingleton>().backend->RegisterCallbackFunction(desc, std::move(sink));
 	}
 }
@@ -167,7 +169,7 @@ inline void RegisterCallbackViewTypeForScripts(
 	const std::vector<ScriptTypeField>& fields,
 	std::vector<ScriptCallbackProperty> callback_props
 ) {
-	if (world.has<ScriptBackendSingleton>()) {
+	if (ecs::HasSingleton<ScriptBackendSingleton>(world)) {
 		world.get_mut<ScriptBackendSingleton>().backend->RegisterCallbackViewType(
 			type_entity,
 			fields,
@@ -203,7 +205,7 @@ inline void RegisterComponentMethodForScripts(
 	const ScriptMethodSignature& sig,
 	const ScriptGenericThunk thunk
 ) {
-	if (world.has<ScriptBackendSingleton>()) {
+	if (ecs::HasSingleton<ScriptBackendSingleton>(world)) {
 		world.get_mut<ScriptBackendSingleton>().backend->RegisterComponentMethod(component_entity, sig, thunk);
 	}
 }
@@ -228,12 +230,14 @@ public:
 	// TBackend must be default-constructible (or use the Args... overload below).
 	template<typename TBackend>
 	static void Import(flecs::world& world) {
+		world.component<ScriptBackendSingleton>();
 		world.set<ScriptBackendSingleton>({std::make_unique<TBackend>()});
 		world.import<ScriptingModule>();
 	}
 
 	template<typename TBackend, typename... Args>
 	static void Import(flecs::world& world, Args&&... args) {
+		world.component<ScriptBackendSingleton>();
 		world.set<ScriptBackendSingleton>({std::make_unique<TBackend>(std::forward<Args>(args)...)});
 		world.import<ScriptingModule>();
 	}

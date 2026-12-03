@@ -50,7 +50,7 @@ struct CampaignScriptHost {
 };
 
 scripting::IScriptBackend* Backend(const flecs::world& world) {
-	if (!world.has<scripting::ScriptBackendSingleton>()) {
+	if (!engine::ecs::HasSingleton<scripting::ScriptBackendSingleton>(world)) {
 		return nullptr;
 	}
 	return world.get_mut<scripting::ScriptBackendSingleton>().backend.get();

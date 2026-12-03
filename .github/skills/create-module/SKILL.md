@@ -89,9 +89,10 @@ Use `const flecs::world&` only if you never mutate singletons at construction (s
 
 Order of work inside the constructor:
 
-1. Create singletons the module owns: `world.set<MyState>({});`
-2. Reflect components (Flecs meta) so they show up in the Flecs Explorer and, optionally, expose them to scripting.
-   `glm::vec3` is already reflected as `vec3` in `EngineContext`.
+1. Register and reflect every component (Flecs meta) so it shows up in the Flecs Explorer and, optionally, expose it
+   to scripting. `glm::vec3` is already reflected as `vec3` in `EngineContext`. The build defines
+   `FLECS_CPP_NO_AUTO_REGISTRATION`, so this comes before anything sets, adds or checks the type.
+2. Create singletons the module owns: `world.set<MyState>({});`
 3. Register observers (event-driven) and systems (per-frame). **Follow `flecs-systems`.**
 4. `spdlog::info("[<Name>Module] Registered ...");`
 
@@ -112,14 +113,9 @@ Order of work inside the constructor:
 namespace engine::<name> {
 
 <Name>Module::<Name>Module(flecs::world& world) {
-  // (1) Singletons
-  world.set<MyState>({});
-
-  // (2) Reflection — ALWAYS register every component type your module owns via world.component<T>(),
-  // even tags and event-only components with no meta fields. Without explicit registration, the
-  // type only exists when game code first calls entity.add<T>() or entity.set<T>(). In contexts
-  // where that code path never runs (e.g. the headless scene-equivalence test), any query or
-  // observer referencing that component will fail or produce wrong results.
+  // (1) Registration and reflection — ALWAYS register every component type your module owns via
+  // world.component<T>(), even tags, singletons and event-only components with no meta fields. The
+  // build defines FLECS_CPP_NO_AUTO_REGISTRATION, so an unregistered type panics at first use.
   //
   // Preferred — sequential template deduction: short, readable, correct when every struct field
   // from the first registered to the last is listed in declaration order with no gaps:
@@ -137,6 +133,10 @@ namespace engine::<name> {
   //
   // RegisterComponentForScripts is a no-op when no scripting backend is present.
   scripting::RegisterComponentForScripts(world, world.component<MyComponent>());
+
+  // (2) Singletons — after their component<T>() above.
+  world.component<MyState>();
+  world.set<MyState>({});
 
   // Grab the platform once if the module renders/plays audio (pointer is stable).
 

@@ -53,6 +53,7 @@ void LoadSfx(const flecs::world& world) {
 		// Never released: the cache holds each sound for the app's lifetime.
 		bank.handles[i] = assets::LoadSound(world, assets::ResolveAsset(world, std::string{"audio/crabnado/"} + kFiles[i]));
 	}
+	world.component<SfxBank>();
 	world.set<SfxBank>(bank);
 	ui::SetDefaultClickSound(world, assets::ResolveAsset(world, "audio/crabnado/claw_click.wav"));
 }

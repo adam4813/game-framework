@@ -352,6 +352,7 @@ void RegisterVillagerLoaders(const flecs::world& /*world*/) {
 void RegisterVillagerSystems(flecs::world& world, flecs::entity sceneRoot) {
 	// Ensure dialog module is available (idempotent).
 	world.import<dialog::DialogModule>();
+	RegisterFarmComponents(world);
 
 	RegisterDialogInventoryHandlers(world);
 	RegisterVillagerBtHandlers(world);

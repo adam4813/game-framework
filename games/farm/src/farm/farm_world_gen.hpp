@@ -17,8 +17,8 @@ struct CurrentWorld {
 	WorldData world;
 };
 
-/// Pre-register farm world-gen component types (notably CurrentWorld) in a non-system context so
-/// Flecs never lazily registers them while the world is readonly (main.cpp's set_threads(4) gives it several stages).
+/// Register farm world-gen component types (notably CurrentWorld) before anything uses them
+/// (unregistered types panic at first use; see CODING_STANDARDS.md).
 void RegisterFarmWorldComponents(flecs::world& world);
 
 /// The canonical parameters for the full-size play world (1000x1000, catalogs scaled to match).

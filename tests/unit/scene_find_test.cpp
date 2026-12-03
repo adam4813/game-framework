@@ -37,6 +37,7 @@ struct FindSceneWorld {
 	flecs::entity scene;
 
 	FindSceneWorld() {
+		world.component<FindTestScene>(); // the decoy carries it before RegisterScene registers it
 		decoy = world.system("TaggedSystem").kind(flecs::OnUpdate).run([](flecs::iter&) {});
 		decoy.add<FindTestScene>();
 		scene = engine::scene::RegisterScene<FindTestScene>(world, std::make_shared<RecordingScene>(log));
@@ -57,6 +58,7 @@ TEST(FindScene, IsInvalidWhenNoSceneIsRegistered) {
 
 TEST(FindScene, IsInvalidWhenOnlyANonSceneEntityCarriesTheTag) {
 	const engine::EngineContext ctx(std::make_unique<engine::platform::HeadlessPlatform>());
+	ctx.GetWorld()->component<FindTestScene>();
 	ctx.GetWorld()->entity().add<FindTestScene>();
 	EXPECT_FALSE(engine::scene::FindScene<FindTestScene>(*ctx.GetWorld()));
 }

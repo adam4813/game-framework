@@ -16,6 +16,8 @@ namespace engine::scene {
 
 SceneManagementModule::SceneManagementModule(const flecs::world& world) {
 	world.component<SceneComponent>();
+	world.component<GameScene>();
+	world.component<MenuScene>();
 	// Single-active is enforced procedurally in ActivateScene.
 	world.component<Active>();
 	world.component<Paused>();
@@ -119,7 +121,9 @@ void SceneManagementModule::RegisterSceneSystems(const flecs::world& world) {
 			}
 		});
 
-	// System to handle input for the active scene
+	// System to handle input for the active scene. EngineContext imports InputModule after this one, so register the
+	// singleton these systems read; InputModule sets it and adds its reflection.
+	world.component<input::InputState>();
 	world.system<SceneComponent, const input::InputState>("ActiveSceneInput")
 		.term_at<input::InputState>()
 		.src<input::InputState>()

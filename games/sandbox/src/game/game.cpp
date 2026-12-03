@@ -36,6 +36,7 @@ GameModule::GameModule(flecs::world& world) {
 	RegisterDisplaySettings(world);
 	settings::LoadSettings(world, "sandbox_settings");
 
+	world.component<GameData>();
 	world.set<GameData>({});
 
 	// Worked example of the JSON save system: registers the save schema and the script-facing save

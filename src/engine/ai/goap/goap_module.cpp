@@ -128,6 +128,7 @@ std::vector<GOAPActionDef> ParseActions(const nlohmann::json& j) {
 
 GOAPModule::GOAPModule(const flecs::world& world) {
 	// === Singletons ===
+	world.component<GOAPActionRegistry>();
 	world.set<GOAPActionRegistry>({});
 
 	// === Reflection ===

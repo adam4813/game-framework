@@ -34,8 +34,8 @@ namespace signal_room {
 
 namespace {
 
-// Every game component is registered here, before any system or load can reach it lazily (a lazy
-// registration inside a readonly multi-stage world crashes; see CODING_STANDARDS.md).
+// Every game component is registered here, before any system or load can reach it (unregistered
+// types panic at first use; see CODING_STANDARDS.md).
 void RegisterComponents(const flecs::world& world) {
 	world.component<glm::ivec2>("ivec2").member<int>("x").member<int>("y");
 	world.component<Sides>()
@@ -45,6 +45,7 @@ void RegisterComponents(const flecs::world& world) {
 		.bit("west", Sides::West);
 
 	world.component<RoomSceneTag>();
+	world.component<FlowLine>();
 	world.component<FloorTile>();
 	world.component<Tarped>();
 	world.component<FloorGrid>()

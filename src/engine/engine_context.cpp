@@ -35,14 +35,20 @@ namespace engine {
 
 EngineContext::EngineContext(std::unique_ptr<platform::Platform> platform) :
 		platform_(platform ? std::move(platform) : std::make_unique<platform::HeadlessPlatform>()) {
+	world_.component<platform::PlatformRef>();
+	world_.component<EngineContextRef>();
+	world_.component<ecs::RngState>();
 	world_.set<platform::PlatformRef>({platform_.get()});
 	world_.set<EngineContextRef>({this});
 	world_.set<ecs::RngState>({});
 	// Registered up front because Log looks it up from systems, even on a world never given a logger.
 	world_.component<ecs::WorldLogger>();
-	// Registered before any module tags a system with them (InputPoll, the physics step).
+	// Registered before any module tags a system with them (InputPoll, the physics step, TransformPropagation).
 	world_.component<ecs::FixedStep>();
 	world_.component<ecs::FrameSample>();
+	world_.component<ecs::Pausable>();
+	world_.component<scene::GameScene>();
+	world_.component<scene::MenuScene>();
 
 	// ── Required modules ─────────────────────────────────────────────────────────────────────
 	// These are always imported; they form the foundation all other systems build on.

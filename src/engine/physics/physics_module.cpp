@@ -154,6 +154,8 @@ void RegisterPhysicsLevelLoaders(const flecs::world& world) {
 
 PhysicsModule::PhysicsModule(const flecs::world& world) {
 	// Ensure PhysicsWorldConfig singleton exists
+	world.component<PhysicsWorldConfig>();
+	world.component<PhysicsConfig>();
 	if (!world.has<PhysicsWorldConfig>()) {
 		world.set<PhysicsWorldConfig>({});
 		world.set<PhysicsConfig>({});

@@ -11,6 +11,7 @@ void RegisterCropGrowthSystem(flecs::world& world, flecs::entity sceneRoot) {
 	// Align the tracker to the current absoluteDay so the system doesn't fire on the very
 	// first progress() call if absoluteDay is still 0 (no day has yet elapsed).
 	const int startDay = world.has<game::GameTime>() ? world.get<game::GameTime>().absoluteDay : 0;
+	RegisterFarmComponents(world);
 	world.set<CropGrowthTracker>({.lastProcessedAbsoluteDay = startDay});
 
 	// Pre-build queries to avoid per-frame allocation.
