@@ -1,5 +1,6 @@
 #pragma once
 
+#include "collision_layers.hpp"
 #include "jolt/character_step.hpp"
 #include "jolt/jolt_module.hpp"
 #include "physics_components.hpp"

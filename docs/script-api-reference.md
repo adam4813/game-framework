@@ -99,9 +99,9 @@ REST API. `CharacterMove.velocity` is the field a script writes each frame to wa
 
 `CollisionShape` fields scripts can set: `type` (an int, use the constants below), `offset`, `mesh_path`.
 
-`RigidBody.layer` and `CharacterBody.layer` are ints (use the `Layer_*` constants), and `collision_mask` on both is an int of
-`1 << Layer_*` bits; `CharacterBody.inner_body` is a
-`bool`.
+`RigidBody.layer` and `CharacterBody.layer` are ints (a `Layer_*` constant, or `CollisionLayerIndex("Name")` for a
+game's own layer), and `collision_mask` on both is an int of layer bits (`1 << Layer_*`, or `CollisionLayerBit("Name")`);
+`CharacterBody.inner_body` is a `bool`.
 
 ### Raycasts, shape casts and overlaps (`physics_script_bindings.cpp`)
 
@@ -142,7 +142,7 @@ Entity[]@ caught = OverlapSphere(blast_center, 3.0f, filter);
 
 ### Layer constants
 
-A `RaycastFilter.layer_mask` bit is `1 << Layer_<Name>`.
+The built-in layers. A mask bit (`collision_mask`, `RaycastFilter.layer_mask`) is `1 << Layer_<Name>`.
 
 | Constant         | Value |
 |------------------|-------|
@@ -151,6 +151,21 @@ A `RaycastFilter.layer_mask` bit is `1 << Layer_<Name>`.
 | `Layer_Enemy`    | 2     |
 | `Layer_Obstacle` | 3     |
 | `Layer_Trigger`  | 4     |
+
+A game's own layers (registered in C++ or a level's `collision_layers` singleton, see `src/engine/physics/README.md`,
+"Collision layers") have no constants, since they're registered at runtime. Look them up by name, which works for the
+built-in ones too (case-insensitively):
+
+| Global | Returns | Description |
+|---|---|---|
+| `CollisionLayerIndex(const string &in name)` | `int` | The layer's index, for `RigidBody.layer` / `CharacterBody.layer`; `-1`, with an error logged, for an unknown name. |
+| `CollisionLayerBit(const string &in name)` | `int` | The layer's mask bit, for `collision_mask` and `RaycastFilter.layer_mask`; `0`, with an error logged, for an unknown name. |
+
+```angelscript
+RaycastFilter pickups;
+pickups.layer_mask = CollisionLayerBit("Pickup");
+Entity[]@ nearby = OverlapSphere(self_position, 2.0f, pickups);
+```
 
 ### Motion constants
 

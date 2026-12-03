@@ -119,8 +119,22 @@ constexpr float kMinRayDirectionLength = 1e-6F;
 constexpr JPH::BroadPhaseLayer BP_LAYER_NON_MOVING(0);
 constexpr JPH::BroadPhaseLayer BP_LAYER_MOVING(1);
 
-constexpr JPH::ObjectLayer ToObjectLayer(const CollisionLayer layer, const bool moving) {
-	return static_cast<JPH::ObjectLayer>(static_cast<uint32_t>(layer) * 2U + (moving ? 1U : 0U));
+// The layer a body goes on: `layer`, or Default (with an error) for an index outside 0 to kMaxCollisionLayers - 1,
+// which a script or the REST API can write. The registry caps game layers below that, so level JSON can't.
+CollisionLayer ValidLayer(const CollisionLayer layer) {
+	if (static_cast<uint32_t>(layer) < kMaxCollisionLayers) return layer;
+	spdlog::error(
+		"[Physics] Collision layer {} is out of range (0 to {}); the body goes on Default",
+		static_cast<int>(layer),
+		kMaxCollisionLayers - 1
+	);
+	return CollisionLayer::Default;
+}
+
+// Encodes (layer, moving) as layer * 2 + moving: 64 object layers for the 32 collision layers, well within Jolt's
+// 16-bit ObjectLayer.
+JPH::ObjectLayer ToObjectLayer(const CollisionLayer layer, const bool moving) {
+	return static_cast<JPH::ObjectLayer>(static_cast<uint32_t>(ValidLayer(layer)) * 2U + (moving ? 1U : 0U));
 }
 constexpr bool IsMoving(const JPH::ObjectLayer layer) { return (layer & 1U) != 0U; }
 constexpr uint32_t CollisionLayerIndex(const JPH::ObjectLayer layer) { return static_cast<uint32_t>(layer) >> 1U; }
@@ -698,7 +712,7 @@ void JoltBackend::SyncBodyToBackend(
 		return;
 	}
 
-	collision_filters_[entity] = {.layer_bit = LayerBit(body.layer), .mask = body.collision_mask};
+	collision_filters_[entity] = {.layer_bit = LayerBit(ValidLayer(body.layer)), .mask = body.collision_mask};
 
 	auto& body_interface = physics_system_->GetBodyInterface();
 	const auto& locks = physics_system_->GetBodyLockInterface();
@@ -954,7 +968,7 @@ void JoltBackend::AddCharacter(
 	// Characters see each other through this set, as well as through any inner body. Removed before the character dies.
 	record->character->SetCharacterVsCharacterCollision(character_vs_character_.get());
 	character_vs_character_->Add(record->character);
-	collision_filters_[entity] = {.layer_bit = LayerBit(body.layer), .mask = body.collision_mask};
+	collision_filters_[entity] = {.layer_bit = LayerBit(ValidLayer(body.layer)), .mask = body.collision_mask};
 	characters_[entity] = std::move(record);
 }
 
