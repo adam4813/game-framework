@@ -243,8 +243,8 @@ void ExecuteInteraction(
 void RegisterWorldInteractionSystems(flecs::world& world, flecs::entity sceneRoot, flecs::entity tilemapEntity) {
 	// Pre-register every farm-component type that DetermineInteraction/ExecuteInteraction may access
 	// via try_get<T>()/has<T>() at runtime.  Without this, Flecs lazily calls ecs_new_low_id() on
-	// first use, which asserts when the world is readonly AND has multiple stages (set by the physics
-	// module).  world.component<T>() is a no-op if the type is already registered.
+	// first use, which asserts when the world is readonly AND has multiple stages (main.cpp's
+	// set_threads(4)).  world.component<T>() is a no-op if the type is already registered.
 	world.component<Pickupable>();
 	world.component<Interactable>();
 	world.component<InteractWith>();

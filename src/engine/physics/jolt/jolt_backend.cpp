@@ -313,6 +313,9 @@ bool JoltBackend::Initialize() {
 
 	temp_allocator_ = std::make_unique<JPH::TempAllocatorImpl>(10 * 1024 * 1024);
 
+	// Jolt's job threads work only inside PhysicsSystem::Update (StepSimulation); the rest of the backend is called
+	// from the main thread only, and takes no lock except around the collision events. See the README, "Threading".
+
 	auto num_threads = std::max(1U, std::thread::hardware_concurrency() - 1);
 	job_system_ = std::make_unique<JPH::JobSystemThreadPool>(
 		JPH::cMaxPhysicsJobs,
