@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdarg>
+#include <mutex>
 #include <ranges>
 #include <span>
 #include <string>
@@ -199,11 +200,24 @@ bool MasksAllowContact(const CollisionFilterTable& filters, const flecs::entity_
 		   && (filter_b->second.mask & filter_a->second.layer_bit) != 0U;
 }
 
+// Jolt calls the contact callbacks from its job threads, several at once when bodies start touching in the same step,
+// so every access to `events_` holds `events_mutex_`.
 class ContactListenerImpl : public JPH::ContactListener {
 public:
 	explicit ContactListenerImpl(const CollisionFilterTable& filters) : filters_(filters) {}
 
-	[[nodiscard]] std::vector<CollisionInfo> TakeEvents() { return std::exchange(events_, {}); }
+	/// Hands over the events since the last call, sorted by (entity_a, entity_b) so the order doesn't depend on thread
+	/// timing. The sort is stable, so one pair's events keep the order of the steps that produced them. Safe from any
+	/// thread, during a step or not.
+	[[nodiscard]] std::vector<CollisionInfo> TakeEvents() {
+		std::vector<CollisionInfo> events;
+		{
+			const std::scoped_lock lock(events_mutex_);
+			events = std::exchange(events_, {});
+		}
+		std::ranges::stable_sort(events, {}, [](const CollisionInfo& e) { return std::pair(e.entity_a, e.entity_b); });
+		return events;
+	}
 
 	JPH::ValidateResult OnContactValidate(
 		const JPH::Body& body1,
@@ -238,11 +252,13 @@ public:
 			point.penetration_depth = manifold.mPenetrationDepth;
 			info.contacts.push_back(point);
 		}
-		events_.push_back(info);
+		const std::scoped_lock lock(events_mutex_);
+		events_.push_back(std::move(info));
 	}
 
 private:
 	const CollisionFilterTable& filters_;
+	std::mutex events_mutex_;
 	std::vector<CollisionInfo> events_;
 };
 

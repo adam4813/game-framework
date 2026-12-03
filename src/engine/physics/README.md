@@ -272,6 +272,18 @@ is every layer, so nothing changes until a mask is narrowed.
 - **Queries are separate.** Raycasts filter with `RaycastFilter::layer_mask` on the same `CollisionLayer` enum; they
   don't read a body's `collision_mask`.
 
+## Collision events
+
+An entity with `CollisionEvents` receives, each Frame, a `CollisionInfo` (both entities and the contact points) for
+every body it started touching in that Frame's Ticks. `PhysicsCollisionEvents` (PostFrame) clears the previous Frame's
+list first, so a Frame that ran no Tick leaves it empty.
+
+- **Order:** sorted by `(entity_a, entity_b)`, so a Frame's events come in the same order on every run and replay,
+  whatever the timing of the threads that found them. One pair's events from several Ticks keep their Tick order. Two
+  events for one pair in one Tick (contacts between sub-shapes of a compound) keep the order they arrived in.
+- **Threads:** Jolt reports contacts from its job threads, several at once, so the backend records them under a lock.
+  `JoltBackend::TakeCollisionEvents` takes the same lock and may run at any time, during a step or not.
+
 ## Queries
 
 `physics_queries.hpp` (included by `physics.hpp`) casts rays against the bodies and character inner bodies of a world:

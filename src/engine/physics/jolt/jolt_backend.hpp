@@ -158,7 +158,9 @@ public:
 	void SetCharacterWrittenPosition(flecs::entity_t entity, const glm::vec3& position);
 
 	/// Takes the collision events of every StepSimulation call since the last take, leaving none, so a Frame that ran
-	/// several Ticks delivers them all and a Frame that ran none delivers nothing twice.
+	/// several Ticks delivers them all and a Frame that ran none delivers nothing twice. Sorted by (entity_a, entity_b),
+	/// stable, so the order doesn't depend on Jolt's thread timing. Safe to call during a step: it takes the same lock
+	/// as the job threads that record the events.
 	[[nodiscard]] std::vector<CollisionInfo> TakeCollisionEvents();
 
 	/// The closest hit; see `engine::physics::Raycast` (physics_queries.hpp), the public entry point, for the contract.
