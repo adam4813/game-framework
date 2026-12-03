@@ -1,0 +1,108 @@
+#include "run_app.hpp"
+
+#include <memory>
+
+#include <spdlog/sinks/basic_file_sink.h>
+#include <spdlog/sinks/stdout_color_sinks.h>
+#include <spdlog/spdlog.h>
+
+#include "engine/app/app.hpp"
+#include "engine/ecs/flecs_remote.hpp"
+#include "engine/engine_context.hpp"
+#include "engine/platform/platform.hpp"
+#include "engine/platform/raylib/raylib_backend.hpp"
+#include "engine/profiling/profiling_trace.hpp"
+
+#if defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+#endif
+
+namespace engine {
+
+namespace {
+
+#if defined(__EMSCRIPTEN__)
+App* g_app = nullptr;
+
+void TickWrapper() {
+	g_app->Tick();
+	g_app->PostTick();
+}
+#endif
+
+void FlecsLogHandler(const int32_t level, const char* file, const int32_t line, const char* msg) {
+	switch (level) {
+	case 0: spdlog::trace("[Flecs] {}:{}: {}", file, line, msg); break;
+	case -2: spdlog::warn("[Flecs] {}:{}: {}", file, line, msg); break;
+	case -3: spdlog::error("[Flecs] {}:{}: {}", file, line, msg); break;
+	case -4: spdlog::critical("[Flecs] {}:{}: {}", file, line, msg); break;
+	default: spdlog::info("[Flecs] {}:{}: {}", file, line, msg); break;
+	}
+}
+
+// Tee logs to both console (color) and a persistent file so crashes are captured.
+void InstallLogging(const std::string& log_file) {
+	const auto console_sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
+	const auto file_sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(log_file, true /*truncate*/);
+	const auto logger = std::make_shared<spdlog::logger>("default", spdlog::sinks_init_list{console_sink, file_sink});
+	logger->set_level(spdlog::level::trace);
+	spdlog::set_default_logger(logger);
+
+	ecs_os_set_api_defaults();
+	ecs_os_api_t os_api = ecs_os_get_api();
+	os_api.log_ = FlecsLogHandler;
+	ecs_os_set_api(&os_api);
+	profiling::InstallFlecsSystemZones();
+}
+
+} // namespace
+
+int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& setup) {
+	InstallLogging(config.log_file);
+
+	auto platform = std::make_unique<platform::RaylibBackend>();
+	platform->Init(config.window_width, config.window_height, config.window_title);
+
+	// Static so the WASM main loop, which never returns here, still sees live objects.
+	static std::unique_ptr<EngineContext> context;
+	context = std::make_unique<EngineContext>(std::move(platform));
+	auto& world = *context->GetWorld();
+
+#if !defined(__EMSCRIPTEN__)
+	// REST API requires TCP sockets, which browsers don't offer.
+	if (config.rest_port) {
+		ecs::InitializeRemoteAPI(world, *config.rest_port);
+	}
+	else {
+		ecs::InitializeRemoteAPI(world);
+	}
+	if (config.worker_threads > 0) {
+		world.set_threads(config.worker_threads);
+	}
+#endif
+
+	static std::unique_ptr<App> app;
+	app = std::make_unique<App>(context.get());
+
+	// The game layer reads the EngineContext from the world singleton set by the context constructor.
+	setup(world);
+
+#if defined(__EMSCRIPTEN__)
+	g_app = app.get();
+	emscripten_set_main_loop(TickWrapper, 0, 1);
+#else
+	while (!context->GetPlatform()->ShouldClose()) {
+		app->Tick();
+		app->PostTick();
+		profiling::MarkFrame();
+	}
+	context->GetPlatform()->Shutdown();
+	// Destroy in reverse order here, not at static teardown after the window is gone.
+	app.reset();
+	context.reset();
+#endif
+
+	return 0;
+}
+
+} // namespace engine

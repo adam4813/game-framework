@@ -112,6 +112,6 @@ world_.import<engine::profiling::ProfilerModule>();
 ```
 
 Flecs system-level timeline instrumentation (bracketing each system with a zone) is wired into the
-Flecs OS API by `profiling::InstallFlecsSystemZones()`, which each Game Target's `main()` calls at
-process start. Build-side, `setup_game_target` calls `setup_tracy` (`-DENABLE_TRACY=ON`) for every
+Flecs OS API by `profiling::InstallFlecsSystemZones()`, which `engine::RunApp` calls at process start for every
+Game Target. Build-side, `setup_game_target` calls `setup_tracy` (`-DENABLE_TRACY=ON`) for every
 Game Target, and `-DENABLE_PROFILE_LOGGING=ON` auto-starts the JSONL telemetry in all of them.

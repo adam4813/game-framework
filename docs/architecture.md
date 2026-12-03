@@ -233,5 +233,5 @@ from a seed. Systems that need randomness (e.g. particle emission) pull from
 ## Related
 
 - Bootstrapping & DI: `src/engine/engine_context.{hpp,cpp}`
-- Frame loop: `src/engine/app/app.cpp`, `games/sandbox/src/main.cpp`
+- Frame loop: `src/engine/app/app.cpp`, `src/engine/app/run_app.cpp`
 - Tuning constants: `constants.hpp` (all `constexpr`, per the data-driven convention)
