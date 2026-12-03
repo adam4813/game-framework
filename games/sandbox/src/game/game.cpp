@@ -11,6 +11,7 @@
 #include "lights_scene.hpp"
 #include "meta_save_example.hpp"
 #include "noise_scene.hpp"
+#include "raycast_scene.hpp"
 #include "synth_scene.hpp"
 #include "tilemap_scene.hpp"
 #include "title_scene.hpp"
@@ -71,6 +72,9 @@ GameModule::GameModule(flecs::world& world) {
 
 	LightsScene::RegisterComponents(world);
 	scene::RegisterScene<LightsSceneTag>(world, std::make_shared<LightsScene>());
+
+	RaycastScene::RegisterComponents(world);
+	scene::RegisterScene<RaycastSceneTag>(world, std::make_shared<RaycastScene>());
 
 	scene::ActivateScene<TitleSceneTag>(world);
 
