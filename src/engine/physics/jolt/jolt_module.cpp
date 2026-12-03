@@ -252,6 +252,9 @@ JoltModule::JoltModule(const flecs::world& world) {
 
 	// === SYSTEM: Step physics simulation ===
 	// Steps the characters and then the world exactly once per Tick, by the fixed dt.
+	// It steps through its own queries, which the pipeline can't see, so the read<>() terms below declare what they
+	// read. They match nothing; they make the pipeline merge before this step when an earlier system of the Tick
+	// declares a write<>() of one of these, so a component added or removed then reaches this Tick's step.
 	std::ignore =
 		world.system<const JoltBackend, const PhysicsWorldConfig>("PhysicsStep")
 			.kind(flecs::OnUpdate)
@@ -259,6 +262,10 @@ JoltModule::JoltModule(const flecs::world& world) {
 			.src<JoltBackend>()
 			.term_at<PhysicsWorldConfig>()
 			.src<PhysicsWorldConfig>()
+			.read<CharacterBody>()
+			.read<CharacterMove>()
+			.read<Gravity>()
+			.read<RigidBody>()
 			.run([characters, body_gravity](flecs::iter& it) {
 				auto& sys = it.world().get_mut<JoltBackend>();
 				const auto& cfg = it.world().get<PhysicsWorldConfig>();
@@ -408,10 +415,13 @@ JoltModule::JoltModule(const flecs::world& world) {
 			.add<scene::GameScene>();
 
 	// === SYSTEM: Distribute collision events ===
-	// Per Frame, not per Tick: clears the previous Frame's events and distributes the ones this Frame's Ticks produced
+	// Per Frame, not per Tick: clears the previous Frame's events and distributes the ones this Frame's Ticks produced.
+	// Like PhysicsStep, it reads through its own query, so read<CollisionEvents>() lets a CollisionEvents added earlier
+	// in the Frame by a system declaring write<CollisionEvents>() receive this Frame's events.
 	std::ignore =
 		world.system("PhysicsCollisionEvents")
 			.kind(flecs::PostFrame)
+			.read<CollisionEvents>()
 			.run([](const flecs::iter& it) {
 				const auto ecs_world = it.world();
 				auto& sys = ecs_world.get_mut<JoltBackend>();
