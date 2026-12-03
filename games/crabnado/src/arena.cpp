@@ -233,6 +233,8 @@ void CacheAndDress(const flecs::world& world, const flecs::entity parent) {
 } // namespace
 
 void RegisterArena(const flecs::world& world) {
+	// The barrier orbs carry emitters, so register the type even though Crabnado doesn't import the particles module.
+	world.component<particles::ParticleEmitter>();
 	world.component<Rock>().member<float>("radius");
 	world.component<PoolSite>().member<float>("radius");
 	world.component<ArenaEdge>().member<float>("radius").member<int>("pillars");
@@ -248,7 +250,9 @@ void RegisterArena(const flecs::world& world) {
 	world.set<BarrierFlare>({});
 	world.set<RockScatter>({});
 	world.set<ArenaEdge>({.radius = constants::kArenaRadius});
+	world.component<Rocks>();
 	world.set<Rocks>({});
+	world.component<TidePools>();
 	world.set<TidePools>({});
 
 	level::RegisterComponentLoader(world, "rock", [](const flecs::entity e, const nlohmann::json& j) {

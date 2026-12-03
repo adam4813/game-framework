@@ -26,6 +26,10 @@ void TilemapScene::RegisterLoaders(const flecs::world& world) {
 	// Grid movement (player_controlled tag + grid_mover loader) is shared with the farm scene and
 	// registered once at startup in game.cpp; the tilemap scene only adds its own demo loaders here.
 	level::RegisterTag<BtWandererNPC>(world, "bt_wanderer");
+
+	// Components the scene's demo systems set and match on Load.
+	world.component<CastleHopper>();
+	world.component<WaypointCycler>();
 }
 
 void TilemapScene::Load(flecs::world& world) {

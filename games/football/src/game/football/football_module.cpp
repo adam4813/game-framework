@@ -30,10 +30,18 @@ FootballModule::FootballModule(const flecs::world& world) {
 	world.component<HighScore>().member<int>("best_points");
 
 	// The remaining football components (Deck, Hand, LastOutcome, ShopState, PlayRegistry) hold
-	// dynamic vectors/maps; they are registered as plain components (no member reflection) the first
-	// time they are set on the world. Naming the scene identity tag keeps it stable over the Remote
-	// API (switch-scene Football).
+	// dynamic vectors/maps; football_data registers them as plain components (no member reflection)
+	// before it sets them. Naming the scene identity tag keeps it stable over the Remote API
+	// (switch-scene Football).
 	world.component<FootballSceneTag>();
+
+	// Flow-phase tags and the UI rebuild request the scene's flow entity carries.
+	world.component<phase::PlaySelect>();
+	world.component<phase::Resolve>();
+	world.component<phase::SegmentEnd>();
+	world.component<phase::Shop>();
+	world.component<phase::Results>();
+	world.component<RebuildUITag>();
 
 	spdlog::info("[FootballModule] Registered football components");
 }

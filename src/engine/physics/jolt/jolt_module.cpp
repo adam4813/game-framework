@@ -60,6 +60,7 @@ void SyncRigidBody(JoltBackend& sys, const flecs::entity e, const RigidBody& rb,
 void InstallDebugRenderer(const flecs::world& world, JoltBackend& physics) {
 	const auto debug_renderer = std::make_shared<JoltDebugRendererAdapter>();
 	physics.SetDebugRenderer(debug_renderer.get());
+	world.component<std::shared_ptr<JoltDebugRendererAdapter>>();
 	world.set<std::shared_ptr<JoltDebugRendererAdapter>>(debug_renderer);
 	JoltDebugRendererAdapter* adapter = debug_renderer.get();
 
@@ -95,6 +96,7 @@ void InstallDebugRenderer(const flecs::world& world, JoltBackend& physics) {
 
 JoltModule::JoltModule(const flecs::world& world) {
 	// Initialize Jolt backend
+	world.component<JoltBackend>();
 	world.emplace<JoltBackend>(world.get<PhysicsConfig>());
 	auto& physics = world.get_mut<JoltBackend>();
 	if (!physics.Initialize()) {

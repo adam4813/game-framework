@@ -145,6 +145,7 @@ BTModule::BTModule(flecs::world& world) {
 	world.import<graph::GraphModule>();
 
 	// === Singletons ===
+	world.component<BTHandlerRegistry>();
 	world.set<BTHandlerRegistry>({});
 
 	// === Reflection ===

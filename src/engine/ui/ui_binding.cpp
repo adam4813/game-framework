@@ -286,6 +286,9 @@ void SetSource(const flecs::world& world, const DataBinding& bind, const flecs::
 void RegisterUIBindings(const flecs::world& world) {
 	// Source-entity relationship: exclusive so a binding has a single source.
 	world.component<BindsTo>().add(flecs::Exclusive);
+	world.component<DataBinding>();
+	// A blackboard binding reads and creates ai::Blackboard, which works without the AI module.
+	world.component<ai::Blackboard>();
 
 	// === SYSTEM: Data binding sync (OnUpdate) ===
 	// Runs after the widget interaction systems (registered earlier) so it sees this frame's edits,

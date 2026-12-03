@@ -8,6 +8,7 @@
 
 #include <flecs.h>
 
+#include "engine/engine.hpp"
 #include "farm/crop_growth_system.hpp"
 #include "farm/farm_components.hpp"
 #include "farm/world_interaction_system.hpp"
@@ -25,6 +26,15 @@ protected:
 	flecs::entity sceneRoot_;
 
 	void SetUp() override {
+		// What the engine modules and FarmGameModule register in the game, for this bare world.
+		RegisterFarmComponents(world_);
+		world_.component<engine::ecs::Pausable>();
+		world_.component<engine::input::InputState>();
+		world_.component<engine::tilemap::PlayerControlled>();
+		world_.component<engine::tilemap::GridPosition>();
+		world_.component<GameTime>();
+		world_.component<PlayerInventory>();
+
 		CropRegistry reg;
 
 		reg.defs["wheat"] = {

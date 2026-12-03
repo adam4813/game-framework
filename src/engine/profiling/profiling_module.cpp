@@ -18,7 +18,9 @@ flecs::entity RegisterStatsEmitter(
 	const char* system_name,
 	std::function<void(const flecs::world&, ProfileStats&)> emit
 ) {
-	// Dedicated stats entity owned by this emitter; flushed automatically by ProfilerFlush.
+	// Dedicated stats entity owned by this emitter; flushed automatically by ProfilerFlush. Modules imported before
+	// ProfilerModule (render, pathfinding) call this from their constructors, so register the type here too.
+	world.component<ProfileStats>();
 	const flecs::entity_t source = world.entity().set<ProfileStats>({}).id();
 	return world.system(system_name)
 		.kind(flecs::PostFrame)
@@ -32,11 +34,9 @@ flecs::entity RegisterStatsEmitter(
 }
 
 ProfilerModule::ProfilerModule(const flecs::world& world) {
-	// (1) Component registration. Register explicitly at init (outside readonly) so no access path
-	// can trigger first-time registration while the world is readonly + multi-staged — that is a
-	// structural change and aborts with INVALID_WHILE_READONLY. ProfilerConfig especially: it is
-	// opt-in (never set by default), so a runtime try_get on it would otherwise register it lazily
-	// during the readonly flush. No .member() reflection: both hold non-serializable runtime state
+	// (1) Component registration. Unregistered types panic at first use (FLECS_CPP_NO_AUTO_REGISTRATION).
+	// ProfilerConfig especially: it is opt-in (never set by default), but the flush still try_gets it.
+	// No .member() reflection: both hold non-serializable runtime state
 	// (std::vector<std::variant>, std::shared_ptr<std::ofstream>).
 	world.component<ProfileStats>();
 	world.component<ProfilerConfig>();

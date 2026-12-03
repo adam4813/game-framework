@@ -41,6 +41,7 @@ void PlatformUnload(platform::Platform* platform, const AssetType type, const in
 } // namespace
 
 AssetModule::AssetModule(const flecs::world& world) {
+	world.component<AssetRegistry>();
 	world.set<AssetRegistry>({});
 	ecs::Log(world).info("[AssetModule] Registered asset registry");
 }
@@ -49,7 +50,7 @@ AssetModule::AssetModule(const flecs::world& world) {
 // loads through the platform and remembers the handle; a failed load is remembered too, so later
 // Acquires of that key return -1 without retrying. Returns the platform handle.
 int Acquire(const flecs::world& world, const AssetType type, const std::string_view path) {
-	if (path.empty() || !world.has<AssetRegistry>()) {
+	if (path.empty() || !ecs::HasSingleton<AssetRegistry>(world)) {
 		return -1;
 	}
 	auto& registry = world.get_mut<AssetRegistry>();
@@ -83,7 +84,7 @@ void ClearFailedAssets(const flecs::world& world) {
 
 // Get the handle for an asset without affecting refcounts. Returns -1 if not loaded.
 int Get(const flecs::world& world, const AssetType type, const std::string_view path) {
-	if (path.empty() || !world.has<AssetRegistry>()) {
+	if (path.empty() || !ecs::HasSingleton<AssetRegistry>(world)) {
 		return -1;
 	}
 	const auto& registry = world.get<AssetRegistry>();
@@ -93,7 +94,7 @@ int Get(const flecs::world& world, const AssetType type, const std::string_view 
 
 // Release decrements the reference count. When it reaches zero, unloads the platform resource.
 void Release(const flecs::world& world, const AssetType type, const std::string_view path) {
-	if (path.empty() || !world.has<AssetRegistry>()) {
+	if (path.empty() || !ecs::HasSingleton<AssetRegistry>(world)) {
 		return;
 	}
 	auto& registry = world.get_mut<AssetRegistry>();
@@ -119,7 +120,7 @@ int RegisterAlias(
 	const AssetType type,
 	const std::string_view path
 ) {
-	if (!world.has<AssetRegistry>()) {
+	if (!ecs::HasSingleton<AssetRegistry>(world)) {
 		return -1;
 	}
 	const int handle = Acquire(world, type, path);
@@ -137,7 +138,7 @@ int RegisterAlias(
 }
 
 int Find(const flecs::world& world, const std::string_view id) {
-	if (!world.has<AssetRegistry>()) {
+	if (!ecs::HasSingleton<AssetRegistry>(world)) {
 		return -1;
 	}
 	const auto& registry = world.get<AssetRegistry>();

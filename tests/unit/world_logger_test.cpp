@@ -91,7 +91,7 @@ TEST(WorldLogger, AWorldsLoggerLogsAtTheDefaultLoggersLevel) {
 }
 
 // A world given no logger still looks for one, so EngineContext must have registered WorldLogger up front: a lookup
-// that registers it lazily asserts in a multi-threaded system.
+// of an unregistered type panics.
 TEST(WorldLogger, ASystemOnAMultiThreadedEngineWorldWithoutALoggerFallsBackToTheDefaultLogger) {
 	engine::EngineContext ctx;
 	auto& world = *ctx.GetWorld();

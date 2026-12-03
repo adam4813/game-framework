@@ -752,6 +752,7 @@ void RegisterSystemStatsPanelSystems(const flecs::world& world) {
 	world.component<SummaryBinding>();
 
 	// Persistent telemetry recorder — a world singleton so the "recording" state survives scene changes.
+	world.component<StatsTelemetry>();
 #ifdef PROFILE_LOGGING_ENABLED
 	// Profiling preset: start recording immediately so data is captured from frame 1.
 	world.set<StatsTelemetry>({

@@ -206,6 +206,8 @@ thread_local int64_t tl_path_frame_gen = -1;
 
 PathfindingModule::PathfindingModule(const flecs::world& world) {
 	// (1) Singletons
+	world.component<NavEnvironment>();
+	world.component<PathfinderRegistry>();
 	if (!world.has<NavEnvironment>()) {
 		world.emplace<NavEnvironment>();
 	}

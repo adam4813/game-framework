@@ -5,6 +5,7 @@
 
 #include <flecs.h>
 
+#include "engine/ecs/registration.hpp"
 #include "engine/ecs/world_logger.hpp"
 #include "scene_components.hpp"
 
@@ -32,6 +33,7 @@ private:
 template<typename SceneTag>
 flecs::entity RegisterScene(const flecs::world& world, std::shared_ptr<SceneBase> scene) {
 	// Create entity with the tag and scene component. The tag serves as both a filter and identity.
+	world.component<SceneTag>();
 	return world.entity().add<SceneTag>().template set<SceneComponent>({std::move(scene)});
 }
 
@@ -44,6 +46,9 @@ flecs::entity RegisterScene(const flecs::world& world, std::shared_ptr<SceneBase
 template<typename SceneTag>
 [[nodiscard]] flecs::entity FindScene(const flecs::world& world) {
 	flecs::entity result;
+	if (!ecs::IsRegistered<SceneTag>(world)) {
+		return result; // RegisterScene registers the tag, so an unregistered one has no scene
+	}
 	world.query_builder().with<SceneTag>().template with<SceneComponent>().build().each(
 		[&result](const flecs::entity& e) {
 			if (!result) {

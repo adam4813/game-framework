@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <flecs.h>
 
+#include "engine/ecs/ecs.hpp"
 #include "game_time.hpp"
 
 class GameTimeTest : public ::testing::Test {
@@ -8,6 +9,8 @@ protected:
 	flecs::world world;
 
 	void SetUp() override {
+		// RegisterGameTime tags its system Pausable; EngineContext registers that tag in the game.
+		world.component<engine::ecs::Pausable>();
 		game::RegisterGameTime(world);
 		// Use fast test thresholds: 1 tick = 1 hour, 3 days per season.
 		auto& gt       = world.get_mut<game::GameTime>();

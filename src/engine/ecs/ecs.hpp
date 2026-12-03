@@ -3,6 +3,7 @@
 #include "ecs_types.hpp"
 #include "pausable.hpp"
 #include "pipelines.hpp"
+#include "registration.hpp"
 #include "singletons.hpp"
 #include "world_logger.hpp"
 

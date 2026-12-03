@@ -12,6 +12,7 @@
 #include "engine/engine.hpp"
 #include "farm/creature_components.hpp"
 #include "farm/creature_system.hpp"
+#include "farm/farm_components.hpp"
 
 using namespace game::farm;
 using namespace engine;
@@ -32,11 +33,21 @@ tilemap::Tilemap MakeTilemap(const int w, const int h, const std::vector<glm::iv
 	return tm;
 }
 
+// What the engine modules and FarmGameModule register in the game, for this bare world.
+void RegisterTestComponents(const flecs::world& world) {
+	RegisterFarmComponents(world);
+	world.component<tilemap::Tilemap>();
+	world.component<tilemap::GridPosition>();
+	world.component<ai::BTHandlerRegistry>();
+	world.component<level::UseRegistry>();
+}
+
 } // namespace
 
 TEST(CreatureWanderTest, creature_stays_in_bounds_radius_and_off_blocked_tiles) {
 	flecs::world world;
 
+	RegisterTestComponents(world);
 	const glm::ivec2 home{10, 10};
 	const int radius = 3;
 
@@ -93,6 +104,7 @@ TEST(CreatureWanderTest, creature_stays_in_bounds_radius_and_off_blocked_tiles) 
 TEST(CreatureWanderTest, fully_boxed_in_creature_never_moves) {
 	flecs::world world;
 
+	RegisterTestComponents(world);
 	const glm::ivec2 home{5, 5};
 	// Surround the home tile on all 8 neighbours so no step is ever legal.
 	std::vector<glm::ivec2> blocked;

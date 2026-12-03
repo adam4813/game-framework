@@ -25,7 +25,7 @@ void RegisterGridMovementLoaders(const flecs::world& world) {
 	// entity.HasComponent("PlayerControlled") robustly — explicit name prevents path-lookup ambiguity.
 	const auto player_controlled_comp = world.component<PlayerControlled>("PlayerControlled");
 	scripting::RegisterComponentForScripts(world, player_controlled_comp);
-	world.component<GridMover>(); // pre-register before level loaders run (readonly-world safety)
+	world.component<GridMover>(); // register before level loaders run
 
 	level::RegisterComponentLoader(world, "grid_mover", [](const flecs::entity e, const nlohmann::json& j) {
 		GridMover m{};

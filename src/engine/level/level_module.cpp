@@ -243,6 +243,7 @@ int LoadLevelDocument(
 } // namespace
 
 LevelModule::LevelModule(const flecs::world& world) {
+	world.component<LevelRegistry>();
 	world.set<LevelRegistry>({});
 
 	// UseRegistry relationship: pairs a consumer entity with a registry-owning provider.
@@ -256,35 +257,35 @@ LevelModule::LevelModule(const flecs::world& world) {
 }
 
 void RegisterComponentLoader(const flecs::world& world, const std::string_view name, ComponentLoader loader) {
-	if (!world.has<LevelRegistry>()) {
+	if (!ecs::HasSingleton<LevelRegistry>(world)) {
 		return;
 	}
 	world.get_mut<LevelRegistry>().loaders[std::string{name}] = std::move(loader);
 }
 
 void RegisterSingletonLoader(const flecs::world& world, const std::string_view name, SingletonLoader loader) {
-	if (!world.has<LevelRegistry>()) {
+	if (!ecs::HasSingleton<LevelRegistry>(world)) {
 		return;
 	}
 	world.get_mut<LevelRegistry>().singletonLoaders[std::string{name}] = std::move(loader);
 }
 
 void RegisterLink(const flecs::world& world, const std::string_view name, LinkLoader loader) {
-	if (!world.has<LevelRegistry>()) {
+	if (!ecs::HasSingleton<LevelRegistry>(world)) {
 		return;
 	}
 	world.get_mut<LevelRegistry>().linkLoaders[std::string{name}] = std::move(loader);
 }
 
 void RegisterRef(const flecs::world& world, const std::string_view name, RefLoader loader) {
-	if (!world.has<LevelRegistry>()) {
+	if (!ecs::HasSingleton<LevelRegistry>(world)) {
 		return;
 	}
 	world.get_mut<LevelRegistry>().refLoaders[std::string{name}] = std::move(loader);
 }
 
 int LoadLevel(const flecs::world& world, const std::string_view path, const flecs::entity parent) {
-	if (!world.has<LevelRegistry>()) {
+	if (!ecs::HasSingleton<LevelRegistry>(world)) {
 		ecs::Log(world).error("[Level] LevelRegistry not set — import LevelModule before loading a level");
 		return -1;
 	}
@@ -300,7 +301,7 @@ int LoadLevel(const flecs::world& world, const std::string_view path, const flec
 }
 
 int LoadLevelFromSource(const flecs::world& world, const std::string_view json_source, const flecs::entity parent) {
-	if (!world.has<LevelRegistry>()) {
+	if (!ecs::HasSingleton<LevelRegistry>(world)) {
 		ecs::Log(world).error("[Level] LevelRegistry not set — import LevelModule before loading a level");
 		return -1;
 	}

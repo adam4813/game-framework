@@ -21,9 +21,13 @@ namespace engine::ui {
 
 UIModule::UIModule(const flecs::world& world) {
 	// (1) Singletons.
+	world.component<UIDrawList>();
 	world.set<UIDrawList>({});
+	world.component<UIConfig>();
 	world.set<UIConfig>({});
+	world.component<UIModalState>();
 	world.set<UIModalState>({});
+	world.component<UIFocus>();
 	world.set<UIFocus>({});
 
 	// (2) Reflection — expose the plain-data components in the Flecs Explorer. core::Rect is

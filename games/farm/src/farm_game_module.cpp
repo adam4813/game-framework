@@ -26,6 +26,7 @@ FarmGameModule::FarmGameModule(flecs::world& world) {
 	auto& registry = world.get<EngineContextRef>().ptr->GetModuleRegistry();
 	registry.Import(world, {"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles"});
 
+	world.component<FarmGameData>();
 	world.set<FarmGameData>({});
 
 	world.import<dialog::DialogModule>();
@@ -36,6 +37,7 @@ FarmGameModule::FarmGameModule(flecs::world& world) {
 	game::RegisterPlayerInventory(world);
 	game::farm::RegisterFarmSave(world);
 	game::farm::RegisterFarmWorldComponents(world);
+	game::farm::RegisterFarmComponents(world);
 
 	tilemap::RegisterGridMovementLoaders(world);
 

@@ -9,6 +9,7 @@
 
 #include "creature_components.hpp"
 #include "engine/engine.hpp"
+#include "farm_components.hpp"
 #include "upright_object_mesh_builder.hpp"
 
 using namespace engine;
@@ -96,11 +97,7 @@ void RegisterCreatureBtHandlers(const flecs::world& world, flecs::entity tilemap
 } // namespace
 
 void RegisterCreatureSystems(flecs::world& world, flecs::entity tilemapEntity) {
-	// Pre-register creature component types in this non-system context so the physics module's
-	// multi-stage (readonly) world never lazily creates them from inside a system (which crashes).
-	world.component<CreatureTag>();
-	world.component<CreatureKind>();
-	world.component<CreatureWander>();
+	RegisterFarmComponents(world);
 
 	RegisterCreatureBtHandlers(world, tilemapEntity);
 }

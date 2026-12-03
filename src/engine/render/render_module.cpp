@@ -610,11 +610,17 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 } // namespace
 
 RenderModule::RenderModule(const flecs::world& world) {
+	world.component<Render3DState>();
 	world.set<Render3DState>({});
+	world.component<RenderQueue>();
 	world.set<RenderQueue>({});
+	world.component<LineQueue>();
 	world.set<LineQueue>({});
+	world.component<PointLightQueue>();
 	world.set<PointLightQueue>({});
+	world.component<RenderStats>();
 	world.set<RenderStats>({});
+	world.component<CameraFrustum>();
 	world.set<CameraFrustum>({});
 
 	// === Reflection ===

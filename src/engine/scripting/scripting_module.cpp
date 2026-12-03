@@ -15,7 +15,7 @@ namespace engine::scripting {
 namespace {
 
 IScriptBackend* GetBackend(const flecs::world& world) {
-	if (!world.c_ptr() || ecs_is_fini(world.c_ptr()) || !world.has<ScriptBackendSingleton>()) {
+	if (!world.c_ptr() || ecs_is_fini(world.c_ptr()) || !ecs::HasSingleton<ScriptBackendSingleton>(world)) {
 		return nullptr;
 	}
 	return world.get_mut<ScriptBackendSingleton>().backend.get();

@@ -55,7 +55,7 @@ void RegisterPlayerInventory(flecs::world& world) {
 
 	world.component<PlayerInventory>().member<int>("equippedSlot");
 
-	if (!world.has<save::SaveRegistry>()) return;
+	if (!engine::ecs::HasSingleton<save::SaveRegistry>(world)) return;
 
 	auto& reg = world.get_mut<save::SaveRegistry>();
 	reg.Field("player.inventory")
