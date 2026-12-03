@@ -146,6 +146,25 @@
             "z": 0
           }
         },
+        "CameraFollow": {
+          "bounds_max": {
+            "x": 10,
+            "y": 8,
+            "z": 10
+          },
+          "bounds_min": {
+            "x": -10,
+            "y": 1,
+            "z": -10
+          },
+          "offset": {
+            "x": 0,
+            "y": 4,
+            "z": 6
+          },
+          "smoothing": 0.25,
+          "use_bounds": true
+        },
         "Transform": {
           "position": {
             "x": 0,

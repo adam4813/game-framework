@@ -267,7 +267,7 @@ body is built.
 
 ### Components (via GetMaterial/MutMaterial etc.)
 
-`Camera`, `CubePrimitive`, `SpherePrimitive`, `QuadPrimitive`, `CapsulePrimitive`, `MeshPrimitive`,
+`Camera`, `CameraFollow`, `CubePrimitive`, `SpherePrimitive`, `QuadPrimitive`, `CapsulePrimitive`, `MeshPrimitive`,
 `AmbientLight`, `DirectionalLight`, `PointLight`, `Material`, `SpriteAtlas`, `AlbedoMap`, `SkeletalAnimationSet`,
 `AnimationPlayer`
 

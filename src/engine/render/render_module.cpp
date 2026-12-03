@@ -15,6 +15,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <nlohmann/json.hpp>
 
+#include "camera_follow.hpp"
 #include "camera_projection.hpp"
 #include "engine/animation/animation.hpp"
 #include "engine/assets/assets.hpp"
@@ -491,6 +492,20 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		c.ortho_size = j.value("ortho_size", c.ortho_size);
 		e.set<Camera>(c);
 	});
+	// camera_follow: offset, smoothing and an optional bounds box ({"min": [..], "max": [..]}). The followed entity
+	// comes from the "follow_target" ref below.
+	level::RegisterComponentLoader(world, "camera_follow", [](const flecs::entity e, const json& j) {
+		CameraFollow f{};
+		f.offset = JVec3(j, "offset", f.offset);
+		f.smoothing = j.value("smoothing", f.smoothing);
+		if (j.contains("bounds")) {
+			const json& b = j["bounds"];
+			f.use_bounds = true;
+			f.bounds_min = JVec3(b, "min", f.bounds_min);
+			f.bounds_max = JVec3(b, "max", f.bounds_max);
+		}
+		e.set<CameraFollow>(f);
+	});
 	level::RegisterComponentLoader(world, "cube", [](const flecs::entity e, const json& j) {
 		e.set<CubePrimitive>({JVec3(j, "size", glm::vec3{1.0F})});
 	});
@@ -569,6 +584,11 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		self.add<LookAt>(target);
 	});
 
+	// follow_target: the entity a camera_follow camera tracks (its WorldTransform position plus the offset).
+	level::RegisterRef(world, "follow_target", [](const flecs::entity self, const flecs::entity target) {
+		self.add<FollowTarget>(target);
+	});
+
 	level::RegisterComponentLoader(world, "sprite_atlas", [](const flecs::entity e, const json& j) {
 		SpriteAtlas sa{};
 		sa.texture_path = assets::ResolveAsset(e.world(), j.value("texture_path", std::string{}));
@@ -601,6 +621,13 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.component<RenderWith>().add(flecs::Exclusive);
 	world.component<FrustumCullRadius>().member<float>("radius");
 	world.component<LookAt>().add(flecs::Exclusive);
+	world.component<FollowTarget>().add(flecs::Exclusive);
+	world.component<CameraFollow>()
+		.member<glm::vec3>("offset")
+		.member<float>("smoothing")
+		.member<bool>("use_bounds")
+		.member<glm::vec3>("bounds_min")
+		.member<glm::vec3>("bounds_max");
 	world.component<SpriteAtlas>()
 		.member<std::string>("texture_path")
 		.member<uint32_t>("image_width_px")
@@ -665,6 +692,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 
 	// === Scripting ===
 	scripting::RegisterComponentForScripts(world, world.component<Camera>());
+	scripting::RegisterComponentForScripts(world, world.component<CameraFollow>());
 	scripting::RegisterComponentForScripts(world, world.component<CubePrimitive>());
 	scripting::RegisterComponentForScripts(world, world.component<SpherePrimitive>());
 	scripting::RegisterComponentForScripts(world, world.component<QuadPrimitive>());
@@ -760,6 +788,27 @@ RenderModule::RenderModule(const flecs::world& world) {
 			if (e.has<RenderWith>(flecs::Wildcard)) return;
 			e.add<RenderWith>(e.target<UseSpriteAtlas>());
 		});
+
+	// === SYSTEM: Follow camera ===
+	// PreStore, registered after spatial's TransformPropagation (SpatialModule imports first, and a phase runs its
+	// systems in registration order), so the target's WorldTransform is this frame's. The camera's own WorldTransform
+	// is recomposed here because TransformPropagation already ran for it.
+	std::ignore = world.system<spatial::Transform, spatial::WorldTransform, const CameraFollow>("CameraFollowUpdate")
+					  .kind(flecs::PreStore)
+					  .each([](const flecs::iter& it,
+							   const size_t i,
+							   spatial::Transform& local,
+							   spatial::WorldTransform& world_transform,
+							   const CameraFollow& follow) {
+						  const flecs::entity target = it.entity(i).target<FollowTarget>();
+						  if (!target) return;
+						  const auto* target_wt = target.try_get<spatial::WorldTransform>();
+						  if (target_wt == nullptr) return;
+						  local.position = FollowPosition(follow, local.position, target_wt->position, it.delta_time());
+						  spatial::ComposeWorldTransform(local, nullptr, world_transform);
+					  })
+					  .add<scene::GameScene>()
+					  .add<ecs::Pausable>();
 
 	// === SYSTEM: Open the 3D pass ===
 

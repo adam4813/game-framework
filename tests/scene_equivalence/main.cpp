@@ -365,6 +365,13 @@ json BuildCppWorld() {
 			.aspect_ratio = 1.7777778F,
 			.near_plane = 0.1F,
 			.far_plane = 100.0F,
+		})
+		.set<engine::render::CameraFollow>({
+			.offset = {0.0F, 4.0F, 6.0F},
+			.smoothing = 0.25F,
+			.use_bounds = true,
+			.bounds_min = {-10.0F, 1.0F, -10.0F},
+			.bounds_max = {10.0F, 8.0F, 10.0F},
 		});
 
 	test_world.World()

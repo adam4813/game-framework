@@ -56,6 +56,17 @@
 | TestCamera#Camera.up.x                          | 0                       | 0                       | 0                       | [MATCH]     |
 | TestCamera#Camera.up.y                          | 1                       | 1                       | 1                       | [MATCH]     |
 | TestCamera#Camera.up.z                          | 0                       | 0                       | 0                       | [MATCH]     |
+| TestCamera#CameraFollow.bounds_max.x            | 10                      | 10                      | 10                      | [MATCH]     |
+| TestCamera#CameraFollow.bounds_max.y            | 8                       | 8                       | 8                       | [MATCH]     |
+| TestCamera#CameraFollow.bounds_max.z            | 10                      | 10                      | 10                      | [MATCH]     |
+| TestCamera#CameraFollow.bounds_min.x            | -10                     | -10                     | -10                     | [MATCH]     |
+| TestCamera#CameraFollow.bounds_min.y            | 1                       | 1                       | 1                       | [MATCH]     |
+| TestCamera#CameraFollow.bounds_min.z            | -10                     | -10                     | -10                     | [MATCH]     |
+| TestCamera#CameraFollow.offset.x                | 0                       | 0                       | 0                       | [MATCH]     |
+| TestCamera#CameraFollow.offset.y                | 4                       | 4                       | 4                       | [MATCH]     |
+| TestCamera#CameraFollow.offset.z                | 6                       | 6                       | 6                       | [MATCH]     |
+| TestCamera#CameraFollow.smoothing               | 0.250000                | 0.250000                | 0.250000                | [MATCH]     |
+| TestCamera#CameraFollow.use_bounds              | true                    | true                    | true                    | [MATCH]     |
 | TestCamera#Transform.position.x                 | 0                       | 0                       | 0                       | [MATCH]     |
 | TestCamera#Transform.position.y                 | 5                       | 5                       | 5                       | [MATCH]     |
 | TestCamera#Transform.position.z                 | 5                       | 5                       | 5                       | [MATCH]     |

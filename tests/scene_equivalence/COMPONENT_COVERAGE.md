@@ -28,6 +28,7 @@ Legend:
 | Component          | Meta fields                                                                                                               | Status | Notes                                                                                |
 |--------------------|---------------------------------------------------------------------------------------------------------------------------|--------|--------------------------------------------------------------------------------------|
 | `Camera`           | up(vec3), fov, aspect_ratio, near_plane, far_plane                                                                        | ✅     |                                                                                      |
+| `CameraFollow`     | offset(vec3), smoothing, use_bounds, bounds_min(vec3), bounds_max(vec3)                                                   | ✅     | Authored on TestCamera; the `FollowTarget` relationship is not compared              |
 | `CubePrimitive`    | size(vec3)                                                                                                                | ✅     |                                                                                      |
 | `SpherePrimitive`  | radius                                                                                                                    | ✅     |                                                                                      |
 | `QuadPrimitive`    | size(vec2)                                                                                                                | ✅     |                                                                                      |
@@ -44,6 +45,7 @@ Legend:
 | `Translucent`      | (tag)                                                                                                                     | 🚫     | Tag with no data (`"translucent": {}`); nothing to compare                           |
 | `RenderWith`       | (relationship)                                                                                                            | 🚫     | Relationship, not a data component                                                   |
 | `UseSpriteAtlas`   | (relationship)                                                                                                            | 🚫     | Relationship, not a data component                                                   |
+| `FollowTarget`     | (relationship)                                                                                                            | 🚫     | Relationship, not a data component                                                   |
 | `LookAt`           | (relationship)                                                                                                            | 🚫     | Relationship, not a data component                                                   |
 
 ---
