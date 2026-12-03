@@ -136,6 +136,9 @@ world.observer<const KeyOverride>("KeyOverrideNameCheck")
   default-constructed, before `v` lands. `OnRemove` handles teardown.
 - **Tolerate component order.** Level JSON applies components alphabetically, so a sibling the observer reads may not
   exist yet; the sibling's own `OnSet` covers the late case.
+- **A term that must not trigger takes `.filter()`.** A plain `with<T>()` counts as read/write access in Flecs 4 C++,
+  so the observer also fires on a set of `T`, and a system with `detect_changes()` counts a change to `T`. Write
+  `.with<T>().filter()` for a term that only narrows the match (#99 teleported bodies this way).
 - **`modified<T>()` on an engine component fires its module's `OnSet`**, which may rebuild meshes or restart
   streaming. Mutate in place without it unless the rebuild is the point.
 
