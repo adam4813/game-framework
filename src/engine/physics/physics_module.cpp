@@ -43,6 +43,22 @@ CollisionLayer ParseCollisionLayer(const std::string& s, const CollisionLayer fa
 	return fallback;
 }
 
+// A `collision_mask` field: an array of layer names (`["default", "enemy"]`) or a raw bit mask. Absent keeps `fallback`.
+uint32_t ParseCollisionMask(const json& j, const uint32_t fallback) {
+	const auto it = j.find("collision_mask");
+	if (it == j.end()) return fallback;
+	if (it->is_number_unsigned()) return it->get<uint32_t>();
+	if (!it->is_array()) return fallback;
+	uint32_t mask = 0;
+	for (const auto& name : *it) {
+		const std::string s = name.is_string() ? name.get<std::string>() : std::string{};
+		for (const auto& [json_name, reflected, layer] : kCollisionLayerNames) {
+			if (s == json_name) mask |= LayerBit(layer);
+		}
+	}
+	return mask;
+}
+
 // Registers the level-loader factories for the physics components this module owns.
 void RegisterPhysicsLevelLoaders(const flecs::world& world) {
 	using core::JVec3;
@@ -59,6 +75,7 @@ void RegisterPhysicsLevelLoaders(const flecs::world& world) {
 		rb.use_gravity = j.value("use_gravity", rb.use_gravity);
 		rb.gravity_scale = j.value("gravity_scale", rb.gravity_scale);
 		rb.layer = ParseCollisionLayer(j.value("layer", std::string{}), rb.layer);
+		rb.collision_mask = ParseCollisionMask(j, rb.collision_mask);
 		e.set<RigidBody>(rb);
 	});
 	level::RegisterComponentLoader(world, "collision_shape", [](const flecs::entity e, const json& j) {
@@ -79,6 +96,7 @@ void RegisterPhysicsLevelLoaders(const flecs::world& world) {
 		body.stick_to_floor = j.value("stick_to_floor", body.stick_to_floor);
 		body.mass = j.value("mass", body.mass);
 		body.layer = ParseCollisionLayer(j.value("layer", std::string{}), body.layer);
+		body.collision_mask = ParseCollisionMask(j, body.collision_mask);
 		body.inner_body = j.value("inner_body", body.inner_body);
 		e.set<CharacterBody>(body);
 	});
@@ -149,6 +167,7 @@ PhysicsModule::PhysicsModule(const flecs::world& world) {
 		.member("stick_to_floor", &CharacterBody::stick_to_floor)
 		.member("mass", &CharacterBody::mass)
 		.member("layer", &CharacterBody::layer)
+		.member("collision_mask", &CharacterBody::collision_mask)
 		.member("inner_body", &CharacterBody::inner_body);
 	// CharacterState comes with every CharacterBody, so no observer has to add it mid-iteration.
 	world.component<CharacterBody>().add(flecs::With, world.component<CharacterState>());

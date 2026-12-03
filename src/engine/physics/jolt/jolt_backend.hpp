@@ -24,9 +24,17 @@ class ObjectVsBroadPhaseLayerFilter;
 class ObjectLayerPairFilter;
 class BodyID;
 class ContactListener;
+class CharacterContactListener;
 } // namespace JPH
 
 namespace engine::physics {
+
+/// What the contact listeners need to know about one body or character to apply the mask rule.
+struct CollisionFilter {
+	uint32_t layer_bit{0xFFFFFFFFU}; // LayerBit of the entity's CollisionLayer
+	uint32_t mask{0xFFFFFFFFU};
+};
+using CollisionFilterTable = std::unordered_map<flecs::entity_t, CollisionFilter>;
 
 class JoltDebugRendererAdapter;
 struct CharacterRecord; // defined in jolt_backend.cpp
@@ -179,6 +187,11 @@ private:
 	std::unique_ptr<JPH::ObjectLayerPairFilter> object_layer_pair_filter_;
 	std::unique_ptr<JPH::PhysicsSystem> physics_system_;
 	std::unique_ptr<JPH::ContactListener> contact_listener_;
+	std::unique_ptr<JPH::CharacterContactListener> character_listener_;
+
+	// Each rigid body's and character's layer and mask by entity (the Jolt user data), which the contact listeners read to
+	// apply the symmetric mask rule. Written outside the step; an entity with no entry collides with everything.
+	CollisionFilterTable collision_filters_;
 
 	// Built mesh shapes by resolved path, so entities sharing a model file share one shape. Cleared on Shutdown.
 	std::unique_ptr<MeshShapeCache> mesh_shape_cache_;

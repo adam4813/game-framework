@@ -231,6 +231,7 @@
     "TestCharacter": {
       "components": {
         "CharacterBody": {
+          "collision_mask": 4294967295,
           "inner_body": false,
           "layer": "Enemy",
           "mass": 60,

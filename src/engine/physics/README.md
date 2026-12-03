@@ -63,9 +63,9 @@ Setting `RigidBody` or `CollisionShape` again (from C++, a script or the REST AP
 
 - **Same values as last applied:** nothing happens. Repeated sets during a scene load are free.
 - **In place** (the body keeps its identity, position and velocity): `motion_type` among dynamic, kinematic and
-  static (a body created kinematic or dynamic can go static and back), `layer`, `friction`, `restitution`,
-  `linear_damping`, `angular_damping`, `use_gravity` / `gravity_scale`, `enable_ccd` and `mass` (inertia is
-  recomputed from the shape, as at creation). `collision_mask` is stored only, so it changes nothing yet.
+  static (a body created kinematic or dynamic can go static and back), `layer`, `collision_mask`, `friction`,
+  `restitution`, `linear_damping`, `angular_damping`, `use_gravity` / `gravity_scale`, `enable_ccd` and `mass`
+  (inertia is recomputed from the shape, as at creation).
 - **Recreated** at its current position, keeping its linear and angular velocity: any `CollisionShape` change, and a
   body created static becoming kinematic or dynamic (Jolt creates static bodies without the motion data that needs).
 - If the recreated body's shape can't be built (e.g. a mesh collider on a body set to dynamic), the error is logged
@@ -211,9 +211,26 @@ state beyond position and velocity.
 or `trigger` in level JSON (`"layer": "enemy"`). A rigid body defaults to `default`, a character to `player`.
 
 The backend encodes each Jolt object layer as (layer, moving bit), giving 10 object layers on the 2 broad-phase layers
-(non-moving and moving). **Contacts look only at the moving bit**, as before: layers don't change which bodies collide.
-Queries filter on the layer (`RaycastFilter::layer_mask`). `RigidBody.collision_mask` is stored only; nothing filters
-contacts on it yet.
+(non-moving and moving). Jolt's own pair filter looks only at the moving bit; the mask rule below sits on top of it.
+
+### Collision masks
+
+`RigidBody.collision_mask` and `CharacterBody.collision_mask` are `LayerBit` masks of the layers a body collides with.
+In level JSON, write an array of layer names (`"collision_mask": ["default", "obstacle"]`) or a raw integer. The default
+is every layer, so nothing changes until a mask is narrowed.
+
+- **Symmetric.** Two bodies collide only when each one's mask includes the other's layer. A body whose mask excludes
+  another's layer passes through it, and the other body isn't blocked by it either, whichever side holds the mask.
+- **Applies to** dynamic, kinematic and static bodies (a static floor with a narrowed mask lets bodies through), and to
+  characters: the `CharacterVirtual` contacts and its inner body use the character's layer and mask, so the same rule
+  decides whether a character is blocked by a body, a floor or another character.
+- **Mechanism.** The backend keeps each entity's layer and mask and rejects the contact in Jolt's contact validation
+  (bodies) and the character contact listener (characters). Broad-phase pairs aren't pruned by mask, so a heavily
+  masked body still costs a narrow-phase test against what it ignores.
+- **Updates.** A `RigidBody` mask change applies to the live body. A `CharacterBody` is read once, when the character
+  is created.
+- **Queries are separate.** Raycasts filter with `RaycastFilter::layer_mask` on the same `CollisionLayer` enum; they
+  don't read a body's `collision_mask`.
 
 ## Queries
 
