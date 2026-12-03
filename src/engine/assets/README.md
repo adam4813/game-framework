@@ -35,6 +35,11 @@ engine::assets::Release(world, engine::assets::AssetType::Texture, path);
 - **Deduplication** â€” the same `"<type>:<path>"` always resolves to a single platform handle.
 - **Reference counting** â€” `Acquire` / `RegisterAlias` increment; `Release` decrements and unloads through the platform
   when the count hits zero. Handles are never reused, so a freed slot stays a safe no-op.
+- **Failures are cached** — a path that fails to load is logged once and recorded in `AssetRegistry::failed`; later
+  `Acquire` calls return `-1` without calling the platform or logging. The record lasts for the registry's life unless
+  `ClearFailedAssets(world)` is called (hot reload, or a file added while running). `Get` and `Release` treat a failed
+  key as never loaded.
+- **One platform load per asset** — `Acquire` stores the handle from the first load; later `Acquire`/`Get` return it.
 - **Empty paths** return `-1` without touching the registry.
 
 ## Registered systems

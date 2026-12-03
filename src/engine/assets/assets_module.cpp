@@ -46,7 +46,8 @@ AssetModule::AssetModule(const flecs::world& world) {
 }
 
 // Acquire increments the reference count for a "<type>:<path>" key. On first acquire,
-// loads through the platform (which deduplicates by path). Returns the platform handle.
+// loads through the platform and remembers the handle; a failed load is remembered too, so later
+// Acquires of that key return -1 without retrying. Returns the platform handle.
 int Acquire(const flecs::world& world, const AssetType type, const std::string_view path) {
 	if (path.empty() || !world.has<AssetRegistry>()) {
 		return -1;
@@ -54,22 +55,30 @@ int Acquire(const flecs::world& world, const AssetType type, const std::string_v
 	auto& registry = world.get_mut<AssetRegistry>();
 	const std::string key = MakeKey(type, path);
 
-	// Increment refcount; if first acquire, load through platform
 	if (const auto it = registry.refCounts.find(key); it != registry.refCounts.end()) {
 		++it->second.refCount;
+		return it->second.handle;
 	}
-	else {
-		auto* platform = world.get<platform::PlatformRef>().ptr;
-		if (const int handle = PlatformLoad(platform, type, path); handle < 0) {
-			ecs::Log(world).warn("[AssetModule] Failed to load asset '{}'", path);
-			return -1;
-		}
-		registry.refCounts[key].refCount = 1;
+	if (registry.failed.contains(key)) {
+		return -1; // Already failed once: no retry, no repeated warning
 	}
 
-	// Return the handle from the platform (via a fresh load, which returns cached version)
+	// First acquire: load through the platform and remember the handle (or the failure)
 	auto* platform = world.get<platform::PlatformRef>().ptr;
-	return PlatformLoad(platform, type, path);
+	const int handle = PlatformLoad(platform, type, path);
+	if (handle < 0) {
+		ecs::Log(world).warn("[AssetModule] Failed to load asset '{}'", path);
+		registry.failed.insert(key);
+		return -1;
+	}
+	registry.refCounts[key] = {.refCount = 1, .handle = handle};
+	return handle;
+}
+
+void ClearFailedAssets(const flecs::world& world) {
+	if (world.has<AssetRegistry>()) {
+		world.get_mut<AssetRegistry>().failed.clear();
+	}
 }
 
 // Get the handle for an asset without affecting refcounts. Returns -1 if not loaded.
@@ -78,12 +87,8 @@ int Get(const flecs::world& world, const AssetType type, const std::string_view 
 		return -1;
 	}
 	const auto& registry = world.get<AssetRegistry>();
-	if (const std::string key = MakeKey(type, path); !registry.refCounts.contains(key)) {
-		return -1;
-	}
-	// The asset is loaded; fetch it from platform (dedup'd by backend)
-	auto* platform = world.get<platform::PlatformRef>().ptr;
-	return PlatformLoad(platform, type, path);
+	const auto it = registry.refCounts.find(MakeKey(type, path));
+	return it == registry.refCounts.end() ? -1 : it->second.handle;
 }
 
 // Release decrements the reference count. When it reaches zero, unloads the platform resource.
@@ -104,9 +109,7 @@ void Release(const flecs::world& world, const AssetType type, const std::string_
 
 	// Last reference released; unload through platform
 	auto* platform = world.get<platform::PlatformRef>().ptr;
-	if (const int handle = PlatformLoad(platform, type, path); handle >= 0) {
-		PlatformUnload(platform, type, handle);
-	}
+	PlatformUnload(platform, type, it->second.handle);
 	registry.refCounts.erase(it);
 }
 
