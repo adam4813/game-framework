@@ -57,12 +57,6 @@ std::vector<uint8_t> FillRuntimeTexture(const int step) {
 
 } // namespace
 
-void CubeScene::InitializePipeline(const flecs::world& world) {
-	pipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().build();
-	pausedPipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().without<ecs::Pausable>().build();
-	fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<scene::MenuScene>().build();
-}
-
 void CubeScene::Load(flecs::world& world) {
 	// Restore the debug-menu default each activation — Unload disables it, so without this it would
 	// stay off after the first Game→Title→Game round-trip.

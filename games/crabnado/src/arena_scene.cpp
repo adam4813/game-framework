@@ -152,12 +152,6 @@ std::string FormatStat(const float value) {
 
 } // namespace
 
-void ArenaScene::InitializePipeline(const flecs::world& world) {
-	pipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().build();
-	pausedPipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().without<ecs::Pausable>().build();
-	fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<scene::MenuScene>().build();
-}
-
 void ArenaScene::RegisterLoaders(const flecs::world& world) {
 	RegisterArena(world);
 }

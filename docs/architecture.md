@@ -199,11 +199,11 @@ The sigil, the path rule and a general resolver for other JSON (saves, configs) 
 ## The pause model
 
 Pausing is **data**, not a branch in every system. A system that advances the simulation carries the zero-size tag
-`engine::ecs::Pausable` (`src/engine/ecs/pausable.hpp`). A scene builds a second
-"paused" pipeline that filters those systems out:
+`engine::ecs::Pausable` (`src/engine/ecs/pausable.hpp`). A scene built with `.pausable = true` gets a second
+"paused" pipeline that filters those systems out (`SceneBase::BuildPipelines`, also the default):
 
 ```cpp
-pausedPipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().without<engine::ecs::Pausable>().build();
+BuildPipelines(world, {.excluded_tag = world.id<scene::MenuScene>(), .pausable = true});
 ```
 
 Pause also stops the whole fixed step: while `scene::Paused` is on the world no Tick runs, so FixedStep systems need no

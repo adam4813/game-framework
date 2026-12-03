@@ -18,8 +18,7 @@ constexpr float kPad = 16.0F;
 } // namespace
 
 void NoiseScene::InitializePipeline(const flecs::world& world) {
-	pipeline_ = ecs::FramePipeline(world).without<scene::GameScene>().build();
-	fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<scene::GameScene>().build();
+	BuildPipelines(world, {.excluded_tag = world.id<scene::GameScene>(), .pausable = false});
 }
 
 void NoiseScene::Load(flecs::world& world) {

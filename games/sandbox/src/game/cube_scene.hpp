@@ -17,7 +17,6 @@ public:
 	explicit CubeScene() = default;
 	~CubeScene() override = default;
 
-	void InitializePipeline(const flecs::world& world) override;
 	void Load(flecs::world& world) override;
 	void Tick(const flecs::world& world, float deltaTime) override;
 	void HandleInput(const flecs::world& world, const engine::input::InputState& input) override;

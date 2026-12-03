@@ -90,12 +90,6 @@ std::string_view PhaseName(const DayPhase p) {
 
 } // namespace
 
-void FarmWorldScene::InitializePipeline(const flecs::world& world) {
-	pipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().build();
-	pausedPipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().without<ecs::Pausable>().build();
-	fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<scene::MenuScene>().build();
-}
-
 void FarmWorldScene::Load(flecs::world& world) {
 	sceneRoot_ = world.entity("FarmWorldSceneRoot");
 	world.set<render::AmbientLight>({.color = {.r = 180, .g = 180, .b = 200, .a = 255}, .intensity = 0.5F});

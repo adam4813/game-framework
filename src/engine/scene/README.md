@@ -25,7 +25,7 @@ struct TitleScene {};  // identity tag, one per scene
 class Title : public engine::scene::SceneBase {
 public:
     void InitializePipeline(const flecs::world& world) override {
-        pipeline_ = engine::ecs::FramePipeline(world).without<engine::scene::GameScene>().build();
+        BuildPipelines(world, {.excluded_tag = world.id<engine::scene::GameScene>(), .pausable = false});
     }
     void Load(flecs::world& world) override { /* create the scene's entities */ }
     void Unload(flecs::world& world) override { /* destroy them */ }

@@ -22,19 +22,17 @@ public:
 
 	// Initializes and creates the scene's pipelines. Called when the scene component is added.
 	//
-	// A scene builds its Frame pipeline from ecs::FramePipeline, which already leaves out the FixedStep and FrameSample
-	// systems the fixed step runs, and its fixed-step pipeline from ecs::FixedStepPipeline, both with the same mode
-	// filter. A scene with Pausable systems also builds a paused Frame pipeline. Scene-specific systems should be a
-	// child of the scene root entity. A gameplay scene excludes the menu tag:
+	// The default is a gameplay scene: it excludes the MenuScene systems and is pausable (see BuildPipelines). A menu
+	// scene overrides it with one line:
 	//
-	//   pipeline_ = ecs::FramePipeline(world).without<MenuScene>().build();
-	//   pausedPipeline_ = ecs::FramePipeline(world).without<MenuScene>().without<ecs::Pausable>().build();
-	//   fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<MenuScene>().build();
-	virtual void InitializePipeline(const flecs::world& world) {
-		// Default: every system, in every mode.
-		pipeline_ = ecs::FramePipeline(world).build();
-		fixedStepPipeline_ = ecs::FixedStepPipeline(world).build();
-	}
+	//   void InitializePipeline(const flecs::world& world) override {
+	//       BuildPipelines(world, {.excluded_tag = world.id<GameScene>(), .pausable = false});
+	//   }
+	//
+	// A scene whose "paused" means something else overrides it and assigns pipeline_, pausedPipeline_ and
+	// fixedStepPipeline_ itself, from ecs::FramePipeline and ecs::FixedStepPipeline. Scene-specific systems should be a
+	// child of the scene root entity.
+	virtual void InitializePipeline(const flecs::world& world);
 
 	// Called once when the scene becomes active.
 	virtual void Load([[maybe_unused]] flecs::world& world) {}
@@ -72,6 +70,20 @@ public:
 	[[nodiscard]] flecs::entity GetFixedStepPipeline() const { return fixedStepPipeline_; }
 
 protected:
+	// The mode filter a scene's pipelines share.
+	struct PipelineOptions {
+		// The mode tag whose systems this scene leaves out: `world.id<MenuScene>()` for a gameplay scene,
+		// `world.id<GameScene>()` for a menu.
+		flecs::entity_t excluded_tag = 0;
+		// Whether the scene has Pausable systems, so it needs a paused Frame pipeline.
+		bool pausable = false;
+	};
+
+	// Builds every pipeline of a scene from one mode filter, so no pipeline can miss it: the Frame pipeline and the
+	// fixed-step pipeline both leave out `excluded_tag`, and, when `pausable`, the paused Frame pipeline also leaves
+	// out the Pausable systems. The fixed step has no paused variant, because pause stops the Ticks.
+	void BuildPipelines(const flecs::world& world, const PipelineOptions& options);
+
 	// Set by scene during InitializePipeline
 	flecs::entity pipeline_;
 
