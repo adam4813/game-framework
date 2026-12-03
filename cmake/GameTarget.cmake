@@ -2,7 +2,7 @@
 # the asset copy next to the binary, and the Emscripten link flags. Call right after add_executable.
 # Reads GAME_COMPILE_OPTS from the root CMakeLists.txt.
 #
-#   setup_game_target(<target> [ROOT_ASSETS <dir>...])
+#   setup_game_target(<target> [ROOT_ASSETS <dir>...] [SHELL_FILE <file>])
 #
 # A game's executable target takes its project() name, which can differ from the games/<folder> name
 # (games/signal-room declares project(signal_room)). CI's Build Games workflow reads the project() name to
@@ -12,8 +12,16 @@
 # has one) is layered over it, so both resolve under the same runtime asset directory. ROOT_ASSETS
 # limits the root copy to the listed top-level folders (e.g. `shaders config` for a game that
 # brings all its own content and needs only the engine's).
+#
+# WASM shell: the default page is the Framework's tools/wasm_shell.html (canvas-only, right-click menu
+# suppressed), resolved against this file so it works when the Framework is fetched into a game. SHELL_FILE
+# <file> replaces it with the game's own page (a relative path is taken from the game's source folder); keep
+# the `{{{ SCRIPT }}}` placeholder and a `#canvas` element in it.
 function(setup_game_target target)
-    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "" "ROOT_ASSETS")
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "SHELL_FILE" "ROOT_ASSETS")
+    # Framework tools/, found from this file rather than CMAKE_SOURCE_DIR (the game's root when fetched).
+    cmake_path(ABSOLUTE_PATH CMAKE_CURRENT_FUNCTION_LIST_DIR NORMALIZE OUTPUT_VARIABLE FRAMEWORK_CMAKE_DIR)
+    set(FRAMEWORK_TOOLS_DIR ${FRAMEWORK_CMAKE_DIR}/../tools)
 
     # Targets defined in the root project (tests/wasm_link) aren't Game Targets and skip the check.
     if (NOT PROJECT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR AND NOT target STREQUAL PROJECT_NAME)
@@ -73,7 +81,14 @@ function(setup_game_target target)
     set(INITIAL_MEMORY_BYTES 67108864)
     set(MAXIMUM_MEMORY_BYTES 134217728)
 
-    set(SHELL_FILE ${CMAKE_SOURCE_DIR}/tools/wasm_shell.html)
+    if (ARG_SHELL_FILE)
+        cmake_path(ABSOLUTE_PATH ARG_SHELL_FILE BASE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} NORMALIZE OUTPUT_VARIABLE SHELL_FILE)
+        if (NOT EXISTS ${SHELL_FILE})
+            message(FATAL_ERROR "setup_game_target(${target}): SHELL_FILE '${SHELL_FILE}' doesn't exist")
+        endif ()
+    else ()
+        set(SHELL_FILE ${FRAMEWORK_TOOLS_DIR}/wasm_shell.html)
+    endif ()
     set_target_properties(${target} PROPERTIES SUFFIX ".html" LINK_DEPENDS ${SHELL_FILE})
     target_link_options(${target} PRIVATE
         -sWASM=1
@@ -91,8 +106,8 @@ function(setup_game_target target)
         "SHELL:--shell-file ${SHELL_FILE}"
         -sSTACK_SIZE=512KB
         # SHELL: keeps each flag paired with its path; CMake would de-duplicate a bare repeated --pre-js.
-        "SHELL:--pre-js ${CMAKE_SOURCE_DIR}/tools/wasm_abort.js"
-        "SHELL:--pre-js ${CMAKE_SOURCE_DIR}/tools/wasm_audio_unlock.js"
+        "SHELL:--pre-js ${FRAMEWORK_TOOLS_DIR}/wasm_abort.js"
+        "SHELL:--pre-js ${FRAMEWORK_TOOLS_DIR}/wasm_audio_unlock.js"
         "$<$<CONFIG:Debug>:-sASSERTIONS -sSTACK_OVERFLOW_CHECK=2;-sGL_DEBUG=1>"
         "$<$<NOT:$<CONFIG:Debug>>:-O3;--closure 1>")
 
