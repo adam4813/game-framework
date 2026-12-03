@@ -167,6 +167,25 @@ TEST(CharacterReplay, SteppingOneCharacterLeavesTheRestOfTheWorldAlone) {
 	EXPECT_EQ(w.World().get<engine::fixed_step::FixedStepState>().tick, tick_before);
 }
 
+// The replayed walker runs into the other character where it stands now, and the other one doesn't move.
+TEST(CharacterReplay, AReplayedCharacterIsBlockedByAnotherCharacterWithoutMovingIt) {
+	const ReplayWorld w;
+	const auto walker = w.Walker();
+	const auto other = w.World().lookup("Other");
+	w.Backend().SetCharacterPosition(other.id(), {2.0F, 0.0F, 0.0F});
+	other.set<Transform>({.position = {2.0F, 0.0F, 0.0F}});
+	engine::physics::RestoreCharacter(walker, {0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 0.0F});
+	const glm::vec3 other_before = w.Backend().GetCharacterSyncResult(other.id()).position;
+
+	walker.set<CharacterMove>({.velocity = {5.0F, 0.0F, 0.0F}});
+	for (int i = 0; i < 90; ++i) {
+		engine::physics::StepCharacterTick(walker);
+	}
+
+	EXPECT_NEAR(walker.get<Transform>().position.x, 1.0F, 0.1F); // capsule centers one diameter apart
+	EXPECT_EQ(w.Backend().GetCharacterSyncResult(other.id()).position, other_before);
+}
+
 // A correction moves the character's inner body with it, so rays find the character where the replay left it.
 TEST(CharacterReplay, RaycastsHitAReplayedCharacterAtItsCorrectedPosition) {
 	const ReplayWorld w;

@@ -260,6 +260,23 @@ public:
 		return MasksAllowContact(filters_, character->GetUserData(), contact.mUserData);
 	}
 
+	// Another character's velocity doesn't carry this one: a character walking into a standing one stops, it doesn't
+	// shove it along (pushing is up to the game).
+	void OnCharacterContactAdded(
+		const JPH::CharacterVirtual*,
+		const JPH::CharacterContact&,
+		JPH::CharacterContactSettings& settings
+	) override {
+		settings.mCanPushCharacter = false;
+	}
+	void OnCharacterContactPersisted(
+		const JPH::CharacterVirtual*,
+		const JPH::CharacterContact&,
+		JPH::CharacterContactSettings& settings
+	) override {
+		settings.mCanPushCharacter = false;
+	}
+
 private:
 	const CollisionFilterTable& filters_;
 };
@@ -307,6 +324,7 @@ bool JoltBackend::Initialize() {
 	contact_listener_ = std::make_unique<ContactListenerImpl>(collision_filters_);
 	physics_system_->SetContactListener(contact_listener_.get());
 	character_listener_ = std::make_unique<CharacterListenerImpl>(collision_filters_);
+	character_vs_character_ = std::make_unique<JPH::CharacterVsCharacterCollisionSimple>();
 
 	spdlog::info("[Physics] Jolt initialized with {} threads", num_threads);
 	initialized_ = true;
@@ -323,6 +341,7 @@ void JoltBackend::Shutdown() {
 		body_interface.DestroyBody(bid);
 	}
 	entity_to_body_.clear();
+	DetachAllCharacters();
 	characters_.clear();
 	collision_filters_.clear();
 	mesh_shape_cache_->shapes.clear();
@@ -330,6 +349,7 @@ void JoltBackend::Shutdown() {
 	physics_system_.reset();
 	contact_listener_.reset();
 	character_listener_.reset();
+	character_vs_character_.reset();
 	object_layer_pair_filter_.reset();
 	object_vs_broad_phase_layer_filter_.reset();
 	broad_phase_layer_interface_.reset();
@@ -843,7 +863,7 @@ void JoltBackend::AddCharacter(
 		spdlog::error("[Physics] Entity '{}': a character_body needs a capsule collision_shape.", entity_name);
 		return;
 	}
-	characters_.erase(entity);
+	DetachCharacter(entity);
 
 	const JPH::ShapeRefC capsule = CreateShape(MakeShapeConfig(shape));
 	if (!capsule) {
@@ -878,12 +898,30 @@ void JoltBackend::AddCharacter(
 		physics_system_.get()
 	);
 	record->character->SetListener(character_listener_.get());
+	// Characters see each other through this set, as well as through any inner body. Removed before the character dies.
+	record->character->SetCharacterVsCharacterCollision(character_vs_character_.get());
+	character_vs_character_->Add(record->character);
 	collision_filters_[entity] = {.layer_bit = LayerBit(body.layer), .mask = body.collision_mask};
 	characters_[entity] = std::move(record);
 }
 
+void JoltBackend::DetachCharacter(const flecs::entity_t entity) {
+	const auto it = characters_.find(entity);
+	if (it == characters_.end()) return;
+	character_vs_character_->Remove(it->second->character);
+	it->second->character->SetCharacterVsCharacterCollision(nullptr);
+	characters_.erase(it);
+}
+
+void JoltBackend::DetachAllCharacters() {
+	for (const auto& record : characters_ | std::views::values) {
+		character_vs_character_->Remove(record->character);
+		record->character->SetCharacterVsCharacterCollision(nullptr);
+	}
+}
+
 void JoltBackend::RemoveCharacter(const flecs::entity_t entity) {
-	characters_.erase(entity);
+	DetachCharacter(entity);
 	collision_filters_.erase(entity);
 }
 
