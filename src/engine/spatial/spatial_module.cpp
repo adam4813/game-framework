@@ -82,6 +82,23 @@ void ComposeWorldTransform(const Transform& local, const WorldTransform* parent_
 	world_transform.rotation = glm::eulerAngles(glm::quat_cast(rotation_matrix));
 }
 
+namespace {
+
+// Sets `e`'s WorldTransform from its Transform composed with its parent's, then does the same for each
+// child that has a Transform, so the whole subtree is composed in parent-first order.
+void SeedWorldTransform(const flecs::entity e) {
+	const auto* local = e.try_get<Transform>();
+	if (local == nullptr) return;
+	const flecs::entity parent = e.parent();
+	const auto* parent_wt = parent ? parent.try_get<WorldTransform>() : nullptr;
+	WorldTransform world_transform;
+	ComposeWorldTransform(*local, parent_wt, world_transform);
+	e.set<WorldTransform>(world_transform);
+	e.children([](const flecs::entity child) { SeedWorldTransform(child); });
+}
+
+} // namespace
+
 SpatialModule::SpatialModule(const flecs::world& world) {
 	// Reflect components for debugging via the Flecs Explorer and scripting.
 	world.component<Transform>().member<glm::vec3>("position").member<glm::vec3>("rotation").member<glm::vec3>("scale");
@@ -105,7 +122,10 @@ SpatialModule::SpatialModule(const flecs::world& world) {
 	// === SYSTEM: Propagate Transform to WorldTransform ===
 	// Runs in PreStore (before rendering) to update WorldTransform from Transform for entities
 	// that have both. This allows input handlers and scripts to modify Transform, and the system
-	// handles cascading to WorldTransform.
+	// handles cascading to WorldTransform. Not Pausable: a non-Pausable mover (DialogTweenSystem, a cut-scene)
+	// writes Transform in place with no OnSet while the scene is paused, and its WorldTransform (and its
+	// children's) must still follow. Pausable systems move nothing while paused, so this only changes what
+	// the non-Pausable movers show.
 	// term_at(2) matches the *parent's* WorldTransform through a ChildOf cascade traversal.
 	// `cascade` walks the ChildOf relationship upward (so `parent_wt` resolves to the nearest
 	// ancestor's world transform) AND orders results breadth-first, so a parent is always processed
@@ -121,8 +141,7 @@ SpatialModule::SpatialModule(const flecs::world& world) {
 			.each([](const Transform& local, WorldTransform& world_transform, const WorldTransform* parent_wt) {
 				ComposeWorldTransform(local, parent_wt, world_transform);
 			})
-			.add<scene::GameScene>()
-			.add<ecs::Pausable>();
+			.add<scene::GameScene>();
 
 	// === OBSERVER: Seed WorldTransform whenever Transform is set ===
 	// OnSet, not OnAdd: outside a deferred merge (an undeferred scene Load, a script), set<Transform>
@@ -130,15 +149,12 @@ SpatialModule::SpatialModule(const flecs::world& world) {
 	// OnAdd seed would read the defaults and leave the entity at the origin. Rigid bodies are skipped
 	// by TransformPropagation, so this seed is their only Transform -> WorldTransform path: setting a
 	// rigid body's Transform teleports it (PhysicsSetBodyTransform reacts to the WorldTransform set).
+	// Children already in the hierarchy are re-seeded after their parent: a child whose Transform was set
+	// before its parent's (a deferred spawn runs commands as written) composed against no parent
+	// WorldTransform, so it would sit at its local offset until propagation runs.
 	std::ignore = world.observer<const Transform>("TransformSeedWorldTransform")
 					  .event(flecs::OnSet)
-					  .each([](const flecs::entity e, const Transform& local) {
-						  const flecs::entity parent = e.parent();
-						  const auto* parent_wt = parent ? parent.try_get<WorldTransform>() : nullptr;
-						  WorldTransform world_transform;
-						  ComposeWorldTransform(local, parent_wt, world_transform);
-						  e.set<WorldTransform>(world_transform);
-					  });
+					  .each([](const flecs::entity e, const Transform&) { SeedWorldTransform(e); });
 
 	ecs::Log(world).info("[SpatialModule] Registered spatial and transform systems with Flecs");
 }

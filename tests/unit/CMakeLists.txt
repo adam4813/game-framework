@@ -221,3 +221,9 @@ add_engine_test(input_raw_mouse_delta_test
 add_engine_test(ui_keyboard_capture_test
     ui_keyboard_capture_test.cpp
 )
+
+# A system-spawned entity and its children have composed WorldTransforms before PreStore, paused or not;
+# propagation keeps non-Pausable movers (DialogTween) visible while paused
+add_engine_test(transform_first_frame_test
+    transform_first_frame_test.cpp
+)
