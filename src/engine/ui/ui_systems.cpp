@@ -102,11 +102,12 @@ bool ElementInteractable(const flecs::entity entity, const glm::vec2 mouse, cons
 		   && (!modal_state.any_open || InsideOpenModal(entity));
 }
 
-// Play an element's audio::SoundEffect, if present (direct platform call). Shared by click
-// dispatch and the toggle/select controls so every interactive widget can click audibly.
+// Play an element's audio::SoundEffect, if present, now (through audio::PlaySound, so its play options and the
+// effects gain apply). Shared by click dispatch and the toggle/select controls so every interactive widget can click
+// audibly.
 void PlayElementSound(const flecs::entity entity) {
-	if (const auto* sfx = entity.try_get<audio::SoundEffect>(); sfx != nullptr && sfx->handle >= 0) {
-		entity.world().get<platform::PlatformRef>().ptr->PlaySound(sfx->handle);
+	if (const auto* sfx = entity.try_get<audio::SoundEffect>(); sfx != nullptr) {
+		audio::PlaySound(entity.world(), sfx->handle, {.min_gap = sfx->min_gap, .pitch_spread = sfx->pitch_spread});
 	}
 }
 

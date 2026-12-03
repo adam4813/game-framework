@@ -38,4 +38,12 @@ struct Music {
 	bool playing{false};
 };
 
+// Singleton: the master gain of each channel, 0..1, on top of each sound's own level. MusicPlayback plays a track at
+// `Music::volume * music_gain` every frame, so a change reaches a playing track at once; audio::PlaySound plays a
+// sound effect at `effects_gain`. The settings module writes it from the player's AudioSettings.
+struct AudioMix {
+	float music_gain{1.0F};
+	float effects_gain{1.0F};
+};
+
 } // namespace engine::audio
