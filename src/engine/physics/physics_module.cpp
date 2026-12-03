@@ -98,6 +98,7 @@ void RegisterPhysicsLevelLoaders(const flecs::world& world) {
 		body.layer = ParseCollisionLayer(j.value("layer", std::string{}), body.layer);
 		body.collision_mask = ParseCollisionMask(j, body.collision_mask);
 		body.inner_body = j.value("inner_body", body.inner_body);
+		body.push_strength = j.value("push_strength", body.push_strength);
 		e.set<CharacterBody>(body);
 	});
 	level::RegisterComponentLoader(world, "gravity", [](const flecs::entity e, const json& j) {
@@ -168,7 +169,8 @@ PhysicsModule::PhysicsModule(const flecs::world& world) {
 		.member("mass", &CharacterBody::mass)
 		.member("layer", &CharacterBody::layer)
 		.member("collision_mask", &CharacterBody::collision_mask)
-		.member("inner_body", &CharacterBody::inner_body);
+		.member("inner_body", &CharacterBody::inner_body)
+		.member("push_strength", &CharacterBody::push_strength);
 	// CharacterState comes with every CharacterBody, so no observer has to add it mid-iteration.
 	world.component<CharacterBody>().add(flecs::With, world.component<CharacterState>());
 	world.component<CharacterMove>()

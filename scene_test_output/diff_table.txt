@@ -81,6 +81,7 @@
 | TestCharacter#CharacterBody.layer               | Enemy                   | Enemy                   | Enemy                   | [MATCH]     |
 | TestCharacter#CharacterBody.mass                | 60                      | 60                      | 60                      | [MATCH]     |
 | TestCharacter#CharacterBody.max_slope_deg       | 40                      | 40                      | 40                      | [MATCH]     |
+| TestCharacter#CharacterBody.push_strength       | 0                       | 0                       | 0                       | [MATCH]     |
 | TestCharacter#CharacterBody.step_height         | 0.300000                | 0.300000                | 0.300000                | [MATCH]     |
 | TestCharacter#CharacterBody.stick_to_floor      | 0.400000                | 0.400000                | 0.400000                | [MATCH]     |
 | TestCharacter#CollisionShape.mesh_path          |                         |                         |                         | [MATCH]     |

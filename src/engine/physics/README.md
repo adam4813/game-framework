@@ -135,7 +135,7 @@ not a rigid body: pairing it with a `rigid_body`, or with a non-capsule shape, l
 
 | Component | Role |
 |---|---|
-| `CharacterBody` | Authored: max slope (degrees), step height, stick-to-floor distance, mass (defaults are Jolt's), `layer` (default `player`) and `inner_body` (default `true`). |
+| `CharacterBody` | Authored: max slope (degrees), step height, stick-to-floor distance, mass (defaults are Jolt's), `layer` (default `player`), `inner_body` (default `true`) and `push_strength` (newtons, default 0: no pushing, see **Pushing bodies**). |
 | `CharacterMove` | Runtime input. The game writes `velocity` each frame; only the part perpendicular to up is used, except under zero gravity, where all of it is (free movement). `jump_speed` (m/s along up) is a one-shot jump request, see **Jump**. Absent means zero. |
 | `Gravity` | Authored. The one acceleration an entity feels; up is `-normalize(acceleration)`, or world Y when it's zero. Absent means `PhysicsWorldConfig.gravity`. Only characters read it. |
 | `CharacterState` | Runtime, added with `CharacterBody`: `grounded`, `ground_entity`, `ground_normal`, `velocity`. |
@@ -198,8 +198,8 @@ which is only safe while no other thread is in the backend.
 **Character-vs-character:** every character is registered with the backend's `CharacterVsCharacterCollisionSimple` set
 (and removed from it when its `CharacterBody` or `CollisionShape` goes), so characters block each other with or without
 an `inner_body`. The `collision_mask` rule applies to these contacts too. A character's velocity doesn't carry another
-one: walking into a standing character stops you, it doesn't shove it (pushing is up to the game). Characters pushing
-dynamic bodies is separate.
+one: walking into a standing character stops you, it doesn't shove it (pushing is up to the game). Pushing
+dynamic bodies is separate (see Pushing bodies).
 
 - **Replay limit:** `StepCharacterTick` steps one character and treats every other character as fixed at its current
   state (it neither moves them nor restores them). A game that predicts one character against interpolated others
@@ -219,7 +219,18 @@ Set `"inner_body": false` to let rays and other characters pass through a charac
 when the character is created (it has both `CharacterBody` and its `CollisionShape`), so changing `layer` or
 `inner_body` afterwards does nothing.
 
-Out of scope: a character pushing or being pushed by dynamic bodies, and saving or restoring `CharacterVirtual`
+**Pushing bodies:** a character walking into a dynamic `RigidBody` pushes it when `CharacterBody.push_strength` is
+above 0 (newtons, the most force it shoves with; Jolt's `CharacterVirtual` contact handling gives the body an impulse
+of at most `push_strength * dt` per step, so a heavy body barely moves under a weak character). The default 0 pushes
+nothing: dynamic bodies are obstacles, as before. Only dynamic bodies are pushed; static and kinematic ones, and
+other characters, aren't. Read once, when the character is created.
+
+- **Replay limit:** pushing changes other bodies' state, which replay doesn't restore. `StepCharacterTick` applies no
+  pushes: a replayed character is blocked by a body where it stands now, but doesn't move it. The Tick's own
+  `PhysicsStep` pushes as usual, so a game replaying a character over a body it pushed sees the character blocked at
+  the pushed body's current position.
+
+Out of scope: a character being pushed by dynamic bodies, and saving or restoring `CharacterVirtual`
 state beyond position and velocity.
 
 ## Collision layers

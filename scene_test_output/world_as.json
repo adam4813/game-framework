@@ -224,6 +224,7 @@
           "layer": "Enemy",
           "mass": 60,
           "max_slope_deg": 40,
+          "push_strength": 0,
           "step_height": 0.3000000119,
           "stick_to_floor": 0.400000006
         },

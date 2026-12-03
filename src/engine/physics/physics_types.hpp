@@ -138,6 +138,9 @@ struct CharacterStepInput {
 	glm::vec3 gravity{0.0F, -9.81F, 0.0F};
 	/// Speed along up to leave the ground at; applies only when grounded (and not in free movement), else ignored.
 	float jump_speed{0.0F};
+	/// Whether the character may push dynamic bodies this step (up to its `CharacterBody::push_strength`). Replay
+	/// clears it: a replayed step moves only the character.
+	bool push_bodies{true};
 };
 
 // A character's state after stepping. `position` is the entity position (the capsule center minus the shape

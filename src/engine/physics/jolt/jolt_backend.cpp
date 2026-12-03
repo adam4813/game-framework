@@ -877,6 +877,7 @@ void JoltBackend::AddCharacter(
 	settings.mUp = up;
 	settings.mMaxSlopeAngle = glm::radians(body.max_slope_deg);
 	settings.mMass = body.mass;
+	settings.mMaxStrength = body.push_strength;
 	// Only contacts below the capsule's bottom hemisphere count as support (Jolt's character sample does the same).
 	settings.mSupportingVolume = JPH::Plane(up, -shape.capsule_radius);
 	if (body.inner_body) {
@@ -989,6 +990,10 @@ void JoltBackend::StepCharacter(const flecs::entity_t entity, const float delta_
 		}
 		character.SetLinearVelocity(planar + up * kept_vertical + gravity * delta_time);
 	}
+
+	// The strength caps the impulse a contact gives a body, so zero makes bodies obstacles. A replayed step must not
+	// move bodies (it can't undo it), so it runs at zero and the configured strength comes back after.
+	character.SetMaxStrength(input.push_bodies ? record.settings.push_strength : 0.0F);
 
 	JPH::CharacterVirtual::ExtendedUpdateSettings update_settings;
 	// Sticking to the floor would pull a freely moving character back down as it lifts off.
