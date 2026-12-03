@@ -33,6 +33,8 @@
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Character/CharacterVirtual.h>
 #include <Jolt/Physics/Collision/RayCast.h>
+#include <Jolt/Physics/Collision/ShapeCast.h>
+#include <Jolt/Physics/Collision/CollideShape.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Body/BodyLock.h>
@@ -1107,7 +1109,7 @@ std::vector<CollisionInfo> JoltBackend::TakeCollisionEvents() {
 bool JoltBackend::RejectQueryWhileStepping() const {
 	if (!stepping_) return false;
 	spdlog::error(
-		"[Physics] A raycast was made while the physics world steps; it hits nothing. Query outside PhysicsStep."
+		"[Physics] A physics query was made while the physics world steps; it hits nothing. Query outside PhysicsStep."
 	);
 	return true;
 }
@@ -1182,6 +1184,112 @@ std::vector<RaycastResult> JoltBackend::RaycastAll(const Ray& ray, const Raycast
 	}
 	DebugRecordRay(ray, results);
 	return results;
+}
+
+namespace {
+// The Jolt shape for a shape cast or overlap: a sphere, an upright capsule or a box. A box's convex radius shrinks to
+// fit a thin box (Jolt refuses one thinner than its radius). Null for any other type.
+JPH::ShapeRefC MakeQueryShape(const ShapeConfig& cfg) {
+	switch (cfg.type) {
+	case ShapeType::Sphere: return new JPH::SphereShape(cfg.sphere_radius);
+	case ShapeType::Capsule: return new JPH::CapsuleShape(cfg.capsule_height * 0.5F, cfg.capsule_radius);
+	case ShapeType::Box:
+	{
+		const glm::vec3& half = cfg.box_half_extents;
+		const float convex_radius = std::min({JPH::cDefaultConvexRadius, half.x, half.y, half.z});
+		return new JPH::BoxShape(ToJolt(half), convex_radius);
+	}
+	default: return nullptr;
+	}
+}
+
+flecs::entity_t BodyEntity(const JPH::PhysicsSystem& system, const JPH::BodyID id) {
+	return system.GetBodyInterface().GetUserData(id);
+}
+} // namespace
+
+std::optional<RaycastResult>
+JoltBackend::CastShape(const ShapeConfig& shape, const Ray& ray, const RaycastFilter& filter) const {
+	if (!physics_system_ || RejectQueryWhileStepping()) return std::nullopt;
+	const float length = glm::length(ray.direction);
+	if (length < kMinRayDirectionLength || ray.max_distance <= 0.0F) return std::nullopt;
+	const JPH::ShapeRefC query_shape = MakeQueryShape(shape);
+	if (query_shape == nullptr) return std::nullopt;
+
+	const glm::vec3 direction = ray.direction / length;
+	const JPH::RShapeCast cast(
+		query_shape,
+		JPH::Vec3::sOne(),
+		JPH::RMat44::sTranslation(ToJolt(ray.origin)),
+		ToJolt(direction * ray.max_distance)
+	);
+	JPH::ShapeCastSettings settings;
+	// Report a cast that starts touching a body (fraction 0), as a ray starting inside a shape does, with the deepest
+	// point so the normal says which way is out.
+	settings.mBackFaceModeConvex = JPH::EBackFaceMode::CollideWithBackFaces;
+	settings.mReturnDeepestPoint = true;
+
+	const LayerMaskFilter layer_filter(filter.layer_mask);
+	const IgnoreEntitiesFilter body_filter(filter.ignore);
+	JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> collector;
+	physics_system_->GetNarrowPhaseQuery()
+		.CastShape(cast, settings, JPH::RVec3::sZero(), collector, {}, layer_filter, body_filter);
+	if (!collector.HadHit()) return std::nullopt;
+
+	// The penetration axis points from the cast shape into the body, so the body's surface normal is its opposite.
+	const JPH::ShapeCastResult& hit = collector.mHit;
+	const bool has_axis = hit.mPenetrationAxis.LengthSq() > kMinRayDirectionLength * kMinRayDirectionLength;
+	return RaycastResult{
+		.entity = BodyEntity(*physics_system_, hit.mBodyID2),
+		.hit_point = FromJolt(hit.mContactPointOn2),
+		.normal = has_axis ? FromJolt(-hit.mPenetrationAxis.Normalized()) : -direction,
+		.distance = hit.mFraction * ray.max_distance
+	};
+}
+
+std::vector<flecs::entity_t> JoltBackend::Overlap(
+	const ShapeConfig& shape,
+	const glm::vec3 center,
+	const glm::quat& rotation,
+	const RaycastFilter& filter
+) const {
+	if (!physics_system_ || RejectQueryWhileStepping()) return {};
+	const JPH::ShapeRefC query_shape = MakeQueryShape(shape);
+	if (query_shape == nullptr) return {};
+
+	const JPH::RMat44 transform = JPH::RMat44::sRotationTranslation(
+		JPH::Quat(rotation.x, rotation.y, rotation.z, rotation.w).Normalized(),
+		ToJolt(center)
+	);
+	JPH::CollideShapeSettings settings;
+	// A shape inside a closed mesh, or behind one of its triangles, still touches it.
+	settings.mBackFaceMode = JPH::EBackFaceMode::CollideWithBackFaces;
+
+	const LayerMaskFilter layer_filter(filter.layer_mask);
+	const IgnoreEntitiesFilter body_filter(filter.ignore);
+	JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> collector;
+	physics_system_->GetNarrowPhaseQuery().CollideShape(
+		query_shape,
+		JPH::Vec3::sOne(),
+		transform,
+		settings,
+		JPH::RVec3::sZero(),
+		collector,
+		{},
+		layer_filter,
+		body_filter
+	);
+
+	// Jolt reports a hit per sub-shape (each triangle of a mesh, each child of a compound); keep one per entity.
+	std::vector<flecs::entity_t> entities;
+	entities.reserve(collector.mHits.size());
+	for (const JPH::CollideShapeResult& hit : collector.mHits) {
+		entities.push_back(BodyEntity(*physics_system_, hit.mBodyID2));
+	}
+	std::ranges::sort(entities);
+	const auto duplicates = std::ranges::unique(entities);
+	entities.erase(duplicates.begin(), duplicates.end());
+	return entities;
 }
 
 void JoltBackend::DebugRecordRay(

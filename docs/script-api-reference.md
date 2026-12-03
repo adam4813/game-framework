@@ -103,12 +103,17 @@ REST API. `CharacterMove.velocity` is the field a script writes each frame to wa
 `1 << Layer_*` bits; `CharacterBody.inner_body` is a
 `bool`.
 
-### Raycasts (`physics_script_bindings.cpp`)
+### Raycasts, shape casts and overlaps (`physics_script_bindings.cpp`)
 
 | Global | Returns | Description |
 |---|---|---|
 | `Raycast(const vec3 &in origin, const vec3 &in direction, float max_distance, const RaycastFilter &in filter)` | `RaycastHit` | The closest hit; `hit` is `false` on a miss. |
 | `RaycastAll(const vec3 &in origin, const vec3 &in direction, float max_distance, const RaycastFilter &in filter)` | `array<RaycastHit>@` | Every hit, one per body, sorted by distance; empty on a miss. |
+| `SphereCast(const vec3 &in origin, const vec3 &in direction, float max_distance, float radius, const RaycastFilter &in filter)` | `RaycastHit` | The first body a sphere swept along the ray touches. `distance` is how far its center traveled, `point` the contact point. |
+| `CapsuleCast(const vec3 &in origin, const vec3 &in direction, float max_distance, float radius, float height, const RaycastFilter &in filter)` | `RaycastHit` | As `SphereCast`, for an upright capsule (axis along world Y); `height` is its cylinder part, as `CollisionShape.capsule_height`. |
+| `OverlapSphere(const vec3 &in center, float radius, const RaycastFilter &in filter)` | `array<Entity>@` | Every entity whose body touches the sphere, once each, sorted by entity id. |
+| `OverlapCapsule(const vec3 &in center, float radius, float height, const RaycastFilter &in filter)` | `array<Entity>@` | As `OverlapSphere`, for an upright capsule. |
+| `OverlapBox(const vec3 &in center, const vec3 &in half_extents, const RaycastFilter &in filter)` | `array<Entity>@` | As `OverlapSphere`, for an axis-aligned box (C++ can turn it). |
 
 | Value type | Fields |
 |---|---|
@@ -117,7 +122,8 @@ REST API. `CharacterMove.velocity` is the field a script writes each frame to wa
 
 `direction` need not be normalized; a zero direction or `max_distance <= 0` hits nothing. On a miss, `entity` is the
 null Entity (`GetName()` returns `""`). Nothing is ignored implicitly: set `ignore` to the host to cast from inside its
-own body. The queries see the bodies as of the last finished Tick. See `src/engine/physics/README.md`, "Queries".
+own body. A shape that starts touching a body hits it at distance 0; a size `<= 0` hits and overlaps nothing. The
+queries see the bodies as of the last finished Tick. See `src/engine/physics/README.md`, "Queries".
 
 ```angelscript
 RaycastFilter filter;
@@ -128,6 +134,10 @@ if (hit.hit) { Print("aiming at " + hit.entity.GetName()); }
 
 RaycastHit[]@ hits = RaycastAll(eye, forward, 50.0f, RaycastFilter());
 for (uint i = 0; i < hits.length(); ++i) { Print(hits[i].entity.GetName()); }
+
+// Will a 0.4 m ball fit through? What does a blast of radius 3 reach?
+RaycastHit blocked = SphereCast(eye, forward, 10.0f, 0.4f, filter);
+Entity[]@ caught = OverlapSphere(blast_center, 3.0f, filter);
 ```
 
 ### Layer constants

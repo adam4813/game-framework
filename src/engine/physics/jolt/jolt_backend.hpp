@@ -169,6 +169,20 @@ public:
 	/// Every hit, one per body, sorted by distance; see `engine::physics::RaycastAll`.
 	[[nodiscard]] std::vector<RaycastResult> RaycastAll(const Ray& ray, const RaycastFilter& filter = {}) const;
 
+	/// The first body `shape` (a sphere, capsule or box with sizes > 0) touches, swept along `ray`; see
+	/// `engine::physics::SphereCast` for the contract.
+	[[nodiscard]] std::optional<RaycastResult>
+	CastShape(const ShapeConfig& shape, const Ray& ray, const RaycastFilter& filter = {}) const;
+
+	/// Every entity `shape` (a sphere, capsule or box with sizes > 0) placed at `center`, turned by `rotation`, touches,
+	/// sorted by entity id; see `engine::physics::OverlapSphere`.
+	[[nodiscard]] std::vector<flecs::entity_t> Overlap(
+		const ShapeConfig& shape,
+		glm::vec3 center,
+		const glm::quat& rotation,
+		const RaycastFilter& filter = {}
+	) const;
+
 	/// Check if initialized
 	[[nodiscard]] bool IsInitialized() const { return initialized_; }
 
