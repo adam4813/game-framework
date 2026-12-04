@@ -32,10 +32,6 @@ void RegisterGridMovementLoaders(const flecs::world& world);
 /// Register the two grid-movement systems (input → initiate move, and smooth interpolation toward
 /// the target tile) as children of `sceneRoot` so they are torn down with the scene. `tilemapEntity`
 /// supplies the Tilemap + TileSet used for walkability checks.
-void RegisterGridMovementSystems(
-	const flecs::world& world,
-	flecs::entity sceneRoot,
-	flecs::entity tilemapEntity
-);
+void RegisterGridMovementSystems(const flecs::world& world, flecs::entity sceneRoot, flecs::entity tilemapEntity);
 
 } // namespace engine::tilemap

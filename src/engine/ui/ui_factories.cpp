@@ -33,7 +33,9 @@ flecs::entity CreatePanel(const flecs::world& world, const core::Rect rect, cons
 
 flecs::entity CreateLabel(const flecs::world& world, const core::Rect rect, std::string text, const float font_size) {
 	const core::Rgba color = ecs::HasSingleton<UIConfig>(world) ? world.get<UIConfig>().label_color : Label{}.color;
-	return world.entity().set<UIRect>({rect}).set<Label>({.text = std::move(text), .font_size = font_size, .color = color});
+	return world.entity().set<UIRect>({rect}).set<Label>(
+		{.text = std::move(text), .font_size = font_size, .color = color}
+	);
 }
 
 flecs::entity CreateButton(

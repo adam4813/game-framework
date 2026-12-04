@@ -154,7 +154,7 @@ Flecs code. Decisions with history behind them are in `docs/adr/`.
 ## Code style
 
 Formatting (tabs, braces, line length) is `.clang-format` and `.editorconfig`; run the formatter rather than reviewing
-it by eye.
+it by eye. The "Verify before calling work done" list in `AGENTS.md` has the changed-lines check and its fix.
 
 - **C++23 is welcome**: `std::expected`, `std::erase_if`, ranges, structured bindings, designated initializers.
 - **Names**: `snake_case` files, `PascalCase` types/functions/methods, `camelCase` locals and fields; constants

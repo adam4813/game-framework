@@ -2,6 +2,7 @@
 
 #include <flecs.h>
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include "core_types.hpp"
 #include "engine/ecs/ecs.hpp"
@@ -22,6 +23,8 @@ CoreModule::CoreModule(const flecs::world& world) {
 	world.component<glm::vec2>("vec2").member<float>("x").member<float>("y");
 	world.component<glm::vec3>("vec3").member<float>("x").member<float>("y").member<float>("z");
 	world.component<glm::vec4>("vec4").member<float>("x").member<float>("y").member<float>("z").member<float>("w");
+	// glm::quat stores x, y, z, w in memory (w last), the order reflected here.
+	world.component<glm::quat>("quat").member<float>("x").member<float>("y").member<float>("z").member<float>("w");
 	world.component<Rgba>()
 		.member<std::uint8_t>("r")
 		.member<std::uint8_t>("g")
@@ -31,6 +34,7 @@ CoreModule::CoreModule(const flecs::world& world) {
 	scripting::RegisterValueTypeForScripts(world, world.component<glm::vec2>("vec2"));
 	scripting::RegisterValueTypeForScripts(world, world.component<glm::vec3>("vec3"));
 	scripting::RegisterValueTypeForScripts(world, world.component<glm::vec4>("vec4"));
+	scripting::RegisterValueTypeForScripts(world, world.component<glm::quat>("quat"));
 	scripting::RegisterValueTypeForScripts(world, world.component<Rgba>());
 
 	scripting::RegisterObjectConstructorForScripts(

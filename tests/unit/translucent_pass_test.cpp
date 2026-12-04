@@ -103,7 +103,10 @@ struct RenderWorld {
 		auto recording = std::make_unique<RecordingPlatform>();
 		platform = recording.get();
 		ctx = std::make_unique<engine::EngineContext>(std::move(recording));
-		World().entity("Camera").set<engine::spatial::Transform>({.position = {0, 0, 10}}).set<engine::render::Camera>({});
+		World()
+			.entity("Camera")
+			.set<engine::spatial::Transform>({.position = {0, 0, 10}})
+			.set<engine::render::Camera>({});
 	}
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }

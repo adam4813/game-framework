@@ -149,12 +149,7 @@ struct UIDrawList {
 
 	void PushCircle(const glm::vec2 center, const float radius, const core::Rgba color) {
 		commands.push_back(
-			{.kind = UIDrawKind::Circle,
-			 .color = color,
-			 .p0 = center,
-			 .radius = radius,
-			 .layer = layer,
-			 .seq = seq++}
+			{.kind = UIDrawKind::Circle, .color = color, .p0 = center, .radius = radius, .layer = layer, .seq = seq++}
 		);
 	}
 

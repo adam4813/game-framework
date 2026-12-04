@@ -61,8 +61,8 @@ struct Panel {
 	core::Rgba color{core::colors::Panel};
 	core::Rgba border_color{core::colors::Border};
 	float border_thickness{2.0F};
-	float roundness{0.0F}; // 0 = square corners; >0 = rounded (fraction of the shorter side)
-	int texture{-1};       // optional texture handle (from platform LoadTexture); -1 = solid color fill
+	float roundness{0.0F};  // 0 = square corners; >0 = rounded (fraction of the shorter side)
+	int texture{-1};        // optional texture handle (from platform LoadTexture); -1 = solid color fill
 	NineSlice nine_slice{}; // optional insets: draw `texture` as a nine-slice instead of tiling it
 };
 
@@ -171,7 +171,7 @@ struct Button {
 	core::Rgba text_color{core::colors::Text};
 	float roundness{0.25F};
 	float border_thickness{2.0F};
-	int texture{-1}; // optional background texture handle (from LoadTexture); -1 = solid color fill
+	int texture{-1};        // optional background texture handle (from LoadTexture); -1 = solid color fill
 	NineSlice nine_slice{}; // optional insets: draw `texture` as a nine-slice instead of tiling it
 	// Optional icon: an Image's texture, fit, source rect and tint, drawn by the same path as Image. A
 	// texture of -1 means no icon and the button draws exactly as before.

@@ -114,14 +114,15 @@
           }
         },
         "WorldTransform": {
+          "orientation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
           "position": {
             "x": 0,
             "y": 3,
-            "z": 0
-          },
-          "rotation": {
-            "x": 0,
-            "y": 0,
             "z": 0
           },
           "scale": {
@@ -186,15 +187,16 @@
           }
         },
         "WorldTransform": {
+          "orientation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
           "position": {
             "x": 0,
             "y": 5,
             "z": 5
-          },
-          "rotation": {
-            "x": 0,
-            "y": 0,
-            "z": 0
           },
           "scale": {
             "x": 1,
@@ -230,13 +232,14 @@
           }
         },
         "WorldTransform": {
-          "position": {
-            "x": 5,
+          "orientation": {
+            "w": 1,
+            "x": 0,
             "y": 0,
             "z": 0
           },
-          "rotation": {
-            "x": 0,
+          "position": {
+            "x": 5,
             "y": 0,
             "z": 0
           },
@@ -310,13 +313,14 @@
           }
         },
         "WorldTransform": {
-          "position": {
-            "x": 4,
+          "orientation": {
+            "w": 1,
+            "x": 0,
             "y": 0,
             "z": 0
           },
-          "rotation": {
-            "x": 0,
+          "position": {
+            "x": 4,
             "y": 0,
             "z": 0
           },
@@ -426,14 +430,15 @@
           }
         },
         "WorldTransform": {
+          "orientation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
           "position": {
             "x": 0,
             "y": 10,
-            "z": 0
-          },
-          "rotation": {
-            "x": 0,
-            "y": 0,
             "z": 0
           },
           "scale": {
@@ -533,15 +538,16 @@
           }
         },
         "WorldTransform": {
+          "orientation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
           "position": {
             "x": 0,
             "y": 0,
             "z": 5
-          },
-          "rotation": {
-            "x": 0,
-            "y": 0,
-            "z": 0
           },
           "scale": {
             "x": 1,
@@ -620,15 +626,16 @@
           }
         },
         "WorldTransform": {
+          "orientation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
           "position": {
             "x": 2,
             "y": 4,
             "z": -1
-          },
-          "rotation": {
-            "x": 0,
-            "y": 0,
-            "z": 0
           },
           "scale": {
             "x": 1,
@@ -666,13 +673,14 @@
           }
         },
         "WorldTransform": {
-          "position": {
-            "x": 3,
+          "orientation": {
+            "w": 1,
+            "x": 0,
             "y": 0,
             "z": 0
           },
-          "rotation": {
-            "x": 0,
+          "position": {
+            "x": 3,
             "y": 0,
             "z": 0
           },
@@ -715,13 +723,14 @@
           }
         },
         "WorldTransform": {
-          "position": {
-            "x": -3,
+          "orientation": {
+            "w": 1,
+            "x": 0,
             "y": 0,
             "z": 0
           },
-          "rotation": {
-            "x": 0,
+          "position": {
+            "x": -3,
             "y": 0,
             "z": 0
           },
@@ -758,14 +767,15 @@
           }
         },
         "WorldTransform": {
+          "orientation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
           "position": {
             "x": -2.5,
             "y": 0.5,
-            "z": 0
-          },
-          "rotation": {
-            "x": 0,
-            "y": 0,
             "z": 0
           },
           "scale": {
@@ -810,13 +820,14 @@
           }
         },
         "WorldTransform": {
-          "position": {
-            "x": 7,
+          "orientation": {
+            "w": 1,
+            "x": 0,
             "y": 0,
             "z": 0
           },
-          "rotation": {
-            "x": 0,
+          "position": {
+            "x": 7,
             "y": 0,
             "z": 0
           },
@@ -857,12 +868,13 @@
           }
         },
         "WorldTransform": {
-          "position": {
+          "orientation": {
+            "w": 1,
             "x": 0,
             "y": 0,
             "z": 0
           },
-          "rotation": {
+          "position": {
             "x": 0,
             "y": 0,
             "z": 0
@@ -1653,15 +1665,16 @@
           }
         },
         "WorldTransform": {
+          "orientation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
           "position": {
             "x": 0,
             "y": 0,
             "z": -3
-          },
-          "rotation": {
-            "x": 0,
-            "y": 0,
-            "z": 0
           },
           "scale": {
             "x": 1,

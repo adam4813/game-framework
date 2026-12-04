@@ -95,7 +95,9 @@ void ImGuiDebugUi::TextColored(const core::Rgba color, const std::string_view te
 	ImGui::PopStyleColor();
 }
 
-bool ImGuiDebugUi::Button(const std::string_view label) { return frameActive_ && ImGui::Button(NulTerminated(label).c_str()); }
+bool ImGuiDebugUi::Button(const std::string_view label) {
+	return frameActive_ && ImGui::Button(NulTerminated(label).c_str());
+}
 
 bool ImGuiDebugUi::Checkbox(const std::string_view label, bool& value) {
 	return frameActive_ && ImGui::Checkbox(NulTerminated(label).c_str(), &value);

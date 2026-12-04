@@ -2,6 +2,7 @@
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 namespace engine::spatial {
@@ -13,28 +14,31 @@ struct Transform {
 	glm::vec3 scale{1.0F};
 };
 
-// WorldTransform component: world-space position, rotation, and scale.
+// Orientation for Euler angles (radians) applied in the order `Transform` composes them: X, then Y, then Z about world
+// axes, so the matrix is `Rz * Ry * Rx`.
+[[nodiscard]] inline glm::quat EulerToQuat(const glm::vec3& euler) {
+	const glm::quat qx = glm::angleAxis(euler.x, glm::vec3(1, 0, 0));
+	const glm::quat qy = glm::angleAxis(euler.y, glm::vec3(0, 1, 0));
+	const glm::quat qz = glm::angleAxis(euler.z, glm::vec3(0, 0, 1));
+	return qz * qy * qx;
+}
+
+// WorldTransform component: world-space position, orientation (quaternion), and scale, plus the composed matrix.
 //
-// TODO(perf/design): consider replacing `rotation` (Euler vec3) with an `orientation` quaternion.
-// Physics (Jolt) and matrix extraction (glm::quat_cast) both produce quaternions directly, so an
-// orientation quat would remove the eulerAngles() conversions in the parented-extraction and
-// physics-sync paths and avoid gimbal ambiguity. Note the tradeoff: the TransformPropagation root
-// fast-path currently copies the authored Euler `rotation` for free; a quat would add a per-entity
-// euler->quat conversion there, so weigh the parented/physics win against the root-path cost. Touch
-// points: this struct + ComputeMatrix, spatial_module reflection/seed/propagation, jolt_module sync.
+// `Transform` stays Euler on disk and in scripts; the quaternion is derived runtime state. It carries an
+// orientation that no Euler triple writes cleanly (a character on a wall under localized gravity) and spares the
+// parented and physics paths an `eulerAngles` round trip. Computed and engine-owned, like the rest of this component.
 struct WorldTransform {
 	glm::vec3 position{0.0F};
-	glm::vec3 rotation{0.0F};
+	glm::quat orientation{1.0F, 0.0F, 0.0F, 0.0F};
 	glm::vec3 scale{1.0F};
 	glm::mat4 matrix{1.0F};
 
 	void ComputeMatrix() {
 		const glm::mat4 t = glm::translate(glm::mat4(1.0F), position);
-		const glm::mat4 rx = glm::rotate(glm::mat4(1.0F), rotation.x, glm::vec3(1, 0, 0));
-		const glm::mat4 ry = glm::rotate(glm::mat4(1.0F), rotation.y, glm::vec3(0, 1, 0));
-		const glm::mat4 rz = glm::rotate(glm::mat4(1.0F), rotation.z, glm::vec3(0, 0, 1));
+		const glm::mat4 r = glm::mat4_cast(orientation);
 		const glm::mat4 s = glm::scale(glm::mat4(1.0F), scale);
-		matrix = t * rz * ry * rx * s;
+		matrix = t * r * s;
 	}
 };
 

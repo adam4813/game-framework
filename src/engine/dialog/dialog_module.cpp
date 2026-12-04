@@ -247,8 +247,8 @@ void RegisterScripting(const flecs::world& world) {
 	// Create (or reuse) the entity `name` under `parent`, or at the root when `parent` is invalid.
 	// Create, parent, then name: world.entity(name).child_of(parent) looks the name up at the root,
 	// so it would merge with a same-named node from another tree.
-	const auto named_child = [](const flecs::world& w, const flecs::entity parent, const std::string& name)
-		-> flecs::entity {
+	const auto named_child =
+		[](const flecs::world& w, const flecs::entity parent, const std::string& name) -> flecs::entity {
 		if (!parent.is_valid()) {
 			return w.entity(name.c_str());
 		}

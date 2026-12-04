@@ -24,7 +24,12 @@ AudioModule::AudioModule(const flecs::world& world) {
 		.member<float>("pitch_spread");
 	world.component<AudioPlayState>();
 	world.set<AudioPlayState>({});
-	world.component<Music>().member<std::string>("path").member<int>("handle").member<bool>("loop").member<float>("volume").member<bool>("playing");
+	world.component<Music>()
+		.member<std::string>("path")
+		.member<int>("handle")
+		.member<bool>("loop")
+		.member<float>("volume")
+		.member<bool>("playing");
 	world.component<AudioMix>().member<float>("music_gain").member<float>("effects_gain");
 	world.set<AudioMix>({});
 
@@ -67,18 +72,16 @@ AudioModule::AudioModule(const flecs::world& world) {
 
 	// === SYSTEM: MusicPlayback ===
 	// Not Pausable: music keeps streaming, and follows AudioMix::music_gain, while a scene is paused.
-	world.system<Music>("MusicPlayback")
-		.kind(flecs::OnUpdate)
-		.each([](const flecs::iter& it, size_t, Music& music) {
-			if (music.handle < 0) return;
-			auto* platform = it.world().get<platform::PlatformRef>().ptr;
-			if (!music.playing) {
-				music.playing = true;
-				platform->PlayMusic(music.handle, music.loop);
-			}
-			platform->SetMusicVolume(music.handle, music.volume * it.world().get<AudioMix>().music_gain);
-			platform->UpdateMusic(music.handle);
-		});
+	world.system<Music>("MusicPlayback").kind(flecs::OnUpdate).each([](const flecs::iter& it, size_t, Music& music) {
+		if (music.handle < 0) return;
+		auto* platform = it.world().get<platform::PlatformRef>().ptr;
+		if (!music.playing) {
+			music.playing = true;
+			platform->PlayMusic(music.handle, music.loop);
+		}
+		platform->SetMusicVolume(music.handle, music.volume * it.world().get<AudioMix>().music_gain);
+		platform->UpdateMusic(music.handle);
+	});
 
 	// === Script global: PlaySoundHandle(int handle) ===
 	scripting::RegisterGlobalFunctionForScripts(

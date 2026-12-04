@@ -1,8 +1,8 @@
 #include "render_module.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
-#include <algorithm>
 #include <chrono>
 #include <mutex>
 #include <optional>
@@ -188,27 +188,15 @@ std::optional<TranslucentDraw> CollectTranslucentDraw(const flecs::entity e, con
 // Issues one translucent draw through the same platform call its opaque counterpart uses.
 void DrawTranslucent(platform::Platform& p, const TranslucentDraw& d) {
 	switch (d.shape) {
-	case TranslucentShape::Cube:
-		p.DrawCube(d.transform, d.size, d.material);
-		break;
-	case TranslucentShape::Sphere:
-		p.DrawSphere(d.transform, d.size.x, d.material);
-		break;
-	case TranslucentShape::Quad:
-		p.DrawQuad(d.transform, {d.size.x, d.size.y}, d.material);
-		break;
-	case TranslucentShape::Capsule:
-		p.DrawCapsule(d.transform, d.size.x, d.size.y, d.material);
-		break;
-	case TranslucentShape::Mesh:
-		p.DrawMesh(d.handle, d.transform, d.material);
-		break;
+	case TranslucentShape::Cube: p.DrawCube(d.transform, d.size, d.material); break;
+	case TranslucentShape::Sphere: p.DrawSphere(d.transform, d.size.x, d.material); break;
+	case TranslucentShape::Quad: p.DrawQuad(d.transform, {d.size.x, d.size.y}, d.material); break;
+	case TranslucentShape::Capsule: p.DrawCapsule(d.transform, d.size.x, d.size.y, d.material); break;
+	case TranslucentShape::Mesh: p.DrawMesh(d.handle, d.transform, d.material); break;
 	case TranslucentShape::SkinnedMesh:
 		p.DrawSkinnedMesh(d.handle, d.skeletal_set, d.pose, d.transform, d.material);
 		break;
-	case TranslucentShape::DynamicMesh:
-		p.DrawDynamicMesh(d.handle, d.transform, d.material);
-		break;
+	case TranslucentShape::DynamicMesh: p.DrawDynamicMesh(d.handle, d.transform, d.material); break;
 	}
 }
 
@@ -333,7 +321,7 @@ void RegisterPrimitiveEnqueuer(
 		.optional() // field 3
 		.template with<const ShaderMap>()
 		.self()
-		.optional() // field 4
+		.optional()                      // field 4
 		.template without<Translucent>() // drawn by the translucent pass instead
 		.multi_threaded(true)
 		.run([shape, unit_radius, to_model, zone_name, type_counter](flecs::iter& it) {
@@ -643,7 +631,9 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.constant("Perspective", Projection::Perspective)
 		.constant("Orthographic", Projection::Orthographic);
 	scripting::RegisterEnumConstantsForScripts<Projection>(
-		world, "Projection", {{"Perspective", Projection::Perspective}, {"Orthographic", Projection::Orthographic}}
+		world,
+		"Projection",
+		{{"Perspective", Projection::Perspective}, {"Orthographic", Projection::Orthographic}}
 	);
 	world.component<Camera>()
 		.member<glm::vec3>("up")
@@ -660,10 +650,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.component<MeshPrimitive>().member<std::string>("path").member<int>("handle");
 	world.component<DynamicMesh>().member<int>("handle");
 	world.component<AmbientLight>().member<core::Rgba>("color").member<float>("intensity");
-	world.component<OcclusionFade>()
-		.member<float>("radius")
-		.member<float>("strength")
-		.member<bool>("enabled");
+	world.component<OcclusionFade>().member<float>("radius").member<float>("strength").member<bool>("enabled");
 	world.component<TransparentPass>();
 	world.component<Translucent>();
 	world.component<DirectionalLight>()
@@ -931,57 +918,56 @@ RenderModule::RenderModule(const flecs::world& world) {
 	const auto point_light_query = world.query_builder<const PointLight, const spatial::WorldTransform>().build();
 
 	// === SYSTEM: Upload scene lighting ===
-	std::ignore = world.system("RenderLightingUpload")
-					  .kind(flecs::OnStore)
-					  .run([light_query, point_light_query](const flecs::iter& it) {
-						  const auto& platform_ref = it.world().get<platform::PlatformRef>();
-						  if (!it.world().get<Render3DState>().active) return;
-						  platform::LightParams params;
-						  if (const auto light = light_query.first()) {
-							  const auto& dl = light.get<const DirectionalLight>();
-							  params.direction = dl.direction;
-							  params.light_color = dl.color;
-							  params.light_intensity = dl.intensity;
-							  params.specular_strength = dl.specular_strength;
-							  params.shininess = dl.shininess;
-							  params.shadows_enabled = dl.casts_shadows;
-							  params.shadow_ground_y = dl.shadow_ground_y;
-							  params.shadow_color = dl.shadow_color;
-						  }
-						  if (it.world().has<AmbientLight>()) {
-							  const auto& al = it.world().get<AmbientLight>();
-							  params.ambient_color = al.color;
-							  params.ambient_intensity = al.intensity;
-						  }
-						  auto& lights = it.world().get_mut<PointLightQueue>().lights;
-						  lights.clear();
-						  point_light_query.each([&lights](
-													 const flecs::entity e,
-													 const PointLight& pl,
-													 const spatial::WorldTransform& wt
-												 ) {
-							  lights.push_back({
-								  .id = e.id(),
-								  .position = wt.position,
-								  .color = pl.color,
-								  .intensity = pl.intensity,
-								  .constant = pl.constant,
-								  .linear = pl.linear,
-								  .quadratic = pl.quadratic,
-								  .range = EffectiveRange(pl),
-							  });
-						  });
-						  const platform::LightingStats lighting = platform_ref.ptr->SetLighting(params, lights);
+	std::ignore =
+		world.system("RenderLightingUpload")
+			.kind(flecs::OnStore)
+			.run([light_query, point_light_query](const flecs::iter& it) {
+				const auto& platform_ref = it.world().get<platform::PlatformRef>();
+				if (!it.world().get<Render3DState>().active) return;
+				platform::LightParams params;
+				if (const auto light = light_query.first()) {
+					const auto& dl = light.get<const DirectionalLight>();
+					params.direction = dl.direction;
+					params.light_color = dl.color;
+					params.light_intensity = dl.intensity;
+					params.specular_strength = dl.specular_strength;
+					params.shininess = dl.shininess;
+					params.shadows_enabled = dl.casts_shadows;
+					params.shadow_ground_y = dl.shadow_ground_y;
+					params.shadow_color = dl.shadow_color;
+				}
+				if (it.world().has<AmbientLight>()) {
+					const auto& al = it.world().get<AmbientLight>();
+					params.ambient_color = al.color;
+					params.ambient_intensity = al.intensity;
+				}
+				auto& lights = it.world().get_mut<PointLightQueue>().lights;
+				lights.clear();
+				point_light_query.each(
+					[&lights](const flecs::entity e, const PointLight& pl, const spatial::WorldTransform& wt) {
+						lights.push_back({
+							.id = e.id(),
+							.position = wt.position,
+							.color = pl.color,
+							.intensity = pl.intensity,
+							.constant = pl.constant,
+							.linear = pl.linear,
+							.quadratic = pl.quadratic,
+							.range = EffectiveRange(pl),
+						});
+					}
+				);
+				const platform::LightingStats lighting = platform_ref.ptr->SetLighting(params, lights);
 
-						  auto& stats = it.world().get_mut<RenderStats>();
-						  stats.lights = static_cast<int>(lights.size());
-						  stats.lights_visible = lighting.visible;
-						  stats.lights_dropped = lighting.dropped;
-						  stats.lights_cluster_dropped = lighting.cluster_dropped;
-						  stats.light_cluster_ms = lighting.cluster_ms;
-						  LogLightOverflow(it.world(), lighting, stats.lights);
-					  })
-					  .add<scene::GameScene>();
+				auto& stats = it.world().get_mut<RenderStats>();
+				stats.lights = static_cast<int>(lights.size());
+				stats.lights_visible = lighting.visible;
+				stats.lights_dropped = lighting.dropped;
+				stats.lights_cluster_dropped = lighting.cluster_dropped;
+				stats.light_cluster_ms = lighting.cluster_ms;
+				LogLightOverflow(it.world(), lighting, stats.lights);
+			})
+			.add<scene::GameScene>();
 
 	// === SYSTEM: Upload occluder-fade focus ===
 	// Derives the fade focus from the active camera's LookAt target (the thing we don't want hidden,
@@ -1139,9 +1125,10 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.add<scene::GameScene>();
 	// Skinned models: a MeshPrimitive plus a SkeletalAnimationSet, drawn at the AnimationPlayer's clip and time
 	// (clip 0 at time 0 without a player). An unbound player (clip_index -1) shows the first clip too.
-	world.system<const spatial::WorldTransform, const MeshPrimitive, const animation::SkeletalAnimationSet>(
-			  "RenderSkinnedMeshes"
-	)
+	world
+		.system<const spatial::WorldTransform, const MeshPrimitive, const animation::SkeletalAnimationSet>(
+			"RenderSkinnedMeshes"
+		)
 		.kind(flecs::OnStore)
 		.without<Translucent>()
 		.each([](const flecs::iter& it,
@@ -1153,7 +1140,9 @@ RenderModule::RenderModule(const flecs::world& world) {
 			const auto material = ResolveDrawable(it.entity(i), wt);
 			if (!material) return;
 			const platform::SkeletalPose pose = PoseOf(it.entity(i));
-			it.world().get<platform::PlatformRef>().ptr->DrawSkinnedMesh(mesh.handle, set.handle, pose, wt.matrix, *material);
+			it.world()
+				.get<platform::PlatformRef>()
+				.ptr->DrawSkinnedMesh(mesh.handle, set.handle, pose, wt.matrix, *material);
 		})
 		.add<scene::GameScene>();
 	RegisterPrimitiveRenderer<DynamicMesh>(
@@ -1170,18 +1159,16 @@ RenderModule::RenderModule(const flecs::world& world) {
 	// lines write depth like any opaque draw, so a faded wall or a Translucent entity in front blends over a line
 	// behind it instead of the line drawing over it. The depth test hides the parts behind drawn geometry whatever the draw order. Not scoped to
 	// GameScene: it must clear the queue in every scene, or lines pushed while no pass opens pile up.
-	std::ignore = world.system("Render3DLines")
-					  .kind(flecs::OnStore)
-					  .run([](const flecs::iter& it) {
-						  auto& queue = it.world().get_mut<LineQueue>();
-						  if (it.world().get<Render3DState>().active) {
-							  auto& platform = *it.world().get<platform::PlatformRef>().ptr;
-							  for (const Line3D& line : queue.lines) {
-								  platform.DrawLine3D(line.from, line.to, line.color);
-							  }
-						  }
-						  queue.lines.clear();
-					  });
+	std::ignore = world.system("Render3DLines").kind(flecs::OnStore).run([](const flecs::iter& it) {
+		auto& queue = it.world().get_mut<LineQueue>();
+		if (it.world().get<Render3DState>().active) {
+			auto& platform = *it.world().get<platform::PlatformRef>().ptr;
+			for (const Line3D& line : queue.lines) {
+				platform.DrawLine3D(line.from, line.to, line.color);
+			}
+		}
+		queue.lines.clear();
+	});
 
 	// === SYSTEM: Flush the render queue as GPU-instanced batches ===
 	// Query for the transparent occluder-ghost pass: the TransparentPass-tagged upright cutout quads.
@@ -1199,59 +1186,62 @@ RenderModule::RenderModule(const flecs::world& world) {
 								 .with<TransparentPass>()
 								 .build();
 
-	std::ignore = world.system("Render3DFlush")
-					  .kind(flecs::OnStore)
-					  .run([ghost_query](const flecs::iter& it) {
-						  profiling::Zone _zone{"Render3DFlush"};
-						  auto& queue = it.world().get_mut<RenderQueue>();
-						  auto& stats = it.world().get_mut<RenderStats>();
-						  const auto flush_start = std::chrono::steady_clock::now();
-						  stats.enqueue_ms =
-							  std::chrono::duration<double, std::milli>(flush_start - g_render_begin_time).count();
-						  const bool active = it.world().get<Render3DState>().active;
-						  if (active && !queue.commands.empty()) {
-							  const auto& platform_ref = it.world().get<platform::PlatformRef>();
-							  platform::BatchStats batch;
-							  {
-								  profiling::Zone _batch_zone{"Render3DFlush::SubmitBatch"};
-								  batch = platform_ref.ptr->SubmitBatch(queue.commands);
-							  }
-							  stats.draw_calls = batch.draw_calls;
-							  stats.instances = batch.instances;
-							  stats.group_ms = batch.group_ms;
-							  stats.draw_ms = batch.draw_ms;
-						  }
-						  else {
-							  stats.draw_calls = 0;
-							  stats.instances = 0;
-							  stats.group_ms = 0.0;
-							  stats.draw_ms = 0.0;
-						  }
-						  queue.commands.clear();
+	std::ignore =
+		world.system("Render3DFlush")
+			.kind(flecs::OnStore)
+			.run([ghost_query](const flecs::iter& it) {
+				profiling::Zone _zone{"Render3DFlush"};
+				auto& queue = it.world().get_mut<RenderQueue>();
+				auto& stats = it.world().get_mut<RenderStats>();
+				const auto flush_start = std::chrono::steady_clock::now();
+				stats.enqueue_ms = std::chrono::duration<double, std::milli>(flush_start - g_render_begin_time).count();
+				const bool active = it.world().get<Render3DState>().active;
+				if (active && !queue.commands.empty()) {
+					const auto& platform_ref = it.world().get<platform::PlatformRef>();
+					platform::BatchStats batch;
+					{
+						profiling::Zone _batch_zone{"Render3DFlush::SubmitBatch"};
+						batch = platform_ref.ptr->SubmitBatch(queue.commands);
+					}
+					stats.draw_calls = batch.draw_calls;
+					stats.instances = batch.instances;
+					stats.group_ms = batch.group_ms;
+					stats.draw_ms = batch.draw_ms;
+				}
+				else {
+					stats.draw_calls = 0;
+					stats.instances = 0;
+					stats.group_ms = 0.0;
+					stats.draw_ms = 0.0;
+				}
+				queue.commands.clear();
 
-						  // Transparent occluder-ghost pass — see ghost_query above. Drawn here, after the
-						  // opaque batch, so the alpha blend reveals the player behind the faded quads.
-						  if (active) {
-							  auto& platform = *it.world().get<platform::PlatformRef>().ptr;
-							  const auto& cull = it.world().get<CameraFrustum>();
-							  ghost_query.each([&platform, &cull](
-												   const flecs::iter& git, const size_t i, const spatial::WorldTransform& wt, const DynamicMesh& mesh
-											   ) {
-								  if (mesh.handle < 0) return;
-								  const auto entity = git.entity(i);
-								  if (const auto* fcr = entity.try_get<FrustumCullRadius>()) {
-									  if (cull.valid && !cull.frustum.ContainsSphere(glm::vec3(wt.matrix[3]), fcr->radius)) {
-										  return;
-									  }
-								  }
-								  platform::DrawMaterial ghost = ResolveDrawMaterial(entity);
-								  ghost.depth_write = false;     // don't occlude the player or disturb the opaque z-sort
-								  ghost.fade_transparent = true; // shader renders only the faded (covering) fragments
-								  platform.DrawDynamicMesh(mesh.handle, wt.matrix, ghost);
-							  });
-						  }
-					  })
-					  .add<scene::GameScene>();
+				// Transparent occluder-ghost pass — see ghost_query above. Drawn here, after the
+				// opaque batch, so the alpha blend reveals the player behind the faded quads.
+				if (active) {
+					auto& platform = *it.world().get<platform::PlatformRef>().ptr;
+					const auto& cull = it.world().get<CameraFrustum>();
+					ghost_query.each([&platform, &cull](
+										 const flecs::iter& git,
+										 const size_t i,
+										 const spatial::WorldTransform& wt,
+										 const DynamicMesh& mesh
+									 ) {
+						if (mesh.handle < 0) return;
+						const auto entity = git.entity(i);
+						if (const auto* fcr = entity.try_get<FrustumCullRadius>()) {
+							if (cull.valid && !cull.frustum.ContainsSphere(glm::vec3(wt.matrix[3]), fcr->radius)) {
+								return;
+							}
+						}
+						platform::DrawMaterial ghost = ResolveDrawMaterial(entity);
+						ghost.depth_write = false;     // don't occlude the player or disturb the opaque z-sort
+						ghost.fade_transparent = true; // shader renders only the faded (covering) fragments
+						platform.DrawDynamicMesh(mesh.handle, wt.matrix, ghost);
+					});
+				}
+			})
+			.add<scene::GameScene>();
 
 	// === SYSTEM: Translucent pass ===
 	// Draws every Translucent entity after all opaque geometry (registered after Render3DFlush, so it runs after the
