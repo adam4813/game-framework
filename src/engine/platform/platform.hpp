@@ -60,8 +60,8 @@ struct DrawMaterial {
 	core::Rgba tint{.r = 255, .g = 255, .b = 255, .a = 255};
 	bool wireframe{false};
 	bool cast_shadow{true};
-	bool unlit{false};            // draw the tint as-is, skipping the scene lighting
-	bool double_sided{false};     // no back-face culling; the lit shaders flip a back face's normal
+	bool unlit{false};        // draw the tint as-is, skipping the scene lighting
+	bool double_sided{false}; // no back-face culling; the lit shaders flip a back face's normal
 	// When false, the draw tests depth but doesn't write it (the translucent pass, the occluder ghost). Honored by the
 	// direct draw calls (DrawCube ... DrawSkinnedMesh, DrawDynamicMesh); SubmitBatch ignores it.
 	bool depth_write{true};
@@ -325,7 +325,7 @@ public:
 	virtual void UnloadShader(int handle) = 0;
 
 	// ── Assets ──
-	virtual int LoadMesh(std::string_view path) = 0;    // loads a model file, returns handle or -1
+	virtual int LoadMesh(std::string_view path) = 0; // loads a model file, returns handle or -1
 	// Local-space bounds of a loaded model in its bind pose, for culling. Empty for an invalid or unloaded handle, and
 	// for a model with no vertices: a caller can't cull it.
 	[[nodiscard]] virtual std::optional<BoundingSphere> MeshBounds(int handle) const = 0;

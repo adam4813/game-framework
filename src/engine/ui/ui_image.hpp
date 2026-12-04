@@ -27,7 +27,8 @@ ResolveImageRects(const FitMode fit, const core::Rect dest, const core::Rect sou
 	if (!has_source && (texture_size.x <= 0.0F || texture_size.y <= 0.0F)) {
 		return {.src = {.x = 0.0F, .y = 0.0F, .w = dest.w, .h = dest.h}, .dest = dest};
 	}
-	const core::Rect src = has_source ? source : core::Rect{.x = 0.0F, .y = 0.0F, .w = texture_size.x, .h = texture_size.y};
+	const core::Rect src =
+		has_source ? source : core::Rect{.x = 0.0F, .y = 0.0F, .w = texture_size.x, .h = texture_size.y};
 
 	switch (fit) {
 	case FitMode::Stretch: return {.src = src, .dest = dest};
@@ -37,14 +38,20 @@ ResolveImageRects(const FitMode fit, const core::Rect dest, const core::Rect sou
 		const float scale = std::min(dest.w / src.w, dest.h / src.h);
 		const float w = src.w * scale;
 		const float h = src.h * scale;
-		return {.src = src, .dest = {.x = dest.x + (dest.w - w) / 2.0F, .y = dest.y + (dest.h - h) / 2.0F, .w = w, .h = h}};
+		return {
+			.src = src,
+			.dest = {.x = dest.x + (dest.w - w) / 2.0F, .y = dest.y + (dest.h - h) / 2.0F, .w = w, .h = h}
+		};
 	}
 	case FitMode::Fill:
 	{
 		const float scale = std::max(dest.w / src.w, dest.h / src.h);
 		const float w = dest.w / scale;
 		const float h = dest.h / scale;
-		return {.src = {.x = src.x + (src.w - w) / 2.0F, .y = src.y + (src.h - h) / 2.0F, .w = w, .h = h}, .dest = dest};
+		return {
+			.src = {.x = src.x + (src.w - w) / 2.0F, .y = src.y + (src.h - h) / 2.0F, .w = w, .h = h},
+			.dest = dest
+		};
 	}
 	}
 	return {.src = src, .dest = dest};

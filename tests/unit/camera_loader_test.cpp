@@ -47,7 +47,8 @@ struct CameraWorld {
 	Projection Load(const std::string& camera_json) const {
 		flecs::world& world = *ctx->GetWorld();
 		engine::level::LoadLevelFromSource(
-			world, R"({"entities": [{"name": "Cam", "components": {"camera": )" + camera_json + "}}]}"
+			world,
+			R"({"entities": [{"name": "Cam", "components": {"camera": )" + camera_json + "}}]}"
 		);
 		const flecs::entity cam = world.lookup("Cam");
 		const Projection projection = cam.get<Camera>().projection;

@@ -1,8 +1,8 @@
 #include "profiling_trace.hpp"
 
 #include <cstddef>
-#include <fstream>
 #include <cstring>
+#include <fstream>
 #include <mutex>
 #include <shared_mutex>
 #include <string>

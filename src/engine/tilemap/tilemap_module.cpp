@@ -289,7 +289,10 @@ TilemapModule::TilemapModule(const flecs::world& world) {
 		.event(flecs::OnSet)
 		.each([size_viewports, camera_query](const flecs::entity, const Tilemap&) {
 			if (const auto camera_entity = camera_query.first()) {
-				size_viewports(camera_entity.get<const spatial::Transform>(), camera_entity.get<const render::Camera>());
+				size_viewports(
+					camera_entity.get<const spatial::Transform>(),
+					camera_entity.get<const render::Camera>()
+				);
 			}
 		});
 

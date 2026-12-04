@@ -7,8 +7,8 @@
 
 #include "engine/spatial/spatial.hpp"
 
-#include "render_components.hpp"
 #include "camera_projection.hpp"
+#include "render_components.hpp"
 
 // TODO(scripting): expose ScreenProjector to AngelScript so scripts can project 3D world
 // positions to screen-space pixels (e.g. to place UI labels above entities). Register as a

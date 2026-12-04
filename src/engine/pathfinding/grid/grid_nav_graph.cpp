@@ -11,14 +11,14 @@ void GridNavGraph::Resize(const int w, const int h) {
 	const size_t n = static_cast<size_t>(w) * static_cast<size_t>(h);
 	walkable.assign(n, true);
 	costs.assign(n, 1.0f);
-	heights.clear(); // empty = flat (Y = origin.y)
+	heights.clear();    // empty = flat (Y = origin.y)
 	adjacency_.clear(); // invalidated — caller must call BuildAdjacency() again
 
 	// Precompute fast-path for ToXZ when width is a power of 2 (e.g. 64).
 	// Replaces integer division + modulo with a bitshift + AND (1 cycle vs ~20–40 cycles).
 	const bool pow2 = w > 0 && (w & (w - 1)) == 0;
 	width_shift_ = pow2 ? std::countr_zero(static_cast<unsigned int>(w)) : -1;
-	width_mask_  = pow2 ? (w - 1) : 0;
+	width_mask_ = pow2 ? (w - 1) : 0;
 }
 
 void GridNavGraph::SetWalkable(const int x, const int z, const bool value) {

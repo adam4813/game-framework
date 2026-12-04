@@ -260,8 +260,7 @@ void EmitElement(
 	}
 
 	if (const auto* image = entity.try_get<Image>(); image != nullptr && image->texture >= 0) {
-		const auto [src, dest] =
-			ResolveImageRects(image->fit, r, image->source, platform->TextureSize(image->texture));
+		const auto [src, dest] = ResolveImageRects(image->fit, r, image->source, platform->TextureSize(image->texture));
 		list.PushTexturedRect(image->texture, dest, src, image->tint);
 		if (image->fill < 1.0F || std::isnan(image->fill)) {
 			const core::Rect overlay = FillOverlayRect(image->fill_mode, dest, image->fill);
@@ -658,7 +657,11 @@ void ApplyAnchor(const flecs::entity entity, const core::Rect& canvas) {
 		}
 	}
 	core::Rect& r = entity.get_mut<UIRect>().rect;
-	const auto axis = [](const float ref_pos, const float ref_size, const float size, const float a, const float pivot,
+	const auto axis = [](const float ref_pos,
+						 const float ref_size,
+						 const float size,
+						 const float a,
+						 const float pivot,
 						 const float offset) {
 		const float p = pivot < 0.0F ? a : pivot;
 		const float inward = a > 0.5F ? -1.0F : 1.0F;
@@ -1188,29 +1191,26 @@ void RegisterUISystems(const flecs::world& world) {
 	const auto checkbox_query = world.query_builder<const Checkbox>().build();
 	const auto radio_query_hover = world.query_builder<const Radio>().build();
 	const auto dropdown_query = world.query_builder<const Dropdown>().build();
-	world.system("UIPointerCapture")
-		.kind(flecs::OnUpdate)
-		.write<input::UICapture>()
-		.run([=](const flecs::iter& it) {
-			const flecs::world w = it.world();
-			const auto& modal_state = w.get<UIModalState>();
-			const auto& mouse_pos = w.get<input::RawInput>().mouse.window_position;
-			const glm::vec2 mouse{mouse_pos.x, mouse_pos.y};
-			bool captured = modal_state.any_open;
-			button_query.each([&](const Button& b) { captured = captured || b.hovered || b.pressed; });
-			slider_query.each([&](const Slider& s) { captured = captured || s.hovered || s.dragging; });
-			checkbox_query.each([&](const Checkbox& c) { captured = captured || c.hovered; });
-			radio_query_hover.each([&](const Radio& r) { captured = captured || r.hovered; });
-			dropdown_query.each([&](const Dropdown& d) { captured = captured || d.hovered || d.open; });
-			const auto over_field = [&](const flecs::entity e, auto&&, const UIRect& ui) {
-				captured = captured || (ElementInteractable(e, mouse, modal_state) && ResolvedRect(e, ui).Contains(mouse));
-			};
-			text_input_hit_query.each(over_field);
-			text_area_hit_query.each(over_field);
-			auto& capture = w.get_mut<input::UICapture>();
-			capture.pointer = captured;
-			capture.keyboard = w.get<UIFocus>().focused.is_alive();
-		});
+	world.system("UIPointerCapture").kind(flecs::OnUpdate).write<input::UICapture>().run([=](const flecs::iter& it) {
+		const flecs::world w = it.world();
+		const auto& modal_state = w.get<UIModalState>();
+		const auto& mouse_pos = w.get<input::RawInput>().mouse.window_position;
+		const glm::vec2 mouse{mouse_pos.x, mouse_pos.y};
+		bool captured = modal_state.any_open;
+		button_query.each([&](const Button& b) { captured = captured || b.hovered || b.pressed; });
+		slider_query.each([&](const Slider& s) { captured = captured || s.hovered || s.dragging; });
+		checkbox_query.each([&](const Checkbox& c) { captured = captured || c.hovered; });
+		radio_query_hover.each([&](const Radio& r) { captured = captured || r.hovered; });
+		dropdown_query.each([&](const Dropdown& d) { captured = captured || d.hovered || d.open; });
+		const auto over_field = [&](const flecs::entity e, auto&&, const UIRect& ui) {
+			captured = captured || (ElementInteractable(e, mouse, modal_state) && ResolvedRect(e, ui).Contains(mouse));
+		};
+		text_input_hit_query.each(over_field);
+		text_area_hit_query.each(over_field);
+		auto& capture = w.get_mut<input::UICapture>();
+		capture.pointer = captured;
+		capture.keyboard = w.get<UIFocus>().focused.is_alive();
+	});
 
 	// === SYSTEM: Build the draw list (PreStore) ===
 	// The "view" construction pass: walks the UI roots (elements whose parent is not itself a UI
@@ -1268,9 +1268,7 @@ void RegisterUISystems(const flecs::world& world) {
 			case UIDrawKind::Text: platform->DrawText(cmd.text, cmd.p0.x, cmd.p0.y, cmd.font_size, cmd.color); break;
 			case UIDrawKind::Line: platform->DrawLine(cmd.p0, cmd.p1, cmd.thickness, cmd.color); break;
 			case UIDrawKind::Circle: platform->DrawCircle(cmd.p0, cmd.radius, cmd.color); break;
-			case UIDrawKind::TexturedRect:
-				platform->DrawTexturedRect(cmd.texture, cmd.src, cmd.rect, cmd.color);
-				break;
+			case UIDrawKind::TexturedRect: platform->DrawTexturedRect(cmd.texture, cmd.src, cmd.rect, cmd.color); break;
 			case UIDrawKind::BeginClip:
 			{
 				const core::Rect region = clip_stack.empty() ? cmd.rect : intersect(clip_stack.back(), cmd.rect);

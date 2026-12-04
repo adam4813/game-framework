@@ -31,12 +31,12 @@ struct CaptureWorld {
 	int clicks{0};
 
 	CaptureWorld() :
-		ctx(std::make_unique<engine::EngineContext>(std::make_unique<MousePlatform>())),
-		platform(static_cast<MousePlatform*>(ctx->GetPlatform())),
-		world(*ctx->GetWorld()) {
-		button = engine::ui::CreateButton(world, {.x = 100.0F, .y = 100.0F, .w = 80.0F, .h = 30.0F}, "Go", [this](auto) {
-			++clicks;
-		});
+			ctx(std::make_unique<engine::EngineContext>(std::make_unique<MousePlatform>())),
+			platform(static_cast<MousePlatform*>(ctx->GetPlatform())), world(*ctx->GetWorld()) {
+		button =
+			engine::ui::CreateButton(world, {.x = 100.0F, .y = 100.0F, .w = 80.0F, .h = 30.0F}, "Go", [this](auto) {
+				++clicks;
+			});
 	}
 
 	// What gameplay (an OnUpdate system after the UI) sees this Frame.
