@@ -292,6 +292,11 @@ add_engine_test(transform_first_frame_test
     transform_first_frame_test.cpp
 )
 
+# Opaque std containers: vector, deque, list, set and map serialize through Flecs; the writable ones load from JSON
+add_engine_test(opaque_containers_test
+    opaque_containers_test.cpp
+)
+
 # WorldTransform stores a quaternion orientation derived from Transform's Euler angles; the matrix and the
 # parented extraction agree with it
 add_engine_test(world_transform_orientation_test

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ecs_types.hpp"
+#include "opaque_containers.hpp"
 #include "pausable.hpp"
 #include "pipelines.hpp"
 #include "registration.hpp"
