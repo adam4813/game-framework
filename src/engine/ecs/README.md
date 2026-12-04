@@ -17,10 +17,10 @@ its own.
 - **world_logger.hpp / .cpp** — The `WorldLogger` singleton, `SetWorldLogger` and the `Log` accessor: a world's
   own named logger on the default logger's sinks.
 - **opaque_containers.hpp** — `RegisterVector` / `RegisterDeque` / `RegisterList` (read and write) and `RegisterSet` /
-  `RegisterMap` (read-only) reflect a std container as a Flecs vector so a component can hold one. `CoreModule`
-  registers the common ones (containers of int, float, string, vec2/3/4 and Rgba; maps keyed by int or string); a
-  module registers a container of its own type after the element type. `std::queue`, `std::vector<bool>` and the
-  unordered containers are not supported (see the header).
+  `RegisterMap` (read-only) reflect a std container as a Flecs vector so a component can hold one. The module
+  that owns the component registers each container it holds, after the element type. Name a container type in one
+  `.cpp` only: Flecs' per-type name buffers overflow on GCC when two units spell the type differently (see the
+  header). `std::queue`, `std::vector<bool>` and the unordered containers are not supported.
 - **ecs.hpp** — Index header for the vocabulary (not `flecs_remote.hpp`, which games include where they call it).
 
 ## World logger

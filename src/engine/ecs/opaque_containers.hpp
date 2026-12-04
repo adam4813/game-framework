@@ -17,11 +17,15 @@ namespace engine::ecs {
  * Reflects a std container as a Flecs vector, so a component can have one as a member and the Explorer, REST API and
  * JSON loaders read and write it element by element.
  *
- * `CoreModule` registers the common instantiations (vector, deque and list of int, float, string, vec2/3/4 and Rgba;
- * set of int and string; map from int or string to int, float or string), so a component holding one of those needs
- * nothing more. A module whose component holds a container of its own type registers that instantiation after the
- * element type: `world.component<Fact>().member(...); ecs::RegisterVector<Fact>(world);`. Call once per type, per
- * world.
+ * Opt-in: the module that owns a component registers each container it holds, after the element type and before the
+ * component: `world.component<Fact>().member(...); ecs::RegisterVector<Fact>(world);`. Call once per type, per world.
+ *
+ * **Name a container type in one translation unit only**: the `.cpp` that registers it and the components holding it.
+ * Flecs sizes a static buffer for each type's name from GCC's `__PRETTY_FUNCTION__`, and GCC spells the same type
+ * differently per unit (`std::__cxx11::list<int>` where code names it directly, `std::__cxx11::list<int,
+ * std::allocator<int> >` where it arrives through a template parameter). The linker keeps one unit's buffer and the
+ * other's copy, which overflows into the next static: a segfault on Linux at registration, nothing on MSVC. So no
+ * shared module registers containers for everyone, and two modules don't both reflect a `std::vector<int>` member.
  *
  * Each container is named after its element's Flecs name (`vector<i32>`, `map<string, f32>`), in the registering
  * module's scope like the core module's `string`.

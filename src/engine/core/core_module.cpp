@@ -9,26 +9,6 @@
 
 namespace engine::core {
 
-namespace {
-
-// std::vector, std::deque and std::list of Element.
-template<typename Element>
-void RegisterSequences(const flecs::world& world) {
-	ecs::RegisterVector<Element>(world);
-	ecs::RegisterDeque<Element>(world);
-	ecs::RegisterList<Element>(world);
-}
-
-// std::map from Key to int, float and string.
-template<typename Key>
-void RegisterMapsFrom(const flecs::world& world) {
-	ecs::RegisterMap<Key, int>(world);
-	ecs::RegisterMap<Key, float>(world);
-	ecs::RegisterMap<Key, std::string>(world);
-}
-
-} // namespace
-
 CoreModule::CoreModule(const flecs::world& world) {
 	// Register std::string as an opaque type with Flecs so that it can be used in components and serialized.
 	world.component<std::string>("string")
@@ -47,19 +27,6 @@ CoreModule::CoreModule(const flecs::world& world) {
 		.member<std::uint8_t>("g")
 		.member<std::uint8_t>("b")
 		.member<std::uint8_t>("a");
-
-	// The common std containers of the types above, so a component can hold one with no registration of its own.
-	RegisterSequences<int>(world);
-	RegisterSequences<float>(world);
-	RegisterSequences<std::string>(world);
-	RegisterSequences<glm::vec2>(world);
-	RegisterSequences<glm::vec3>(world);
-	RegisterSequences<glm::vec4>(world);
-	RegisterSequences<Rgba>(world);
-	ecs::RegisterSet<int>(world);
-	ecs::RegisterSet<std::string>(world);
-	RegisterMapsFrom<int>(world);
-	RegisterMapsFrom<std::string>(world);
 
 	scripting::RegisterValueTypeForScripts(world, world.component<glm::vec2>("vec2"));
 	scripting::RegisterValueTypeForScripts(world, world.component<glm::vec3>("vec3"));
