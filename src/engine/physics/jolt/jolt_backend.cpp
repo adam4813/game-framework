@@ -1249,17 +1249,21 @@ JoltBackend::CastShape(const ShapeConfig& shape, const Ray& ray, const RaycastFi
 	JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> collector;
 	physics_system_->GetNarrowPhaseQuery()
 		.CastShape(cast, settings, JPH::RVec3::sZero(), collector, {}, layer_filter, body_filter);
-	if (!collector.HadHit()) return std::nullopt;
 
-	// The penetration axis points from the cast shape into the body, so the body's surface normal is its opposite.
-	const JPH::ShapeCastResult& hit = collector.mHit;
-	const bool has_axis = hit.mPenetrationAxis.LengthSq() > kMinRayDirectionLength * kMinRayDirectionLength;
-	return RaycastResult{
-		.entity = BodyEntity(*physics_system_, hit.mBodyID2),
-		.hit_point = FromJolt(hit.mContactPointOn2),
-		.normal = has_axis ? FromJolt(-hit.mPenetrationAxis.Normalized()) : -direction,
-		.distance = hit.mFraction * ray.max_distance
-	};
+	std::optional<RaycastResult> result;
+	if (collector.HadHit()) {
+		// The penetration axis points from the cast shape into the body, so the body's surface normal is its opposite.
+		const JPH::ShapeCastResult& hit = collector.mHit;
+		const bool has_axis = hit.mPenetrationAxis.LengthSq() > kMinRayDirectionLength * kMinRayDirectionLength;
+		result = RaycastResult{
+			.entity = BodyEntity(*physics_system_, hit.mBodyID2),
+			.hit_point = FromJolt(hit.mContactPointOn2),
+			.normal = has_axis ? FromJolt(-hit.mPenetrationAxis.Normalized()) : -direction,
+			.distance = hit.mFraction * ray.max_distance
+		};
+	}
+	DebugRecordShapeCast(shape, ray.origin, ray.origin + direction * ray.max_distance, result);
+	return result;
 }
 
 std::vector<flecs::entity_t> JoltBackend::Overlap(
@@ -1295,11 +1299,22 @@ std::vector<flecs::entity_t> JoltBackend::Overlap(
 		body_filter
 	);
 
-	// Jolt reports a hit per sub-shape (each triangle of a mesh, each child of a compound); keep one per entity.
-	std::vector<flecs::entity_t> entities;
-	entities.reserve(collector.mHits.size());
+	// Jolt reports a hit per sub-shape (each triangle of a mesh, each child of a compound); keep one per body.
+	std::vector<JPH::BodyID> bodies;
+	bodies.reserve(collector.mHits.size());
 	for (const JPH::CollideShapeResult& hit : collector.mHits) {
-		entities.push_back(BodyEntity(*physics_system_, hit.mBodyID2));
+		bodies.push_back(hit.mBodyID2);
+	}
+	std::ranges::sort(bodies, {}, &JPH::BodyID::GetIndexAndSequenceNumber);
+	const auto duplicate_bodies = std::ranges::unique(bodies);
+	bodies.erase(duplicate_bodies.begin(), duplicate_bodies.end());
+	DebugRecordOverlap(shape, center, rotation, bodies);
+
+	// Bodies are unique, but the entities they map to aren't promised to be, so they get their own pass.
+	std::vector<flecs::entity_t> entities;
+	entities.reserve(bodies.size());
+	for (const JPH::BodyID body : bodies) {
+		entities.push_back(BodyEntity(*physics_system_, body));
 	}
 	std::ranges::sort(entities);
 	const auto duplicates = std::ranges::unique(entities);
@@ -1315,6 +1330,38 @@ void JoltBackend::DebugRecordRay(
 	if (debug_renderer_ == nullptr || !debug_renderer_->Enabled()) return;
 	const float length = glm::length(ray.direction);
 	debug_renderer_->RecordRay(ray.origin, ray.origin + ray.direction / length * ray.max_distance, hits);
+#endif
+}
+
+void JoltBackend::DebugRecordShapeCast(
+	[[maybe_unused]] const ShapeConfig& shape,
+	[[maybe_unused]] const glm::vec3 origin,
+	[[maybe_unused]] const glm::vec3 end,
+	[[maybe_unused]] const std::optional<RaycastResult>& hit
+) const {
+#ifdef ENGINE_PHYSICS_DEBUG_RENDERER
+	if (debug_renderer_ == nullptr || !debug_renderer_->Enabled()) return;
+	debug_renderer_->RecordShapeCast(shape, origin, end, hit);
+#endif
+}
+
+void JoltBackend::DebugRecordOverlap(
+	[[maybe_unused]] const ShapeConfig& shape,
+	[[maybe_unused]] const glm::vec3 center,
+	[[maybe_unused]] const glm::quat& rotation,
+	[[maybe_unused]] const std::span<const JPH::BodyID> touched
+) const {
+#ifdef ENGINE_PHYSICS_DEBUG_RENDERER
+	if (debug_renderer_ == nullptr || !debug_renderer_->Enabled()) return;
+	std::vector<DebugBounds> bounds;
+	bounds.reserve(touched.size());
+	const JPH::BodyInterface& bodies = physics_system_->GetBodyInterface();
+	for (const JPH::BodyID body : touched) {
+		const JPH::AABox box = bodies.GetTransformedShape(body).GetWorldSpaceBounds();
+		bounds.push_back({.min = FromJolt(JPH::Vec3(box.mMin)), .max = FromJolt(JPH::Vec3(box.mMax))});
+	}
+	// Drawn as queried: Jolt is handed the rotation normalized, and glm scales by a non-unit one.
+	debug_renderer_->RecordOverlap(shape, center, glm::normalize(rotation), bounds);
 #endif
 }
 
