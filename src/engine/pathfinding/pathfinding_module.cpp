@@ -487,8 +487,9 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 						const PathAgent& agent = agents[i];
 						if (agent.WaypointCount() < 2) continue;
 
-						// Path segments. A segment with an endpoint behind the camera has no on-screen line to
-						// draw, so skip it rather than draw toward a mirrored position.
+						// Path segments. A segment with an endpoint behind the camera is skipped whole, even when
+						// part of it is in view: clipping it to the near plane isn't worth it for a debug overlay,
+						// and drawing to the behind-camera position would draw a line that isn't there.
 						constexpr core::Rgba kLineColor{.r = 255, .g = 200, .b = 50, .a = 200};
 						for (size_t idx = 1; idx < agent.WaypointCount(); ++idx) {
 							const auto from = projector.ProjectPoint(agent.Waypoint(idx - 1));

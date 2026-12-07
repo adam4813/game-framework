@@ -22,13 +22,14 @@ namespace engine::render {
 
 /// Where a world-space point lands on screen, as ScreenProjector::ProjectPoint gives it.
 struct ScreenPoint {
-	/// Pixels from the viewport's top-left corner. For a point behind the camera the position is mirrored, so its
-	/// bearing from the viewport center is the way the camera would have to turn to face the point. It sits on the
-	/// viewport's border and is good only for that direction.
+	/// Pixels from the viewport's top-left corner. For a point behind the camera the position is not a projection:
+	/// it sits on the viewport's border, and its bearing from the viewport center is the way the camera would have
+	/// to turn to face the point. Use it only for that direction.
 	glm::vec2 position{0.0F};
 	/// The point is behind the camera, or exactly in its plane (clip.w <= 0).
 	bool behind{false};
-	/// The point is in front of the camera and inside [0, viewport_w] x [0, viewport_h].
+	/// The point is in front of the camera and inside [0, viewport_w] x [0, viewport_h]. Depth is not checked: a
+	/// point nearer than the near plane or beyond the far plane still counts when its pixels are inside.
 	bool on_screen{false};
 };
 
