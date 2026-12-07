@@ -13,12 +13,13 @@ namespace engine::physics {
 
 namespace {
 
-// Raycast colors: the ray up to its nearest hit (or its whole length on a miss), the rest of a hit ray, the hit-point
-// marker and the surface normal.
-constexpr core::Rgba kRayToHitColor{.r = 80, .g = 255, .b = 80, .a = 255};
-constexpr core::Rgba kRayMissColor{.r = 255, .g = 220, .b = 60, .a = 255};
-constexpr core::Rgba kRayPastHitColor{.r = 120, .g = 120, .b = 120, .a = 255};
-constexpr core::Rgba kHitPointColor{.r = 255, .g = 60, .b = 60, .a = 255};
+// Query colors: a cast's path up to its nearest hit, and a shape that hit or touched something; a miss (a whole path, a
+// shape that touched nothing); the rest of a path past its hit; a hit-point marker or a touched body's bounds; and the
+// surface normal.
+constexpr core::Rgba kHitColor{.r = 80, .g = 255, .b = 80, .a = 255};
+constexpr core::Rgba kMissColor{.r = 255, .g = 220, .b = 60, .a = 255};
+constexpr core::Rgba kPastHitColor{.r = 120, .g = 120, .b = 120, .a = 255};
+constexpr core::Rgba kTouchedColor{.r = 255, .g = 60, .b = 60, .a = 255};
 constexpr core::Rgba kNormalColor{.r = 60, .g = 200, .b = 255, .a = 255};
 // World-space sizes of the hit-point cross (half its arm) and the normal line.
 constexpr float kHitMarkerHalfSize = 0.1F;
@@ -33,7 +34,7 @@ core::Rgba ToRgba(const JPH::ColorArg c) { return {.r = c.r, .g = c.g, .b = c.b,
 // Segments in a full circle of a wireframe sphere or capsule. A multiple of 4, so a vertex lands on each axis.
 constexpr int kCircleSegments = 24;
 
-// A cast's path from `origin` to `end`: up to `stop` in green and on in gray when it hit, all of it in yellow on a miss.
+// A cast's path from `origin` to `end`: up to `stop` in green and on in gray when it hit, all in yellow on a miss.
 void AppendPath(
 	std::vector<render::Line3D>& out,
 	const glm::vec3 origin,
@@ -41,11 +42,11 @@ void AppendPath(
 	const std::optional<glm::vec3> stop
 ) {
 	if (!stop) {
-		out.push_back({.from = origin, .to = end, .color = kRayMissColor});
+		out.push_back({.from = origin, .to = end, .color = kMissColor});
 		return;
 	}
-	out.push_back({.from = origin, .to = *stop, .color = kRayToHitColor});
-	out.push_back({.from = *stop, .to = end, .color = kRayPastHitColor});
+	out.push_back({.from = origin, .to = *stop, .color = kHitColor});
+	out.push_back({.from = *stop, .to = end, .color = kPastHitColor});
 }
 
 // A red cross at the hit point and the surface normal there.
@@ -53,7 +54,7 @@ void AppendHitMarker(std::vector<render::Line3D>& out, const RaycastResult& hit)
 	const glm::vec3 p = hit.hit_point;
 	for (const glm::vec3 axis : {glm::vec3{1, 0, 0}, glm::vec3{0, 1, 0}, glm::vec3{0, 0, 1}}) {
 		const glm::vec3 arm = axis * kHitMarkerHalfSize;
-		out.push_back({.from = p - arm, .to = p + arm, .color = kHitPointColor});
+		out.push_back({.from = p - arm, .to = p + arm, .color = kTouchedColor});
 	}
 	out.push_back({.from = p, .to = p + hit.normal * kNormalLength, .color = kNormalColor});
 }
@@ -222,7 +223,7 @@ void JoltDebugRendererAdapter::RecordShapeCast(
 	const std::scoped_lock lock(mutex_);
 	if (!enabled_) return;
 	const glm::vec3 stop = hit ? origin + glm::normalize(end - origin) * hit->distance : end;
-	const core::Rgba color = hit ? kRayToHitColor : kRayMissColor;
+	const core::Rgba color = hit ? kHitColor : kMissColor;
 	AppendPath(pending_queries_, origin, end, hit ? std::optional{stop} : std::nullopt);
 	AppendWireShape(pending_queries_, shape, {.center = origin}, color);
 	AppendWireShape(pending_queries_, shape, {.center = stop}, color);
@@ -241,14 +242,14 @@ void JoltDebugRendererAdapter::RecordOverlap(
 		pending_queries_,
 		shape,
 		{.center = center, .rotation = rotation},
-		touched.empty() ? kRayMissColor : kRayToHitColor
+		touched.empty() ? kMissColor : kHitColor
 	);
 	for (const auto& bounds : touched) {
 		AppendWireBox(
 			pending_queries_,
 			{.center = (bounds.min + bounds.max) * 0.5F},
 			(bounds.max - bounds.min) * 0.5F,
-			kHitPointColor
+			kTouchedColor
 		);
 	}
 }

@@ -41,14 +41,15 @@ constexpr Ray kDown{.origin = {2.0F, 5.0F, 0.0F}, .direction = {0.0F, -1.0F, 0.0
 // Straight up from the floor: hits nothing.
 constexpr Ray kUp{.origin = {2.0F, 1.0F, 0.0F}, .direction = {0.0F, 2.0F, 0.0F}, .max_distance = 3.0F};
 
-// A headless physics world whose backend records its queries into an enabled adapter. A headless world installs no debug
-// renderer of its own (it has no window), so the test installs one. The adapter is created after the physics module,
-// as the engine does: Jolt's allocator is set up by the backend's Initialize, and the adapter allocates through it.
-struct RayDebugWorld {
+// A headless physics world whose backend records its queries into an enabled adapter. A headless world installs no
+// debug renderer of its own (it has no window), so the test installs one. The adapter is created after the physics
+// module, as the engine does: Jolt's allocator is set up by the backend's Initialize, and the adapter allocates through
+// it.
+struct QueryDebugWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 	std::unique_ptr<JoltDebugRendererAdapter> debug;
 
-	RayDebugWorld() {
+	QueryDebugWorld() {
 		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
 		engine::level::LoadLevelFromSource(World(), kLevel);
@@ -58,10 +59,10 @@ struct RayDebugWorld {
 		debug->SetEnabled(true);
 	}
 
-	~RayDebugWorld() { World().get_mut<JoltBackend>().SetDebugRenderer(nullptr); }
+	~QueryDebugWorld() { World().get_mut<JoltBackend>().SetDebugRenderer(nullptr); }
 
-	RayDebugWorld(const RayDebugWorld&) = delete;
-	RayDebugWorld& operator=(const RayDebugWorld&) = delete;
+	QueryDebugWorld(const QueryDebugWorld&) = delete;
+	QueryDebugWorld& operator=(const QueryDebugWorld&) = delete;
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
 
@@ -90,7 +91,7 @@ bool HasPoint(const std::vector<Line3D>& lines, const glm::vec3 p) {
 }
 
 TEST(PhysicsRayDebug, AHitDrawsTheRayToTheHitPointAndTheNormal) {
-	RayDebugWorld w;
+	QueryDebugWorld w;
 	ASSERT_TRUE(engine::physics::Raycast(w.World(), kDown).has_value());
 
 	const auto lines = w.Flush();
@@ -100,7 +101,7 @@ TEST(PhysicsRayDebug, AHitDrawsTheRayToTheHitPointAndTheNormal) {
 }
 
 TEST(PhysicsRayDebug, AMissDrawsTheWholeRayOnly) {
-	RayDebugWorld w;
+	QueryDebugWorld w;
 	ASSERT_FALSE(engine::physics::Raycast(w.World(), kUp).has_value());
 
 	const auto lines = w.Flush();
@@ -109,7 +110,7 @@ TEST(PhysicsRayDebug, AMissDrawsTheWholeRayOnly) {
 }
 
 TEST(PhysicsRayDebug, RaycastAllMarksEveryHit) {
-	RayDebugWorld w;
+	QueryDebugWorld w;
 	// Along +x at y = 0.5 from x = 0: enters the box at x = 3.5 and stays above the floor.
 	const Ray along{.origin = {0.0F, 0.5F, 0.0F}, .direction = {1.0F, 0.0F, 0.0F}, .max_distance = 10.0F};
 	const auto hits = engine::physics::RaycastAll(w.World(), along);
@@ -121,7 +122,7 @@ TEST(PhysicsRayDebug, RaycastAllMarksEveryHit) {
 }
 
 TEST(PhysicsRayDebug, ARayStaysUntilALaterFrameCastsAgain) {
-	RayDebugWorld w;
+	QueryDebugWorld w;
 	std::ignore = engine::physics::Raycast(w.World(), kDown);
 	const auto first = w.Flush();
 	EXPECT_EQ(w.Flush().size(), first.size()); // no new cast: still shown
@@ -133,7 +134,7 @@ TEST(PhysicsRayDebug, ARayStaysUntilALaterFrameCastsAgain) {
 }
 
 TEST(PhysicsRayDebug, NothingIsRecordedWhileDisabled) {
-	RayDebugWorld w;
+	QueryDebugWorld w;
 	std::ignore = engine::physics::Raycast(w.World(), kDown);
 	w.debug->SetEnabled(false);
 	EXPECT_TRUE(w.Flush().empty()); // turning it off drops what was recorded
@@ -143,7 +144,7 @@ TEST(PhysicsRayDebug, NothingIsRecordedWhileDisabled) {
 }
 
 TEST(PhysicsShapeQueryDebug, ASphereCastHitDrawsThePathTheSphereAtBothEndsAndTheNormal) {
-	RayDebugWorld w;
+	QueryDebugWorld w;
 	// A 0.4 m ball dropped onto the floor at x = 2 stops with its center 0.4 m up, touching the floor at (2, 0, 0).
 	ASSERT_TRUE(engine::physics::SphereCast(w.World(), kDown, 0.4F).has_value());
 
@@ -157,7 +158,7 @@ TEST(PhysicsShapeQueryDebug, ASphereCastHitDrawsThePathTheSphereAtBothEndsAndThe
 }
 
 TEST(PhysicsShapeQueryDebug, ACapsuleCastMissDrawsTheWholePathAndTheUprightCapsuleAtBothEnds) {
-	RayDebugWorld w;
+	QueryDebugWorld w;
 	// A capsule of radius 0.3 and cylinder height 1.2 centered at (2, 2, 0), cast 3 m up: it reaches 0.9 m above and
 	// below its center, so it starts clear of the floor and ends with its top at y = 5.9.
 	const Ray up{.origin = {2.0F, 2.0F, 0.0F}, .direction = {0.0F, 1.0F, 0.0F}, .max_distance = 3.0F};
@@ -172,7 +173,7 @@ TEST(PhysicsShapeQueryDebug, ACapsuleCastMissDrawsTheWholePathAndTheUprightCapsu
 }
 
 TEST(PhysicsShapeQueryDebug, AnOverlapDrawsTheVolumeAndOutlinesEachTouchedBody) {
-	RayDebugWorld w;
+	QueryDebugWorld w;
 	// A 1 m sphere beside the box (0.7 m from its +z face) whose bottom dips 0.5 m into the floor: it touches both.
 	ASSERT_EQ(engine::physics::OverlapSphere(w.World(), {4.0F, 0.5F, 1.2F}, 1.0F).size(), 2U);
 
@@ -185,7 +186,7 @@ TEST(PhysicsShapeQueryDebug, AnOverlapDrawsTheVolumeAndOutlinesEachTouchedBody) 
 }
 
 TEST(PhysicsShapeQueryDebug, AnOverlapBoxIsDrawnTurnedAndOutlinesNothingWhenItTouchesNothing) {
-	RayDebugWorld w;
+	QueryDebugWorld w;
 	// A 2 m cube high above the floor, turned 45 degrees about +y: its corner (1, 1, 1) turns to (sqrt 2, 1, 0).
 	const glm::quat yaw = glm::angleAxis(glm::radians(45.0F), glm::vec3{0.0F, 1.0F, 0.0F});
 	ASSERT_TRUE(engine::physics::OverlapBox(w.World(), {10.0F, 5.0F, 0.0F}, glm::vec3{1.0F}, yaw).empty());
@@ -196,13 +197,16 @@ TEST(PhysicsShapeQueryDebug, AnOverlapBoxIsDrawnTurnedAndOutlinesNothingWhenItTo
 	EXPECT_TRUE(HasPoint(lines, {10, 4, -std::numbers::sqrt2_v<float>})); // corner (1, -1, -1)
 }
 
-TEST(PhysicsShapeQueryDebug, AShapeQueryReplacesTheLastRayAndNothingIsRecordedWhileDisabled) {
-	RayDebugWorld w;
+TEST(PhysicsShapeQueryDebug, AShapeQueryReplacesTheLastRay) {
+	QueryDebugWorld w;
 	std::ignore = engine::physics::Raycast(w.World(), kDown);
 	std::ignore = w.Flush();
 	std::ignore = engine::physics::OverlapBox(w.World(), {10.0F, 5.0F, 0.0F}, glm::vec3{1.0F});
 	EXPECT_EQ(w.Flush().size(), 12U); // the box only: the ray from the earlier frame is gone
+}
 
+TEST(PhysicsShapeQueryDebug, NothingIsRecordedWhileDisabled) {
+	QueryDebugWorld w;
 	w.debug->SetEnabled(false);
 	std::ignore = engine::physics::SphereCast(w.World(), kDown, 0.4F);
 	std::ignore = engine::physics::OverlapSphere(w.World(), {4.0F, 0.5F, 1.2F}, 1.0F);

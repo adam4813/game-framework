@@ -32,8 +32,8 @@ struct DebugBounds {
 };
 
 /// Jolt's debug renderer, collecting what it's asked to draw as depth-tested 3D lines for the render module's
-/// LineQueue: body wireframes from Jolt, and the raycasts, shape casts and overlaps made while it's enabled. Nothing is drawn directly; the
-/// PhysicsDebugRender system moves the lines onto the LineQueue each frame (Flush).
+/// LineQueue: body wireframes from Jolt, and the raycasts, shape casts and overlaps made while it's enabled. Nothing is
+/// drawn directly; the PhysicsDebugRender system moves the lines onto the LineQueue each frame (Flush).
 class JoltDebugRendererAdapter : public JPH::DebugRendererSimple {
 public:
 	JoltDebugRendererAdapter();

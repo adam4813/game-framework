@@ -1310,6 +1310,7 @@ std::vector<flecs::entity_t> JoltBackend::Overlap(
 	bodies.erase(duplicate_bodies.begin(), duplicate_bodies.end());
 	DebugRecordOverlap(shape, center, rotation, bodies);
 
+	// Bodies are unique, but the entities they map to aren't promised to be, so they get their own pass.
 	std::vector<flecs::entity_t> entities;
 	entities.reserve(bodies.size());
 	for (const JPH::BodyID body : bodies) {
@@ -1359,7 +1360,8 @@ void JoltBackend::DebugRecordOverlap(
 		const JPH::AABox box = bodies.GetTransformedShape(body).GetWorldSpaceBounds();
 		bounds.push_back({.min = FromJolt(JPH::Vec3(box.mMin)), .max = FromJolt(JPH::Vec3(box.mMax))});
 	}
-	debug_renderer_->RecordOverlap(shape, center, rotation, bounds);
+	// Drawn as queried: Jolt is handed the rotation normalized, and glm scales by a non-unit one.
+	debug_renderer_->RecordOverlap(shape, center, glm::normalize(rotation), bounds);
 #endif
 }
 
