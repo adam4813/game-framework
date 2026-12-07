@@ -33,6 +33,11 @@ add_engine_test(screen_projector_test
     screen_projector_test.cpp
 )
 
+# Pathfinding's debug draw: path segments and waypoint markers, skipping any behind the camera
+add_engine_test(path_debug_draw_test
+    path_debug_draw_test.cpp
+)
+
 # AnimationPlayer playback: loop wrap, clamp and stop, speed scaling, unbound players
 add_engine_test(animation_playback_test
     animation_playback_test.cpp

@@ -31,17 +31,22 @@ float BearingFromCenter(const glm::vec2 position) {
 
 } // namespace
 
-// A point ahead of the camera projects to the same pixels Project gives, and is not behind.
-TEST(ScreenProjectorTest, point_in_front_matches_project) {
+// A point ahead of the camera lands on the pixels worked out by hand, from both ProjectPoint and Project.
+// fov 60 (vertical) gives f = 1 / tan(30) = 1.7320508; aspect 4:3. For (1, -0.75, -6):
+//   ndc.x = f / aspect * 1 / 6 = 0.2165064    -> x = (1 + 0.2165064) * 400 = 486.6025
+//   ndc.y = f * -0.75 / 6     = -0.2165064   -> y = (1 + 0.2165064) * 300 = 364.9519
+TEST(ScreenProjectorTest, point_in_front_projects_to_worked_pixels) {
 	const ScreenProjector projector = MakeProjector();
-	const glm::vec3 world{1.5F, -0.75F, -6.0F};
+	const glm::vec3 world{1.0F, -0.75F, -6.0F};
 
 	const ScreenPoint point = projector.ProjectPoint(world);
-	const glm::vec2 expected = projector.Project(world);
+	const glm::vec2 projected = projector.Project(world);
 
 	EXPECT_FALSE(point.behind);
-	EXPECT_FLOAT_EQ(point.position.x, expected.x);
-	EXPECT_FLOAT_EQ(point.position.y, expected.y);
+	EXPECT_NEAR(point.position.x, 486.6025F, 1e-3F);
+	EXPECT_NEAR(point.position.y, 364.9519F, 1e-3F);
+	EXPECT_NEAR(projected.x, 486.6025F, 1e-3F);
+	EXPECT_NEAR(projected.y, 364.9519F, 1e-3F);
 }
 
 // A point ahead of the camera and inside the view frustum is on screen.
@@ -68,6 +73,15 @@ TEST(ScreenProjectorTest, point_behind_left_points_left) {
 	EXPECT_TRUE(point.behind);
 	EXPECT_FALSE(point.on_screen);
 	EXPECT_NEAR(std::abs(BearingFromCenter(point.position)), 180.0F, 1e-3F);
+}
+
+// Behind and to the right, the camera must turn right: the bearing points at the right edge (0 degrees).
+TEST(ScreenProjectorTest, point_behind_right_points_right) {
+	const ScreenPoint point = MakeProjector().ProjectPoint({3.0F, 0.0F, 5.0F});
+
+	EXPECT_TRUE(point.behind);
+	EXPECT_FALSE(point.on_screen);
+	EXPECT_NEAR(BearingFromCenter(point.position), 0.0F, 1e-3F);
 }
 
 // Behind, to the right and above, the camera must turn right and tilt up: right of center and above it.
@@ -103,6 +117,6 @@ TEST(ScreenProjectorTest, point_in_camera_plane_is_behind_and_finite) {
 TEST(ScreenProjectorTest, project_returns_sentinel_behind_camera) {
 	const glm::vec2 screen = MakeProjector().Project({0.0F, 0.0F, 5.0F});
 
-	EXPECT_FLOAT_EQ(screen.x, -9999.0F);
-	EXPECT_FLOAT_EQ(screen.y, -9999.0F);
+	EXPECT_FLOAT_EQ(screen.x, ScreenProjector::kBehindSentinel.x);
+	EXPECT_FLOAT_EQ(screen.y, ScreenProjector::kBehindSentinel.y);
 }

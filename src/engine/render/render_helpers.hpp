@@ -15,7 +15,8 @@
 
 // TODO(scripting): expose ScreenProjector to AngelScript so scripts can project 3D world
 // positions to screen-space pixels (e.g. to place UI labels above entities). Register as a
-// value type with a Project(vec3) method and a CreateProjector(entity_handle) global.
+// value type with Project(vec3) and ProjectPoint(vec3) methods (ScreenPoint as a value type too)
+// and a CreateProjector(entity_handle) global.
 
 namespace engine::render {
 
@@ -41,12 +42,15 @@ struct ScreenPoint {
 ///   glm::vec2 screen = projector.Project(world_pos);
 ///   render::ScreenPoint point = projector.ProjectPoint(world_pos); // keeps behind / on_screen
 struct ScreenProjector {
+	/// What Project returns for a point behind the camera.
+	static constexpr glm::vec2 kBehindSentinel{-9999.0F, -9999.0F};
+
 	/// Project a 3D world-space position to 2D screen-space pixels.
-	/// Returns the sentinel (-9999, -9999) when the point is behind the camera (clip.w <= 0), which loses its
-	/// direction. Use ProjectPoint when a point can be behind the camera or off the viewport.
+	/// Returns kBehindSentinel when the point is behind the camera (clip.w <= 0), which loses its direction. Use
+	/// ProjectPoint when a point can be behind the camera or off the viewport.
 	[[nodiscard]] glm::vec2 Project(const glm::vec3& world_pos) const {
 		const ScreenPoint point = ProjectPoint(world_pos);
-		return point.behind ? glm::vec2{-9999.0F, -9999.0F} : point.position;
+		return point.behind ? kBehindSentinel : point.position;
 	}
 
 	/// Project a 3D world-space position to screen space, keeping whether it is behind the camera and whether it
@@ -68,11 +72,6 @@ struct ScreenProjector {
 		return {.position = position, .behind = false, .on_screen = on_screen};
 	}
 
-	/// Map normalized device coordinates (-1..1, +y up) to pixels (+y down).
-	[[nodiscard]] glm::vec2 NdcToPixels(const glm::vec2 ndc) const {
-		return {(ndc.x + 1.0F) * 0.5F * viewport_w, (1.0F - ndc.y) * 0.5F * viewport_h};
-	}
-
 	[[nodiscard]] static ScreenProjector Build(
 		const Camera& cam,
 		const spatial::WorldTransform& cam_wt,
@@ -91,16 +90,22 @@ struct ScreenProjector {
 	FromCamera(const flecs::entity cam_e, const float viewport_w, const float viewport_h) {
 		const auto& wt = cam_e.get<const spatial::WorldTransform>();
 		const auto& cam = cam_e.get<const Camera>();
-		glm::vec3 look_target = wt.position + glm::vec3(wt.matrix * glm::vec4(0.0f, 0.0f, -1.0f, 0.0f));
+		glm::vec3 look_target = wt.position + glm::vec3(wt.matrix * glm::vec4(0.0F, 0.0F, -1.0F, 0.0F));
 		if (const auto look = cam_e.target<LookAt>(); look && look.has<spatial::WorldTransform>()) {
 			look_target = look.get<const spatial::WorldTransform>().position;
 		}
 		return Build(cam, wt, look_target, viewport_w, viewport_h);
 	}
 
-	glm::mat4 view_proj{1.0f};
-	float viewport_w{1.0f};
-	float viewport_h{1.0f};
+	glm::mat4 view_proj{1.0F};
+	float viewport_w{1.0F};
+	float viewport_h{1.0F};
+
+private:
+	/// Map normalized device coordinates (-1..1, +y up) to pixels (+y down).
+	[[nodiscard]] glm::vec2 NdcToPixels(const glm::vec2 ndc) const {
+		return {(ndc.x + 1.0F) * 0.5F * viewport_w, (1.0F - ndc.y) * 0.5F * viewport_h};
+	}
 };
 
 } // namespace engine::render
