@@ -23,10 +23,13 @@ public:
 
 	void Load(flecs::world& world) override {
 		const auto root = world.entity("MenuUI");
-		world.entity().child_of(root).set_name("PlayButton").set<engine::ui::OnClick>({[this](const flecs::entity button) {
-			engine::scene::ActivateScene<PlaySceneTag>(button.world());
-			buttonAliveAfterSwitch_ = button.is_alive();
-		}});
+		world.entity()
+			.child_of(root)
+			.set_name("PlayButton")
+			.set<engine::ui::OnClick>({[this](const flecs::entity button) {
+				engine::scene::ActivateScene<PlaySceneTag>(button.world());
+				buttonAliveAfterSwitch_ = button.is_alive();
+			}});
 	}
 	void Unload(flecs::world& world) override { world.lookup("MenuUI").destruct(); }
 
@@ -37,7 +40,10 @@ private:
 TEST(EngineWorld, AClickThatSwitchesSceneLandsAfterTheCallback) {
 	bool buttonAliveAfterSwitch = false;
 	const EngineWorld game(".", [&buttonAliveAfterSwitch](engine::EngineContext& ctx) {
-		engine::scene::RegisterScene<MenuSceneTag>(*ctx.GetWorld(), std::make_shared<MenuScene>(buttonAliveAfterSwitch));
+		engine::scene::RegisterScene<MenuSceneTag>(
+			*ctx.GetWorld(),
+			std::make_shared<MenuScene>(buttonAliveAfterSwitch)
+		);
 		engine::scene::RegisterScene<PlaySceneTag>(*ctx.GetWorld(), std::make_shared<SceneBase>());
 	});
 	engine::scene::ActivateScene<MenuSceneTag>(game.World());

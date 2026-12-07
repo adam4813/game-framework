@@ -34,9 +34,11 @@ public:
 	// `assetDirectory` is what the platform's AssetDirectory() reports; relative paths are against the working
 	// directory. `setup`, when given, runs once with the new context.
 	explicit EngineWorld(std::string assetDirectory = ".", const Setup& setup = {}) :
-		ctx_(std::make_unique<engine::EngineContext>(
-			std::make_unique<engine::platform::HeadlessPlatform>(std::move(assetDirectory))
-		)) {
+			ctx_(
+				std::make_unique<engine::EngineContext>(
+					std::make_unique<engine::platform::HeadlessPlatform>(std::move(assetDirectory))
+				)
+			) {
 		if (setup) {
 			setup(*ctx_);
 		}

@@ -34,7 +34,8 @@ using json = nlohmann::json;
 // already seeded.
 void ImportOptionalModules(engine::EngineContext& ctx) {
 	ctx.GetModuleRegistry().Import(
-		*ctx.GetWorld(), {"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles"}
+		*ctx.GetWorld(),
+		{"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles"}
 	);
 }
 
