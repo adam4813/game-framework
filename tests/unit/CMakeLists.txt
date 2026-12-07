@@ -104,6 +104,11 @@ add_engine_test(key_override_test
     key_override_test.cpp
 )
 
+# The shared headless EngineWorld fixture: deferred clicks, RunUntil's frame limit, Lookup
+add_engine_test(engine_world_test
+    engine_world_test.cpp
+)
+
 # Level loads give the same transforms and physics bodies deferred or undeferred, in any component order
 add_engine_test(scene_load_order_test
     scene_load_order_test.cpp

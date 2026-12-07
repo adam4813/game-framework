@@ -96,7 +96,8 @@ endif ()
 add_library(game_framework::engine_lib ALIAS engine_lib)
 
 # ── scene equivalence test ────────────────────────────────────────────────────
-if (BUILD_SCENE_EQUIVALENCE_TEST AND NOT EMSCRIPTEN)
+# It needs GoogleTest (cmake/Testing.cmake), which only a BUILD_TESTING configure finds.
+if (BUILD_SCENE_EQUIVALENCE_TEST AND BUILD_TESTING AND NOT EMSCRIPTEN)
     add_subdirectory(tests/scene_equivalence)
 endif ()
 

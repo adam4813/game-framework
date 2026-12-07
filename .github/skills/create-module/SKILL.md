@@ -210,15 +210,15 @@ same scene produces identical authored component values when built through JSON,
 and C++. **Every authored (non-transient, non-singleton) component with meta-registered fields
 should be covered.** After creating a new module, update the test in five places:
 
-### 8a. Import the module in `TestWorld` (`main.cpp`)
+### 8a. Import the module in `ImportOptionalModules` (`main.cpp`)
 
-Add the include and `world.import<>()` call alongside the others in the `TestWorld` constructor:
+Each authoring path builds its world on `test_support::EngineWorld` with `ImportOptionalModules` as its setup. An
+optional module (one `EngineContext` doesn't import itself) goes in its list of registry names:
 
 ```cpp
-#include "engine/<name>/<name>.hpp"   // top of main.cpp
-
-// Inside TestWorld constructor:
-world.import<engine::<name>::<Name>Module>();
+void ImportOptionalModules(engine::EngineContext& ctx) {
+	ctx.GetModuleRegistry().Import(*ctx.GetWorld(), {"ai", "physics", /* ... */ "<name>"});
+}
 ```
 
 ### 8b. Add test entities in `BuildCppWorld()` (`main.cpp`)
@@ -283,10 +283,11 @@ Add a row for every new component to
 ### 8f. Verify
 
 ```powershell
-cmake --build --preset desktop-release --target scene_equivalence_test
-cd build\desktop\tests\scene_equivalence\Release
-.\scene_equivalence_test.exe
+cmake --build --preset desktop-test-release --target scene_equivalence_test
+.\build\desktop-test\tests\scene_equivalence\Release\scene_equivalence_test.exe scene_test_output
 ```
+
+Run it from the repo root and commit the changed `scene_test_output/` files.
 
 The test must exit 0 with **0 mismatches**.
 

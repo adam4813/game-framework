@@ -159,7 +159,7 @@ Legend:
 
 ## ui
 
-`UIModule` is imported by `EngineContext`, so UI components are registered in `TestWorld`. The seventeen
+`UIModule` is imported by `EngineContext`, so UI components are registered in every test world. The seventeen
 script-registered components below are authored in all three paths (`TestUIPanel`/`TestUIButton`/
 `TestUIProgressBar`/`TestUISpinner`/`TestUIImage`/`TestUIStack`/`TestUIAnchor`/`TestUIScrollRect`/`TestUIModal`/`TestUILabel`/
 `TestUISlider`/`TestUICheckbox`/`TestUIRadio`/`TestUITextInput`/`TestUITextArea`/`TestUIDropdown`). Runtime
@@ -193,7 +193,7 @@ reflected fields are compared.
 
 ---
 
-## save *(not imported in TestWorld)*
+## save *(not covered)*
 
 | Component             | Meta fields         | Status | Notes                                           |
 |-----------------------|---------------------|--------|-------------------------------------------------|
@@ -203,7 +203,7 @@ reflected fields are compared.
 
 ---
 
-## input *(not imported in TestWorld)*
+## input *(not covered)*
 
 | Component    | Meta fields                    | Status | Notes                                         |
 |--------------|--------------------------------|--------|-----------------------------------------------|
@@ -233,7 +233,7 @@ reflected fields are compared.
 
 When you add a new engine module via the `create-module` skill:
 
-1. Add `world.import<engine::your_module::YourModule>()` to `TestWorld` in `main.cpp`.
+1. Add the module's registry name to `ImportOptionalModules` in `main.cpp`.
 2. For each **authored** component with meta-registered fields:
 
 - Add a `TestYourComponent` entity in `BuildCppWorld()`.
