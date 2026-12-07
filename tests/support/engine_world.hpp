@@ -25,7 +25,8 @@ inline constexpr float kFrameSeconds = 1.0F / 60.0F;
 //
 // Each Step is one fixed_step::RunFrame, the path the app's frame loop takes, so FixedStep systems run on the Ticks
 // that Frame's dt is worth. Keys go through the KeyOverride singleton, so the real InputPoll turns them into
-// InputState (and RawInput) with its usual rising-edge `pressed`.
+// InputState (and RawInput) with its usual rising-edge `pressed`. The fixture owns KeyOverride: each Hold, Release and
+// Tap rewrites the whole singleton, replacing any `held` a test set on it directly.
 class EngineWorld {
 public:
 	using Setup = std::function<void(engine::EngineContext&)>;
@@ -42,7 +43,6 @@ public:
 	}
 
 	[[nodiscard]] flecs::world& World() const { return *ctx_->GetWorld(); }
-	[[nodiscard]] engine::EngineContext& Context() const { return *ctx_; }
 
 	// True when the scene registered under SceneTag is the active one.
 	template<typename SceneTag>
@@ -97,8 +97,13 @@ public:
 	}
 
 	// Holds `key` for the next Frame only: it is down and `pressed` on that Frame and up on the one after. Tapping the
-	// same key on back-to-back Frames reads as one press held for two; Step a Frame between taps.
+	// same key on back-to-back Frames reads as one press held for two; Step a Frame between taps. Tapping a key that
+	// is already held changes nothing: it stays held until Release.
 	void Tap(const int key) {
+		const std::string_view name = KeyName(key);
+		if (name.empty() || std::ranges::contains(held_, name)) {
+			return;
+		}
 		Hold(key);
 		tapped_.push_back(key);
 	}

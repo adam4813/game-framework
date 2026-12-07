@@ -60,6 +60,16 @@ TEST(EngineWorld, RunUntilStopsOnTheFrameItsConditionHolds) {
 	EXPECT_EQ(frames, 3);
 }
 
+TEST(EngineWorld, StepSecondsRunsSixtyFramesASecond) {
+	EngineWorld game;
+	int frames = 0;
+	game.World().system("CountFrames").kind(flecs::OnUpdate).run([&frames](flecs::iter&) { ++frames; });
+
+	game.StepSeconds(0.5F);
+
+	EXPECT_EQ(frames, 30);
+}
+
 TEST(EngineWorld, RunUntilAtItsFrameLimitFailsNamingTheLimit) {
 	EngineWorld game;
 	bool done = true;

@@ -99,4 +99,16 @@ TEST(EngineWorldKeys, HoldIsDownAcrossFramesUntilReleased) {
 	EXPECT_TRUE(released.IsKeyDown(KeyCode::LeftShift));
 }
 
+TEST(EngineWorldKeys, TappingAHeldKeyLeavesItHeld) {
+	OverrideWorld w;
+	w.engine.Hold(KeyCode::W);
+	w.Frame();
+
+	w.engine.Tap(KeyCode::W);
+	w.Frame();
+	const auto after = w.Frame();
+
+	EXPECT_TRUE(after.IsKeyDown(KeyCode::W));
+}
+
 } // namespace

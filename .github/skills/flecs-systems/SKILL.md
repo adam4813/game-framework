@@ -163,7 +163,7 @@ world.observer<const KeyOverride>("KeyOverrideNameCheck")
   when importing their module would drag in too much.
 - **A full engine world** is `EngineContext` with a `HeadlessPlatform`, plus
   `ctx->GetModuleRegistry().Import(world, {"physics", "tilemap", ...})` for optional modules (`HeadlessWorld` in
-  `games/farm/tests/`, `TestWorld` in `tests/scene_equivalence/`).
+  `games/farm/tests/`, `test_support::EngineWorld` in `tests/support/engine_world.hpp`).
 - **Release tests catch registration misses** (`FLECS_KEEP_ASSERT`), so the `desktop-test-release` suite is enough; a
   missed type shows as a `fatal: ... must be registered before use` line in the test's output.
 
