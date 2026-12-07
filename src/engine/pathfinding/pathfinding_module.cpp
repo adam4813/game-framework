@@ -487,19 +487,21 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 						const PathAgent& agent = agents[i];
 						if (agent.WaypointCount() < 2) continue;
 
-						// Path segments
+						// Path segments. A segment with an endpoint behind the camera is skipped whole, even when
+						// part of it is in view: clipping it to the near plane isn't worth it for a debug overlay,
+						// and drawing to the behind-camera position would draw a line that isn't there.
 						constexpr core::Rgba kLineColor{.r = 255, .g = 200, .b = 50, .a = 200};
 						for (size_t idx = 1; idx < agent.WaypointCount(); ++idx) {
-							platform->DrawLine(
-								projector.Project(agent.Waypoint(idx - 1)),
-								projector.Project(agent.Waypoint(idx)),
-								2.0f,
-								kLineColor
-							);
+							const auto from = projector.ProjectPoint(agent.Waypoint(idx - 1));
+							const auto to = projector.ProjectPoint(agent.Waypoint(idx));
+							if (from.behind || to.behind) continue;
+							platform->DrawLine(from.position, to.position, 2.0f, kLineColor);
 						}
 
 						// Nodes: start = green, goal = red, intermediate = yellow
 						for (size_t idx = 0; idx < agent.WaypointCount(); ++idx) {
+							const auto node = projector.ProjectPoint(agent.Waypoint(idx));
+							if (node.behind) continue;
 							constexpr float kNodeRadius = 4.0f;
 							core::Rgba color;
 							if (idx == 0) {
@@ -511,7 +513,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 							else {
 								color = {.r = 255, .g = 220, .b = 50, .a = 180};
 							}
-							platform->DrawCircle(projector.Project(agent.Waypoint(idx)), kNodeRadius, color);
+							platform->DrawCircle(node.position, kNodeRadius, color);
 						}
 					}
 				}

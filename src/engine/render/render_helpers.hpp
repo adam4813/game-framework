@@ -1,5 +1,8 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
+
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -12,9 +15,23 @@
 
 // TODO(scripting): expose ScreenProjector to AngelScript so scripts can project 3D world
 // positions to screen-space pixels (e.g. to place UI labels above entities). Register as a
-// value type with a Project(vec3) method and a CreateProjector(entity_handle) global.
+// value type with Project(vec3) and ProjectPoint(vec3) methods (ScreenPoint as a value type too)
+// and a CreateProjector(entity_handle) global.
 
 namespace engine::render {
+
+/// Where a world-space point lands on screen, as ScreenProjector::ProjectPoint gives it.
+struct ScreenPoint {
+	/// Pixels from the viewport's top-left corner. For a point behind the camera the position is not a projection:
+	/// it sits on the viewport's border, and its bearing from the viewport center is the way the camera would have
+	/// to turn to face the point. Use it only for that direction.
+	glm::vec2 position{0.0F};
+	/// The point is behind the camera, or exactly in its plane (clip.w <= 0).
+	bool behind{false};
+	/// The point is in front of the camera and inside [0, viewport_w] x [0, viewport_h]. Depth is not checked: a
+	/// point nearer than the near plane or beyond the far plane still counts when its pixels are inside.
+	bool on_screen{false};
+};
 
 /// Projects 3D world-space positions to 2D screen-space pixels.
 ///
@@ -24,14 +41,36 @@ namespace engine::render {
 /// Usage:
 ///   auto projector = render::ScreenProjector::FromCamera(cam_entity, w, h);
 ///   glm::vec2 screen = projector.Project(world_pos);
+///   render::ScreenPoint point = projector.ProjectPoint(world_pos); // keeps behind / on_screen
 struct ScreenProjector {
+	/// What Project returns for a point behind the camera.
+	static constexpr glm::vec2 kBehindSentinel{-9999.0F, -9999.0F};
+
 	/// Project a 3D world-space position to 2D screen-space pixels.
-	/// Returns (-9999, -9999) when the point is behind the camera (clip.w <= 0).
+	/// Returns kBehindSentinel when the point is behind the camera (clip.w <= 0), which loses its direction. Use
+	/// ProjectPoint when a point can be behind the camera or off the viewport.
 	[[nodiscard]] glm::vec2 Project(const glm::vec3& world_pos) const {
-		const glm::vec4 clip = view_proj * glm::vec4(world_pos, 1.0f);
-		if (clip.w <= 0.0f) return {-9999.0f, -9999.0f};
-		const glm::vec3 ndc = glm::vec3(clip) / clip.w;
-		return {(ndc.x + 1.0f) * 0.5f * viewport_w, (1.0f - ndc.y) * 0.5f * viewport_h};
+		const ScreenPoint point = ProjectPoint(world_pos);
+		return point.behind ? kBehindSentinel : point.position;
+	}
+
+	/// Project a 3D world-space position to screen space, keeping whether it is behind the camera and whether it
+	/// lands inside the viewport. In front of the camera, the position equals Project's.
+	[[nodiscard]] ScreenPoint ProjectPoint(const glm::vec3& world_pos) const {
+		const glm::vec4 clip = view_proj * glm::vec4(world_pos, 1.0F);
+		if (clip.w <= 0.0F) {
+			// Dividing by a negative w would mirror the point through the center, so keep clip x/y undivided: their
+			// signs already say which way to turn. Push the direction out to the viewport border. Directly behind,
+			// any bearing will do, so point down (turn around).
+			glm::vec2 dir{clip};
+			const float extent = std::max(std::abs(dir.x), std::abs(dir.y));
+			dir = extent > 1e-6F ? dir / extent : glm::vec2{0.0F, -1.0F};
+			return {.position = NdcToPixels(dir), .behind = true, .on_screen = false};
+		}
+		const glm::vec2 position = NdcToPixels(glm::vec2(clip) / clip.w);
+		const bool on_screen =
+			position.x >= 0.0F && position.x <= viewport_w && position.y >= 0.0F && position.y <= viewport_h;
+		return {.position = position, .behind = false, .on_screen = on_screen};
 	}
 
 	[[nodiscard]] static ScreenProjector Build(
@@ -52,16 +91,22 @@ struct ScreenProjector {
 	FromCamera(const flecs::entity cam_e, const float viewport_w, const float viewport_h) {
 		const auto& wt = cam_e.get<const spatial::WorldTransform>();
 		const auto& cam = cam_e.get<const Camera>();
-		glm::vec3 look_target = wt.position + glm::vec3(wt.matrix * glm::vec4(0.0f, 0.0f, -1.0f, 0.0f));
+		glm::vec3 look_target = wt.position + glm::vec3(wt.matrix * glm::vec4(0.0F, 0.0F, -1.0F, 0.0F));
 		if (const auto look = cam_e.target<LookAt>(); look && look.has<spatial::WorldTransform>()) {
 			look_target = look.get<const spatial::WorldTransform>().position;
 		}
 		return Build(cam, wt, look_target, viewport_w, viewport_h);
 	}
 
-	glm::mat4 view_proj{1.0f};
-	float viewport_w{1.0f};
-	float viewport_h{1.0f};
+	glm::mat4 view_proj{1.0F};
+	float viewport_w{1.0F};
+	float viewport_h{1.0F};
+
+private:
+	/// Map normalized device coordinates (-1..1, +y up) to pixels (+y down).
+	[[nodiscard]] glm::vec2 NdcToPixels(const glm::vec2 ndc) const {
+		return {(ndc.x + 1.0F) * 0.5F * viewport_w, (1.0F - ndc.y) * 0.5F * viewport_h};
+	}
 };
 
 } // namespace engine::render
