@@ -57,7 +57,11 @@ Target names its own. Flecs asserts and errors go there too, tagged `[Flecs]`.
 
 - **Signal Room:** `games/signal-room/tests/room_harness.hpp`. `RoomHarness` loads a Shift, holds or taps keys, steps
   frames at a fixed delta and exposes the world. Its log is `signal_room.log`.
-- **Engine scenes:** `tests/scene_equivalence` (`TestWorld` = `EngineContext` + `HeadlessPlatform`).
+- **Shared fixture:** `tests/support/engine_world.hpp`. `test_support::EngineWorld` is an `EngineContext` on a
+  `HeadlessPlatform` with a `setup` callback (import the Game module there), plus `Step`/`StepSeconds`, `RunUntil`
+  (fails at its frame limit), `IsActive<SceneTag>()`, `Lookup`, `Click` (deferred, like the UI system) and
+  `Hold`/`Release`/`Tap` (through `KeyOverride`). Any target linking `engine_test_main` can include it. A Game's own
+  helpers wrap it. `tests/scene_equivalence` and `tests/unit/engine_world_test.cpp` use it.
 - `HeadlessPlatform` (`engine/platform/headless_platform.hpp`, in `engine_lib`) takes an asset directory, so headless
   loads resolve real asset files. An `EngineContext` created with no Platform gets one with asset directory `.`.
 

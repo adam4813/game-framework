@@ -362,12 +362,12 @@ module or change a component's structure.
 ### Build and Run
 
 ```powershell
-# Build (desktop-only, part of the main cmake --build):
-cmake --preset desktop
-cmake --build --preset desktop-release --target scene_equivalence_test
+# Build (desktop-only; a test configure, since it builds its world on the tests/support EngineWorld fixture):
+cmake --preset desktop-test
+cmake --build --preset desktop-test-release --target scene_equivalence_test
 
 # Run from the project root (output lands in scene_test_output/):
-.\build\desktop\tests\scene_equivalence\Release\scene_equivalence_test.exe scene_test_output
+.\build\desktop-test\tests\scene_equivalence\Release\scene_equivalence_test.exe scene_test_output
 ```
 
 Passing output lands in `scene_test_output/`:

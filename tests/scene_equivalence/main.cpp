@@ -1,4 +1,5 @@
 #include "crash_visibility.hpp"
+#include "engine_world.hpp"
 #include "scene_data.hpp"
 
 #include <algorithm>
@@ -27,23 +28,15 @@ namespace {
 
 using json = nlohmann::json;
 
-// TestWorld wraps the full EngineContext with HeadlessPlatform — same engine stack as the game,
-// no window or GPU required. The level loader uses nlohmann::ordered_json so JSON component
-// keys are processed in file order (transform before rigid_body), ensuring Jolt observers
-// fire after WorldTransform is already seeded.
-struct TestWorld {
-	std::unique_ptr<engine::EngineContext> ctx;
-
-	TestWorld() {
-		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
-		ctx->GetModuleRegistry().Import(
-			*ctx->GetWorld(),
-			{"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles"}
-		);
-	}
-
-	flecs::world& World() const { return *ctx->GetWorld(); }
-};
+// Each authoring path builds its world on test_support::EngineWorld (the full engine stack on a HeadlessPlatform, no
+// window or GPU) with these optional modules imported. The level loader uses nlohmann::ordered_json so JSON component
+// keys are processed in file order (transform before rigid_body), ensuring Jolt observers fire after WorldTransform is
+// already seeded.
+void ImportOptionalModules(engine::EngineContext& ctx) {
+	ctx.GetModuleRegistry().Import(
+		*ctx.GetWorld(), {"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles"}
+	);
+}
 
 struct DiffRow {
 	std::string key;
@@ -347,7 +340,7 @@ void WriteDiffTable(const std::filesystem::path& path, const std::vector<DiffRow
 }
 
 json BuildCppWorld() {
-	TestWorld test_world;
+	const test_support::EngineWorld test_world(".", ImportOptionalModules);
 	const flecs::entity scene_root = test_world.World().entity("SceneRoot");
 
 	test_world.World()
@@ -938,7 +931,7 @@ json BuildCppWorld() {
 }
 
 json BuildJsonWorld() {
-	TestWorld test_world;
+	const test_support::EngineWorld test_world(".", ImportOptionalModules);
 	const flecs::entity scene_root = test_world.World().entity("SceneRoot");
 
 	const int count = engine::level::LoadLevelFromSource(test_world.World(), kTestSceneJson, scene_root);
@@ -950,7 +943,7 @@ json BuildJsonWorld() {
 }
 
 json BuildScriptWorld() {
-	TestWorld test_world;
+	const test_support::EngineWorld test_world(".", ImportOptionalModules);
 	const flecs::entity scene_root = test_world.World().entity("SceneRoot");
 
 	engine::scripting::RegisterGlobalFunctionForScripts(
