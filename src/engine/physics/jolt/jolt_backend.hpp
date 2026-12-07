@@ -187,7 +187,7 @@ public:
 	[[nodiscard]] bool IsInitialized() const { return initialized_; }
 
 #ifdef ENGINE_PHYSICS_DEBUG_RENDERER
-	/// Set the debug renderer that draws the bodies and records each raycast while it's enabled.
+	/// Set the debug renderer that draws the bodies and records each raycast, shape cast and overlap while it's enabled.
 	void SetDebugRenderer(JoltDebugRendererAdapter* renderer);
 
 	/// Draw all bodies using the debug renderer
@@ -204,6 +204,22 @@ private:
 
 	// Hands a cast ray (one MakeJoltRay accepted) and its hits to the debug renderer, if one is installed and enabled.
 	void DebugRecordRay(const Ray& ray, std::span<const RaycastResult> hits) const;
+
+	// Hands a shape cast swept from `origin` to `end` (its full length) and its hit to the debug renderer, likewise.
+	void DebugRecordShapeCast(
+		const ShapeConfig& shape,
+		glm::vec3 origin,
+		glm::vec3 end,
+		const std::optional<RaycastResult>& hit
+	) const;
+
+	// Hands an overlap and the bodies it touched (their bounds are outlined) to the debug renderer, likewise.
+	void DebugRecordOverlap(
+		const ShapeConfig& shape,
+		glm::vec3 center,
+		const glm::quat& rotation,
+		std::span<const JPH::BodyID> touched
+	) const;
 
 	PhysicsConfig config_;
 	bool initialized_{false};

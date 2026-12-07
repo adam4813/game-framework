@@ -433,7 +433,8 @@ OverlapBox(world, center, half_extents, rotation, filter);
 - **Capsules are upright** (axis along world Y), and `height` is the cylinder part, as in `CollisionShape.capsule_height`,
   so a query capsule matches a character's. Only `OverlapBox` takes a rotation.
 - A degenerate ray, or a radius, height or half extent `<= 0`, hits and overlaps nothing.
-- They hit character inner bodies (not characters without one), as rays do, and aren't drawn by debug drawing.
+- They hit character inner bodies (not characters without one), as rays do, and debug drawing draws them (see
+  **Debug drawing**).
 
 Scripts call the same queries (`Raycast`, `RaycastAll`, `SphereCast`, `CapsuleCast`, `OverlapSphere`, `OverlapCapsule`,
 `OverlapBox`, the last axis-aligned); see `docs/script-api-reference.md`.
@@ -441,16 +442,21 @@ Scripts call the same queries (`Raycast`, `RaycastAll`, `SphereCast`, `CapsuleCa
 ## Debug drawing
 
 The debug render key (`input::kDebugRenderKey`) toggles physics debug drawing in a world with a window. While it's on,
-every body draws as a wireframe, and every `Raycast` / `RaycastAll` (C++ or script) draws:
+every body draws as a wireframe, and every query (C++ or script) draws:
 
-- the ray from its origin to the nearest hit in green, and on past it to `max_distance` in gray; a miss draws its
-  whole length in yellow;
-- a small red cross at each hit point, and the surface normal there as a cyan line, 0.5 m long.
+- **`Raycast` / `RaycastAll`:** the ray from its origin to the nearest hit in green, and on past it to `max_distance`
+  in gray; a miss draws its whole length in yellow. A small red cross at each hit point, and the surface normal there
+  as a cyan line, 0.5 m long.
+- **`SphereCast` / `CapsuleCast`:** the shape's center path, colored as a ray's, and the shape as a wireframe at the
+  start and where it stopped (at `max_distance` on a miss), green on a hit and yellow on a miss. The contact point
+  gets the red cross and cyan normal.
+- **`OverlapSphere` / `OverlapCapsule` / `OverlapBox`:** the shape as a wireframe, green when it touched anything and
+  yellow when not, and a red box around the world-space bounds of each body it touched.
 
 The lines are depth-tested 3D lines (the render module's `LineQueue`, see `engine/render/README.md`, "3D lines"), so
-geometry in front hides them. `PhysicsDebugRender` queues them in `PreStore`, once per Frame. A frame shows the rays cast
-since the previous frame; when none were, it keeps showing the last ones, so a one-off cast (a click, a single Tick)
-stays visible until the next cast. Turning debug drawing off drops them.
+geometry in front hides them. `PhysicsDebugRender` queues them in `PreStore`, once per Frame. A frame shows the queries
+made since the previous frame; when none were, it keeps showing the last ones, so a one-off query (a click, a single
+Tick) stays visible until the next one. Turning debug drawing off drops them.
 
 ## Several physics worlds in one process
 
