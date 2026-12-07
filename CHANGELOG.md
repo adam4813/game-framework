@@ -4,6 +4,61 @@ Framework releases, newest first. Each entry opens with the version's highlight,
 Releases up to 0.10.0 were back-filled from the git tags, so they hold highlights rather than every change. Game Targets carry their own `project()` version, and their
 releases are noted under the Framework release they shipped with.
 
+## 0.14.0 - 2026-12-07
+
+**Highlight: world orientation as a quaternion, std containers in reflected components, a shared headless test world,
+and debug drawing for physics shape queries.**
+
+### Breaking changes
+
+- **`WorldTransform.rotation` is now `orientation`, a `glm::quat`** (#200): code that read the Euler `vec3` reads the
+  quaternion, or `glm::eulerAngles(orientation)`. `Transform` keeps Euler radians, so level JSON, scripts and the editor
+  don't change. Regenerate `scene_test_output/`.
+- **`scene_equivalence_test` builds only in `desktop-test`** (#208): it now links GTest, so a plain `desktop` configure
+  no longer builds it. Scripts run it from `build/desktop-test/`.
+
+### Added
+
+- **`ScreenProjector::ProjectPoint`** (#207): returns a `ScreenPoint` with the pixel position, `behind` and
+  `on_screen`. Behind the camera the position sits on the viewport border, pointing the way the camera would turn,
+  for off-screen indicators. `Project` keeps its sentinel, now `ScreenProjector::kBehindSentinel`.
+- **Reflected std containers** (#202): `ecs::RegisterVector`, `RegisterDeque`, `RegisterList`, `RegisterSet` and
+  `RegisterMap` in `engine/ecs/opaque_containers.hpp` let a component hold one and show it in the Explorer, REST API
+  and JSON. Sets and maps are read-only. Register each container type in one translation unit, in the owning module.
+- **UI badge** (#197): `CreateBadge` and `ConfigureBadge` pin a small rounded chip to a corner of its parent, with a
+  `badge` preset in level JSON whose text binds through `data_binding`.
+- **Physics debug drawing of shape queries** (#203): with F3 on, sphere and capsule casts draw their path, shape and
+  contact, and overlaps draw their shape and the bounds of each body touched.
+- **`test_support::EngineWorld`** (#208): one headless fixture in `tests/support/engine_world.hpp` for Framework and
+  Game tests, with `Step`, `StepSeconds`, `RunUntil`, `Lookup`, `Click`, and `Hold`, `Release` and `Tap` for keys.
+- **`glm::quat` is reflected** as `quat` (x, y, z, w) for the Explorer and scripts (#200).
+
+### Fixed
+
+- Pathfinding's debug draw skips segments and markers behind the camera instead of drawing toward (-9999, -9999)
+  (#207).
+- Physics and tilemap observers no longer fire when only their narrowing component (`CharacterBody`, `RigidBody`,
+  `TilemapSpec`) is set (#196).
+
+### Documentation
+
+- Agents check formatting of changed lines with `git clang-format --diff origin/main` before calling work done, after
+  a one-time clang-format sweep of `src/` and `tests/` (#198).
+- CI fails when the committed `scene_test_output/` is out of date (#199).
+- The `flecs-systems` skill says to mark a narrowing `with<T>()` term as `.filter()` (#196).
+
+### Pull requests
+
+- #196 fix(physics): make non-triggering with<> terms filters
+- #197 feat(ui): add a Badge preset pinned to a parent's corner
+- #198 chore: check formatting of changed lines before calling work done
+- #199 ci: fail when the committed scene equivalence output is out of date
+- #200 feat(spatial): store WorldTransform orientation as a quaternion
+- #202 feat(ecs): reflect std containers as opaque Flecs vectors
+- #203 feat(physics): debug-draw shape casts and overlaps
+- #207 feat(render): ScreenProjector::ProjectPoint keeps behind and on-screen state
+- #208 test: shared headless EngineWorld fixture
+
 ## 0.13.0 - 2026-12-03
 
 **Highlight: a fuller physics module (jumping, pushing, shape queries, named collision layers), a settings module, and
