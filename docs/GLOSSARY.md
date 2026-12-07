@@ -139,3 +139,15 @@ _Avoid_: collision group, physics layer
 **Gravity**:
 The single acceleration an entity is subject to, which also defines its up. An entity without its own Gravity uses the world's. There's no blending between sources: something else decides which source applies and sets it.
 _Avoid_: gravity source, gravity field, gravity well
+
+**Action**:
+A named thing the player can do or steer, such as "move", "confirm" or "pause", which gameplay reads in place of keys. An Action is a Button (down, pressed, released), an Axis1D or an Axis2D, and holds one value per Frame.
+_Avoid_: input action, command, intent
+
+**Binding**:
+One physical input that drives an Action: a key, a pair of keys for an axis direction, or a mouse button. An Action can have several Bindings, and the player can replace them.
+_Avoid_: key mapping, keybind, control
+
+**Action Map**:
+A Game's full set of Actions and their Bindings, declared as data and loaded by the Game. Each Game has exactly one.
+_Avoid_: input map, control scheme, keymap
