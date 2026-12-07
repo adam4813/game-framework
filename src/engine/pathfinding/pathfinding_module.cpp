@@ -487,19 +487,20 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 						const PathAgent& agent = agents[i];
 						if (agent.WaypointCount() < 2) continue;
 
-						// Path segments
+						// Path segments. A segment with an endpoint behind the camera has no on-screen line to
+						// draw, so skip it rather than draw toward a mirrored position.
 						constexpr core::Rgba kLineColor{.r = 255, .g = 200, .b = 50, .a = 200};
 						for (size_t idx = 1; idx < agent.WaypointCount(); ++idx) {
-							platform->DrawLine(
-								projector.Project(agent.Waypoint(idx - 1)),
-								projector.Project(agent.Waypoint(idx)),
-								2.0f,
-								kLineColor
-							);
+							const auto from = projector.ProjectPoint(agent.Waypoint(idx - 1));
+							const auto to = projector.ProjectPoint(agent.Waypoint(idx));
+							if (from.behind || to.behind) continue;
+							platform->DrawLine(from.position, to.position, 2.0f, kLineColor);
 						}
 
 						// Nodes: start = green, goal = red, intermediate = yellow
 						for (size_t idx = 0; idx < agent.WaypointCount(); ++idx) {
+							const auto node = projector.ProjectPoint(agent.Waypoint(idx));
+							if (node.behind) continue;
 							constexpr float kNodeRadius = 4.0f;
 							core::Rgba color;
 							if (idx == 0) {
@@ -511,7 +512,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 							else {
 								color = {.r = 255, .g = 220, .b = 50, .a = 180};
 							}
-							platform->DrawCircle(projector.Project(agent.Waypoint(idx)), kNodeRadius, color);
+							platform->DrawCircle(node.position, kNodeRadius, color);
 						}
 					}
 				}
