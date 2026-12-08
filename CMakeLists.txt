@@ -113,8 +113,16 @@ endif ()
 
 # ── Game Targets (ADR-0006) ──────────────────────────────────────────────────
 # Every games/<name>/CMakeLists.txt is a Game Target; adding one needs no edit here.
+# A game folder holding OUT_OF_BUILD.md is left out (the file says why); deleting the file puts the game back. The
+# markers are globbed too, so adding or removing one reconfigures. CI drops the same games (changed-targets.sh).
 file(GLOB GAME_CMAKE_FILES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/games/*/CMakeLists.txt")
+file(GLOB GAME_OUT_OF_BUILD_MARKERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/games/*/OUT_OF_BUILD.md")
 foreach (game_cmake IN LISTS GAME_CMAKE_FILES)
     get_filename_component(game_dir "${game_cmake}" DIRECTORY)
+    if (EXISTS "${game_dir}/OUT_OF_BUILD.md")
+        get_filename_component(game_name "${game_dir}" NAME)
+        message(STATUS "Game Target ${game_name} is out of the build: games/${game_name}/OUT_OF_BUILD.md")
+        continue()
+    endif ()
     add_subdirectory("${game_dir}")
 endforeach ()
