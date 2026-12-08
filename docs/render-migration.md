@@ -28,7 +28,7 @@ Notes, only when the swap isn't one-for-one.
 
 Engine functions and `Platform` methods a game calls.
 
-### `Platform::SetOcclusionFade` → removed (#213)
+### `Platform::SetOcclusionFade` → removed (#232)
 
 Old: `platform.SetOcclusionFade(platform::OcclusionFadeParams{...})`, and `DrawMaterial::fade_transparent`
 New: nothing. The old occluder fade is deleted; a new one comes after phase 4.
@@ -42,12 +42,12 @@ into the vertex alpha. That keeps working unchanged, since vertex alpha is plain
 
 Components, singletons and tags a game adds, sets or queries.
 
-### `OcclusionFade`, `TransparentPass` → removed (#213)
+### `OcclusionFade`, `TransparentPass` → removed (#232)
 
 Old: `world.set<render::OcclusionFade>({...})` and `.add<render::TransparentPass>()` on a cutout `DynamicMesh`
 New: `.add<render::Translucent>()` with the opacity in the vertex alpha or `Material.color`, for an object that is
 always see-through. There is no screen-space hole or ghost draw any more.
-Used by: Sandbox (`TranslucentScene`'s wall, migrated in #213).
+Used by: Sandbox (`TranslucentScene`'s wall, migrated in #232).
 
 ## JSON fields
 
@@ -57,7 +57,7 @@ Level, scene, prefab and config fields in a game's `assets/`.
 
 Shader files, their uniforms, and the inputs the engine binds.
 
-### `cutout.fs` fade uniforms and the vertex-alpha "fadeable" flag → plain opacity (#213)
+### `cutout.fs` fade uniforms and the vertex-alpha "fadeable" flag → plain opacity (#232)
 
 Old: `cutout.fs` declared `fadeFocus`, `fadeScreenPos`, `fadeRadius`, `fadeStrength` and `fadePass`, and read the
 vertex alpha as a "fadeable" flag (1 = may fade) instead of as opacity
@@ -69,7 +69,7 @@ A mesh that baked a vertex alpha of 1 as the flag draws as before. One that bake
 invisible: bake 1. `cutout.fs` also multiplies in `colDiffuse` now, so `Material.color` tints a cutout mesh where it
 was ignored before: keep it white for the old look.
 
-### Farm's `upright.fs` fade → the engine `cutout.fs`, optional (#213)
+### Farm's `upright.fs` fade → the engine `cutout.fs`, optional (#232)
 
 Old: `"path": "upright.fs"` in `farm_world_map.level.json`'s `ObjectSheet`, a game shader that alpha-tests the texture
 and multiplies the vertex alpha in as opacity, so the occluder mesh fades. It never used the engine's fade uniforms,
