@@ -63,13 +63,13 @@ flecs::entity LoadPathAsset(const flecs::world& world, const AssetType type, con
 	return asset;
 }
 
-// The box around `geometry`'s vertices; empty when it has none.
-MeshBounds BoundsOf(const platform::GltfGeometry& geometry) {
-	if (geometry.positions.empty()) {
+// The box around `positions`; empty when there are none.
+MeshBounds BoundsOf(const std::vector<glm::vec3>& positions) {
+	if (positions.empty()) {
 		return {};
 	}
-	MeshBounds bounds{.min = geometry.positions.front(), .max = geometry.positions.front()};
-	for (const glm::vec3& p : geometry.positions) {
+	MeshBounds bounds{.min = positions.front(), .max = positions.front()};
+	for (const glm::vec3& p : positions) {
 		bounds.min = glm::min(bounds.min, p);
 		bounds.max = glm::max(bounds.max, p);
 	}
@@ -84,11 +84,23 @@ AssetModule::AssetModule(const flecs::world& world) {
 	world.component<AssetPath>().member<std::string>("path");
 	world.component<AssetUsers>().member<int>("count");
 	world.component<AssetUnused>();
-	// The pixels stay out of reflection: the Explorer and REST API would otherwise list every byte.
+	world.component<platform::TextureFilter>()
+		.constant("Nearest", platform::TextureFilter::Nearest)
+		.constant("Linear", platform::TextureFilter::Linear)
+		.constant("Mipmapped", platform::TextureFilter::Mipmapped);
+	world.component<platform::TextureWrap>()
+		.constant("Repeat", platform::TextureWrap::Repeat)
+		.constant("Clamp", platform::TextureWrap::Clamp);
+	world.component<platform::TextureSampler>().member<platform::TextureFilter>("filter").member<platform::TextureWrap>(
+		"wrap"
+	);
+	// The pixels and vertices stay out of reflection: the Explorer and REST API would otherwise list every byte.
 	world.component<ImageData>()
 		.member("width", &ImageData::width)
 		.member("height", &ImageData::height)
-		.member("version", &ImageData::version);
+		.member("version", &ImageData::version)
+		.member("sampler", &ImageData::sampler);
+	world.component<MeshData>().member("version", &MeshData::version);
 	world.component<MeshBounds>().member<glm::vec3>("min").member<glm::vec3>("max");
 	world.component<AnimationClip>().member<std::string>("name").member<float>("duration");
 	ecs::RegisterVector<AnimationClip>(world);
@@ -137,8 +149,13 @@ flecs::entity LoadTexture(const flecs::world& world, const std::string_view path
 	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture) {
 		ImageData image;
 		if (auto decoded = platform::DecodeImageFile(path)) {
-			image =
-				{.width = decoded->width, .height = decoded->height, .version = 0, .rgba = std::move(decoded->rgba)};
+			image = {
+				.width = decoded->width,
+				.height = decoded->height,
+				.version = 0,
+				.rgba = std::move(decoded->rgba),
+				.sampler = {.filter = platform::TextureFilter::Mipmapped, .wrap = platform::TextureWrap::Repeat},
+			};
 		}
 		else {
 			ecs::Log(world).warn("[AssetModule] Failed to load texture '{}'", path);
@@ -149,7 +166,7 @@ flecs::entity LoadTexture(const flecs::world& world, const std::string_view path
 
 flecs::entity LoadMesh(const flecs::world& world, const std::string_view path) {
 	return LoadPathAsset(world, AssetType::Mesh, path, [&](const flecs::entity mesh) {
-		const MeshBounds bounds = BoundsOf(platform::LoadGltfGeometry(std::string{path}));
+		const MeshBounds bounds = BoundsOf(platform::LoadGltfGeometry(std::string{path}).positions);
 		if (bounds.Empty()) {
 			ecs::Log(world).warn("[AssetModule] No triangles read from model '{}'", path);
 		}
@@ -189,12 +206,62 @@ flecs::entity LoadShader(const flecs::world& world, const std::vector<platform::
 	});
 }
 
-flecs::entity CreateImage(const flecs::world& world, const int width, const int height, std::vector<uint8_t> rgba) {
-	const flecs::entity image = world.entity();
+namespace {
+
+// A new runtime Asset: under the `assets` root when the world has one, with no AssetPath or AssetUsers.
+flecs::entity NewRuntimeAsset(const flecs::world& world) {
+	const flecs::entity asset = world.entity();
 	if (ecs::HasSingleton<AssetRegistry>(world)) {
-		image.child_of(world.get<AssetRegistry>().root);
+		asset.child_of(world.get<AssetRegistry>().root);
 	}
-	return image.set<ImageData>({.width = width, .height = height, .version = 0, .rgba = std::move(rgba)});
+	return asset;
+}
+
+} // namespace
+
+flecs::entity CreateImage(
+	const flecs::world& world,
+	const int width,
+	const int height,
+	std::vector<uint8_t> rgba,
+	const platform::TextureSampler sampler
+) {
+	return NewRuntimeAsset(world).set<ImageData>(
+		{.width = width, .height = height, .version = 0, .rgba = std::move(rgba), .sampler = sampler}
+	);
+}
+
+void UpdateImage(const flecs::entity image, std::vector<uint8_t> rgba) {
+	auto& data = image.get_mut<ImageData>();
+	data.rgba = std::move(rgba);
+	++data.version;
+}
+
+flecs::entity CreateMesh(const flecs::world& world, MeshData data) {
+	if (data.positions.empty() || data.indices.empty() || data.positions.size() > kMaxMeshVertices) {
+		ecs::Log(world).warn(
+			"[AssetModule] Runtime mesh with {} vertices and {} indices won't draw: it needs 1 to {} vertices and some "
+			"indices",
+			data.positions.size(),
+			data.indices.size(),
+			kMaxMeshVertices
+		);
+	}
+	const MeshBounds bounds = BoundsOf(data.positions);
+	data.version = 0;
+	return NewRuntimeAsset(world).set<MeshBounds>(bounds).set<MeshData>(std::move(data));
+}
+
+void UpdateMeshUVs(const flecs::entity mesh, std::vector<glm::vec2> uvs) {
+	auto& data = mesh.get_mut<MeshData>();
+	data.uvs = std::move(uvs);
+	++data.version;
+}
+
+void UpdateMeshColors(const flecs::entity mesh, std::vector<glm::vec4> colors) {
+	auto& data = mesh.get_mut<MeshData>();
+	data.colors = std::move(colors);
+	++data.version;
 }
 
 void CountAssetUser(const flecs::world& world, const flecs::entity_t asset) {

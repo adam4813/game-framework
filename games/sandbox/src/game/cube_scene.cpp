@@ -106,9 +106,7 @@ void CubeScene::TickRuntimeAlbedo(const float deltaTime) {
 	}
 	runtimeTextureTimer_ -= kRuntimeTextureInterval;
 	++runtimeTextureStep_;
-	auto& image = runtimeTexture_.get_mut<assets::ImageData>();
-	image.rgba = FillRuntimeTexture(runtimeTextureStep_);
-	++image.version;
+	assets::UpdateImage(runtimeTexture_, FillRuntimeTexture(runtimeTextureStep_));
 }
 
 void CubeScene::BuildUI(const flecs::world& world) {

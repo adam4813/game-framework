@@ -40,7 +40,6 @@ Legend:
 | `Albedo`           | path (target AssetPath)                                                                                                   | ✅     | pair to a texture Asset, serialized as its AssetPath; standalone                     |
 | `SpriteAtlas`      | texture_path(string), image_width_px(int), image_height_px(int)                                                           | ✅     | Atlas entity carries SpriteAtlas, Albedo pair, Material, and UseShader pair          |
 | `UseShader`        | path (target AssetPath)                                                                                                   | ⏳     | pair to a shader Asset; not in the test scene yet (#220 replaces it with SurfaceShader) |
-| `DynamicMesh`      | handle(int)                                                                                                               | 🚫     | GPU-uploaded mesh; runtime handle only                                               |
 | `AmbientLight`     | color(Rgba), intensity                                                                                                    | 🔧     | **World singleton**, not per-entity — needs `SerializeSingletons()` helper           |
 | `Translucent`      | (tag)                                                                                                                     | 🚫     | Tag with no data (`"translucent": {}`); nothing to compare                           |
 | `RenderWith`       | (relationship)                                                                                                            | 🚫     | Relationship, not a data component                                                   |
@@ -153,7 +152,7 @@ Legend:
 | `TilemapViewport`   | buffer_width(int), buffer_height(int), origin_tile_x(int), origin_tile_z(int)                                         | ✅     | Optional viewport streaming configuration; tested in JSON/C++                         |
 | `TileCallbackState` | current_tile_x(int), current_tile_z(int)                                                                              | 🚫     | Runtime state; set by the tilemap system, not authored                                |
 | `TileDescriptor`    | id(int), name(string), color(vec4), tex_coords(Rect), walkable(bool)                                                  | 🚫     | A registry entry, not a per-entity component; part of TileSet                         |
-| `TilemapMeshData`   | (none registered)                                                                                                     | 🚫     | Internal CPU-side mesh buffer; cleared after GPU upload                               |
+| `TilemapMesh`       | mesh(entity)                                                                                                          | 🚫     | Runtime: the baked mesh Asset; set by the mesh builder, not authored                 |
 
 ---
 

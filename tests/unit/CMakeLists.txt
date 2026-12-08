@@ -173,6 +173,24 @@ add_engine_test(model_draw_test
     model_draw_test.cpp
 )
 
+# Runtime Assets: an image or mesh made in code has no path, lives until its maker destroys it, and changes by
+# writing its data and bumping its version
+add_engine_test(runtime_asset_test
+    runtime_asset_test.cpp
+)
+
+# The drawing side of runtime mesh Assets: uploads once, rewrites colors and UVs by version, frees what is gone, and
+# draws every UseMesh user, translucent ones in the translucent pass
+add_engine_test(dynamic_mesh_draw_test
+    dynamic_mesh_draw_test.cpp
+)
+
+# A tilemap's baked grid: a runtime mesh Asset the tilemap owns, replaced on a re-bake, destroyed with the Tilemap,
+# and streamed by writing its UVs and colors
+add_engine_test(tilemap_mesh_test
+    tilemap_mesh_test.cpp
+)
+
 # Settings: registered sections round-trip through a save slot, bad slots keep defaults, the audio section drives the
 # mix, and the modal lists every section
 add_engine_test(settings_test

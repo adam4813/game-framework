@@ -89,7 +89,7 @@ public:
 
 	int LoadMesh(std::string_view path) override;
 	int LoadTexture(std::string_view path) override;
-	int UploadTexture(int width, int height, const std::vector<uint8_t>& rgba) override;
+	int UploadTexture(int width, int height, const std::vector<uint8_t>& rgba, TextureSampler sampler) override;
 	void UpdateTexture(int handle, const std::vector<uint8_t>& rgba) override;
 	void UnloadMesh(int handle) override;
 	int LoadSkeletalAnimationSet(std::string_view path) override;
@@ -102,9 +102,6 @@ public:
 		const DrawMaterial& material
 	) override;
 	void UnloadTexture(int handle) override;
-	void SetTextureFilter(int handle, bool linear) override;
-	void GenerateTextureMipmaps(int handle) override;
-	void SetTextureWrap(int handle, bool clamp) override;
 
 	int LoadSound(std::string_view path) override;
 	void UnloadSound(int handle) override;

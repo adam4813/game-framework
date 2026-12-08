@@ -14,6 +14,9 @@
 
 using engine::platform::BatchStats;
 using engine::platform::RenderCommand;
+using engine::platform::TextureFilter;
+using engine::platform::TextureSampler;
+using engine::platform::TextureWrap;
 using engine::render::Albedo;
 using engine::render::Material;
 using engine::render::RenderWith;
@@ -27,13 +30,15 @@ constexpr int kFirstHandle = 10;
 class TexturePlatform : public engine::platform::HeadlessPlatform {
 public:
 	std::vector<int> uploaded;
+	std::vector<engine::platform::TextureSampler> uploadedSamplers;
 	std::vector<int> updated;
 	std::vector<int> unloaded;
 	std::vector<int> drawnTextures;
 
-	int UploadTexture(int, int, const std::vector<uint8_t>&) override {
+	int UploadTexture(int, int, const std::vector<uint8_t>&, const engine::platform::TextureSampler sampler) override {
 		const int handle = kFirstHandle + static_cast<int>(uploaded.size());
 		uploaded.push_back(handle);
+		uploadedSamplers.push_back(sampler);
 		return handle;
 	}
 	void UpdateTexture(const int handle, const std::vector<uint8_t>&) override { updated.push_back(handle); }
@@ -141,13 +146,37 @@ TEST(TextureDraw, ANewerImageVersionRewritesTheGpuTexture) {
 	const auto image = w.Image();
 	w.Frame();
 
-	auto& data = image.get_mut<engine::assets::ImageData>();
-	data.rgba.assign(16, 0);
-	++data.version;
+	engine::assets::UpdateImage(image, std::vector<uint8_t>(16, 0));
+	w.Frame();
 	w.Frame();
 
 	EXPECT_EQ(w.platform->uploaded, std::vector{kFirstHandle});
 	EXPECT_EQ(w.platform->updated, std::vector{kFirstHandle});
+}
+
+TEST(TextureDraw, AnImageUploadsWithItsSampler) {
+	const TextureDrawWorld w;
+	const TextureSampler smooth{.filter = TextureFilter::Linear, .wrap = TextureWrap::Clamp};
+	std::ignore = engine::assets::CreateImage(w.World(), 2, 2, std::vector<uint8_t>(16, 255), smooth);
+
+	w.Frame();
+
+	EXPECT_EQ(w.platform->uploadedSamplers, std::vector{smooth});
+}
+
+TEST(TextureDraw, WritingTheSamplerUploadsTheImageAfresh) {
+	const TextureDrawWorld w;
+	const auto image = w.Image();
+	w.Frame();
+
+	image.get_mut<engine::assets::ImageData>().sampler.wrap = TextureWrap::Clamp;
+	w.Frame();
+	w.Frame();
+
+	EXPECT_EQ(w.platform->uploaded, (std::vector{kFirstHandle, kFirstHandle + 1}));
+	EXPECT_EQ(w.platform->unloaded, std::vector{kFirstHandle});
+	EXPECT_EQ(w.platform->uploadedSamplers.back().wrap, TextureWrap::Clamp);
+	EXPECT_TRUE(w.platform->updated.empty());
 }
 
 } // namespace

@@ -137,7 +137,7 @@ README](../src/engine/tilemap/README.md).
 
 **Rendering**: Tilemaps compose a `TileSet` (via `UseRegistry` ref) and a sprite atlas (via `UseSpriteAtlas` ref,
 pointing to a render module `SpriteAtlas` entity). The `TilemapMeshBuilder` observer watches for `Tilemap` and bakes
-the grid geometry + UVs into a `DynamicMesh`, using the tileset descriptors for tile properties and the sprite atlas
+the grid geometry + UVs into a runtime mesh Asset it points at through `UseMesh`, using the tileset descriptors for tile properties and the sprite atlas
 for texture coordinates.
 
 ## Registering a new component
