@@ -10,7 +10,7 @@ namespace game {
 struct TranslucentSceneTag {};
 
 // Demo of the render translucent pass: two overlapping translucent robots (one skinned and animated) in front of an
-// opaque one, a translucent cube and sphere in front of an opaque capsule, and an occluder-fade wall between the
+// opaque one, a translucent cube and sphere in front of an opaque capsule, and a see-through cutout wall between the
 // camera and its LookAt focus. Authored in assets/levels/translucent_demo.level.json; the wall is a runtime-uploaded
 // DynamicMesh, so it is built here. Escape returns to the title.
 class TranslucentScene : public engine::scene::SceneBase {
@@ -21,7 +21,7 @@ public:
 	void Unload(flecs::world& world) override;
 
 private:
-	void BuildOccluderWall(const flecs::world& world) const;
+	void BuildTranslucentWall(const flecs::world& world) const;
 
 	flecs::entity sceneRoot_;
 };

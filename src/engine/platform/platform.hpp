@@ -62,10 +62,9 @@ struct DrawMaterial {
 	bool cast_shadow{true};
 	bool unlit{false};        // draw the tint as-is, skipping the scene lighting
 	bool double_sided{false}; // no back-face culling; the lit shaders flip a back face's normal
-	// When false, the draw tests depth but doesn't write it (the translucent pass, the occluder ghost). Honored by the
-	// direct draw calls (DrawCube ... DrawSkinnedMesh, DrawDynamicMesh); SubmitBatch ignores it.
+	// When false, the draw tests depth but doesn't write it (the translucent pass). Honored by the direct draw calls
+	// (DrawCube ... DrawSkinnedMesh, DrawDynamicMesh); SubmitBatch ignores it.
 	bool depth_write{true};
-	bool fade_transparent{false}; // selects the occluder-fade shader's transparent (ghost) pass
 };
 
 // Identifiers for the backend's built-in unit primitive meshes. Fetch a batchable handle for one
@@ -149,18 +148,6 @@ struct LightParams {
 struct SkeletalPose {
 	int clip = 0;
 	float time = 0.0f;
-};
-
-// Occluder-fade configuration pushed to fade-aware shaders (e.g. the upright-quad cutout shader).
-// Upright sprites that cover `focus` (typically the camera's LookAt target, i.e. the player) on
-// screen become alpha-blended translucent so the focus shows through. The test is screen-space, so
-// tall quads leaning over the focus fade too. `enabled == false` (or `strength == 0`) renders those
-// shaders as a plain cutout.
-struct OcclusionFadeParams {
-	glm::vec3 focus{0.0f};  // world-space point to keep visible
-	float radius = 130.0f;  // screen-space radius (pixels) of the fade region around the focus
-	float strength = 0.75f; // transparency applied over the focus (0 = off, 1 = fully invisible)
-	bool enabled = false;
 };
 
 enum class MouseButton { Left = 0, Right = 1 };
@@ -281,9 +268,6 @@ public:
 	// BeginMode3D and before drawing primitives. Takes any number of point lights: those outside the camera's view are
 	// culled, and the rest are kept within a budget (light_clusters.hpp).
 	virtual LightingStats SetLighting(const LightParams& lighting, std::span<const PointLightParams> point_lights) = 0;
-	// Uploads occluder-fade configuration to fade-aware shaders (upright cutout quads). Call once
-	// per frame after BeginMode3D and before drawing the quads. A disabled value clears the effect.
-	virtual void SetOcclusionFade(const OcclusionFadeParams& fade) = 0;
 	virtual void DrawCube(const glm::mat4& transform, glm::vec3 size, const DrawMaterial& material) = 0;
 	virtual void DrawSphere(const glm::mat4& transform, float radius, const DrawMaterial& material) = 0;
 	virtual void DrawQuad(const glm::mat4& transform, glm::vec2 size, const DrawMaterial& material) = 0;

@@ -254,7 +254,7 @@ world.get_mut<render::LineQueue>().lines.push_back(
 
 `Render3DLines` draws the queue inside the 3D pass through `Platform::DrawLine3D`, depth-tested against the scene, so
 geometry in front of a line hides it. It runs before `Render3DFlush` and the lines write depth like opaque geometry,
-so an occluder-fade ghost or a `Translucent` entity in front of a line blends over it. It then clears the queue: a line
+so a `Translucent` entity in front of a line blends over it. It then clears the queue: a line
 shows for one frame, so push it every frame you want it seen. With no camera there's no 3D pass and the queue is
 cleared undrawn. Lines are one pixel wide and unlit on desktop and WebGL alike; there's no thickness
 (`engine/platform/README.md`, "Lines"). Sandbox example: `CubeScene` draws a line behind the falling cube and one that
@@ -279,8 +279,8 @@ Add the `Translucent` tag (`"translucent": {}` in level JSON) to draw an entity 
 ```
 
 A `Translucent` entity skips the opaque passes (the instanced batch, `RenderMeshes`, `RenderSkinnedMeshes`,
-`RenderDynamicMeshes`, `RenderCapsules`). `Render3DTranslucent` draws it after all opaque geometry and the occluder
-ghost, alpha-blended, with depth test on and depth write off, so it never hides what draws after it. The pass sorts its
+`RenderDynamicMeshes`, `RenderCapsules`). `Render3DTranslucent` draws it after all opaque geometry,
+alpha-blended, with depth test on and depth write off, so it never hides what draws after it. The pass sorts its
 entities back to front by the distance from the camera to each entity's `WorldTransform` position, so overlapping
 translucent objects composite in the right order. `Material.unlit` gives the flat color a preview usually wants; a tint
 and an albedo work as on the opaque path. Removing the tag returns the entity to the opaque passes.
@@ -299,18 +299,14 @@ Limits:
 Sandbox example: `TranslucentScene` (`games/sandbox/src/game/translucent_scene.cpp`,
 `games/sandbox/assets/levels/translucent_demo.level.json`).
 
-### Occluder fade
-
-`TransparentPass` is a different thing: the occluder-fade ghost for a `DynamicMesh` drawn with the fade-aware
-`cutout.fs`. Set an `OcclusionFade` singleton and the cutout punches a hole where it covers the camera's `LookAt` target
-in the opaque pass, then `Render3DFlush` redraws the covering fragments as a faint, depth-write-off ghost. The
-`TranslucentScene` wall shows it.
+A `DynamicMesh`'s vertex alpha is plain opacity in every engine shader.
+`TranslucentScene`'s wall is a half-opaque `DynamicMesh` drawn with the alpha-tested `cutout.fs`.
 
 ## Structure
 
 - **render_components.hpp** — plain-data components: shape primitives, `Material`, `AlbedoMap`, `ShaderMap`,
   `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`AmbientLight`, `DirectionalLight`, `PointLight`),
-  `Camera`, and the `Translucent` and `TransparentPass` tags.
+  `Camera`, and the `Translucent` tag.
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
 - **translucent_pass.hpp** — the translucent pass's draw record and its back-to-front sort.
 - **render_module.hpp/cpp** — reflection, scripting registration (`ScriptTraversal` tagging), observers, systems.
