@@ -11,6 +11,8 @@
 
 #include "engine/core/core.hpp"
 #include "engine/platform/debug_ui.hpp"
+#include "engine/platform/gltf_clips.hpp"
+#include "engine/platform/gltf_geometry.hpp"
 #include "engine/platform/image_file.hpp"
 
 namespace engine::audio {
@@ -323,13 +325,10 @@ public:
 	// Free a previously loaded resource. Safe to call with an out-of-range or already-unloaded
 	// handle (no-op). Handles are not reused, so the freed slot stays valid-but-empty.
 	virtual void UnloadMesh(int handle) = 0;
-	// Skeletal animation sets (the clips of a glTF/IQM/M3D file). Returns a handle or -1.
+	// Skeletal animation sets (the clips of a glTF/IQM/M3D file). Returns a handle or -1. Clip names and durations
+	// are the animation-set Asset's (assets::AnimationClips), read on the CPU.
 	virtual int LoadSkeletalAnimationSet(std::string_view path) = 0;
 	virtual void UnloadSkeletalAnimationSet(int set) = 0;
-	[[nodiscard]] virtual int SkeletalClipCount(int set) const = 0;
-	[[nodiscard]] virtual std::string SkeletalClipName(int set, int clip) const = 0;
-	// Clip length in seconds: the backend's frame count times 17 ms.
-	[[nodiscard]] virtual float SkeletalClipDuration(int set, int clip) const = 0;
 	// Draws loaded model `mesh` GPU-skinned to `pose` of animation set `set`, lit like DrawMesh. Draws are
 	// immediate, so two entities sharing one model can be at different poses in the same frame. A model with
 	// more joints than the skinning shader supports (64) logs one error and draws in its bind pose.

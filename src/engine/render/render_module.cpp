@@ -71,8 +71,8 @@ int TextureHandleOf(const TextureCache& cache, const flecs::entity_t texture) {
 }
 
 // Builds a DrawMaterial from a material entity already resolved via e.target<RenderWith>().
-// The Albedo pair and ShaderMap are on the material entity itself (materials own their
-// texture/shader references, consistent with how AAA engines structure material assets). The Albedo pair may be
+// The Albedo and UseShader pairs are on the material entity itself (materials own their
+// texture/shader references, consistent with how AAA engines structure material assets). Either pair may be
 // inherited from a prefab the material is an instance of.
 platform::DrawMaterial MakeDrawMaterial(const flecs::entity mat_e) {
 	// Guard an invalid (0) material entity — e.g. a RenderWith target that is unset or not yet
@@ -82,10 +82,10 @@ platform::DrawMaterial MakeDrawMaterial(const flecs::entity mat_e) {
 	const auto* mat = mat_e.try_get<Material>();
 	if (!mat) return {};
 	const flecs::entity albedo = mat_e.target<Albedo>();
-	const auto* shader = mat_e.try_get<ShaderMap>();
+	const flecs::entity shader = mat_e.target<UseShader>();
 	return {
 		.texture = albedo ? TextureHandleOf(mat_e.world().get<TextureCache>(), albedo) : -1,
-		.shader = shader ? shader->handle : -1,
+		.shader = shader ? mat_e.world().get<ShaderCache>().HandleOf(shader) : -1,
 		.tint = mat->color,
 		.wireframe = mat->wireframe,
 		.cast_shadow = mat->cast_shadow,
@@ -177,17 +177,18 @@ std::optional<TranslucentDraw> CollectTranslucentDraw(const flecs::entity e, con
 		draw.size = {capsule->radius, capsule->height, 0.0F};
 		return draw;
 	}
-	if (const auto* mesh = e.try_get<MeshPrimitive>()) {
-		if (mesh->handle < 0) return std::nullopt;
-		draw.handle = mesh->handle;
-		const auto* set = e.try_get<animation::SkeletalAnimationSet>();
-		if (set == nullptr) {
+	if (const flecs::entity mesh = e.target<UseMesh>()) {
+		const flecs::world world = e.world();
+		draw.handle = world.get<MeshCache>().HandleOf(mesh);
+		if (draw.handle < 0) return std::nullopt;
+		const flecs::entity set = e.target<animation::UseAnimationSet>();
+		if (!set) {
 			draw.shape = TranslucentShape::Mesh;
 			return draw;
 		}
-		if (set->handle < 0) return std::nullopt;
+		draw.skeletal_set = world.get<AnimationSetCache>().HandleOf(set);
+		if (draw.skeletal_set < 0) return std::nullopt;
 		draw.shape = TranslucentShape::SkinnedMesh;
-		draw.skeletal_set = set->handle;
 		draw.pose = PoseOf(e);
 		return draw;
 	}
@@ -270,6 +271,34 @@ void EnqueuePrimitive(
 	++stats.queued;
 }
 
+// The system `name`, in PreStore, that keeps `Cache` in step with the Assets holding `Data` (ADR 0012): an Asset it
+// hasn't seen gets `load(platform, asset)`'s handle, and the handle of an Asset gone since the last pass goes to
+// `unload`. Not Pausable and not scene-scoped: anything drawn in any scene may need it.
+template<typename Cache, typename Data, typename Load, typename Unload>
+void RegisterAssetCacheSync(const flecs::world& world, const char* name, Load load, Unload unload) {
+	world.system<const Data>(name).kind(flecs::PreStore).run([load, unload](flecs::iter& it) {
+		auto& cache = it.world().template get_mut<Cache>();
+		auto& platform = *it.world().template get<platform::PlatformRef>().ptr;
+		const uint64_t pass = ++cache.pass;
+		while (it.next()) {
+			for (const auto i : it) {
+				auto [entry, added] = cache.entries.try_emplace(it.entity(i).id());
+				entry->second.seen = pass;
+				if (added) {
+					entry->second.handle = load(platform, it.entity(i));
+				}
+			}
+		}
+		std::erase_if(cache.entries, [&platform, &unload, pass](const auto& entry) {
+			if (entry.second.seen == pass) return false;
+			if (entry.second.handle >= 0) {
+				unload(platform, entry.second.handle);
+			}
+			return true;
+		});
+	});
+}
+
 // True when the frustum rejects a loaded model. An entity's own FrustumCullRadius replaces the model's bounds; a model
 // with neither is never culled.
 bool IsModelCulled(
@@ -289,11 +318,11 @@ bool IsModelCulled(
 }
 
 // Builds a DrawMaterial from inline component columns (fast path). A null `mat` yields defaults.
-platform::DrawMaterial MaterialFromColumns(const Material* mat, const int texture, const ShaderMap* shader) {
+platform::DrawMaterial MaterialFromColumns(const Material* mat, const int texture, const int shader) {
 	if (mat == nullptr) return {};
 	return {
 		.texture = texture,
-		.shader = shader != nullptr ? shader->handle : -1,
+		.shader = shader,
 		.tint = mat->color,
 		.wireframe = mat->wireframe,
 		.cast_shadow = mat->cast_shadow,
@@ -309,7 +338,7 @@ platform::DrawMaterial MaterialFromColumns(const Material* mat, const int textur
 // Performance: this is the hot path for scenes with tens of thousands of primitives, so it is
 // written the idiomatic ECS way. It uses .run to fetch the per-frame singletons (Render3DState,
 // RenderQueue, RenderStats, CameraFrustum, PlatformRef) ONCE per invocation rather than once per
-// entity, and reads Material/ShaderMap as self columns and the Albedo pair per table (direct field access) instead of
+// entity, and reads Material as a self column and the Albedo and UseShader pairs per table (direct field access) instead of
 // per-entity try_get lookups. Entities that instead use a RenderWith material entity (rare, low
 // count) fall back to a per-entity relationship lookup.
 //
@@ -333,9 +362,8 @@ void RegisterPrimitiveEnqueuer(
 		.optional() // field 2
 		.template with<Albedo>(flecs::Wildcard)
 		.optional() // field 3: self or inherited through IsA, one target per table
-		.template with<const ShaderMap>()
-		.self()
-		.optional()                      // field 4
+		.template with<UseShader>(flecs::Wildcard)
+		.optional()                      // field 4: self or inherited through IsA, one target per table
 		.template without<Translucent>() // drawn by the translucent pass instead
 		.multi_threaded(true)
 		.run([shape, unit_radius, to_model, zone_name, type_counter](flecs::iter& it) {
@@ -356,6 +384,7 @@ void RegisterPrimitiveEnqueuer(
 
 			const auto& cull = world.get<CameraFrustum>();
 			const auto& textures = world.get<TextureCache>();
+			const auto& shaders = world.get<ShaderCache>();
 			auto* platform = world.get<platform::PlatformRef>().ptr;
 
 			// Accumulate into a thread-local buffer so concurrent system invocations never race on
@@ -382,7 +411,7 @@ void RegisterPrimitiveEnqueuer(
 				// it inside the for loop (as it.field<T>(N)[i]) redundantly resolves it each time.
 				const Material* mat_ptr = has_inline ? &it.field<const Material>(2)[0] : nullptr;
 				const int albedo = has_albedo ? TextureHandleOf(textures, it.pair(3).second()) : -1;
-				const ShaderMap* shader_ptr = has_shader ? &it.field<const ShaderMap>(4)[0] : nullptr;
+				const int shader = has_shader ? shaders.HandleOf(it.pair(4).second()) : -1;
 
 				for (const auto i : it) {
 					// Compute the world-space model matrix first — the frustum check needs the
@@ -399,7 +428,7 @@ void RegisterPrimitiveEnqueuer(
 
 					platform::DrawMaterial material;
 					if (has_inline) {
-						material = MaterialFromColumns(mat_ptr + i, albedo, shader_ptr ? shader_ptr + i : nullptr);
+						material = MaterialFromColumns(mat_ptr + i, albedo, shader);
 					}
 					else {
 						material = MakeDrawMaterial(it.entity(i).target<RenderWith>());
@@ -518,7 +547,8 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		e.set<CapsulePrimitive>({.radius = j.value("radius", 0.5F), .height = j.value("height", 1.0F)});
 	});
 	level::RegisterComponentLoader(world, "mesh", [](const flecs::entity e, const json& j) {
-		e.set<MeshPrimitive>({.path = assets::ResolveAsset(e.world(), j.value("path", std::string{}))});
+		const std::string path = assets::ResolveAsset(e.world(), j.value("path", std::string{}));
+		assets::Use<UseMesh>(e, assets::LoadMesh(e.world(), path));
 	});
 	level::RegisterTag<Translucent>(world, "translucent");
 	level::RegisterComponentLoader(world, "material", [](const flecs::entity e, const json& j) {
@@ -534,13 +564,13 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		assets::UseTexture<Albedo>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
 	});
 	level::RegisterComponentLoader(world, "shader", [](const flecs::entity e, const json& j) {
-		ShaderMap sm{};
+		std::vector<platform::ShaderStage> stages;
 		if (j.contains("stages")) {
 			for (const auto& s : j.at("stages")) {
-				sm.stages.push_back({.type = s.value("type", std::string{}), .path = s.value("path", std::string{})});
+				stages.push_back({.type = s.value("type", std::string{}), .path = s.value("path", std::string{})});
 			}
 		}
-		e.set<ShaderMap>(sm);
+		assets::Use<UseShader>(e, assets::LoadShader(e.world(), stages));
 	});
 	level::RegisterComponentLoader(world, "directional_light", [](const flecs::entity e, const json& j) {
 		DirectionalLight dl{};
@@ -623,12 +653,20 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.set<CameraFrustum>({});
 	world.component<TextureCache>();
 	world.set<TextureCache>({});
+	world.component<MeshCache>();
+	world.set<MeshCache>({});
+	world.component<AnimationSetCache>();
+	world.set<AnimationSetCache>({});
+	world.component<ShaderCache>();
+	world.set<ShaderCache>({});
 
 	// === Asset Roles ===
 	assets::RegisterAssetRole<Albedo>(world);
 	assets::RegisterAssetRole<NormalMap>(world);
 	assets::RegisterAssetRole<OrmMap>(world);
 	assets::RegisterAssetRole<EmissiveMap>(world);
+	assets::RegisterAssetRole<UseMesh>(world);
+	assets::RegisterAssetRole<UseShader>(world);
 
 	// === Reflection ===
 	world.component<RenderWith>().add(flecs::Exclusive);
@@ -666,7 +704,6 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.component<SpherePrimitive>().member<float>("radius");
 	world.component<QuadPrimitive>().member<glm::vec2>("size");
 	world.component<CapsulePrimitive>().member<float>("radius").member<float>("height");
-	world.component<MeshPrimitive>().member<std::string>("path").member<int>("handle");
 	world.component<DynamicMesh>().member<int>("handle");
 	world.component<AmbientLight>().member<core::Rgba>("color").member<float>("intensity");
 	world.component<Translucent>();
@@ -695,7 +732,6 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member<bool>("unlit")
 		.member<bool>("double_sided")
 		.add<scripting::ScriptTraversal>(world.component<RenderWith>());
-	world.component<ShaderMap>().member<int>("handle").add<scripting::ScriptTraversal>(world.component<RenderWith>());
 
 	// === Scripting ===
 	scripting::RegisterComponentForScripts(world, world.component<Camera>());
@@ -704,7 +740,6 @@ RenderModule::RenderModule(const flecs::world& world) {
 	scripting::RegisterComponentForScripts(world, world.component<SpherePrimitive>());
 	scripting::RegisterComponentForScripts(world, world.component<QuadPrimitive>());
 	scripting::RegisterComponentForScripts(world, world.component<CapsulePrimitive>());
-	scripting::RegisterComponentForScripts(world, world.component<MeshPrimitive>());
 	scripting::RegisterComponentForScripts(world, world.component<AmbientLight>());
 	scripting::RegisterComponentForScripts(world, world.component<DirectionalLight>());
 	scripting::RegisterComponentForScripts(world, world.component<PointLight>());
@@ -732,9 +767,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 		},
 		[material_of](scripting::ScriptCallContext& ctx, const flecs::world&) {
 			const flecs::entity material = material_of(ctx);
-			const flecs::entity texture = material.is_valid() ? material.target<Albedo>() : flecs::entity{};
-			const auto* path = texture.is_valid() ? texture.try_get<assets::AssetPath>() : nullptr;
-			ctx.SetReturnString(path != nullptr ? path->path : std::string{});
+			ctx.SetReturnString(material.is_valid() ? assets::PathOf<Albedo>(material) : std::string{});
 		}
 	);
 	scripting::RegisterGlobalFunctionForScripts(
@@ -753,6 +786,11 @@ RenderModule::RenderModule(const flecs::world& world) {
 			}
 		}
 	);
+
+	// === Script globals: string GetMesh(Entity) and SetMesh(Entity, const string &in path) ===
+	scripting::RegisterAssetRoleForScripts<UseMesh>(world, "Mesh", [](const flecs::entity e, const std::string& path) {
+		assets::Use<UseMesh>(e, assets::LoadMesh(e.world(), path));
+	});
 
 	// === Script global: DrawLine3D(const vec3 &in from, const vec3 &in to, const Rgba &in color) ===
 	// Pushes onto the LineQueue, so a script's Tick draws a depth-tested line this frame (see LineQueue).
@@ -781,9 +819,6 @@ RenderModule::RenderModule(const flecs::world& world) {
 	// === Level loader ===
 	RegisterRenderLevelLoaders(world);
 
-	// === Path-asset resolvers ===
-	assets::RegisterPathAsset<MeshPrimitive>(world, assets::AssetType::Mesh);
-
 	// === OBSERVERS ===
 	world.observer<DynamicMesh>("DeleteDynamicMesh")
 		.event(flecs::OnRemove)
@@ -796,28 +831,6 @@ RenderModule::RenderModule(const flecs::world& world) {
 			}
 			const auto& platform_ref = it.world().get<platform::PlatformRef>();
 			platform_ref.ptr->UnloadDynamicMesh(mesh.handle);
-		});
-
-	world.observer<ShaderMap>("ResolveShaderMap")
-		.event(flecs::OnSet)
-		.each([](const flecs::iter& it, size_t, ShaderMap& sm) {
-			if (sm.stages.empty()) return;
-			const auto& platform_ref = it.world().get<platform::PlatformRef>();
-			const std::string dir = platform_ref.ptr->ShaderDirectory();
-			std::vector<platform::ShaderStage> resolved;
-			resolved.reserve(sm.stages.size());
-			for (const auto& stage : sm.stages) {
-				resolved.push_back({.type = stage.type, .path = dir + "/" + stage.path});
-			}
-			sm.handle = platform_ref.ptr->LoadShader(resolved);
-		});
-
-	world.observer<ShaderMap>("ReleaseShaderMap")
-		.event(flecs::OnRemove)
-		.each([](const flecs::iter& it, size_t, const ShaderMap& sm) {
-			if (sm.handle >= 0) {
-				it.world().get<platform::PlatformRef>().ptr->UnloadShader(sm.handle);
-			}
 		});
 
 	// OnSet only: an undeferred set fires OnAdd before the value is copied, so texture_path would be empty.
@@ -923,6 +936,41 @@ RenderModule::RenderModule(const flecs::world& world) {
 				return true;
 			});
 		});
+
+	// The drawing side of mesh, animation-set and shader Assets, like SyncTextureCache: load an Asset not seen before
+	// through the platform, and free what belongs to an Asset that is gone. Models and clips load by the Asset's path
+	// (the full MeshAsset is the Renderer's); shaders from their stage files in the platform's shader directory.
+	RegisterAssetCacheSync<MeshCache, assets::MeshBounds>(
+		world,
+		"SyncMeshCache",
+		[](platform::Platform& p, const flecs::entity mesh) {
+			const auto* path = mesh.try_get<assets::AssetPath>();
+			return path != nullptr ? p.LoadMesh(path->path) : -1;
+		},
+		[](platform::Platform& p, const int handle) { p.UnloadMesh(handle); }
+	);
+	RegisterAssetCacheSync<AnimationSetCache, assets::AnimationClips>(
+		world,
+		"SyncAnimationSetCache",
+		[](platform::Platform& p, const flecs::entity set) {
+			const auto* path = set.try_get<assets::AssetPath>();
+			return path != nullptr ? p.LoadSkeletalAnimationSet(path->path) : -1;
+		},
+		[](platform::Platform& p, const int handle) { p.UnloadSkeletalAnimationSet(handle); }
+	);
+	RegisterAssetCacheSync<ShaderCache, assets::ShaderSource>(
+		world,
+		"SyncShaderCache",
+		[](platform::Platform& p, const flecs::entity shader) {
+			const std::string dir = p.ShaderDirectory();
+			std::vector<platform::ShaderStage> resolved;
+			for (const auto& stage : shader.get<assets::ShaderSource>().stages) {
+				resolved.push_back({.type = stage.type, .path = dir + "/" + stage.path});
+			}
+			return p.LoadShader(resolved);
+		},
+		[](platform::Platform& p, const int handle) { p.UnloadShader(handle); }
+	);
 
 	// Sets the view and projection matrices for subsequent render calls
 	std::ignore =
@@ -1151,8 +1199,9 @@ RenderModule::RenderModule(const flecs::world& world) {
 	// Loaded models: one queued command per entity, so copies of a model instance at the flush. Custom-shader and
 	// wireframe models draw directly, since the batch can't instance them. Skinned models are left to
 	// RenderSkinnedMeshes below.
-	world.system<const spatial::WorldTransform, const MeshPrimitive>("RenderMeshes")
-		.without<animation::SkeletalAnimationSet>()
+	world.system<const spatial::WorldTransform>("RenderMeshes")
+		.with<UseMesh>(flecs::Wildcard) // field 1: self or inherited through IsA, one target per table
+		.without<animation::UseAnimationSet>(flecs::Wildcard)
 		.kind(flecs::OnStore)
 		.with<RenderWith>(flecs::Wildcard)
 		.optional()
@@ -1171,7 +1220,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 			while (it.next()) {
 				if (!active || it.count() == 0 || !HasMaterialSource(it.entity(0))) continue;
 				const auto wt = it.field<const spatial::WorldTransform>(0);
-				const auto mesh = it.field<const MeshPrimitive>(1);
+				const int model = world.get<MeshCache>().HandleOf(it.pair(1).second());
+				if (model < 0) continue;
 
 				// The pairs that pick a material entity (RenderWith, ChildOf) are the same for the whole table, so
 				// only an inline Material differs per entity.
@@ -1180,45 +1230,40 @@ RenderModule::RenderModule(const flecs::world& world) {
 					inline_material ? platform::DrawMaterial{} : ResolveDrawMaterial(it.entity(0));
 
 				for (const auto i : it) {
-					if (mesh[i].handle < 0) continue;
 					const flecs::entity entity = it.entity(i);
 					const glm::mat4& transform = wt[i].matrix;
-					if (IsModelCulled(platform, cull, mesh[i].handle, transform, entity.try_get<FrustumCullRadius>())) {
+					if (IsModelCulled(platform, cull, model, transform, entity.try_get<FrustumCullRadius>())) {
 						++stats.culled;
 						continue;
 					}
 					const platform::DrawMaterial material = inline_material ? ResolveDrawMaterial(entity) : shared;
 					if (material.shader >= 0 || material.wireframe) {
-						platform.DrawMesh(mesh[i].handle, transform, material);
+						platform.DrawMesh(model, transform, material);
 						continue;
 					}
-					queue.commands.push_back({.model = mesh[i].handle, .transform = transform, .material = material});
+					queue.commands.push_back({.model = model, .transform = transform, .material = material});
 					++stats.queued;
 					++stats.queued_meshes;
 				}
 			}
 		})
 		.add<scene::GameScene>();
-	// Skinned models: a MeshPrimitive plus a SkeletalAnimationSet, drawn at the AnimationPlayer's clip and time
+	// Skinned models: a UseMesh plus a UseAnimationSet pair, drawn at the AnimationPlayer's clip and time
 	// (clip 0 at time 0 without a player). An unbound player (clip_index -1) shows the first clip too.
-	world
-		.system<const spatial::WorldTransform, const MeshPrimitive, const animation::SkeletalAnimationSet>(
-			"RenderSkinnedMeshes"
-		)
+	world.system<const spatial::WorldTransform>("RenderSkinnedMeshes")
+		.with<UseMesh>(flecs::Wildcard)                    // field 1
+		.with<animation::UseAnimationSet>(flecs::Wildcard) // field 2
 		.kind(flecs::OnStore)
 		.without<Translucent>()
-		.each([](const flecs::iter& it,
-				 const size_t i,
-				 const spatial::WorldTransform& wt,
-				 const MeshPrimitive& mesh,
-				 const animation::SkeletalAnimationSet& set) {
-			if (mesh.handle < 0 || set.handle < 0) return;
+		.each([](flecs::iter& it, const size_t i, const spatial::WorldTransform& wt) {
+			const flecs::world world = it.world();
+			const int mesh = world.get<MeshCache>().HandleOf(it.pair(1).second());
+			const int set = world.get<AnimationSetCache>().HandleOf(it.pair(2).second());
+			if (mesh < 0 || set < 0) return;
 			const auto material = ResolveDrawable(it.entity(i), wt);
 			if (!material) return;
 			const platform::SkeletalPose pose = PoseOf(it.entity(i));
-			it.world()
-				.get<platform::PlatformRef>()
-				.ptr->DrawSkinnedMesh(mesh.handle, set.handle, pose, wt.matrix, *material);
+			world.get<platform::PlatformRef>().ptr->DrawSkinnedMesh(mesh, set, pose, wt.matrix, *material);
 		})
 		.add<scene::GameScene>();
 	RegisterPrimitiveRenderer<DynamicMesh>(

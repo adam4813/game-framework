@@ -1,20 +1,14 @@
 #include "gltf_geometry.hpp"
 
-#include <memory>
-
 #include <glm/gtc/type_ptr.hpp>
 
 // The engine's prefixed cgltf copy is implemented in this translation unit; every other user includes the header alone.
 #define CGLTF_IMPLEMENTATION
 #include "engine/platform/cgltf_prefixed.hpp"
 
-namespace engine::physics {
+namespace engine::platform {
 
 namespace {
-
-struct CgltfDeleter {
-	void operator()(cgltf_data* data) const { cgltf_free(data); }
-};
 
 void AppendPrimitive(const cgltf_primitive& prim, const glm::mat4& world, GltfGeometry& out) {
 	if (prim.type != cgltf_primitive_type_triangles) return;
@@ -55,11 +49,8 @@ void AppendPrimitive(const cgltf_primitive& prim, const glm::mat4& world, GltfGe
 } // namespace
 
 GltfGeometry LoadGltfGeometry(const std::string& path) {
-	constexpr cgltf_options options{};
-	cgltf_data* raw_data = nullptr;
-	if (cgltf_parse_file(&options, path.c_str(), &raw_data) != cgltf_result_success) return {};
-	const std::unique_ptr<cgltf_data, CgltfDeleter> data(raw_data);
-	if (cgltf_load_buffers(&options, data.get(), path.c_str()) != cgltf_result_success) return {};
+	const GltfData data = LoadGltf(path);
+	if (data == nullptr) return {};
 
 	GltfGeometry geometry;
 	for (cgltf_size n = 0; n < data->nodes_count; ++n) {
@@ -76,4 +67,4 @@ GltfGeometry LoadGltfGeometry(const std::string& path) {
 	return geometry;
 }
 
-} // namespace engine::physics
+} // namespace engine::platform

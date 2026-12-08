@@ -1,42 +1,79 @@
 #include "assets_module.hpp"
 
+#include <algorithm>
 #include <string>
 #include <utility>
 
 #include "engine/ecs/ecs.hpp"
+#include "engine/ecs/opaque_containers.hpp"
 #include "engine/platform/platform.hpp"
 
 namespace engine::assets {
 
 namespace {
 
-// Compose the cache key so textures, sounds and meshes sharing a path never collide.
+// The kinds that are Asset entities rather than int handles.
+constexpr AssetType kEntityAssetTypes[] =
+	{AssetType::Texture, AssetType::Mesh, AssetType::Animation, AssetType::Shader};
+
+bool IsEntityAsset(const AssetType type) {
+	return std::ranges::find(kEntityAssetTypes, type) != std::end(kEntityAssetTypes);
+}
+
+// Compose the cache key so a mesh and an animation set sharing a path never collide.
 std::string MakeKey(const AssetType type, const std::string_view path) {
 	return std::to_string(static_cast<int>(type)) + ":" + std::string{path};
 }
 
-// Route a load to the correct platform loader. Returns the handle, or -1 on failure.
-// The platform backend handles deduplication via g_sound_paths, g_model_paths.
+// Route a load to the platform loader of an int-handle kind. Returns the handle, or -1 on failure (or for a kind
+// that is an Asset entity). The platform backend deduplicates by path.
 int PlatformLoad(platform::Platform* platform, const AssetType type, const std::string_view path) {
 	switch (type) {
-	case AssetType::Texture: return -1; // textures are Asset entities (LoadTexture), not handles
 	case AssetType::Sound: return platform->LoadSound(path);
-	case AssetType::Mesh: return platform->LoadMesh(path);
 	case AssetType::Music: return platform->LoadMusic(path);
-	case AssetType::Animation: return platform->LoadSkeletalAnimationSet(path);
+	default: return -1;
 	}
-	return -1;
 }
 
-// Route an unload to the correct platform unloader.
+// Route an unload to the platform unloader of an int-handle kind.
 void PlatformUnload(platform::Platform* platform, const AssetType type, const int handle) {
 	switch (type) {
-	case AssetType::Texture: break;
 	case AssetType::Sound: platform->UnloadSound(handle); break;
-	case AssetType::Mesh: platform->UnloadMesh(handle); break;
 	case AssetType::Music: platform->UnloadMusic(handle); break;
-	case AssetType::Animation: platform->UnloadSkeletalAnimationSet(handle); break;
+	default: break;
 	}
+}
+
+// The path Asset of `type` for `path`: the live one already made for it, or a new one under the `assets` root, with
+// AssetPath and AssetUsers, that `fill` gives its CPU data. An empty path, or a world with no AssetModule, makes none.
+template<typename Fill>
+flecs::entity LoadPathAsset(const flecs::world& world, const AssetType type, const std::string_view path, Fill fill) {
+	if (path.empty() || !ecs::HasSingleton<AssetRegistry>(world)) {
+		return {};
+	}
+	const std::string key = MakeKey(type, path);
+	const auto& registry = world.get<AssetRegistry>();
+	if (const auto it = registry.entities.find(key); it != registry.entities.end() && world.is_alive(it->second)) {
+		return world.entity(it->second);
+	}
+	const flecs::entity asset =
+		world.entity().child_of(registry.root).set<AssetPath>({std::string{path}}).set<AssetUsers>({});
+	fill(asset);
+	world.get_mut<AssetRegistry>().entities[key] = asset.id();
+	return asset;
+}
+
+// The box around `geometry`'s vertices; empty when it has none.
+MeshBounds BoundsOf(const platform::GltfGeometry& geometry) {
+	if (geometry.positions.empty()) {
+		return {};
+	}
+	MeshBounds bounds{.min = geometry.positions.front(), .max = geometry.positions.front()};
+	for (const glm::vec3& p : geometry.positions) {
+		bounds.min = glm::min(bounds.min, p);
+		bounds.max = glm::max(bounds.max, p);
+	}
+	return bounds;
 }
 
 } // namespace
@@ -52,6 +89,13 @@ AssetModule::AssetModule(const flecs::world& world) {
 		.member("width", &ImageData::width)
 		.member("height", &ImageData::height)
 		.member("version", &ImageData::version);
+	world.component<MeshBounds>().member<glm::vec3>("min").member<glm::vec3>("max");
+	world.component<AnimationClip>().member<std::string>("name").member<float>("duration");
+	ecs::RegisterVector<AnimationClip>(world);
+	world.component<AnimationClips>().member<std::vector<AnimationClip>>("clips");
+	world.component<platform::ShaderStage>().member<std::string>("type").member<std::string>("path");
+	ecs::RegisterVector<platform::ShaderStage>(world);
+	world.component<ShaderSource>().member<std::vector<platform::ShaderStage>>("stages");
 
 	// The root sits outside the module's scope, and outside every scene, so no scene's Unload destroys an Asset.
 	const flecs::entity previous = world.set_scope(0);
@@ -59,7 +103,8 @@ AssetModule::AssetModule(const flecs::world& world) {
 	world.set_scope(previous);
 	world.set<AssetRegistry>({.root = root.id()});
 
-	// A destroyed path Asset leaves the path map, so the next LoadTexture of its path makes a new one.
+	// A destroyed path Asset leaves the path map, so the next Load of its path makes a new one. The Asset doesn't say
+	// its kind, so each kind's key for the path is checked against it.
 	world.observer<const AssetPath>("ForgetAssetPath")
 		.event(flecs::OnRemove)
 		.each([](const flecs::entity asset, const AssetPath& path) {
@@ -67,9 +112,11 @@ AssetModule::AssetModule(const flecs::world& world) {
 				return;
 			}
 			auto& entities = asset.world().get_mut<AssetRegistry>().entities;
-			if (const auto it = entities.find(MakeKey(AssetType::Texture, path.path));
-				it != entities.end() && it->second == asset.id()) {
-				entities.erase(it);
+			for (const AssetType type : kEntityAssetTypes) {
+				if (const auto it = entities.find(MakeKey(type, path.path));
+					it != entities.end() && it->second == asset.id()) {
+					entities.erase(it);
+				}
 			}
 		});
 
@@ -87,29 +134,59 @@ AssetModule::AssetModule(const flecs::world& world) {
 }
 
 flecs::entity LoadTexture(const flecs::world& world, const std::string_view path) {
-	if (path.empty() || !ecs::HasSingleton<AssetRegistry>(world)) {
-		return {};
-	}
-	const std::string key = MakeKey(AssetType::Texture, path);
-	const auto& registry = world.get<AssetRegistry>();
-	if (const auto it = registry.entities.find(key); it != registry.entities.end() && world.is_alive(it->second)) {
-		return world.entity(it->second);
-	}
+	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture) {
+		ImageData image;
+		if (auto decoded = platform::DecodeImageFile(path)) {
+			image =
+				{.width = decoded->width, .height = decoded->height, .version = 0, .rgba = std::move(decoded->rgba)};
+		}
+		else {
+			ecs::Log(world).warn("[AssetModule] Failed to load texture '{}'", path);
+		}
+		texture.set<ImageData>(std::move(image));
+	});
+}
 
-	ImageData image;
-	if (auto decoded = platform::DecodeImageFile(path)) {
-		image = {.width = decoded->width, .height = decoded->height, .version = 0, .rgba = std::move(decoded->rgba)};
+flecs::entity LoadMesh(const flecs::world& world, const std::string_view path) {
+	return LoadPathAsset(world, AssetType::Mesh, path, [&](const flecs::entity mesh) {
+		const MeshBounds bounds = BoundsOf(platform::LoadGltfGeometry(std::string{path}));
+		if (bounds.Empty()) {
+			ecs::Log(world).warn("[AssetModule] No triangles read from model '{}'", path);
+		}
+		mesh.set<MeshBounds>(bounds);
+	});
+}
+
+flecs::entity LoadAnimationSet(const flecs::world& world, const std::string_view path) {
+	return LoadPathAsset(world, AssetType::Animation, path, [&](const flecs::entity set) {
+		AnimationClips clips;
+		for (auto& clip : platform::LoadGltfClips(std::string{path})) {
+			clips.clips.push_back({.name = std::move(clip.name), .duration = clip.duration});
+		}
+		if (clips.clips.empty()) {
+			ecs::Log(world).warn("[AssetModule] No animation clips read from '{}'", path);
+		}
+		set.set<AnimationClips>(std::move(clips));
+	});
+}
+
+namespace {
+
+// The AssetPath of the shader Asset for `stages`: each stage as "type:path", joined by ';'.
+std::string ShaderKey(const std::vector<platform::ShaderStage>& stages) {
+	std::string key;
+	for (const auto& stage : stages) {
+		key += (key.empty() ? "" : ";") + stage.type + ":" + stage.path;
 	}
-	else {
-		ecs::Log(world).warn("[AssetModule] Failed to load texture '{}'", path);
-	}
-	const flecs::entity texture = world.entity()
-									  .child_of(registry.root)
-									  .set<AssetPath>({std::string{path}})
-									  .set<AssetUsers>({})
-									  .set<ImageData>(std::move(image));
-	world.get_mut<AssetRegistry>().entities[key] = texture.id();
-	return texture;
+	return key;
+}
+
+} // namespace
+
+flecs::entity LoadShader(const flecs::world& world, const std::vector<platform::ShaderStage>& stages) {
+	return LoadPathAsset(world, AssetType::Shader, ShaderKey(stages), [&](const flecs::entity shader) {
+		shader.set<ShaderSource>({.stages = stages});
+	});
 }
 
 flecs::entity CreateImage(const flecs::world& world, const int width, const int height, std::vector<uint8_t> rgba) {
@@ -148,8 +225,8 @@ int Acquire(const flecs::world& world, const AssetType type, const std::string_v
 	if (path.empty() || !ecs::HasSingleton<AssetRegistry>(world)) {
 		return -1;
 	}
-	if (type == AssetType::Texture) {
-		ecs::Log(world).error("[AssetModule] Textures are Assets: LoadTexture('{}'), not Acquire", path);
+	if (IsEntityAsset(type)) {
+		ecs::Log(world).error("[AssetModule] '{}' is an Asset entity kind: use its Load function, not Acquire", path);
 		return -1;
 	}
 	auto& registry = world.get_mut<AssetRegistry>();

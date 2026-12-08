@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <memory>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -65,6 +66,9 @@ class RecordingPlatform : public engine::platform::HeadlessPlatform {
 public:
 	std::vector<DrawCall> calls;
 
+	// A model's handle is its path: the test names each model by the handle it wants drawn.
+	int LoadMesh(const std::string_view path) override { return std::stoi(std::string{path}); }
+
 	void DrawCube(const glm::mat4& transform, glm::vec3, const DrawMaterial& m) override {
 		calls.push_back({.call = "cube", .z = transform[3].z, .depth_write = m.depth_write, .alpha = m.tint.a});
 	}
@@ -119,12 +123,12 @@ struct RenderWorld {
 			.set<engine::render::Material>({.color = color});
 	}
 
-	// An empty path keeps the given handle, as a runtime-loaded model would.
+	// A model loaded as `handle` (RecordingPlatform::LoadMesh reads the handle back from the path).
 	flecs::entity Model(const char* name, const int handle, const float z, const engine::core::Rgba color) const {
 		return World()
 			.entity(name)
 			.set<engine::spatial::Transform>({.position = {0, 0, z}})
-			.set<engine::render::MeshPrimitive>({.path = "", .handle = handle})
+			.add<engine::render::UseMesh>(engine::assets::LoadMesh(World(), std::to_string(handle)))
 			.set<engine::render::Material>({.color = color});
 	}
 
@@ -141,7 +145,13 @@ struct RenderWorld {
 
 	void RenderFrame() const {
 		for (const auto* name :
-			 {"Render3DBegin", "RenderCubes", "RenderMeshes", "Render3DFlush", "Render3DTranslucent", "Render3DEnd"}) {
+			 {"SyncMeshCache",
+			  "Render3DBegin",
+			  "RenderCubes",
+			  "RenderMeshes",
+			  "Render3DFlush",
+			  "Render3DTranslucent",
+			  "Render3DEnd"}) {
 			RunSystem(name);
 		}
 	}

@@ -6,17 +6,19 @@ it later. Terms (Animation Kind, Animation Player) are in `docs/GLOSSARY.md`.
 
 ## Structure
 
-- **animation_components.hpp** — `SkeletalAnimationSet`, `AnimationPlayer`, the `UnboundAnimationWarned` tag.
+- **animation_components.hpp** — the `UseAnimationSet` Asset Role, `AnimationPlayer`, the `UnboundAnimationWarned` tag.
 - **animation_playback.hpp** — `AdvanceAnimation(player, dt)`, the pure playback step the system and the GTest share.
-- **animation_module.hpp/cpp** — reflection, scripting registration, level loaders, the asset resolver and systems.
+- **animation_module.hpp/cpp** — reflection, the Asset Role, scripting registration, level loaders and systems.
 - **animation.hpp** — public umbrella header.
 
 Imported by `EngineContext` before the render module, whose `RenderSkinnedMeshes` draws the pose.
 
 ## Components
 
-- `SkeletalAnimationSet { path, handle }` — the clips of a model file. A path asset (`AssetType::Animation`),
-  deduplicated and reference-counted by path.
+- `UseAnimationSet` — Asset Role (ADR 0012): `e.add<UseAnimationSet>(assets::LoadAnimationSet(world, path))` points
+  the entity at the animation-set Asset of a model file, which holds every clip's name and duration
+  (`assets::AnimationClips`, read with cgltf, so a headless world knows them). Shared by path and freed with its last
+  user. Scripts: `GetAnimationSet(e)` / `SetAnimationSet(e, path)`.
 - `AnimationPlayer { clip, clip_index, clip_duration, time, speed, loop, playing }` — per-entity playback state.
   `clip` is a name (empty means the first clip). `clip_index == -1` means no kind has bound the player yet.
   `time` and `clip_duration` are seconds.
@@ -25,8 +27,8 @@ Imported by `EngineContext` before the render module, whose `RenderSkinnedMeshes
 
 ## Systems
 
-- `BindSkeletalClips` (`OnUpdate`) — once the set's handle is valid, resolves `clip` to `clip_index` and
-  `clip_duration`. An unknown name warns once and falls back to clip 0.
+- `BindSkeletalClips` (`OnUpdate`) — resolves `clip` to `clip_index` and `clip_duration` from the animation-set
+  Asset's clips. An unknown name warns once and falls back to clip 0.
 - `AdvanceAnimation` (`OnUpdate`, `Pausable`, `GameScene`) — `time += dt · max(speed, 0)`. Looping wraps with `fmod`;
   otherwise `time` clamps to `clip_duration` and `playing` becomes false. An unbound player warns once per entity and
   is skipped.
