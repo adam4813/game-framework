@@ -38,7 +38,7 @@ Farm's own occluder code (`occluder_fade.hpp`, `FarmWorldScene::RebuildObjectMes
 objects in front of the player into a second `DynamicMesh` tagged `render::Translucent`, with `kOccluderAlpha` baked
 into the vertex alpha. That keeps working unchanged, since vertex alpha is plain opacity in every engine shader.
 
-### `assets::LoadTexture` → returns a texture Asset entity (#NNN)
+### `assets::LoadTexture` → returns a texture Asset entity (#235)
 
 Old: `const int handle = assets::LoadTexture(world, path);` and later
 `assets::Release(world, assets::AssetType::Texture, path)`
@@ -53,25 +53,25 @@ the 2D list takes image Assets (#219). Until then load those with
 already do, and drop the `Release` calls: the platform keeps one texture per path. Football's calls need no change in
 this step; #219 gives them their own entry.
 
-### Runtime albedo: `Platform::UploadTexture` + `AlbedoMap` → `assets::CreateImage` (#NNN)
+### Runtime albedo: `Platform::UploadTexture` + `AlbedoMap` → `assets::CreateImage` (#235)
 
 Old: `tex = platform.UploadTexture(w, h, rgba)`, `e.set<render::AlbedoMap>({.path = "", .handle = tex})`,
 `platform.UpdateTexture(tex, rgba)`, `platform.UnloadTexture(tex)`
 New: `image = assets::CreateImage(world, w, h, rgba)`, `e.add<render::Albedo>(image)`; to change it, write
 `image.get_mut<assets::ImageData>().rgba` and `++version`; `image.destruct()` when done.
-Used by: Sandbox (`CubeScene`, migrated in #NNN).
+Used by: Sandbox (`CubeScene`, migrated in #235).
 
 A runtime image uploads unfiltered (nearest, no mipmaps), as `UploadTexture` did; a file texture keeps its mipmaps and
 bilinear filtering. `UploadTexture` for a 2D UI texture (Farm's map and HUD, Sandbox's noise preview) is unchanged
 until #216 and #219.
 
-### `GetAlbedoMap()` / `MutAlbedoMap()` in scripts → `GetAlbedo(e)` / `SetAlbedo(e, path)` (#NNN)
+### `GetAlbedoMap()` / `MutAlbedoMap()` in scripts → `GetAlbedo(e)` / `SetAlbedo(e, path)` (#235)
 
 Old: `self.GetAlbedoMap().path`, `self.MutAlbedoMap().path = p`
 New: `GetAlbedo(self)` returns the albedo's asset path (`""` for none); `SetAlbedo(self, p)` points it at `p`, and
 `SetAlbedo(self, "")` removes it. Both act on the entity's material source, as the old accessors did through
 `RenderWith`.
-Used by: Sandbox (`cube_jump.as`, migrated in #NNN).
+Used by: Sandbox (`cube_jump.as`, migrated in #235).
 
 ## Components
 
@@ -84,12 +84,12 @@ New: `.add<render::Translucent>()` with the opacity in the vertex alpha or `Mate
 always see-through. There is no screen-space hole or ghost draw any more.
 Used by: Sandbox (`TranslucentScene`'s wall, migrated in #232).
 
-### `AlbedoMap` → the `(render::Albedo, texture)` pair (#NNN)
+### `AlbedoMap` → the `(render::Albedo, texture)` pair (#235)
 
 Old: `e.set<render::AlbedoMap>({.path = path})`, `e.has<render::AlbedoMap>()`, `e.get<render::AlbedoMap>().handle`
 New: `e.add<render::Albedo>(assets::LoadTexture(world, path))` (or `assets::UseTexture<render::Albedo>(e, path)`, which
 also removes it for an empty path), `e.has<render::Albedo>(flecs::Wildcard)`, `e.target<render::Albedo>()`
-Used by: Sandbox (`TranslucentScene`, `CubeScene`, migrated in #NNN).
+Used by: Sandbox (`TranslucentScene`, `CubeScene`, migrated in #235).
 
 The texture is an Asset entity holding its pixels (`assets::ImageData`, with the real width and height even headless)
 and its `assets::AssetPath`. A prefab's pair is inherited by its instances. `NormalMap`, `OrmMap` and `EmissiveMap` are
