@@ -43,10 +43,10 @@ enum class Severity {
 
 // One system's sampled timing. Time is CPU time summed over worker threads, per frame.
 struct SystemTiming {
-	std::string name;       // the system's own name
-	std::string path;       // its full entity path, as the telemetry writes it
-	std::string module;     // leaf name of the nearest flecs::Module above it, or "(root)"
-	std::string module_key; // that module's full path, or "(root)"
+	std::string name;           // the system's own name
+	std::string path;           // its full entity path, as the telemetry writes it
+	std::string module;         // leaf name of the nearest flecs::Module above it, or "(root)"
+	std::string module_key;     // that module's full path, or "(root)"
 	bool flecs_internal{false}; // lives under one of flecs' own modules (pipeline, stats, rest, ...)
 
 	double prev_total_s{0.0}; // cumulative time_spent at the last sample
@@ -90,9 +90,9 @@ struct WorldTotals {
 // panel, telemetry, a profiler backend). Runtime state: not reflected.
 struct SystemStats {
 	// === Config ===
-	int refresh_frames{5};    // frames between samples
-	int average_window{10};   // samples in each system's rolling window
-	int world_history{120};   // samples kept for each world total's graph
+	int refresh_frames{5};           // frames between samples
+	int average_window{10};          // samples in each system's rolling window
+	int world_history{120};          // samples kept for each world total's graph
 	bool hide_flecs_internals{true}; // drop flecs' own systems from plots and the panel (telemetry keeps them)
 
 	// === Runtime ===

@@ -68,7 +68,7 @@ TEST(SystemStatsSampling, DeltaIsSpreadOverTheFramesTheSampleSpans) {
 	Begin(stats, 100);
 	SampleSystem(stats, kSystem, 1.0, 0.0, 0.0);
 
-	Begin(stats, 105);                                   // 5 frames later
+	Begin(stats, 105);                              // 5 frames later
 	SampleSystem(stats, kSystem, 1.010, 64.0, 2.0); // 10 ms more
 
 	const auto& timing = stats.systems.at(kSystem);
@@ -141,10 +141,10 @@ TEST(SystemStatsWorld, LaterSamplesArePerFrameMsSinceTheLast) {
 	BeginSample(
 		stats,
 		{.frame_count = 605,
-		 .frame_s = 10.080,  // 80 ms over 5 frames
-		 .system_s = 6.050,  // 50 ms
-		 .merge_s = 2.480,   // 480 ms: one 96 ms merge spike a frame
-		 .emit_s = 1.005,    // 5 ms
+		 .frame_s = 10.080, // 80 ms over 5 frames
+		 .system_s = 6.050, // 50 ms
+		 .merge_s = 2.480,  // 480 ms: one 96 ms merge spike a frame
+		 .emit_s = 1.005,   // 5 ms
 		 .observers_ran = 1234}
 	);
 

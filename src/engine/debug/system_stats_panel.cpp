@@ -80,7 +80,9 @@ std::vector<ModuleRow> GroupByModule(const SystemStats& stats) {
 		module.ms += timing.avg_ms;
 		module.entities += timing.entities;
 		module.worst = std::max(module.worst, timing.severity);
-		module.systems.push_back({.name = timing.name, .ms = timing.avg_ms, .entities = timing.entities, .timing = &timing});
+		module.systems.push_back(
+			{.name = timing.name, .ms = timing.avg_ms, .entities = timing.entities, .timing = &timing}
+		);
 	}
 	std::vector<ModuleRow> rows;
 	rows.reserve(modules.size());
@@ -91,7 +93,7 @@ std::vector<ModuleRow> GroupByModule(const SystemStats& stats) {
 }
 
 // Order rows by the column the user clicked; name ascending when no column is picked.
-template <typename Row>
+template<typename Row>
 void SortRows(std::vector<Row>& rows, const DebugUi::TableSort sort) {
 	std::ranges::stable_sort(rows, [sort](const Row& a, const Row& b) {
 		switch (sort.column) {
@@ -141,28 +143,34 @@ void DrawRenderStats(DebugUi& ui, const flecs::world& world) {
 	}
 	const auto& stats = world.get<render::RenderStats>();
 	const int fps = world.get<platform::PlatformRef>().ptr->Fps();
-	ui.Text(std::format(
-		"FPS {}   enqueued {}  culled {}   draws {}  inst {}",
-		fps,
-		stats.queued,
-		stats.culled,
-		stats.draw_calls,
-		stats.instances
-	));
-	ui.Text(std::format(
-		"render CPU: enq {:.2f}  grp {:.2f}  draw {:.2f} ms",
-		stats.enqueue_ms,
-		stats.group_ms,
-		stats.draw_ms
-	));
+	ui.Text(
+		std::format(
+			"FPS {}   enqueued {}  culled {}   draws {}  inst {}",
+			fps,
+			stats.queued,
+			stats.culled,
+			stats.draw_calls,
+			stats.instances
+		)
+	);
+	ui.Text(
+		std::format(
+			"render CPU: enq {:.2f}  grp {:.2f}  draw {:.2f} ms",
+			stats.enqueue_ms,
+			stats.group_ms,
+			stats.draw_ms
+		)
+	);
 	if (stats.lights > 0) {
-		ui.Text(std::format(
-			"lights {}   visible {}  dropped {}   cluster {:.2f} ms",
-			stats.lights,
-			stats.lights_visible,
-			stats.lights_dropped,
-			stats.light_cluster_ms
-		));
+		ui.Text(
+			std::format(
+				"lights {}   visible {}  dropped {}   cluster {:.2f} ms",
+				stats.lights,
+				stats.lights_visible,
+				stats.lights_dropped,
+				stats.light_cluster_ms
+			)
+		);
 	}
 }
 
@@ -233,7 +241,9 @@ void RegisterSystemStatsPanel(const flecs::world& world) {
 			if (bool recording = telemetry.enabled; ui.Checkbox("Record telemetry", recording)) {
 				profiling::SetTelemetryRecording(telemetry, recording);
 			}
-			ui.Tooltip(std::format("Appends every sample to {} (read it with tools/stats-viewer.html)", telemetry.path));
+			ui.Tooltip(
+				std::format("Appends every sample to {} (read it with tools/stats-viewer.html)", telemetry.path)
+			);
 			ui.SameLine();
 			ui.Checkbox("Hide flecs internals", stats.hide_flecs_internals);
 

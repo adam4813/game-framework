@@ -14,8 +14,8 @@ namespace engine::profiling {
 namespace {
 
 // Severity thresholds.
-constexpr double kSeverityFloorMs = 0.05;   // a window peaking below this is noise
-constexpr double kSpikeFactor = 3.0;        // a peak this many times the average is a spike
+constexpr double kSeverityFloorMs = 0.05;    // a window peaking below this is noise
+constexpr double kSpikeFactor = 3.0;         // a peak this many times the average is a spike
 constexpr double kVariableCoefficient = 0.5; // standard deviation over average above this is variable
 
 double PerFrameMs(const double total_s, double& prev_total_s, const double frames, const bool seeded) {
@@ -24,7 +24,13 @@ double PerFrameMs(const double total_s, double& prev_total_s, const double frame
 	return ms;
 }
 
-void PushWorldStat(WorldStat& stat, const double total_s, const double frames, const bool seeded, const size_t history) {
+void PushWorldStat(
+	WorldStat& stat,
+	const double total_s,
+	const double frames,
+	const bool seeded,
+	const size_t history
+) {
 	stat.ms = PerFrameMs(total_s, stat.prev_total_s, frames, seeded);
 	stat.history.Push(static_cast<float>(stat.ms), history);
 }
@@ -53,12 +59,7 @@ bool PlotsConsumed(const flecs::world& world) {
 	return config != nullptr && config->file_enabled;
 }
 
-void WriteTelemetryLine(
-	std::ofstream& file,
-	const int64_t frame,
-	const double world_time,
-	const SystemTiming& timing
-) {
+void WriteTelemetryLine(std::ofstream& file, const int64_t frame, const double world_time, const SystemTiming& timing) {
 	file
 		<< "{\"frame\":"
 		<< frame
@@ -76,7 +77,13 @@ void WriteTelemetryLine(
 }
 
 // One sample of every system: world totals, each system's window, then telemetry and plots.
-void Sample(const flecs::world& world, const flecs::query<>& systems, SystemStats& stats, StatsTelemetry& telemetry, ProfileStats& plots) {
+void Sample(
+	const flecs::world& world,
+	const flecs::query<>& systems,
+	SystemStats& stats,
+	StatsTelemetry& telemetry,
+	ProfileStats& plots
+) {
 	// it.world() is a stage inside a system; the stats getters read world storage.
 	const ecs_world_t* real = ecs_get_world(world.c_ptr());
 	const ecs_world_info_t* info = ecs_get_world_info(real);
