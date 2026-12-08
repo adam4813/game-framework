@@ -229,7 +229,10 @@ Old: `e.set<audio::SoundEffect>({.path = path})`, `sfx.handle`; `e.set<audio::Mu
 `music.handle`
 New: `e.set<audio::SoundEffect>({}).add<audio::UseSound>(assets::LoadSound(world, path))`, `audio::SoundHandleOf(e)`;
 `e.set<audio::Music>({.loop = true}).add<audio::UseMusic>(assets::LoadMusic(world, path))`, `audio::MusicHandleOf(e)`
-Used by: no game in C++ (UI buttons, migrated in #217); level JSON's `"sound_effect"` and `"music"` fields are unchanged.
+Used by: Crabnado's `Music` (`title_scene.cpp`, `arena_scene.cpp`; out of the build). UI buttons were migrated in #217.
+Level JSON's `"sound_effect"` and `"music"` fields are unchanged.
+
+Pointing an entity's `UseMusic` at another track restarts playback from the start of the new track.
 
 A `SoundEffect` with no path and a handle of its own is gone: point the pair at a path Asset instead. Removing `Music`
 stops its track; the track is freed when the last pair on it goes.

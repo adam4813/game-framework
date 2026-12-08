@@ -1,7 +1,7 @@
 #include "audio_play.hpp"
 
 #include "audio_components.hpp"
-#include "engine/assets/assets_components.hpp"
+#include "engine/assets/assets.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/platform/platform.hpp"
 
@@ -10,7 +10,10 @@ namespace engine::audio {
 namespace {
 
 // The handle `Handle` on the Asset `user`'s `Role` pair names, loading the Asset's file through `load` and storing
-// the handle (or -1 for a failed load, logged once) the first time.
+// the handle the first time. A load the platform reports as failed (-1) is logged once; raylib's desktop backend
+// hands back a handle for a missing file and logs the failure itself. Inside a system `set` is deferred, so a second
+// user of the same Asset in that frame calls `load` again: raylib returns the handle it already holds for a path
+// (the headless platform loads nothing), so that costs a lookup, not a second load.
 template<typename Role, typename Handle, typename Load>
 int HandleOf(const flecs::entity user, Load load) {
 	const flecs::entity asset = user.target<Role>();

@@ -6,11 +6,10 @@
 
 #include "audio_components.hpp"
 #include "audio_play.hpp"
-#include "engine/assets/assets_module.hpp"
+#include "engine/assets/assets.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
 #include "engine/platform/platform.hpp"
-#include "engine/scripting/asset_role_scripts.hpp"
 #include "engine/scripting/scripting.hpp"
 
 namespace engine::audio {

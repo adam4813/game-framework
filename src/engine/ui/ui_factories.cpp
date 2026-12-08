@@ -19,7 +19,8 @@ void SetDefaultClickSound(const flecs::world& world, std::string path) {
 	}
 	// The UIConfig component entity holds the click sound's pair for the app's lifetime, so the sound stays loaded
 	// even as buttons, each another user of it, are created and destroyed during UI rebuilds. Without this pin,
-	// destroying the last button would free the sound and force a disk reload on the very next click.
+	// destroying the last button would free the sound and force a disk reload on the very next click. An empty path
+	// removes the pin.
 	assets::Use<audio::UseSound>(world.component<UIConfig>(), assets::LoadSound(world, path));
 	world.get_mut<UIConfig>().default_click_sound_path = std::move(path);
 }
