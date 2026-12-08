@@ -82,9 +82,9 @@ paste the call stack. No debugger is installed for the agent (`lldb` lacks `pyth
 
 ## In-game overlays
 
-- **Backtick** toggles the ImGui debug UI: the Engine panel (FPS, entity count) plus any game panels.
+- **Backtick** toggles the ImGui debug UI: the Engine panel (FPS, entity count), the System Stats panel (world
+  totals, per-system timing, telemetry recording) and any game panels.
 - **F3** toggles debug render overlays.
-- **F4** toggles the per-system timing panel in scenes that build it.
 
 ## Profiling
 

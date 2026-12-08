@@ -484,10 +484,6 @@ void TilemapScene::BuildUI(const flecs::world& world) {
 	uiRoot_ = world.entity("TilemapUI").child_of(sceneRoot_);
 	uiRoot_.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = w, .h = h}});
 
-	// Per-system Flecs timing overlay (toggle with F4).
-	std::ignore =
-		ui::CreateSystemStatsPanel(world, {.x = 20.0F, .y = 20.0F, .w = 420.0F, .h = h - 40.0F}).child_of(uiRoot_);
-
 	// Pause menu, composed as a prompt (Modal + Stack + buttons). Starts closed; Tick opens it
 	// while the scene is paused.
 	pauseModal_ =
