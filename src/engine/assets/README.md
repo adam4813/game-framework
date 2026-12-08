@@ -7,10 +7,12 @@ Assets too (#217).
 
 ## Structure
 
-- **assets_components.hpp** — `AssetPath`, `AssetRole`, `AssetUsers`, the CPU data (`ImageData`, `MeshBounds`,
-  `AnimationClips`, `ShaderSource`), the `AssetType` enum, `RefCountedAsset`, and the `AssetRegistry` singleton.
+- **assets_components.hpp** — `AssetPath`, `AssetRole`, `AssetUsers`, the CPU data (`ImageData`, `MeshData`,
+  `MeshBounds`, `AnimationClips`, `ShaderSource`), the `AssetType` enum, `RefCountedAsset`, and the `AssetRegistry`
+  singleton.
 - **assets_module.hpp/cpp** — `AssetModule` (owns the registry and the `assets` root), the Asset API (`LoadTexture`,
-  `LoadMesh`, `LoadAnimationSet`, `LoadShader`, `CreateImage`, `RegisterAssetRole`, `Use`, `UseTexture`, `PathOf`) and
+  `LoadMesh`, `LoadAnimationSet`, `LoadShader`, `RegisterAssetRole`, `Use`, `UseTexture`, `PathOf`), the runtime Asset
+  API (`CreateImage`, `UpdateImage`, `CreateMesh`, `UpdateMeshUVs`, `UpdateMeshColors`) and
   the `int`-handle API (`Acquire` / `Get` / `Release` / `RegisterAlias` / `Find`, `LoadSound` / `LoadMusic`,
   `RegisterPathAsset`).
 - **assets.hpp** — Public umbrella header.
@@ -26,10 +28,7 @@ material.add<engine::render::Albedo>(texture);
 engine::assets::UseTexture<engine::render::Albedo>(material, path);
 
 // A headless world knows the real size.
-const auto& image = texture.get<engine::assets::ImageData>(); // width, height, version, rgba
-
-// A runtime image: no path, not shared, destroyed by its maker.
-const flecs::entity runtime = engine::assets::CreateImage(world, 8, 8, std::move(rgba));
+const auto& image = texture.get<engine::assets::ImageData>(); // width, height, version, rgba, sampler
 ```
 
 - **One entity per path.** Asset entities are unnamed children of the `assets` root, outside every scene.
@@ -47,12 +46,40 @@ const flecs::entity runtime = engine::assets::CreateImage(world, 8, 8, std::move
   stays until the world ends.
 - **A missing file** still gets its Asset, with no data (0 x 0 pixels, empty bounds, no clips), and logs once: the
   path resolves to one entity.
-- **Runtime images** (`CreateImage`) have no `AssetPath` and no refcount: their maker destroys them. Change one by
-  writing `ImageData::rgba` and bumping `version`.
-- **The drawing side** (the render module's `SyncTextureCache`, until the Renderer exists) uploads each image Asset,
-  rewrites one whose `version` moved, and frees the GPU texture of an Asset that is gone. Until the image carries its
-  sampler as data (#216, ADR 0012's filter and wrap), a file image uploads mipmapped and bilinear and a runtime image
-  nearest.
+- **The sampler is data.** `ImageData::sampler` is `{filter, wrap}` (`platform::TextureSampler`): a file image is
+  `Mipmapped` and `Repeat`, a runtime image `Nearest` and `Repeat` unless its maker passes another.
+- **The drawing side** (the render module's `SyncTextureCache`, until the Renderer exists) uploads each image Asset
+  with its sampler, rewrites one whose `version` moved, uploads afresh one whose size or sampler changed, and frees the
+  GPU texture of an Asset that is gone.
+
+## Runtime Assets
+
+An image or mesh made in code is a **runtime Asset**: no `AssetPath`, not shared, no refcount. Pairs to it come and
+go without destroying it; its maker destroys it, which removes every pair pointing at it. It changes by writing its
+data and bumping its `version`, never by calling the renderer.
+
+```cpp
+// An image, read through a sampler (default: nearest, repeat).
+const flecs::entity image = engine::assets::CreateImage(world, 8, 8, std::move(rgba), {.wrap = TextureWrap::Clamp});
+material.add<engine::render::Albedo>(image);
+engine::assets::UpdateImage(image, std::move(newPixels)); // same size; bumps ImageData::version
+
+// A mesh: positions and indices fixed for its life; colors and UVs change. Its MeshBounds are the box around the
+// positions, so a headless world knows them.
+const flecs::entity mesh = engine::assets::CreateMesh(world, {.positions = p, .indices = i, .colors = c, .uvs = uv});
+entity.add<engine::render::UseMesh>(mesh);
+engine::assets::UpdateMeshUVs(mesh, std::move(newUVs));       // bumps MeshData::version
+engine::assets::UpdateMeshColors(mesh, std::move(newColors)); // bumps MeshData::version
+
+mesh.destruct(); // the maker's job, e.g. in its scene's Unload
+```
+
+- **Under the `assets` root** like path Assets, so destroying a scene leaves them: a scene that made one destroys it
+  in `Unload` (Sandbox's `TranslucentScene`), a component that made one destroys it when it goes (a tilemap's baked
+  grid).
+- **The drawing side** of a runtime mesh is the render module's `SyncDynamicMeshCache`: it uploads the mesh once,
+  rewrites its colors and UVs when `version` moves, and frees it the Frame after the Asset goes. A new shape is a new
+  mesh: destroy the old one.
 
 ## Mesh, animation-set and shader Assets
 

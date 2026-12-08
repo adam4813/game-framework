@@ -44,9 +44,29 @@ public:
 // `material.add<render::UseShader>(LoadShader(world, stages))`.
 [[nodiscard]] flecs::entity LoadShader(const flecs::world& world, const std::vector<platform::ShaderStage>& stages);
 
-// A runtime image Asset holding `rgba` (width * height * 4 bytes, RGBA8): no path, not shared, and not destroyed when
-// pairs to it go. Its maker destroys it. Change its pixels by writing ImageData and bumping `version`.
-[[nodiscard]] flecs::entity CreateImage(const flecs::world& world, int width, int height, std::vector<uint8_t> rgba);
+// A runtime image Asset holding `rgba` (width * height * 4 bytes, RGBA8), read through `sampler`: no path, not
+// shared, and not destroyed when pairs to it go. Its maker destroys it (`image.destruct()`), which removes the pairs.
+// Change its pixels with UpdateImage, its sampler by writing ImageData::sampler.
+[[nodiscard]] flecs::entity CreateImage(
+	const flecs::world& world,
+	int width,
+	int height,
+	std::vector<uint8_t> rgba,
+	platform::TextureSampler sampler = {}
+);
+
+// Replace the pixels of image Asset `image` (same size, RGBA8) and bump its version, so the drawing side uploads them.
+void UpdateImage(flecs::entity image, std::vector<uint8_t> rgba);
+
+// A runtime mesh Asset holding `data` (its version restarts at 0) and the MeshBounds around its positions: no path, not
+// shared, and not destroyed when pairs to it go. Its maker destroys it, which removes the pairs. Draw it with
+// `user.add<render::UseMesh>(mesh)`; change its colors and UVs with UpdateMeshColors / UpdateMeshUVs.
+[[nodiscard]] flecs::entity CreateMesh(const flecs::world& world, MeshData data);
+
+// Replace the per-vertex texture coordinates / colors of mesh Asset `mesh` and bump its version, so the drawing side
+// rewrites them. Same vertex count as the mesh.
+void UpdateMeshUVs(flecs::entity mesh, std::vector<glm::vec2> uvs);
+void UpdateMeshColors(flecs::entity mesh, std::vector<glm::vec4> colors);
 
 // The generic refcount behind every Asset Role: one more pair targets `asset`, or one fewer. When a path Asset's
 // count reaches zero it is destroyed. RegisterAssetRole wires them; nothing else should call them.

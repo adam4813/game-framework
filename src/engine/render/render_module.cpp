@@ -179,6 +179,11 @@ std::optional<TranslucentDraw> CollectTranslucentDraw(const flecs::entity e, con
 	}
 	if (const flecs::entity mesh = e.target<UseMesh>()) {
 		const flecs::world world = e.world();
+		if (const int dynamic = world.get<DynamicMeshCache>().HandleOf(mesh); dynamic >= 0) {
+			draw.shape = TranslucentShape::DynamicMesh;
+			draw.handle = dynamic;
+			return draw;
+		}
 		draw.handle = world.get<MeshCache>().HandleOf(mesh);
 		if (draw.handle < 0) return std::nullopt;
 		const flecs::entity set = e.target<animation::UseAnimationSet>();
@@ -190,12 +195,6 @@ std::optional<TranslucentDraw> CollectTranslucentDraw(const flecs::entity e, con
 		if (draw.skeletal_set < 0) return std::nullopt;
 		draw.shape = TranslucentShape::SkinnedMesh;
 		draw.pose = PoseOf(e);
-		return draw;
-	}
-	if (const auto* dynamic = e.try_get<DynamicMesh>()) {
-		if (dynamic->handle < 0) return std::nullopt;
-		draw.shape = TranslucentShape::DynamicMesh;
-		draw.handle = dynamic->handle;
 		return draw;
 	}
 	return std::nullopt;
@@ -214,27 +213,6 @@ void DrawTranslucent(platform::Platform& p, const TranslucentDraw& d) {
 		break;
 	case TranslucentShape::DynamicMesh: p.DrawDynamicMesh(d.handle, d.transform, d.material); break;
 	}
-}
-
-// Registers a draw system for primitive component TPrim. The per-primitive draw calls differ, so it is
-// passed as a callable: draw(platform, worldMatrix, primitive, material). RenderWith is optional so
-// entities carrying an inline Material (no relationship) are still drawn. Translucent entities are left
-// to the translucent pass.
-template<typename TPrim, typename Draw>
-void RegisterPrimitiveRenderer(const flecs::world& world, const char* name, Draw draw) {
-	world.system<const spatial::WorldTransform, const TPrim>(name)
-		.kind(flecs::OnStore)
-		.template with<RenderWith>(flecs::Wildcard)
-		.optional()
-		.self()
-		.up()
-		.template without<Translucent>()
-		.each([draw](const flecs::iter& it, const size_t i, const spatial::WorldTransform& wt, const TPrim& prim) {
-			const auto material = ResolveDrawable(it.entity(i), wt);
-			if (!material) return;
-			draw(*it.world().get<platform::PlatformRef>().ptr, wt.matrix, prim, *material);
-		})
-		.template add<scene::GameScene>();
 }
 
 // Largest per-axis world scale encoded in a model matrix (length of its longest basis column). Used
@@ -271,32 +249,36 @@ void EnqueuePrimitive(
 	++stats.queued;
 }
 
-// The system `name`, in PreStore, that keeps `Cache` in step with the Assets holding `Data` (ADR 0012): an Asset it
-// hasn't seen gets `load(platform, asset)`'s handle, and the handle of an Asset gone since the last pass goes to
-// `unload`. Not Pausable and not scene-scoped: anything drawn in any scene may need it.
+// The system `name`, in PreStore, that keeps `Cache` in step with the path Assets holding `Data` (ADR 0012): an Asset
+// it hasn't seen gets `load(platform, asset)`'s handle, and the handle of an Asset gone since the last pass goes to
+// `unload`. Runtime Assets, which have no file to load, are SyncDynamicMeshCache's. Not Pausable and not
+// scene-scoped: anything drawn in any scene may need it.
 template<typename Cache, typename Data, typename Load, typename Unload>
 void RegisterAssetCacheSync(const flecs::world& world, const char* name, Load load, Unload unload) {
-	world.system<const Data>(name).kind(flecs::PreStore).run([load, unload](flecs::iter& it) {
-		auto& cache = it.world().template get_mut<Cache>();
-		auto& platform = *it.world().template get<platform::PlatformRef>().ptr;
-		const uint64_t pass = ++cache.pass;
-		while (it.next()) {
-			for (const auto i : it) {
-				auto [entry, added] = cache.entries.try_emplace(it.entity(i).id());
-				entry->second.seen = pass;
-				if (added) {
-					entry->second.handle = load(platform, it.entity(i));
+	world.system<const Data>(name)
+		.template with<const assets::AssetPath>()
+		.kind(flecs::PreStore)
+		.run([load, unload](flecs::iter& it) {
+			auto& cache = it.world().template get_mut<Cache>();
+			auto& platform = *it.world().template get<platform::PlatformRef>().ptr;
+			const uint64_t pass = ++cache.pass;
+			while (it.next()) {
+				for (const auto i : it) {
+					auto [entry, added] = cache.entries.try_emplace(it.entity(i).id());
+					entry->second.seen = pass;
+					if (added) {
+						entry->second.handle = load(platform, it.entity(i));
+					}
 				}
 			}
-		}
-		std::erase_if(cache.entries, [&platform, &unload, pass](const auto& entry) {
-			if (entry.second.seen == pass) return false;
-			if (entry.second.handle >= 0) {
-				unload(platform, entry.second.handle);
-			}
-			return true;
+			std::erase_if(cache.entries, [&platform, &unload, pass](const auto& entry) {
+				if (entry.second.seen == pass) return false;
+				if (entry.second.handle >= 0) {
+					unload(platform, entry.second.handle);
+				}
+				return true;
+			});
 		});
-	});
 }
 
 // True when the frustum rejects a loaded model. An entity's own FrustumCullRadius replaces the model's bounds; a model
@@ -655,6 +637,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.set<TextureCache>({});
 	world.component<MeshCache>();
 	world.set<MeshCache>({});
+	world.component<DynamicMeshCache>();
+	world.set<DynamicMeshCache>({});
 	world.component<AnimationSetCache>();
 	world.set<AnimationSetCache>({});
 	world.component<ShaderCache>();
@@ -704,7 +688,6 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.component<SpherePrimitive>().member<float>("radius");
 	world.component<QuadPrimitive>().member<glm::vec2>("size");
 	world.component<CapsulePrimitive>().member<float>("radius").member<float>("height");
-	world.component<DynamicMesh>().member<int>("handle");
 	world.component<AmbientLight>().member<core::Rgba>("color").member<float>("intensity");
 	world.component<Translucent>();
 	world.component<DirectionalLight>()
@@ -820,19 +803,6 @@ RenderModule::RenderModule(const flecs::world& world) {
 	RegisterRenderLevelLoaders(world);
 
 	// === OBSERVERS ===
-	world.observer<DynamicMesh>("DeleteDynamicMesh")
-		.event(flecs::OnRemove)
-		.each([](const flecs::iter& it, size_t, const DynamicMesh& mesh) {
-			if (mesh.handle < 0) {
-				ecs::Log(it.world())
-					.warn(
-						"[RenderModule] DynamicMesh handle is negative; ensure it was uploaded via UploadDynamicMesh"
-					);
-			}
-			const auto& platform_ref = it.world().get<platform::PlatformRef>();
-			platform_ref.ptr->UnloadDynamicMesh(mesh.handle);
-		});
-
 	// OnSet only: an undeferred set fires OnAdd before the value is copied, so texture_path would be empty.
 	world.observer<const SpriteAtlas>("SpriteAtlasAutoMaterial")
 		.event(flecs::OnSet)
@@ -889,53 +859,48 @@ RenderModule::RenderModule(const flecs::world& world) {
 								  .build();
 
 	// The drawing side pulls image Assets (ADR 0012): upload an image not seen before, rewrite one whose version moved,
-	// and free the GPU texture of an Asset that is gone. Path images upload as a file texture always has (mipmapped,
-	// bilinear); runtime images as an uploaded one (nearest, no mips). PreStore, so every OnStore draw finds this
-	// Frame's handles. Not Pausable and not scene-scoped: anything drawn in any scene may need a texture.
-	world.system<const assets::ImageData>("SyncTextureCache")
-		.with<const assets::AssetPath>()
-		.optional()
-		.kind(flecs::PreStore)
-		.run([](flecs::iter& it) {
-			auto& cache = it.world().get_mut<TextureCache>();
-			auto& platform = *it.world().get<platform::PlatformRef>().ptr;
-			const uint64_t pass = ++cache.pass;
-			while (it.next()) {
-				const auto images = it.field<const assets::ImageData>(0);
-				const bool from_file = it.is_set(1);
-				for (const auto i : it) {
-					const assets::ImageData& image = images[i];
-					auto [entry, added] = cache.entries.try_emplace(it.entity(i).id());
-					TextureCache::Entry& cached = entry->second;
-					cached.seen = pass;
-					if (!added && cached.version == image.version) continue;
-					cached.version = image.version;
-					if (cached.handle >= 0 && cached.width == image.width && cached.height == image.height) {
-						platform.UpdateTexture(cached.handle, image.rgba);
-						continue;
-					}
-					if (cached.handle >= 0) {
-						platform.UnloadTexture(cached.handle);
-					}
-					cached.handle = -1;
-					if (image.rgba.empty()) continue; // a file that failed to load: drawn untextured
-					cached.width = image.width;
-					cached.height = image.height;
-					cached.handle = platform.UploadTexture(image.width, image.height, image.rgba);
-					if (from_file && cached.handle >= 0) {
-						platform.GenerateTextureMipmaps(cached.handle);
-						platform.SetTextureFilter(cached.handle, true);
-					}
+	// upload afresh one whose size or sampler changed, and free the GPU texture of an Asset that is gone. PreStore, so
+	// every OnStore draw finds this Frame's handles. Not Pausable and not scene-scoped: anything drawn in any scene may
+	// need a texture.
+	world.system<const assets::ImageData>("SyncTextureCache").kind(flecs::PreStore).run([](flecs::iter& it) {
+		auto& cache = it.world().get_mut<TextureCache>();
+		auto& platform = *it.world().get<platform::PlatformRef>().ptr;
+		const uint64_t pass = ++cache.pass;
+		while (it.next()) {
+			const auto images = it.field<const assets::ImageData>(0);
+			for (const auto i : it) {
+				const assets::ImageData& image = images[i];
+				auto [entry, added] = cache.entries.try_emplace(it.entity(i).id());
+				TextureCache::Entry& cached = entry->second;
+				cached.seen = pass;
+				if (!added && cached.version == image.version && cached.sampler == image.sampler) continue;
+				cached.version = image.version;
+				if (cached.handle >= 0
+					&& cached.width == image.width
+					&& cached.height == image.height
+					&& cached.sampler == image.sampler) {
+					platform.UpdateTexture(cached.handle, image.rgba);
+					continue;
 				}
+				if (cached.handle >= 0) {
+					platform.UnloadTexture(cached.handle);
+				}
+				cached.handle = -1;
+				cached.sampler = image.sampler;
+				if (image.rgba.empty()) continue; // a file that failed to load: drawn untextured
+				cached.width = image.width;
+				cached.height = image.height;
+				cached.handle = platform.UploadTexture(image.width, image.height, image.rgba, image.sampler);
 			}
-			std::erase_if(cache.entries, [&platform, pass](const auto& entry) {
-				if (entry.second.seen == pass) return false;
-				if (entry.second.handle >= 0) {
-					platform.UnloadTexture(entry.second.handle);
-				}
-				return true;
-			});
+		}
+		std::erase_if(cache.entries, [&platform, pass](const auto& entry) {
+			if (entry.second.seen == pass) return false;
+			if (entry.second.handle >= 0) {
+				platform.UnloadTexture(entry.second.handle);
+			}
+			return true;
 		});
+	});
 
 	// The drawing side of mesh, animation-set and shader Assets, like SyncTextureCache: load an Asset not seen before
 	// through the platform, and free what belongs to an Asset that is gone. Models and clips load by the Asset's path
@@ -943,18 +908,14 @@ RenderModule::RenderModule(const flecs::world& world) {
 	RegisterAssetCacheSync<MeshCache, assets::MeshBounds>(
 		world,
 		"SyncMeshCache",
-		[](platform::Platform& p, const flecs::entity mesh) {
-			const auto* path = mesh.try_get<assets::AssetPath>();
-			return path != nullptr ? p.LoadMesh(path->path) : -1;
-		},
+		[](platform::Platform& p, const flecs::entity mesh) { return p.LoadMesh(mesh.get<assets::AssetPath>().path); },
 		[](platform::Platform& p, const int handle) { p.UnloadMesh(handle); }
 	);
 	RegisterAssetCacheSync<AnimationSetCache, assets::AnimationClips>(
 		world,
 		"SyncAnimationSetCache",
 		[](platform::Platform& p, const flecs::entity set) {
-			const auto* path = set.try_get<assets::AssetPath>();
-			return path != nullptr ? p.LoadSkeletalAnimationSet(path->path) : -1;
+			return p.LoadSkeletalAnimationSet(set.get<assets::AssetPath>().path);
 		},
 		[](platform::Platform& p, const int handle) { p.UnloadSkeletalAnimationSet(handle); }
 	);
@@ -971,6 +932,41 @@ RenderModule::RenderModule(const flecs::world& world) {
 		},
 		[](platform::Platform& p, const int handle) { p.UnloadShader(handle); }
 	);
+
+	// The drawing side of runtime mesh Assets, like SyncTextureCache: upload a mesh not seen before, rewrite the colors
+	// and UVs of one whose version moved (its positions and indices are fixed), and free the GPU mesh of an Asset that
+	// is gone.
+	world.system<const assets::MeshData>("SyncDynamicMeshCache").kind(flecs::PreStore).run([](flecs::iter& it) {
+		auto& cache = it.world().get_mut<DynamicMeshCache>();
+		auto& platform = *it.world().get<platform::PlatformRef>().ptr;
+		const uint64_t pass = ++cache.pass;
+		while (it.next()) {
+			const auto meshes = it.field<const assets::MeshData>(0);
+			for (const auto i : it) {
+				const assets::MeshData& mesh = meshes[i];
+				auto [entry, added] = cache.entries.try_emplace(it.entity(i).id());
+				DynamicMeshCache::Entry& cached = entry->second;
+				cached.seen = pass;
+				if (added) {
+					cached.version = mesh.version;
+					cached.handle = platform.UploadDynamicMesh(mesh.positions, mesh.indices, mesh.colors, mesh.uvs);
+					continue;
+				}
+				if (cached.version == mesh.version) continue;
+				cached.version = mesh.version;
+				if (cached.handle < 0) continue;
+				platform.UpdateDynamicMeshUVs(cached.handle, mesh.uvs);
+				platform.UpdateDynamicMeshColors(cached.handle, mesh.colors);
+			}
+		}
+		std::erase_if(cache.entries, [&platform, pass](const auto& entry) {
+			if (entry.second.seen == pass) return false;
+			if (entry.second.handle >= 0) {
+				platform.UnloadDynamicMesh(entry.second.handle);
+			}
+			return true;
+		});
+	});
 
 	// Sets the view and projection matrices for subsequent render calls
 	std::ignore =
@@ -1266,14 +1262,28 @@ RenderModule::RenderModule(const flecs::world& world) {
 			world.get<platform::PlatformRef>().ptr->DrawSkinnedMesh(mesh, set, pose, wt.matrix, *material);
 		})
 		.add<scene::GameScene>();
-	RegisterPrimitiveRenderer<DynamicMesh>(
-		world,
-		"RenderDynamicMeshes",
-		[](platform::Platform& p, const glm::mat4& m, const DynamicMesh& mesh, const platform::DrawMaterial& mat) {
-			if (mesh.handle < 0) return;
-			p.DrawDynamicMesh(mesh.handle, m, mat);
-		}
-	);
+	// Runtime meshes: a UseMesh pair targeting a mesh Asset SyncDynamicMeshCache uploaded, drawn directly. A model
+	// file's target has no entry there, so RenderMeshes draws it instead; one target per table, so it's checked once.
+	world.system<const spatial::WorldTransform>("RenderDynamicMeshes")
+		.with<UseMesh>(flecs::Wildcard) // field 1: self or inherited through IsA, one target per table
+		.without<animation::UseAnimationSet>(flecs::Wildcard)
+		.kind(flecs::OnStore)
+		.without<Translucent>()
+		.run([](flecs::iter& it) {
+			const auto world = it.world();
+			auto& platform = *world.get<platform::PlatformRef>().ptr;
+			while (it.next()) {
+				const int mesh = world.get<DynamicMeshCache>().HandleOf(it.pair(1).second());
+				if (mesh < 0) continue;
+				const auto wt = it.field<const spatial::WorldTransform>(0);
+				for (const auto i : it) {
+					if (const auto material = ResolveDrawable(it.entity(i), wt[i])) {
+						platform.DrawDynamicMesh(mesh, wt[i].matrix, *material);
+					}
+				}
+			}
+		})
+		.add<scene::GameScene>();
 
 	// === SYSTEM: Draw the frame's queued 3D lines ===
 	// Inside the open pass, with the opaque geometry and before Render3DTranslucent: lines write depth like any opaque

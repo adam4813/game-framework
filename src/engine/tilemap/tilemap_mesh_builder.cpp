@@ -1,11 +1,12 @@
 #include "tilemap_mesh_builder.hpp"
 
-#include <glm/glm.hpp>
-#include <spdlog/spdlog.h>
+#include <utility>
 
+#include <glm/glm.hpp>
+
+#include "engine/assets/assets.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/render/render.hpp"
 #include "engine/spatial/spatial.hpp"
 #include "tilemap_components.hpp"
@@ -38,7 +39,7 @@ std::pair<glm::vec2, glm::vec2> TileUVs(const TileDescriptor& desc, const float 
 // The expansion is smaller than half a screen pixel so it's visually imperceptible; with NEAREST
 // texture filtering the expanded area samples the tile's edge texel (correct colour).
 void PushTileQuad(
-	TilemapMeshData& mesh_data,
+	assets::MeshData& mesh_data,
 	const int bx,
 	const int bz,
 	const float tile_size,
@@ -53,12 +54,12 @@ void PushTileQuad(
 	const float x1 = static_cast<float>(bx + 1) * tile_size + kExpand;
 	const float z1 = static_cast<float>(bz + 1) * tile_size + kExpand;
 
-	const auto vertex_offset = static_cast<uint32_t>(mesh_data.vertices.size());
+	const auto vertex_offset = static_cast<uint32_t>(mesh_data.positions.size());
 
-	mesh_data.vertices.emplace_back(x0, 0.0f, z0); // TL
-	mesh_data.vertices.emplace_back(x1, 0.0f, z0); // TR
-	mesh_data.vertices.emplace_back(x1, 0.0f, z1); // BR
-	mesh_data.vertices.emplace_back(x0, 0.0f, z1); // BL
+	mesh_data.positions.emplace_back(x0, 0.0f, z0); // TL
+	mesh_data.positions.emplace_back(x1, 0.0f, z0); // TR
+	mesh_data.positions.emplace_back(x1, 0.0f, z1); // BR
+	mesh_data.positions.emplace_back(x0, 0.0f, z1); // BL
 
 	// CCW winding (two triangles per quad)
 	mesh_data.indices.push_back(vertex_offset + 0);
@@ -74,6 +75,18 @@ void PushTileQuad(
 	mesh_data.uvs.emplace_back(uv1.x, uv0.y); // TR
 	mesh_data.uvs.emplace_back(uv1.x, uv1.y); // BR
 	mesh_data.uvs.emplace_back(uv0.x, uv1.y); // BL
+}
+
+// Destroy the runtime mesh Asset `tilemap` baked (TilemapMesh), if it has one, and forget it. World teardown deletes
+// the Asset anyway.
+void DestroyBakedMesh(const flecs::entity tilemap) {
+	auto* baked = tilemap.try_get_mut<TilemapMesh>();
+	if (baked == nullptr || baked->mesh == 0) return;
+	const flecs::world world = tilemap.world();
+	if (!ecs_is_fini(ecs_get_world(world.c_ptr())) && world.is_alive(baked->mesh)) {
+		world.entity(baked->mesh).destruct();
+	}
+	baked->mesh = 0;
 }
 
 } // namespace
@@ -117,7 +130,7 @@ void TilemapMeshBuilder::Register(const flecs::world& world) {
 			return;
 		}
 
-		TilemapMeshData mesh_data;
+		assets::MeshData mesh_data;
 
 		if (viewport) {
 			// Viewport ring-buffer mode: build a fixed bw × bh grid at origin (0,0).
@@ -125,7 +138,7 @@ void TilemapMeshBuilder::Register(const flecs::world& world) {
 			const int bw = viewport->buffer_width;
 			const int bh = viewport->buffer_height;
 
-			mesh_data.vertices.reserve(bw * bh * 4);
+			mesh_data.positions.reserve(bw * bh * 4);
 			mesh_data.indices.reserve(bw * bh * 6);
 			mesh_data.colors.reserve(bw * bh * 4);
 			mesh_data.uvs.reserve(bw * bh * 4);
@@ -143,7 +156,7 @@ void TilemapMeshBuilder::Register(const flecs::world& world) {
 		}
 		else {
 			// Full-map mode: bake every tile into one static mesh.
-			mesh_data.vertices.reserve(tm.width * tm.height * 4);
+			mesh_data.positions.reserve(tm.width * tm.height * 4);
 			mesh_data.indices.reserve(tm.width * tm.height * 6);
 			mesh_data.colors.reserve(tm.width * tm.height * 4);
 			mesh_data.uvs.reserve(tm.width * tm.height * 4);
@@ -159,44 +172,25 @@ void TilemapMeshBuilder::Register(const flecs::world& world) {
 			}
 		}
 
-		e.set<TilemapMeshData>(mesh_data);
+		// The new grid replaces the old one, which this tilemap made and so destroys.
+		DestroyBakedMesh(e);
+		if (mesh_data.positions.empty() || mesh_data.indices.empty()) return;
+		const flecs::entity mesh = assets::CreateMesh(e.world(), std::move(mesh_data));
+		if (auto* baked = e.try_get_mut<TilemapMesh>()) {
+			baked->mesh = mesh.id();
+		}
+		e.add<render::UseMesh>(mesh);
+		if (!e.has<spatial::Transform>()) {
+			e.set<spatial::Transform>(
+				{.position = {0.0f, 0.0f, 0.0f}, .rotation = {0.0f, 0.0f, 0.0f}, .scale = {1.0f, 1.0f, 1.0f}}
+			);
+		}
 	});
 
-	// Observer: uploads CPU mesh data to GPU and sets a DynamicMesh component.
-	world.observer<TilemapMeshData>("UploadTilemapMesh")
-		.event(flecs::OnSet)
-		.each([](const flecs::entity e, TilemapMeshData& mesh_data) {
-			if (e.has<render::DynamicMesh>()) {
-				e.remove<render::DynamicMesh>();
-			}
-
-			if (mesh_data.vertices.empty() || mesh_data.indices.empty()) {
-				return;
-			}
-
-			const auto& platform_ref = e.world().get<platform::PlatformRef>();
-			const int handle = platform_ref.ptr->UploadDynamicMesh(
-				mesh_data.vertices,
-				mesh_data.indices,
-				mesh_data.colors,
-				mesh_data.uvs
-			);
-
-			if (handle >= 0) {
-				e.set<render::DynamicMesh>({handle});
-
-				if (!e.has<spatial::Transform>()) {
-					e.set<spatial::Transform>(
-						{.position = {0.0f, 0.0f, 0.0f}, .rotation = {0.0f, 0.0f, 0.0f}, .scale = {1.0f, 1.0f, 1.0f}}
-					);
-				}
-			}
-
-			mesh_data.vertices.clear();
-			mesh_data.indices.clear();
-			mesh_data.colors.clear();
-			mesh_data.uvs.clear();
-		});
+	// The baked mesh is a runtime Asset the tilemap made: it goes with the tilemap.
+	world.observer<const Tilemap>("DestroyTilemapMesh")
+		.event(flecs::OnRemove)
+		.each([](const flecs::entity e, const Tilemap&) { DestroyBakedMesh(e); });
 }
 
 } // namespace engine::tilemap

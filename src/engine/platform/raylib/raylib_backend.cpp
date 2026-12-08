@@ -1287,9 +1287,8 @@ void RaylibBackend::Shutdown() {
 	}
 	g_skeletal_sets.clear();
 	g_skeletal_set_paths.clear();
-	// Defensive: dynamic meshes are normally freed by the DeleteDynamicMesh observer when the world
-	// is destroyed (before this runs), but free any survivors so a future teardown-order change can't
-	// silently leak GPU buffers. UnloadDynamicMesh's guard makes double-free impossible.
+	// The render module frees a dynamic mesh the Frame after its mesh Asset goes, so the meshes of Assets still alive
+	// when the world ends are freed here. UnloadDynamicMesh's guard makes double-free impossible.
 	for (Mesh& dm : g_dynamic_meshes) {
 		if (dm.vertexCount != 0) {
 			::UnloadMesh(dm);
@@ -2270,16 +2269,32 @@ int RaylibBackend::LoadTexture(const std::string_view path) {
 	return handle;
 }
 
-int RaylibBackend::UploadTexture(const int width, const int height, const std::vector<uint8_t>& rgba) {
+int RaylibBackend::UploadTexture(
+	const int width,
+	const int height,
+	const std::vector<uint8_t>& rgba,
+	const TextureSampler sampler
+) {
 	Image img{};
 	img.data = const_cast<uint8_t*>(rgba.data()); // LoadTextureFromImage copies data; safe to use const ptr here
 	img.width = width;
 	img.height = height;
 	img.mipmaps = 1;
 	img.format = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8;
-	const Texture2D tex = ::LoadTextureFromImage(img);
+	Texture2D tex = ::LoadTextureFromImage(img);
 	if (tex.id == 0) {
 		return -1;
+	}
+	// A new texture samples nearest and repeats; set only what the sampler changes. SetTextureFilter reads
+	// tex.mipmaps, so the chain is built first: bilinear over a chain samples within the nearest mip level.
+	if (sampler.filter == TextureFilter::Mipmapped) {
+		::GenTextureMipmaps(&tex);
+	}
+	if (sampler.filter != TextureFilter::Nearest) {
+		::SetTextureFilter(tex, TEXTURE_FILTER_BILINEAR);
+	}
+	if (sampler.wrap == TextureWrap::Clamp) {
+		::SetTextureWrap(tex, TEXTURE_WRAP_CLAMP);
 	}
 	const int handle = static_cast<int>(g_textures.size());
 	g_textures.push_back(tex);
@@ -2290,11 +2305,14 @@ void RaylibBackend::UpdateTexture(const int handle, const std::vector<uint8_t>& 
 	if (handle < 0 || handle >= static_cast<int>(g_textures.size())) {
 		return;
 	}
-	const Texture2D& tex = g_textures[static_cast<size_t>(handle)];
+	Texture2D& tex = g_textures[static_cast<size_t>(handle)];
 	if (tex.id == 0) {
 		return;
 	}
 	::UpdateTexture(tex, rgba.data());
+	if (tex.mipmaps > 1) {
+		::GenTextureMipmaps(&tex); // the chain was built from the old pixels
+	}
 }
 
 int RaylibBackend::LoadSound(const std::string_view path) {
@@ -2330,27 +2348,6 @@ void RaylibBackend::UnloadTexture(const int handle) {
 	::UnloadTexture(texture);
 	texture.id = 0;
 	std::erase_if(g_texture_paths, [handle](const auto& kv) { return kv.second == handle; });
-}
-
-void RaylibBackend::SetTextureFilter(const int handle, const bool linear) {
-	if (handle < 0 || handle >= static_cast<int>(g_textures.size())) return;
-	const Texture2D& tex = g_textures[static_cast<size_t>(handle)];
-	if (tex.id == 0) return;
-	::SetTextureFilter(tex, linear ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT);
-}
-
-void RaylibBackend::GenerateTextureMipmaps(const int handle) {
-	if (handle < 0 || handle >= static_cast<int>(g_textures.size())) return;
-	Texture2D& tex = g_textures[static_cast<size_t>(handle)];
-	if (tex.id == 0) return;
-	::GenTextureMipmaps(&tex); // updates tex.mipmaps, which a later SetTextureFilter reads
-}
-
-void RaylibBackend::SetTextureWrap(const int handle, const bool clamp) {
-	if (handle < 0 || handle >= static_cast<int>(g_textures.size())) return;
-	const Texture2D& tex = g_textures[static_cast<size_t>(handle)];
-	if (tex.id == 0) return;
-	::SetTextureWrap(tex, clamp ? TEXTURE_WRAP_CLAMP : TEXTURE_WRAP_REPEAT);
 }
 
 void RaylibBackend::UnloadMesh(const int handle) {

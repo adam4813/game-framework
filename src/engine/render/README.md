@@ -172,13 +172,19 @@ the web (see "Shaders" below).
   `UseShader` points a material at a shader Asset (`assets::LoadShader(world, stages)`; level JSON
   `"shader": {"stages": [...]}`), one per stage list, compiled by `SyncShaderCache`.
 - **Texture upload** — until the Renderer exists, the `SyncTextureCache` system (PreStore) is the drawing side's GPU
-  copy (`TextureCache`): it uploads an image Asset it hasn't seen, rewrites one whose `ImageData::version` moved
-  (afresh when the size changed), and frees the GPU texture of an Asset that is gone. A file texture uploads mipmapped
-  and bilinear, a runtime image nearest with no mipmaps.
-- **Runtime textures** — `assets::CreateImage(world, w, h, rgba)` makes an image Asset with no path, so a lit mesh can
-  show a texture the game makes (`e.add<Albedo>(image)`) and keeps changing by writing `ImageData::rgba` and bumping
-  `version`. The game owns it: removing the pair frees nothing, so `destruct()` it yourself. Sandbox example: the
+  copy (`TextureCache`): it uploads an image Asset it hasn't seen with its `ImageData::sampler`, rewrites one whose
+  `ImageData::version` moved (afresh when the size or sampler changed), and frees the GPU texture of an Asset that is
+  gone. A file texture's sampler is mipmapped and bilinear, a runtime image's nearest unless its maker says otherwise.
+- **Runtime textures** — `assets::CreateImage(world, w, h, rgba, sampler)` makes an image Asset with no path, so a lit
+  mesh can show a texture the game makes (`e.add<Albedo>(image)`) and keeps changing with `assets::UpdateImage`. The
+  game owns it: removing the pair frees nothing, so `destruct()` it yourself. Sandbox example: the
   `RuntimeAlbedoQuad` in `CubeScene` (`games/sandbox/src/game/cube_scene.cpp`).
+- **Runtime meshes** — `assets::CreateMesh(world, {positions, indices, colors, uvs})` makes a mesh Asset with no path;
+  `e.add<UseMesh>(mesh)` draws it (`RenderDynamicMeshes`, or the translucent pass), lit, textured by the material's
+  albedo and tinted by its vertex colors. `assets::UpdateMeshUVs` / `UpdateMeshColors` change it; positions and indices
+  are fixed. Until the Renderer exists, `SyncDynamicMeshCache` (PreStore) uploads it through
+  `Platform::UploadDynamicMesh`, rewrites its colors and UVs when its version moves, and frees it the Frame after the
+  Asset goes (`DynamicMeshCache`). The maker destroys it. Examples: a tilemap's baked grid, `TranslucentScene`'s wall.
 
 ## Many point lights
 
@@ -277,7 +283,7 @@ slopes through the floor (`games/sandbox/src/game/cube_scene.cpp`).
 
 Add the `Translucent` tag (`"translucent": {}` in level JSON) to draw an entity see-through, by the alpha of its
 `Material.color`. It works on every shape: cube, sphere, quad, capsule, `UseMesh` models (skinned ones too) and
-`DynamicMesh`. Use it for placement previews (a translucent copy of a model), glass, ghosts and force fields.
+runtime meshes. Use it for placement previews (a translucent copy of a model), glass, ghosts and force fields.
 
 ```json
 {
@@ -312,14 +318,14 @@ Limits:
 Sandbox example: `TranslucentScene` (`games/sandbox/src/game/translucent_scene.cpp`,
 `games/sandbox/assets/levels/translucent_demo.level.json`).
 
-A `DynamicMesh`'s vertex alpha is plain opacity in every engine shader.
-`TranslucentScene`'s wall is a half-opaque `DynamicMesh` drawn with the alpha-tested `cutout.fs`.
+A runtime mesh's vertex alpha is plain opacity in every engine shader.
+`TranslucentScene`'s wall is a half-opaque runtime mesh drawn with the alpha-tested `cutout.fs`.
 
 ## Structure
 
 - **render_components.hpp** — plain-data components: shape primitives, `Material`, the texture Asset Roles (`Albedo`,
   `NormalMap`, `OrmMap`, `EmissiveMap`), the `UseMesh` and `UseShader` Asset Roles, the `TextureCache`, `MeshCache`,
-  `AnimationSetCache` and `ShaderCache` singletons,
+  `DynamicMeshCache`, `AnimationSetCache` and `ShaderCache` singletons,
   `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`AmbientLight`, `DirectionalLight`, `PointLight`),
   `Camera`, and the `Translucent` tag.
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
