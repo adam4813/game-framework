@@ -100,9 +100,9 @@ Jolt is kept in sync via `OnSet`/`OnRemove` observers.
 
 | Name                                                                                            | Kind             | Phase / Event      | Scope     | Pausable |
 |-------------------------------------------------------------------------------------------------|------------------|--------------------|-----------|----------|
-| `RegisterPathAsset<T>` observers (MeshPrimitive, SoundEffect, Music)                            | observer         | `OnSet`/`OnRemove` | —         | —        |
-| `Count<Role>Users` / `Release<Role>Users` (Albedo, NormalMap, OrmMap, EmissiveMap)              | observer         | `OnAdd`/`OnRemove` | —         | —        |
+| `Count<Role>Users` / `Release<Role>Users` (Albedo, NormalMap, OrmMap, EmissiveMap, UseMesh, UseShader) | observer | `OnAdd`/`OnRemove` | —  | —        |
 | `SyncTextureCache`                                                                              | system `.run()`  | `PreStore`         | —         | ✘       |
+| `SyncMeshCache`, `SyncAnimationSetCache`, `SyncShaderCache`                                     | system `.run()`  | `PreStore`         | —         | ✘       |
 | `Render3DBegin`                                                                                 | system `.run()`  | `OnStore`          | GameScene | ✘       |
 | `RenderLightingUpload`                                                                          | system           | `OnStore`          | GameScene | ✘       |
 | `RegisterPrimitiveRenderer<T>` systems (Cubes, Spheres, Quads, Capsules, Meshes, DynamicMeshes) | system `.each()` | `OnStore`          | GameScene | ✘       |
@@ -111,7 +111,7 @@ Jolt is kept in sync via `OnSet`/`OnRemove` observers.
 **Path-asset resolution**: `RegisterPathAsset<T>(world, AssetType)` is a unified template for any component with a
 `std::string path` + `int handle`. It registers `OnSet` (acquire via asset registry) and `OnRemove` (release) observers.
 An empty `path` keeps the `handle` it was set with and is never released: the caller owns that handle (e.g. an
-uploaded dynamic mesh). Used for `MeshPrimitive`, `SoundEffect`, `Music` and `SkeletalAnimationSet`.
+uploaded dynamic mesh). Used for `SoundEffect` and `Music`; textures, meshes, animation sets and shaders are Assets.
 
 **Texture Assets**: `assets::RegisterAssetRole<Role>` registers the `Count<Role>Users` / `Release<Role>Users` observers
 that refcount a texture Asset by the pairs targeting it; a path Asset is destroyed at zero. `SyncTextureCache` is the

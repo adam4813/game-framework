@@ -17,6 +17,19 @@ namespace test_support {
 // The Frame length Step() uses unless a test passes its own: 60 Frames a second.
 inline constexpr float kFrameSeconds = 1.0F / 60.0F;
 
+// Runs the system named `name` once, whatever its phase, scene tag or pipeline, so a test can drive one system of a
+// world with no active scene. Systems a module registers live in its scope, so they are found by name, not lookup.
+inline void RunSystem(const flecs::world& world, const std::string_view name) {
+	flecs::entity found;
+	world.query_builder<>().with(flecs::System).build().each([&](const flecs::entity e) {
+		if (e.name() && std::string_view{e.name().c_str()} == name) {
+			found = e;
+		}
+	});
+	ASSERT_TRUE(found) << "no system named " << name;
+	world.system(found).run();
+}
+
 // The full engine stack on a HeadlessPlatform (no window or GPU), as a Game's tests or the Framework's drive it. The
 // setup callback runs once the EngineContext is built: a Game imports its module there
 // (`ctx.GetWorld()->import<MyModule>()`), the Framework imports optional modules through `ctx.GetModuleRegistry()`, a

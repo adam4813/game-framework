@@ -7,20 +7,24 @@
 #include <vector>
 
 #include <flecs.h>
+#include <glm/glm.hpp>
 
-// Central asset ownership data (ADR 0012). Textures are Asset entities: unnamed entities under the `assets` root,
-// holding their CPU data, found by path through AssetRegistry, and used through Asset Role pairs. Sounds, music,
-// meshes and animation sets still go through the registry's int-handle refcounts until they become Assets too.
+#include "engine/platform/platform.hpp"
+
+// Central asset ownership data (ADR 0012). Textures, meshes, animation sets and shaders are Asset entities: unnamed
+// entities under the `assets` root, holding their CPU data, found by path through AssetRegistry, and used through Asset
+// Role pairs. Sounds and music still go through the registry's int-handle refcounts until they become Assets too.
 namespace engine::assets {
 
-// Kinds of loadable assets. Keys AssetRegistry's maps, so a texture and a mesh sharing a path never collide, and
-// selects the platform loader for the kinds that still use int handles.
+// Kinds of loadable assets. Keys AssetRegistry's maps, so a mesh and an animation set sharing a path never collide,
+// and selects the platform loader for the kinds that still use int handles (Sound, Music).
 enum class AssetType : int {
 	Texture,
 	Sound,
 	Mesh,
 	Music,
-	Animation, // skeletal animation clips of a model file (Platform::LoadSkeletalAnimationSet)
+	Animation, // the skeletal animation clips of a model file
+	Shader,
 };
 
 // The file an Asset was loaded from. Only a path Asset has one; it is shared by everything that names that path and
@@ -53,6 +57,35 @@ struct ImageData {
 	std::vector<uint8_t> rgba;
 };
 
+// A mesh Asset's local bounds: the box around every triangle of its model file, with the file's node transforms
+// applied, in the model's own frame (before the entity's WorldTransform). Read on the CPU with cgltf, so a headless
+// world knows them. Empty (min == max == 0) when the file failed to load or holds no triangles.
+struct MeshBounds {
+	glm::vec3 min{0.0F};
+	glm::vec3 max{0.0F};
+
+	[[nodiscard]] bool Empty() const { return min == max; }
+};
+
+// One clip of an animation set: its name and length in seconds.
+struct AnimationClip {
+	std::string name;
+	float duration{0.0F};
+};
+
+// An animation-set Asset's clips, in file order, read from the model file on the CPU with cgltf. A duration may differ
+// by under a Frame from the drawing side's, which counts whole frames. Empty when the file failed to load or holds no
+// animations.
+struct AnimationClips {
+	std::vector<AnimationClip> clips;
+};
+
+// A shader Asset's stage files, relative to the platform's shader directory. Its AssetPath is the stages written as
+// "type:path" joined by ';' (LoadShader), so one stage list is one Asset.
+struct ShaderSource {
+	std::vector<platform::ShaderStage> stages;
+};
+
 // Tracks a single loaded int-handle asset's reference count. The platform backend owns the handle;
 // we just track how many logical references exist so we can unload when the count reaches zero.
 struct RefCountedAsset {
@@ -62,9 +95,9 @@ struct RefCountedAsset {
 
 // Central asset ownership singleton, set on the world by AssetModule.
 // - `root` is the entity every Asset is a child of, outside every scene.
-// - `entities` maps "<type>:<path>" to that path's Asset entity (textures).
-// - `refCounts` tracks how many logical owners requested each int-handle "<type>:<path>" asset (sounds, music,
-//   meshes, animation sets). When the count reaches zero, the platform resource is unloaded.
+// - `entities` maps "<type>:<path>" to that path's Asset entity (textures, meshes, animation sets, shaders).
+// - `refCounts` tracks how many logical owners requested each int-handle "<type>:<path>" asset (sounds, music).
+//   When the count reaches zero, the platform resource is unloaded.
 // - `failed` holds the int-handle "<type>:<path>" keys whose load failed. Acquire() of one returns -1 at once,
 //   without calling the platform or logging again. Cleared by ClearFailedAssets().
 // - `aliases` maps a stable string id (e.g. "ui_click") to "<type>:<path>" so game code can

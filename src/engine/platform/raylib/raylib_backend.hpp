@@ -94,9 +94,6 @@ public:
 	void UnloadMesh(int handle) override;
 	int LoadSkeletalAnimationSet(std::string_view path) override;
 	void UnloadSkeletalAnimationSet(int set) override;
-	[[nodiscard]] int SkeletalClipCount(int set) const override;
-	[[nodiscard]] std::string SkeletalClipName(int set, int clip) const override;
-	[[nodiscard]] float SkeletalClipDuration(int set, int clip) const override;
 	void DrawSkinnedMesh(
 		int mesh,
 		int set,

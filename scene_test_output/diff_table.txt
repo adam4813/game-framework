@@ -8,7 +8,7 @@
 | TestAnimated#AnimationPlayer.playing            | true                    | true                    | true                    | [MATCH]     |
 | TestAnimated#AnimationPlayer.speed              | 1.500000                | 1.500000                | 1.500000                | [MATCH]     |
 | TestAnimated#AnimationPlayer.time               | 0                       | 0                       | 0                       | [MATCH]     |
-| TestAnimated#SkeletalAnimationSet.path          | ./models/character.glb  | ./models/character.glb  | ./models/character.glb  | [MATCH]     |
+| TestAnimated#UseAnimationSet.path               | ./models/character.glb  | ./models/character.glb  | ./models/character.glb  | [MATCH]     |
 | TestAudio#SoundEffect.min_gap                   | 0                       | 0                       | 0                       | [MATCH]     |
 | TestAudio#SoundEffect.path                      | ./audio/sfx/jump.wav    | ./audio/sfx/jump.wav    | ./audio/sfx/jump.wav    | [MATCH]     |
 | TestAudio#SoundEffect.pitch_spread              | 0                       | 0                       | 0                       | [MATCH]     |
@@ -159,7 +159,7 @@
 | TestMaterial#Material.double_sided              | true                    | true                    | true                    | [MATCH]     |
 | TestMaterial#Material.unlit                     | false                   | false                   | false                   | [MATCH]     |
 | TestMaterial#Material.wireframe                 | false                   | false                   | false                   | [MATCH]     |
-| TestMesh#MeshPrimitive.path                     | ./models/cube.glb       | ./models/cube.glb       | ./models/cube.glb       | [MATCH]     |
+| TestMesh#UseMesh.path                           | ./models/cube.glb       | ./models/cube.glb       | ./models/cube.glb       | [MATCH]     |
 | TestMusic#Music.loop                            | true                    | true                    | true                    | [MATCH]     |
 | TestMusic#Music.path                            | ./audio/music/theme.ogg | ./audio/music/theme.ogg | ./audio/music/theme.ogg | [MATCH]     |
 | TestMusic#Music.playing                         | false                   | false                   | false                   | [MATCH]     |

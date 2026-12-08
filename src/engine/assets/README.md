@@ -1,16 +1,18 @@
 # Asset System
 
-Asset ownership for the engine (ADR 0012). Textures are **Assets**: entities that hold their data on the CPU, shared by
-path and refcounted by the **Asset Role** pairs that point at them. Sounds, music, meshes and animation sets still go
-through the older reference-counted `int`-handle registry over the platform's loaders, until they become Assets too.
+Asset ownership for the engine (ADR 0012). Textures, meshes, animation sets and shaders are **Assets**: entities that
+hold their data on the CPU, shared by path and refcounted by the **Asset Role** pairs that point at them. Sounds and
+music still go through the older reference-counted `int`-handle registry over the platform's loaders, until they become
+Assets too (#217).
 
 ## Structure
 
-- **assets_components.hpp** — `AssetPath`, `AssetRole`, `AssetUsers`, `ImageData`, the `AssetType` enum,
-  `RefCountedAsset`, and the `AssetRegistry` singleton.
-- **assets_module.hpp/cpp** — `AssetModule` (owns the registry and the `assets` root), the texture Asset API
-  (`LoadTexture`, `CreateImage`, `RegisterAssetRole`, `UseTexture`) and the `int`-handle API (`Acquire` / `Get` /
-  `Release` / `RegisterAlias` / `Find`, `LoadSound` / `LoadMusic` / `LoadMesh`, `RegisterPathAsset`).
+- **assets_components.hpp** — `AssetPath`, `AssetRole`, `AssetUsers`, the CPU data (`ImageData`, `MeshBounds`,
+  `AnimationClips`, `ShaderSource`), the `AssetType` enum, `RefCountedAsset`, and the `AssetRegistry` singleton.
+- **assets_module.hpp/cpp** — `AssetModule` (owns the registry and the `assets` root), the Asset API (`LoadTexture`,
+  `LoadMesh`, `LoadAnimationSet`, `LoadShader`, `CreateImage`, `RegisterAssetRole`, `Use`, `UseTexture`, `PathOf`) and
+  the `int`-handle API (`Acquire` / `Get` / `Release` / `RegisterAlias` / `Find`, `LoadSound` / `LoadMusic`,
+  `RegisterPathAsset`).
 - **assets.hpp** — Public umbrella header.
 
 ## Texture Assets
@@ -31,24 +33,48 @@ const flecs::entity runtime = engine::assets::CreateImage(world, 8, 8, std::move
 ```
 
 - **One entity per path.** Asset entities are unnamed children of the `assets` root, outside every scene.
-  `AssetRegistry::entities` maps `"<type>:<path>"` to the entity, so a texture and a mesh may share a path.
+  `AssetRegistry::entities` maps `"<type>:<path>"` to the entity, so a mesh and an animation set may share a path.
 - **Asset Roles** are exclusive relationships tagged `AssetRole`, registered with `RegisterAssetRole<Role>(world)`:
-  the render module's `Albedo`, `NormalMap`, `OrmMap` and `EmissiveMap`. Prefab instances inherit them, and a
-  renderable reaches its material entity's through `RenderWith`.
+  the render module's `Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap`, `UseMesh` and `UseShader`, and the animation
+  module's `UseAnimationSet`. Prefab instances inherit them, and a renderable reaches its material entity's through
+  `RenderWith`. `Use<Role>(user, asset)` adds the pair, or removes the role for an invalid asset.
+  `scripting::RegisterAssetRoleForScripts` gives a role its `Get<Kind>` / `Set<Kind>` script globals.
 - **Refcount.** Every role's pairs run the same two callbacks (`CountAssetUser` / `ReleaseAssetUser`), which keep
   `AssetUsers::count`. A path Asset is destroyed when its count drops to zero; an inherited pair adds no user. Zero
   adds the `AssetUnused` tag, whose observer destroys the Asset only if the count is still zero when the tag lands,
   so a user that takes the path up in the same deferred batch keeps it. Deleting
   an Asset removes the pairs pointing at it (Flecs' default `OnDeleteTarget: Remove`). An Asset no pair ever targets
   stays until the world ends.
-- **A missing file** still gets its Asset, with no pixels (0 x 0), and logs once: the path resolves to one entity and
-  draws untextured.
+- **A missing file** still gets its Asset, with no data (0 x 0 pixels, empty bounds, no clips), and logs once: the
+  path resolves to one entity.
 - **Runtime images** (`CreateImage`) have no `AssetPath` and no refcount: their maker destroys them. Change one by
   writing `ImageData::rgba` and bumping `version`.
 - **The drawing side** (the render module's `SyncTextureCache`, until the Renderer exists) uploads each image Asset,
   rewrites one whose `version` moved, and frees the GPU texture of an Asset that is gone. Until the image carries its
   sampler as data (#216, ADR 0012's filter and wrap), a file image uploads mipmapped and bilinear and a runtime image
   nearest.
+
+## Mesh, animation-set and shader Assets
+
+```cpp
+// A model's mesh Asset: its local bounds, read with cgltf, so a headless world knows them.
+const flecs::entity mesh = engine::assets::LoadMesh(world, path);
+entity.add<engine::render::UseMesh>(mesh);
+const auto& bounds = mesh.get<engine::assets::MeshBounds>(); // min, max in the model's frame
+
+// The same file's clips: a second Asset, with each clip's name and duration in seconds.
+entity.add<engine::animation::UseAnimationSet>(engine::assets::LoadAnimationSet(world, path));
+
+// A shader: one Asset per stage list, its AssetPath "vertex:tilemap.vs;fragment:tilemap.fs".
+material.add<engine::render::UseShader>(engine::assets::LoadShader(world, {{.type = "fragment", .path = "cutout.fs"}}));
+```
+
+- **CPU data in this phase** — `MeshBounds` comes from the cgltf triangle reader (`platform::LoadGltfGeometry`), with
+  the file's node transforms applied. `AnimationClips` comes from `platform::LoadGltfClips`: a clip lasts until its last
+  keyframe, which can differ by under a Frame from raylib's whole-frame count. `ShaderSource` is the stage list.
+- **The drawing side** still loads a model and its clips by the Asset's path, and compiles a shader from its stage
+  files (the render module's `SyncMeshCache`, `SyncAnimationSetCache` and `SyncShaderCache`), and frees them when the
+  Asset is gone. The full `MeshAsset` with vertex data is render phase 2's.
 
 ## Int-handle assets
 

@@ -175,7 +175,7 @@ auto atlas = world.entity("BasicSheet").child_of(sceneRoot);
 // 1. Load gameplay data into the registry entity.
 engine::tilemap::LoadTileSetIntoEntity(registry, assetDir + "/data/tilesets/basic.json");
 
-// 2. Load rendering data (SpriteAtlas, the Albedo texture pair, Material, ShaderMap) into the atlas entity.
+// 2. Load rendering data (SpriteAtlas, the Albedo texture pair, Material, UseShader pair) into the atlas entity.
 atlas.set<engine::render::SpriteAtlas>({/* ... */})
     .add<engine::render::Albedo>(engine::assets::LoadTexture(world, atlasPath))
     .set<engine::render::Material>({/* ... */});

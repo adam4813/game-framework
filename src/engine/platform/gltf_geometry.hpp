@@ -6,7 +6,7 @@
 
 #include <glm/glm.hpp>
 
-namespace engine::physics {
+namespace engine::platform {
 
 /// Triangle soup read from a glTF/GLB file. `indices` has three entries per triangle and indexes `positions`.
 struct GltfGeometry {
@@ -22,4 +22,4 @@ struct GltfGeometry {
 /// Returns an empty result when the file is missing, fails to parse, or holds no triangles; the caller logs.
 [[nodiscard]] GltfGeometry LoadGltfGeometry(const std::string& path);
 
-} // namespace engine::physics
+} // namespace engine::platform
