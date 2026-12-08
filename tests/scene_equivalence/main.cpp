@@ -62,7 +62,7 @@ struct KnownMismatch {
 constexpr std::array kKnownMismatches = {
 	KnownMismatch{.key_prefix = "TestBox#PhysicsVelocity.", .issue = "#13"},
 	KnownMismatch{.key_prefix = "TestTilemap#TilemapViewport.buffer_", .issue = "#13"},
-	KnownMismatch{.key_prefix = "TestTilemapAtlas#AlbedoMap.", .issue = "#13"},
+	KnownMismatch{.key_prefix = "TestTilemapAtlas#Albedo.", .issue = "#13"},
 };
 
 const KnownMismatch* FindKnownMismatch(const std::string_view key) {
@@ -86,7 +86,24 @@ json SerializeEntity(const flecs::entity entity) {
 	desc.serialize_builtin = false;
 
 	const flecs::string serialized = entity.to_json(&desc);
-	return json::parse(serialized.c_str());
+	json out = json::parse(serialized.c_str());
+
+	// An Asset Role pair targets an unnamed Asset whose id differs per world, so it serializes as the role's name with
+	// the target's AssetPath, the way the level JSON names it: "Albedo": {"path": "./textures/checker.png"}.
+	entity.each([&](const flecs::id id) {
+		if (!id.is_pair() || !id.first().has<engine::assets::AssetRole>()) {
+			return;
+		}
+		const auto* path = id.second().try_get<engine::assets::AssetPath>();
+		out["components"][id.first().name().c_str()] = {{"path", path != nullptr ? path->path : std::string{}}};
+		if (out.contains("pairs")) {
+			out["pairs"].erase(id.first().name().c_str());
+			if (out["pairs"].empty()) {
+				out.erase("pairs");
+			}
+		}
+	});
+	return out;
 }
 
 json SerializeSceneRoot(flecs::world& world, const flecs::entity scene_root) {
@@ -696,9 +713,10 @@ json BuildCppWorld() {
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestAlbedo")
-		.set<engine::render::AlbedoMap>({
-			.path = engine::assets::ResolveAsset(test_world.World(), "textures/checker.png"),
-		});
+		.add<engine::render::Albedo>(engine::assets::LoadTexture(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
+		));
 
 	test_world.World()
 		.entity()

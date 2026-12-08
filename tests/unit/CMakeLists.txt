@@ -144,9 +144,21 @@ add_engine_test(body_gravity_test
     body_gravity_test.cpp
 )
 
-# Path assets: an empty path keeps a runtime handle, a path acquires, and removal frees only what the registry loaded
+# Path assets (meshes, sounds): an empty path keeps a runtime handle, a path acquires, and removal frees only what
+# the registry loaded
 add_engine_test(path_asset_test
     path_asset_test.cpp
+)
+
+# Texture Assets: one entity per path shared through Asset Role pairs, refcounted, with real sizes headless
+add_engine_test(texture_asset_test
+    texture_asset_test.cpp
+)
+
+# The drawing side of texture Assets: uploads by Asset and version, frees what is gone, and finds the albedo
+# through RenderWith and IsA
+add_engine_test(texture_draw_test
+    texture_draw_test.cpp
 )
 
 # Settings: registered sections round-trip through a save slot, bad slots keep defaults, the audio section drives the

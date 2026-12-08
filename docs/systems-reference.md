@@ -100,7 +100,9 @@ Jolt is kept in sync via `OnSet`/`OnRemove` observers.
 
 | Name                                                                                            | Kind             | Phase / Event      | Scope     | Pausable |
 |-------------------------------------------------------------------------------------------------|------------------|--------------------|-----------|----------|
-| `RegisterPathAsset<T>` observers (AlbedoMap, MeshPrimitive, SoundEffect, Music)                 | observer         | `OnSet`/`OnRemove` | —         | —        |
+| `RegisterPathAsset<T>` observers (MeshPrimitive, SoundEffect, Music)                            | observer         | `OnSet`/`OnRemove` | —         | —        |
+| `Count<Role>Users` / `Release<Role>Users` (Albedo, NormalMap, OrmMap, EmissiveMap)              | observer         | `OnAdd`/`OnRemove` | —         | —        |
+| `SyncTextureCache`                                                                              | system `.run()`  | `PreStore`         | —         | ✘       |
 | `Render3DBegin`                                                                                 | system `.run()`  | `OnStore`          | GameScene | ✘       |
 | `RenderLightingUpload`                                                                          | system           | `OnStore`          | GameScene | ✘       |
 | `RegisterPrimitiveRenderer<T>` systems (Cubes, Spheres, Quads, Capsules, Meshes, DynamicMeshes) | system `.each()` | `OnStore`          | GameScene | ✘       |
@@ -109,8 +111,12 @@ Jolt is kept in sync via `OnSet`/`OnRemove` observers.
 **Path-asset resolution**: `RegisterPathAsset<T>(world, AssetType)` is a unified template for any component with a
 `std::string path` + `int handle`. It registers `OnSet` (acquire via asset registry) and `OnRemove` (release) observers.
 An empty `path` keeps the `handle` it was set with and is never released: the caller owns that handle (e.g. an
-uploaded texture as a runtime albedo). Used for `AlbedoMap`, `MeshPrimitive`, `SoundEffect`, `Music` and
-`SkeletalAnimationSet`.
+uploaded dynamic mesh). Used for `MeshPrimitive`, `SoundEffect`, `Music` and `SkeletalAnimationSet`.
+
+**Texture Assets**: `assets::RegisterAssetRole<Role>` registers the `Count<Role>Users` / `Release<Role>Users` observers
+that refcount a texture Asset by the pairs targeting it; a path Asset is destroyed at zero. `SyncTextureCache` is the
+drawing side's pull: it uploads image Assets it hasn't seen, rewrites those whose `version` moved, and frees the GPU
+textures of Assets that are gone, before the OnStore draws.
 
 **Primitive rendering**: `RegisterPrimitiveRenderer<T>(world, name, draw)` is a template that registers a system for
 shape `T`. Each system queries `(RenderWith, *)` with `.self().up()` to resolve the material entity, then issues the

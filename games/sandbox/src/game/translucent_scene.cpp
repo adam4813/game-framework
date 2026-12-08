@@ -57,7 +57,7 @@ void TranslucentScene::BuildTranslucentWall(const flecs::world& world) const {
 			.set<render::Material>(
 				{.color = {.r = 255, .g = 255, .b = 255, .a = 255}, .cast_shadow = false, .double_sided = true}
 			)
-			.set<render::AlbedoMap>({.path = assets::ResolveAsset(world, "textures/checker.png")})
+			.add<render::Albedo>(assets::LoadTexture(world, assets::ResolveAsset(world, "textures/checker.png")))
 			.set<render::ShaderMap>(
 				{.stages = {{.type = "vertex", .path = "tilemap.vs"}, {.type = "fragment", .path = "cutout.fs"}}}
 			)

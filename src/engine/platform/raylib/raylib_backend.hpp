@@ -106,6 +106,7 @@ public:
 	) override;
 	void UnloadTexture(int handle) override;
 	void SetTextureFilter(int handle, bool linear) override;
+	void GenerateTextureMipmaps(int handle) override;
 	void SetTextureWrap(int handle, bool clamp) override;
 
 	int LoadSound(std::string_view path) override;

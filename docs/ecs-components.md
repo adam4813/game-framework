@@ -52,8 +52,9 @@ Deep field-level docs live in each module's README; this is the map of *which co
 
 Shapes: `CubePrimitive`, `SpherePrimitive`, `QuadPrimitive`, `CapsulePrimitive`, `MeshPrimitive`
 (its `path`/`handle` resolve via the templated `RegisterPathAsset<T>()` observer). Material/appearance:
-`Material`, `AlbedoMap`, `ShaderMap` (all three use `RegisterPathAsset<T>()` for path→handle resolution). Sprite
-atlases: `SpriteAtlas` (texture path + pixel dimensions; an atlas entity also carries `AlbedoMap`, `Material`,
+`Material`, `ShaderMap`, and the texture Asset Roles `Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap` (exclusive pairs to
+texture Assets, see `src/engine/assets/README.md`); `TextureCache` is the drawing side's GPU copy of image Assets.
+Sprite atlases: `SpriteAtlas` (texture path + pixel dimensions; an atlas entity also carries an `Albedo` pair, `Material`,
 and `ShaderMap` directly so it serves as a material source). Lights: `AmbientLight` (singleton), `DirectionalLight`,
 `PointLight` (any number; clustered).
 View: `Camera` (+ an `ecs::Transform` as the eye). `CameraFollow` + `(FollowTarget, entity)` moves the camera to track an entity.
@@ -61,17 +62,22 @@ View: `Camera` (+ an `ecs::Transform` as the eye). `CameraFollow` + `(FollowTarg
 **Relationships & linkage**:
 
 - `RenderWith` — relationship from a renderable entity to a **material entity**. The material entity carries `Material`,
-  `AlbedoMap`, `ShaderMap`, and is resolved transparently via scripts (see `ScriptTraversal` below).
+  its texture pairs (`Albedo`, ...), `ShaderMap`, and is resolved transparently via scripts (see `ScriptTraversal`
+  below).
+- `Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap` — Asset Roles: exclusive relationships from a material to a texture
+  Asset, inherited by prefab instances. Each pair is one user of the texture, destroyed with its last user.
 - `UseSpriteAtlas` — relationship from a sprite consumer (e.g., a tilemap) to a `SpriteAtlas` entity. An observer
   automatically wires `RenderWith` from the consumer to the atlas entity, so the consumer's mesh render uses the
   atlas as its material source.
 - `LookAt` — relationship from a camera to a target entity. `Render3DBegin` reads the target's `WorldTransform` to aim
   the camera; if unset, falls back to the camera's forward vector.
 
-**ScriptTraversal**: Material-related components (`Material`, `AlbedoMap`, `ShaderMap`) are tagged with
-`(ScriptTraversal, RenderWith)`. This tells the scripting backend to navigate through `RenderWith` when `GetMaterial()`/
-`GetAlbedoMap()` are called from a script and the component is not found directly on the host entity — allowing scripts
-to work transparently regardless of whether material data lives on the entity or its linked material child.
+**ScriptTraversal**: Material-related components (`Material`, `ShaderMap`) are tagged with
+`(ScriptTraversal, RenderWith)`. This tells the scripting backend to navigate through `RenderWith` when `GetMaterial()`
+is called from a script and the component is not found directly on the host entity — allowing scripts
+to work transparently regardless of whether material data lives on the entity or its linked material child. The albedo
+pair is reached with the `GetAlbedo(entity)` / `SetAlbedo(entity, path)` globals, which resolve the material the same
+way.
 
 ### physics (`src/engine/physics/physics_components.hpp`)
 

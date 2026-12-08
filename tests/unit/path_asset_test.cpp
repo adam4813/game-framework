@@ -6,37 +6,37 @@
 
 #include "engine/engine.hpp"
 
-using engine::render::AlbedoMap;
+using engine::render::MeshPrimitive;
 
 namespace {
 
-constexpr int kFileTextureHandle = 3;
-constexpr int kUploadedTextureHandle = 7;
+constexpr int kFileMeshHandle = 3;
+constexpr int kUploadedMeshHandle = 7;
 
-// Loads every texture path as kFileTextureHandle and records each unload, so a test can see what the asset
-// registry loaded and freed.
-class TexturePlatform final : public engine::platform::HeadlessPlatform {
+// Loads every mesh path as kFileMeshHandle and records each unload, so a test can see what the asset registry loaded
+// and freed.
+class MeshPlatform final : public engine::platform::HeadlessPlatform {
 public:
-	int LoadTexture(std::string_view) override { return kFileTextureHandle; }
-	void UnloadTexture(const int handle) override { unloaded->push_back(handle); }
+	int LoadMesh(std::string_view) override { return kFileMeshHandle; }
+	void UnloadMesh(const int handle) override { unloaded->push_back(handle); }
 
 	std::shared_ptr<std::vector<int>> unloaded = std::make_shared<std::vector<int>>();
 };
 
-// Fails every mesh load and counts the calls; loads textures like TexturePlatform.
+// Fails every mesh load and loads every sound as kFileMeshHandle, counting the calls.
 class CountingPlatform final : public engine::platform::HeadlessPlatform {
 public:
 	int LoadMesh(std::string_view) override {
 		++*meshLoads;
 		return -1;
 	}
-	int LoadTexture(std::string_view) override {
-		++*textureLoads;
-		return kFileTextureHandle;
+	int LoadSound(std::string_view) override {
+		++*soundLoads;
+		return kFileMeshHandle;
 	}
 
 	std::shared_ptr<int> meshLoads = std::make_shared<int>(0);
-	std::shared_ptr<int> textureLoads = std::make_shared<int>(0);
+	std::shared_ptr<int> soundLoads = std::make_shared<int>(0);
 };
 
 struct AssetWorld {
@@ -44,7 +44,7 @@ struct AssetWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	AssetWorld() {
-		auto platform = std::make_unique<TexturePlatform>();
+		auto platform = std::make_unique<MeshPlatform>();
 		unloaded = platform->unloaded;
 		ctx = std::make_unique<engine::EngineContext>(std::move(platform));
 	}
@@ -52,39 +52,39 @@ struct AssetWorld {
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
 };
 
-TEST(PathAsset, AnAlbedoMapWithNoPathKeepsTheHandleItWasGiven) {
+TEST(PathAsset, AMeshPrimitiveWithNoPathKeepsTheHandleItWasGiven) {
 	const AssetWorld w;
-	const auto e = w.World().entity().set<AlbedoMap>({.path = "", .handle = kUploadedTextureHandle});
+	const auto e = w.World().entity().set<MeshPrimitive>({.path = "", .handle = kUploadedMeshHandle});
 
-	EXPECT_EQ(e.get<AlbedoMap>().handle, kUploadedTextureHandle);
+	EXPECT_EQ(e.get<MeshPrimitive>().handle, kUploadedMeshHandle);
 }
 
-TEST(PathAsset, AnAlbedoMapWithAPathLoadsThatTexture) {
+TEST(PathAsset, AMeshPrimitiveWithAPathLoadsThatMesh) {
 	const AssetWorld w;
-	const auto e = w.World().entity().set<AlbedoMap>({.path = "textures/checker.png"});
+	const auto e = w.World().entity().set<MeshPrimitive>({.path = "models/cube.glb"});
 
-	EXPECT_EQ(e.get<AlbedoMap>().handle, kFileTextureHandle);
+	EXPECT_EQ(e.get<MeshPrimitive>().handle, kFileMeshHandle);
 }
 
-TEST(PathAsset, RemovingAnAlbedoMapWithNoPathLeavesItsTextureLoaded) {
+TEST(PathAsset, RemovingAMeshPrimitiveWithNoPathLeavesItsMeshLoaded) {
 	const AssetWorld w;
-	const auto owner = w.World().entity().set<AlbedoMap>({.path = "textures/checker.png"});
-	const auto borrower = w.World().entity().set<AlbedoMap>({.path = "", .handle = kFileTextureHandle});
+	const auto owner = w.World().entity().set<MeshPrimitive>({.path = "models/cube.glb"});
+	const auto borrower = w.World().entity().set<MeshPrimitive>({.path = "", .handle = kFileMeshHandle});
 
-	borrower.remove<AlbedoMap>();
+	borrower.remove<MeshPrimitive>();
 	EXPECT_TRUE(w.unloaded->empty());
 
-	owner.remove<AlbedoMap>();
-	EXPECT_EQ(*w.unloaded, std::vector{kFileTextureHandle});
+	owner.remove<MeshPrimitive>();
+	EXPECT_EQ(*w.unloaded, std::vector{kFileMeshHandle});
 }
 
-TEST(PathAsset, RemovingTheLastAlbedoMapWithAPathUnloadsItsTexture) {
+TEST(PathAsset, RemovingTheLastMeshPrimitiveWithAPathUnloadsItsMesh) {
 	const AssetWorld w;
-	const auto e = w.World().entity().set<AlbedoMap>({.path = "textures/checker.png"});
+	const auto e = w.World().entity().set<MeshPrimitive>({.path = "models/cube.glb"});
 
-	e.remove<AlbedoMap>();
+	e.remove<MeshPrimitive>();
 
-	EXPECT_EQ(*w.unloaded, std::vector{kFileTextureHandle});
+	EXPECT_EQ(*w.unloaded, std::vector{kFileMeshHandle});
 }
 
 TEST(AssetCache, AFailedPathIsLoadedOnceAndEveryAcquireReturnsMinusOne) {
@@ -115,19 +115,20 @@ TEST(AssetCache, ClearingFailedAssetsAllowsARetry) {
 
 TEST(AssetCache, ALoadedPathIsLoadedOnceAndReferenceCounted) {
 	auto platform = std::make_unique<CountingPlatform>();
-	const auto textureLoads = platform->textureLoads;
+	const auto soundLoads = platform->soundLoads;
 	const engine::EngineContext ctx{std::move(platform)};
 	const flecs::world& world = *ctx.GetWorld();
+	using engine::assets::AssetType;
 
-	EXPECT_EQ(engine::assets::LoadTexture(world, "a.png"), kFileTextureHandle);
-	EXPECT_EQ(engine::assets::LoadTexture(world, "a.png"), kFileTextureHandle);
-	EXPECT_EQ(engine::assets::Get(world, engine::assets::AssetType::Texture, "a.png"), kFileTextureHandle);
-	EXPECT_EQ(*textureLoads, 1);
+	EXPECT_EQ(engine::assets::LoadSound(world, "a.wav"), kFileMeshHandle);
+	EXPECT_EQ(engine::assets::LoadSound(world, "a.wav"), kFileMeshHandle);
+	EXPECT_EQ(engine::assets::Get(world, AssetType::Sound, "a.wav"), kFileMeshHandle);
+	EXPECT_EQ(*soundLoads, 1);
 
-	engine::assets::Release(world, engine::assets::AssetType::Texture, "a.png");
-	EXPECT_EQ(engine::assets::Get(world, engine::assets::AssetType::Texture, "a.png"), kFileTextureHandle);
-	engine::assets::Release(world, engine::assets::AssetType::Texture, "a.png");
-	EXPECT_EQ(engine::assets::Get(world, engine::assets::AssetType::Texture, "a.png"), -1);
+	engine::assets::Release(world, AssetType::Sound, "a.wav");
+	EXPECT_EQ(engine::assets::Get(world, AssetType::Sound, "a.wav"), kFileMeshHandle);
+	engine::assets::Release(world, AssetType::Sound, "a.wav");
+	EXPECT_EQ(engine::assets::Get(world, AssetType::Sound, "a.wav"), -1);
 }
 
 } // namespace

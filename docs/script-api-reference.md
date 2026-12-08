@@ -276,7 +276,7 @@ body is built.
 ### Components (via GetMaterial/MutMaterial etc.)
 
 `Camera`, `CameraFollow`, `CubePrimitive`, `SpherePrimitive`, `QuadPrimitive`, `CapsulePrimitive`, `MeshPrimitive`,
-`AmbientLight`, `DirectionalLight`, `PointLight`, `Material`, `SpriteAtlas`, `AlbedoMap`, `SkeletalAnimationSet`,
+`AmbientLight`, `DirectionalLight`, `PointLight`, `Material`, `SpriteAtlas`, `SkeletalAnimationSet`,
 `AnimationPlayer`
 
 `PointLight.range` is where the light ends, in world units; it falls off smoothly to zero there. 0 (the default) derives
@@ -287,6 +287,8 @@ it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small 
 | Global                                                         | Returns | Description                                                                                                          |
 |----------------------------------------------------------------|---------|----------------------------------------------------------------------------------------------------------------------|
 | `DrawLine3D(const vec3 &in from, const vec3 &in to, const Rgba &in color)` | `void`  | Draws a one-pixel world-space line this frame, depth-tested so geometry in front hides it. Call it every `Tick` to keep it shown. |
+| `GetAlbedo(Entity entity)`                                     | `string` | The asset path of the albedo texture of `entity`'s material (the entity's own `Material`, else its `RenderWith` target); `""` for none. |
+| `SetAlbedo(Entity entity, const string &in path)`              | `void`  | Points the albedo of `entity`'s material at the texture for `path` (an asset path as the level loader resolves it), or removes it for `""`. The material is resolved as for `GetAlbedo`; an entity with none gets the pair itself. |
 
 ---
 

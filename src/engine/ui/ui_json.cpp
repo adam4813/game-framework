@@ -10,6 +10,7 @@
 #include "engine/assets/assets.hpp"
 #include "engine/core/core.hpp"
 #include "engine/level/level.hpp"
+#include "engine/platform/platform.hpp"
 #include "ui_binding.hpp"
 #include "ui_components.hpp"
 #include "ui_factories.hpp"
@@ -63,13 +64,14 @@ StackDirection ParseDirection(const std::string& s, const StackDirection def) {
 	return def;
 }
 
-// Optional "texture" path -> loaded texture handle (-1 when absent). Shared by Panel/Button loaders.
+// Optional "texture" path -> loaded texture handle (-1 when absent). Shared by Panel/Button loaders. 2D textures are
+// still platform handles, loaded (and deduplicated by path) by the platform, until the 2D list takes image Assets.
 int LoadTextureField(const flecs::world& w, const json& j) {
 	const std::string path = j.value("texture", std::string{});
 	if (path.empty()) {
 		return -1;
 	}
-	return assets::LoadTexture(w, assets::ResolveAsset(w, path));
+	return w.get<platform::PlatformRef>().ptr->LoadTexture(assets::ResolveAsset(w, path));
 }
 
 core::Rect ParseRect(const json& j) {

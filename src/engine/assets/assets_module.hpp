@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <flecs.h>
 
@@ -10,13 +12,66 @@
 
 namespace engine::assets {
 
-// Asset module: owns the AssetRegistry singleton and provides a unified, reference-counted
-// load/cache API over the platform's texture/sound/mesh loaders. Replaces the per-module ad-hoc
-// handle maps so ownership, deduplication and unloading live in one place.
+// Asset module: owns the AssetRegistry singleton and the `assets` root entity, makes texture Assets (ADR 0012), and
+// keeps the reference-counted int-handle API over the platform's sound/mesh/music loaders.
 class AssetModule {
 public:
 	explicit AssetModule(const flecs::world& world);
 };
+
+// The texture Asset for `path`: the one already loaded for that path, or a new one under the `assets` root holding the
+// file decoded on the CPU (ImageData). A file that fails to load still gets its Asset, with no pixels, so the path
+// resolves to one entity and logs once. An empty path returns an invalid entity.
+//
+// The Asset lives while Asset Role pairs target it: `material.add<render::Albedo>(LoadTexture(world, path))`. It is
+// destroyed when the last pair goes; one no pair ever targets stays until the world ends.
+[[nodiscard]] flecs::entity LoadTexture(const flecs::world& world, std::string_view path);
+
+// A runtime image Asset holding `rgba` (width * height * 4 bytes, RGBA8): no path, not shared, and not destroyed when
+// pairs to it go. Its maker destroys it. Change its pixels by writing ImageData and bumping `version`.
+[[nodiscard]] flecs::entity CreateImage(const flecs::world& world, int width, int height, std::vector<uint8_t> rgba);
+
+// The generic refcount behind every Asset Role: one more pair targets `asset`, or one fewer. When a path Asset's
+// count reaches zero it is destroyed. RegisterAssetRole wires them; nothing else should call them.
+void CountAssetUser(const flecs::world& world, flecs::entity_t asset);
+void ReleaseAssetUser(const flecs::world& world, flecs::entity_t asset);
+
+// Make `Role` an Asset Role: an exclusive relationship (one Asset per role per entity) that prefab instances inherit,
+// tagged AssetRole, whose pairs count as users of their target (CountAssetUser / ReleaseAssetUser). Call it in the
+// owning module's constructor, before any pair of the role exists. Observer names are "Count<Role>Users" /
+// "Release<Role>Users". Deleting the target removes the pairs (Flecs' default OnDeleteTarget: Remove).
+template<typename Role>
+void RegisterAssetRole(const flecs::world& world) {
+	world.component<AssetRole>();
+	const auto role = world.component<Role>();
+	role.add(flecs::Exclusive);
+	role.add(flecs::OnInstantiate, flecs::Inherit);
+	role.template add<AssetRole>();
+	const std::string name{role.name()};
+	// Self only: an instance inheriting a prefab's pair adds no user; the prefab's own pair is the one counted.
+	world.observer(("Count" + name + "Users").c_str())
+		.template with<Role>(flecs::Wildcard)
+		.self()
+		.event(flecs::OnAdd)
+		.each([](flecs::iter& it, size_t) { CountAssetUser(it.world(), it.pair(0).second()); });
+	world.observer(("Release" + name + "Users").c_str())
+		.template with<Role>(flecs::Wildcard)
+		.self()
+		.event(flecs::OnRemove)
+		.each([](flecs::iter& it, size_t) { ReleaseAssetUser(it.world(), it.pair(0).second()); });
+}
+
+// Point `user`'s `Role` at the texture Asset for `path` (LoadTexture), replacing the one it had. An empty path removes
+// the role. This is what level JSON's texture fields and the script bindings call.
+template<typename Role>
+void UseTexture(const flecs::entity user, const std::string_view path) {
+	const flecs::entity texture = LoadTexture(user.world(), path);
+	if (!texture) {
+		user.template remove<Role>(flecs::Wildcard);
+		return;
+	}
+	user.template add<Role>(texture);
+}
 
 // Acquire an asset by path: loads it through the platform on first request (or returns the cached
 // handle) and increments its reference count. Returns the platform handle, or -1 on failure. An
@@ -42,10 +97,7 @@ int RegisterAlias(const flecs::world& world, std::string_view id, AssetType type
 // Resolve a previously registered alias id to its platform handle. Returns -1 if unknown.
 [[nodiscard]] int Find(const flecs::world& world, std::string_view id);
 
-// Convenience wrappers around Acquire for each asset kind.
-inline int LoadTexture(const flecs::world& world, const std::string_view path) {
-	return Acquire(world, AssetType::Texture, path);
-}
+// Convenience wrappers around Acquire for each int-handle asset kind. Textures are Assets: see LoadTexture.
 inline int LoadSound(const flecs::world& world, const std::string_view path) {
 	return Acquire(world, AssetType::Sound, path);
 }
@@ -63,8 +115,8 @@ inline int LoadMesh(const flecs::world& world, const std::string_view path) {
 // - A non-empty `path` is a registry-loaded asset: on set its handle is acquired (deduplicated and
 //   ref-counted); on remove one reference is released, unloading the resource with the last one.
 // - An empty `path` means "a handle you own": on set the component keeps the `handle` it was given
-//   (e.g. a texture from Platform::UploadTexture) and nothing is acquired; on remove nothing is
-//   released. Whoever created the handle frees it (Platform::UnloadTexture for an uploaded texture).
+//   (e.g. a mesh from Platform::UploadDynamicMesh) and nothing is acquired; on remove nothing is
+//   released. Whoever created the handle frees it.
 //
 // To swap a path-loaded asset for an owned handle, remove the component, then set it. Setting over
 // an existing component fires only OnSet, so the old path's reference would never be released.

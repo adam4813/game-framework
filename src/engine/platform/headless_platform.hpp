@@ -136,6 +136,7 @@ public:
 	void DrawSkinnedMesh(int, int, const SkeletalPose&, const glm::mat4&, const DrawMaterial&) override {}
 	void UnloadTexture(int) override {}
 	void SetTextureFilter(int, bool) override {}
+	void GenerateTextureMipmaps(int) override {}
 	void SetTextureWrap(int, bool) override {}
 
 	int LoadSound(std::string_view) override { return -1; }

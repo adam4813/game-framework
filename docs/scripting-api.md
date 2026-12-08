@@ -74,14 +74,15 @@ Print("Sound: " + sfx.path); // OK
 
 ### ScriptTraversal — transparent relationship navigation
 
-Some components (e.g., `Material`, `AlbedoMap`, `ShaderMap`) may live on a child entity linked via a relationship (e.g.,
+Some components (e.g., `Material`, `ShaderMap`) may live on a child entity linked via a relationship (e.g.,
 a material entity linked to the renderable via `RenderWith`). The **ScriptTraversal** pattern lets scripts access these
 transparently without knowing the relationship structure:
 
 ```angelscript
 Material@ mat = self.GetMaterial();     // If not found on host, the scripting backend navigates
                                          // through (ScriptTraversal, RenderWith) to find it
-AlbedoMap@ albedo = self.GetAlbedoMap();
+string albedo = GetAlbedo(self);        // a texture pair is no component: GetAlbedo / SetAlbedo resolve
+                                         // the material the same way
 ```
 
 The backend registers the traversal relationship at component registration time; scripts never explicitly navigate

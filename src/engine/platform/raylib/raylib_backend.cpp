@@ -2339,6 +2339,13 @@ void RaylibBackend::SetTextureFilter(const int handle, const bool linear) {
 	::SetTextureFilter(tex, linear ? TEXTURE_FILTER_BILINEAR : TEXTURE_FILTER_POINT);
 }
 
+void RaylibBackend::GenerateTextureMipmaps(const int handle) {
+	if (handle < 0 || handle >= static_cast<int>(g_textures.size())) return;
+	Texture2D& tex = g_textures[static_cast<size_t>(handle)];
+	if (tex.id == 0) return;
+	::GenTextureMipmaps(&tex); // updates tex.mipmaps, which a later SetTextureFilter reads
+}
+
 void RaylibBackend::SetTextureWrap(const int handle, const bool clamp) {
 	if (handle < 0 || handle >= static_cast<int>(g_textures.size())) return;
 	const Texture2D& tex = g_textures[static_cast<size_t>(handle)];

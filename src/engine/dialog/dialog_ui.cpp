@@ -118,7 +118,9 @@ void BuildDialogBox(const flecs::world& world) {
 
 	// Optional portrait panel to the left of the box.
 	if (!line.portrait.empty()) {
-		const int texture = assets::LoadTexture(world, assets::ResolveAsset(world, line.portrait));
+		// A 2D texture is still a platform handle (loaded once per path by the platform) until the 2D list takes Assets.
+		const int texture =
+			world.get<platform::PlatformRef>().ptr->LoadTexture(assets::ResolveAsset(world, line.portrait));
 		if (texture >= 0) {
 			std::ignore = ui::CreatePanel(
 							  world,
