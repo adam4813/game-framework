@@ -254,10 +254,9 @@ world.get_mut<render::LineQueue>().lines.push_back(
 
 `Render3DLines` draws the queue inside the 3D pass through `Platform::DrawLine3D`, depth-tested against the scene, so
 geometry in front of a line hides it. It runs before `Render3DFlush` and the lines write depth like opaque geometry,
-so a `Translucent` entity in front of a line blends over it. It then clears the queue: a line
-shows for one frame, so push it every frame you want it seen. With no camera there's no 3D pass and the queue is
-cleared undrawn. Lines are one pixel wide and unlit on desktop and WebGL alike; there's no thickness
-(`engine/platform/README.md`, "Lines"). Sandbox example: `CubeScene` draws a line behind the falling cube and one that
+so a `Translucent` entity in front of a line blends over it. It then clears the queue: a line shows for one frame, so
+push it every frame you want it seen. With no camera there's no 3D pass and the queue is cleared undrawn. Lines are
+one pixel wide and unlit on desktop and WebGL alike; there's no thickness (`engine/platform/README.md`, "Lines"). Sandbox example: `CubeScene` draws a line behind the falling cube and one that
 slopes through the floor (`games/sandbox/src/game/cube_scene.cpp`).
 
 ## Translucent pass

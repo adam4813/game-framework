@@ -504,9 +504,9 @@ private:
 };
 
 // Turns depth writes off for the draws inside its scope when `material.depth_write` is false (the translucent pass):
-// they still test depth but leave it untouched, so a blended surface neither hides what
-// draws after it nor disturbs the opaque depth. It flushes rlgl's queued geometry on entry and exit so the toggle
-// brackets exactly these draws. With depth writes on it does nothing.
+// they still test depth but leave it untouched, so a blended surface neither hides what draws after it nor disturbs
+// the opaque depth. It flushes rlgl's queued geometry on entry and exit so the toggle brackets exactly these draws.
+// With depth writes on it does nothing.
 class DepthWriteScope {
 public:
 	explicit DepthWriteScope(const DrawMaterial& material) : off(!material.depth_write) {

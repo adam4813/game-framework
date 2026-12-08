@@ -66,13 +66,16 @@ vertex alpha is plain opacity, and the engine binds no fade uniforms.
 Used by: Sandbox.
 
 A mesh that baked a vertex alpha of 1 as the flag draws as before. One that baked 0 for "never fades" now draws
-invisible: bake 1.
+invisible: bake 1. `cutout.fs` also multiplies in `colDiffuse` now, so `Material.color` tints a cutout mesh where it
+was ignored before: keep it white for the old look.
 
-### Farm's `upright.fs` fade → the engine `cutout.fs` (#213)
+### Farm's `upright.fs` fade → the engine `cutout.fs`, optional (#213)
 
 Old: `"path": "upright.fs"` in `farm_world_map.level.json`'s `ObjectSheet`, a game shader that alpha-tests the texture
-and multiplies the vertex alpha in as opacity, so the occluder mesh fades
-New: `"path": "cutout.fs"`, which now does exactly that. Delete `games/farm/assets/shaders/upright.fs`.
+and multiplies the vertex alpha in as opacity, so the occluder mesh fades. It never used the engine's fade uniforms,
+so it keeps working unchanged.
+New: `"path": "cutout.fs"` can replace it, since it now does the same; then delete
+`games/farm/assets/shaders/upright.fs`.
 Used by: Farm.
 
 Material data (#220) later takes the shader name out of the level JSON as well, with its own entry.

@@ -1126,8 +1126,9 @@ RenderModule::RenderModule(const flecs::world& world) {
 
 	// === SYSTEM: Draw the frame's queued 3D lines ===
 	// Inside the open pass, with the opaque geometry and before Render3DTranslucent: lines write depth like any opaque
-	// draw, so a Translucent entity in front blends over a line behind it instead of the line drawing over it. The depth test hides the parts behind drawn geometry whatever the draw order. Not scoped to
-	// GameScene: it must clear the queue in every scene, or lines pushed while no pass opens pile up.
+	// draw, so a Translucent entity in front blends over a line behind it instead of the line drawing over it. The
+	// depth test hides the parts behind drawn geometry whatever the draw order. Not scoped to GameScene: it must clear
+	// the queue in every scene, or lines pushed while no pass opens pile up.
 	std::ignore = world.system("Render3DLines").kind(flecs::OnStore).run([](const flecs::iter& it) {
 		auto& queue = it.world().get_mut<LineQueue>();
 		if (it.world().get<Render3DState>().active) {

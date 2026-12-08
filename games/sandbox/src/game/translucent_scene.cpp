@@ -4,7 +4,6 @@
 #include <vector>
 
 #include <glm/glm.hpp>
-#include <spdlog/spdlog.h>
 
 #include "engine/engine.hpp"
 #include "title_scene.hpp"
@@ -47,7 +46,7 @@ void TranslucentScene::BuildTranslucentWall(const flecs::world& world) const {
 	const std::vector<glm::vec2> uvs{{0.0F, 2.0F}, {2.0F, 2.0F}, {2.0F, 0.0F}, {0.0F, 0.0F}};
 	const int handle = platform->UploadDynamicMesh(vertices, indices, colors, uvs);
 	if (handle < 0) {
-		spdlog::warn("[TranslucentScene] Wall mesh upload failed; translucent wall skipped");
+		ecs::Log(world).warn("[TranslucentScene] Wall mesh upload failed; translucent wall skipped");
 		return;
 	}
 	std::ignore =
