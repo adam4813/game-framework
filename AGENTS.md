@@ -101,6 +101,10 @@ A bump can move other ports (flecs 4.1.0 → 4.2.0 drops the world's deferred mo
   branch. When the checked-out branch is `main` or belongs to other work, start one from the latest `main` first,
   unless told otherwise: `git fetch origin && git switch --no-track -c <type>/<slug> origin/main`. `--no-track`
   keeps a bare `git push` off `main`; push with `git push -u origin <branch>` and open a pull request to merge.
+- **A long series lands on a trunk, not on `main`.** A `trunk/<name>` branch (e.g. `trunk/render`) is cut from `main`
+  and takes the series as a `gh stack` with `--base trunk/<name>`. CI runs for pull requests into and pushes to
+  `trunk/**`. `main` can still take fixes meanwhile; merge `main` into the trunk to pick them up, and merge the trunk
+  into `main` when the series is done. Branch a ticket of the series from its trunk, not from `main`.
 - **Post-merge verification:** After merging an integration branch into your feature branch, rerun the verify steps
   (Build). The test count must equal or exceed the pre-merge baseline — a drop
   means conflict resolution silently discarded tests or source files.
