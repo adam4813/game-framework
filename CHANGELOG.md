@@ -4,6 +4,58 @@ Framework releases, newest first. Each entry opens with the version's highlight,
 Releases up to 0.10.0 were back-filled from the git tags, so they hold highlights rather than every change. Game Targets carry their own `project()` version, and their
 releases are noted under the Framework release they shipped with.
 
+## 0.14.1 - 2026-12-08
+
+**Highlight: a built-in ImGui System Stats panel with its own sampling singleton, a fix for parent Transform sets that
+re-seeded unchanged children, and the WebGPU renderer direction recorded as ADRs.**
+
+### Removed
+
+- **`ui::CreateSystemStatsPanel` and `ui::RegisterSystemStatsPanelSystems`** (#239): deleted, not shimmed. A Game Target
+  that calls them stops compiling; delete the calls. The raylib F4 panel and its `ui/system_stats_panel` files go too.
+
+### Added
+
+- **System Stats panel** (#239): a built-in ImGui panel under backtick, beside Engine. It shows the frame, system, merge
+  and emit times, each with a graph of the last 120 samples, the render stats, and a sortable table of systems under
+  collapsible module rollups, colored by severity. It has **Record telemetry** and **Hide flecs internals** checkboxes.
+- **`profiling::SystemStats`** (#239): a singleton that `SystemStatsSample` fills at PostFrame, so no panel owns the
+  sampling. It runs while the panel is open, telemetry records, Tracy is built in, or `ProfilerConfig` writes a file.
+- **Telemetry without a panel** (#239): a headless engine writes `StatsTelemetry` JSONL with no panel open. The keys
+  match what `tools/stats-viewer.html` reads.
+- **Debug UI helpers** (#239): `platform/debug_ui.hpp` gains `TreeNode` and `TreePop`, `BeginTable` and `EndTable` with
+  `TableSorting`, `PlotLines` and `SetNextPanelRect`.
+
+### Changed
+
+- **Stats panel key** (#239): the panel opens with backtick, the Engine panel's key, instead of F4.
+- **Observer runs** (#239): observer rows leave the system table, since they had no timing. Observer runs show on the
+  world line.
+- **Telemetry window values** (#239): stored as floats, so recorded ms carries float precision. The JSONL format and the
+  `<system>.ms` and `<system>.ent` plots are unchanged.
+- **`ENABLE_DEBUG_UI=OFF`** (#239): the panel disappears, but telemetry still records.
+
+### Fixed
+
+- **Parent `Transform` sets** (#238): a same-value set no longer re-seeds unchanged descendants. A parent set to its
+  current value fires no `WorldTransform` events and pushes no bodies, where 5,000 static children used to fire 5,000
+  of each. A dynamic child body that physics moved stays where it is, rather than snapping back to its authored
+  `Transform`.
+
+### Documentation
+
+- ADR 0010 accepts the whole-frame renderer seam, with `RenderFrame` as data and one `Renderer::Render` call (#138).
+- ADR 0011 picks WebGPU through Dawn for one WGSL renderer on desktop and the web. The web build moves off WebGL 2 at
+  the swap, and no fallback is named (#138).
+- ADRs 0012 to 0014 (CPU entities for Assets, pure surface shaders, shadow maps) and four research notes join
+  `docs/adr/` and `docs/research/` (#138).
+
+### Pull requests
+
+- #138 docs(adr): whole-frame renderer seam and WebGPU through Dawn
+- #238 fix(spatial): stop the Transform seed at unchanged descendants
+- #239 feat(debug)!: ImGui System Stats panel, sampling moved to a SystemStats singleton
+
 ## 0.14.0 - 2026-12-07
 
 **Highlight: world orientation as a quaternion, std containers in reflected components, a shared headless test world,
