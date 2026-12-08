@@ -58,15 +58,15 @@ this step; #219 gives them their own entry.
 Old: `tex = platform.UploadTexture(w, h, rgba)`, `e.set<render::AlbedoMap>({.path = "", .handle = tex})`,
 `platform.UpdateTexture(tex, rgba)`, `platform.UnloadTexture(tex)`
 New: `image = assets::CreateImage(world, w, h, rgba)`, `e.add<render::Albedo>(image)`; to change it, write
-`image.get_mut<assets::ImageData>().rgba` and `++version` (since #216, `assets::UpdateImage(image, rgba)`);
+`image.get_mut<assets::ImageData>().rgba` and `++version` (since #240, `assets::UpdateImage(image, rgba)`);
 `image.destruct()` when done.
 Used by: Sandbox (`CubeScene`, migrated in #235).
 
 A runtime image uploads unfiltered (nearest, no mipmaps), as `UploadTexture` did; a file texture keeps its mipmaps and
 bilinear filtering. `UploadTexture` for a 2D UI texture (Farm's map and HUD, Sandbox's noise preview) stays a platform
-call until #219; #216 gives it a sampler argument (the next entry).
+call until #219; #240 gives it a sampler argument (the next entry).
 
-### `Platform::SetTextureFilter` / `SetTextureWrap` / `GenerateTextureMipmaps` → a sampler as data (#216)
+### `Platform::SetTextureFilter` / `SetTextureWrap` / `GenerateTextureMipmaps` → a sampler as data (#240)
 
 Old: `platform.SetTextureFilter(tex, linear)`, `platform.SetTextureWrap(tex, clamp)`, `platform.GenerateTextureMipmaps(tex)`
 after `tex = platform.UploadTexture(w, h, rgba)`
@@ -75,14 +75,14 @@ New: for an image Asset, `assets::CreateImage(world, w, h, rgba, {.filter = ...,
 texture, `platform.UploadTexture(w, h, rgba, {.filter = ..., .wrap = ...})`.
 Used by: Farm (`farm_world_scene.cpp`: the map and HUD textures, `SetTextureFilter(t, false)` + `SetTextureWrap(t, true)`
 becomes `{.filter = platform::TextureFilter::Nearest, .wrap = platform::TextureWrap::Clamp}`), Sandbox (`NoiseScene`,
-migrated in #216).
+migrated in #240).
 
 `platform::TextureSampler` is `{filter, wrap}`: `TextureFilter::Nearest` (the default), `Linear`, or `Mipmapped` (a mip
 chain, built at upload and rebuilt by `UpdateTexture`, sampled bilinear within the nearest level, as a file texture
 is); `TextureWrap::Repeat` (the default) or `Clamp`. `SetTextureFilter(t, false)` and `SetTextureWrap(t, false)` were
 the defaults, so drop them.
 
-### `Platform::UploadDynamicMesh` / `UpdateDynamicMeshUVs` / `UpdateDynamicMeshColors` → `assets::CreateMesh` (#216)
+### `Platform::UploadDynamicMesh` / `UpdateDynamicMeshUVs` / `UpdateDynamicMeshColors` → `assets::CreateMesh` (#240)
 
 Old: `const int h = platform.UploadDynamicMesh(vertices, indices, colors, uvs)`, `platform.UpdateDynamicMeshUVs(h, uvs)`,
 `platform.UpdateDynamicMeshColors(h, colors)`, and the mesh unloaded when its `DynamicMesh` component went
@@ -90,7 +90,7 @@ New: `const flecs::entity mesh = assets::CreateMesh(world, {.positions = vertice
 colors, .uvs = uvs})`, `assets::UpdateMeshUVs(mesh, uvs)`, `assets::UpdateMeshColors(mesh, colors)`, and
 `mesh.destruct()` when done: a runtime mesh is its maker's to destroy.
 Used by: Farm (`creature_system.cpp`, `farm_world_scene.cpp`, `upright_object_mesh_builder.cpp`), Sandbox
-(`TranslucentScene`'s wall, migrated in #216).
+(`TranslucentScene`'s wall, migrated in #240).
 
 Each update writes the mesh Asset's `assets::MeshData` and bumps its `version`; the drawing side rewrites its GPU copy
 the next Frame. Positions and indices are fixed: a new shape is a new mesh (destroy the old one). The Asset knows its
@@ -166,9 +166,9 @@ it for an invalid entity), `e.has<render::UseMesh>(flecs::Wildcard)`, `e.target<
 Used by: no game in C++; level JSON's `"mesh": {"path": ...}` is unchanged.
 
 A runtime model handle on `MeshPrimitive{.path = "", .handle = h}` has no replacement; a runtime mesh is a
-`DynamicMesh` until #216 makes it an Asset (next entry). A prefab's pair is inherited by its instances.
+`DynamicMesh` until #240 makes it an Asset (next entry). A prefab's pair is inherited by its instances.
 
-### `DynamicMesh` → the `(render::UseMesh, mesh)` pair on a runtime mesh Asset (#216)
+### `DynamicMesh` → the `(render::UseMesh, mesh)` pair on a runtime mesh Asset (#240)
 
 Old: `e.set<render::DynamicMesh>({.handle = h})`, `e.get<render::DynamicMesh>().handle`, and a query or system term on
 `render::DynamicMesh`
@@ -176,7 +176,7 @@ New: `e.add<render::UseMesh>(mesh)` with `mesh` from `assets::CreateMesh`; `e.ta
 `.with<render::UseMesh>(flecs::Wildcard)` (read the mesh as the pair's target, its data as
 `mesh.get<assets::MeshData>()`)
 Used by: Farm (`creature_system.cpp`, `farm_world_scene.cpp`, `upright_object_mesh_builder.cpp`), Sandbox
-(`TranslucentScene`, migrated in #216).
+(`TranslucentScene`, migrated in #240).
 
 Removing the pair no longer frees the GPU mesh; destroying the mesh Asset does, and removes every pair targeting it.
 `Translucent` works on it as before. A tilemap's baked grid is a runtime mesh Asset the tilemap owns, so a game
