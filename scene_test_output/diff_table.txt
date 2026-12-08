@@ -1,6 +1,6 @@
 | entity#Component.field                          | JSON                    | AS                      | C++                     |             |
 |-------------------------------------------------|-------------------------|-------------------------|-------------------------|-------------|
-| TestAlbedo#AlbedoMap.path                       | ./textures/checker.png  | ./textures/checker.png  | ./textures/checker.png  | [MATCH]     |
+| TestAlbedo#Albedo.path                          | ./textures/checker.png  | ./textures/checker.png  | ./textures/checker.png  | [MATCH]     |
 | TestAnimated#AnimationPlayer.clip               | Walk                    | Walk                    | Walk                    | [MATCH]     |
 | TestAnimated#AnimationPlayer.clip_duration      | 0                       | 0                       | 0                       | [MATCH]     |
 | TestAnimated#AnimationPlayer.clip_index         | -1                      | -1                      | -1                      | [MATCH]     |
@@ -280,7 +280,7 @@
 | TestTilemap#Transform.scale.x                   | 1                       | 1                       | 1                       | [MATCH]     |
 | TestTilemap#Transform.scale.y                   | 1                       | 1                       | 1                       | [MATCH]     |
 | TestTilemap#Transform.scale.z                   | 1                       | 1                       | 1                       | [MATCH]     |
-| TestTilemapAtlas#AlbedoMap.path                 | ./textures/tileset.png  | N/A                     | ./textures/tileset.png  | [KNOWN #13] |
+| TestTilemapAtlas#Albedo.path                    | ./textures/tileset.png  | N/A                     | ./textures/tileset.png  | [KNOWN #13] |
 | TestTilemapAtlas#Material.cast_shadow           | true                    | true                    | true                    | [MATCH]     |
 | TestTilemapAtlas#Material.color.a               | 255                     | 255                     | 255                     | [MATCH]     |
 | TestTilemapAtlas#Material.color.b               | 255                     | 255                     | 255                     | [MATCH]     |

@@ -9,8 +9,8 @@ render systems resolve the world matrix and material, then issue draw calls thro
 
 Each renderable entity links to a named **material entity** via the `(RenderWith, mat_entity)` relationship. The
 material entity carries all surface data: `Material` (colour, wireframe, cast-shadow, unlit and double-sided flags; wireframe is desktop-only,
-since WebGL has no polygon wire mode), optionally `AlbedoMap`
-(diffuse texture), and optionally `ShaderMap` (custom GLSL shader stages). This mirrors AAA engine conventions where
+since WebGL has no polygon wire mode), optionally an `Albedo` pair
+to a texture Asset (diffuse texture), and optionally `ShaderMap` (custom GLSL shader stages). This mirrors AAA engine conventions where
 materials own their texture references and multiple objects can share the same material entity.
 
 Materials can be authored declaratively in JSON levels as nested children with a `"link": "render_with"`:
@@ -44,7 +44,7 @@ In C++, the same pattern:
 auto mat = world.entity("Material::Floor")
     .child_of(sceneRoot)
     .set<render::Material>({.color = {235, 240, 235, 255}, .cast_shadow = false})
-    .set<render::AlbedoMap>({.path = "textures/checker.png"});
+    .add<render::Albedo>(assets::LoadTexture(world, assets::ResolveAsset(world, "textures/checker.png")));
 
 // Declare what the object renders with
 floor.set<render::CubePrimitive>({.size = {1.0F, 1.0F, 1.0F}})
@@ -57,10 +57,11 @@ materials.
 
 ### ScriptTraversal — transparent script access
 
-`Material`, `AlbedoMap`, and `ShaderMap` are tagged with `(ScriptTraversal, RenderWith)` on their component entities.
-This tells the scripting backend to navigate through `RenderWith` when `GetMaterial()` / `GetAlbedoMap()` etc. are
+`Material` and `ShaderMap` are tagged with `(ScriptTraversal, RenderWith)` on their component entities.
+This tells the scripting backend to navigate through `RenderWith` when `GetMaterial()` etc. are
 called from a script and the component is not found directly on the host entity — allowing scripts to work without any
-code changes regardless of where the material data lives.
+code changes regardless of where the material data lives. The albedo is a pair, not a component, so scripts reach it
+through `GetAlbedo(entity)` / `SetAlbedo(entity, path)`, which resolve the material the same way (`MaterialSourceOf`).
 
 ## Camera and LookAt Relationship
 
@@ -157,13 +158,18 @@ the web (see "Shaders" below).
   double-sided, but `false` can't turn off an asset's flag; fix that in the asset. Alpha-cutout surfaces are fine;
   **blended** double-sided surfaces draw their two faces in no fixed order and can show sorting artifacts. Desktop and
   WebGL alike. Sandbox example: `DoubleSidedSign` beside a culled `SingleSidedSign` in `games/sandbox/assets/levels/demo.level.json`.
-- **Textures** — `AlbedoMap { path, handle }` on the material entity is resolved to a platform handle via the
-  `RegisterPathAsset<AlbedoMap>()` observer. `ShaderMap { stages, handle }` similarly loads a custom GLSL shader.
-- **Runtime textures** — an `AlbedoMap` with an empty `path` keeps the `handle` it is set with, so a lit mesh can show
-  a texture the game made with `Platform::UploadTexture` and keeps changing with `UpdateTexture`
-  (`e.set<AlbedoMap>({.path = "", .handle = tex})`). The game owns that handle: removing the component frees nothing,
-  so call `UnloadTexture` yourself. To swap a file albedo for an uploaded one, `remove<AlbedoMap>()` first, then set
-  it; setting over the existing component would never release the file's reference. Sandbox example: the
+- **Textures** — a material points at texture Assets (ADR 0012, `engine/assets/README.md`) through the Asset Roles
+  `Albedo`, `NormalMap`, `OrmMap` and `EmissiveMap`: exclusive pairs, so `e.add<Albedo>(other)` swaps the texture.
+  Each pair counts as one user of its texture, which is destroyed with its last user. A prefab's pairs are inherited by
+  its instances, and a renderable reaches its material entity's through `RenderWith`. Only `Albedo` is drawn today.
+  `ShaderMap { stages, handle }` loads a custom GLSL shader.
+- **Texture upload** — until the Renderer exists, the `SyncTextureCache` system (PreStore) is the drawing side's GPU
+  copy (`TextureCache`): it uploads an image Asset it hasn't seen, rewrites one whose `ImageData::version` moved
+  (afresh when the size changed), and frees the GPU texture of an Asset that is gone. A file texture uploads mipmapped
+  and bilinear, a runtime image nearest with no mipmaps.
+- **Runtime textures** — `assets::CreateImage(world, w, h, rgba)` makes an image Asset with no path, so a lit mesh can
+  show a texture the game makes (`e.add<Albedo>(image)`) and keeps changing by writing `ImageData::rgba` and bumping
+  `version`. The game owns it: removing the pair frees nothing, so `destruct()` it yourself. Sandbox example: the
   `RuntimeAlbedoQuad` in `CubeScene` (`games/sandbox/src/game/cube_scene.cpp`).
 
 ## Many point lights
@@ -303,7 +309,8 @@ A `DynamicMesh`'s vertex alpha is plain opacity in every engine shader.
 
 ## Structure
 
-- **render_components.hpp** — plain-data components: shape primitives, `Material`, `AlbedoMap`, `ShaderMap`,
+- **render_components.hpp** — plain-data components: shape primitives, `Material`, the texture Asset Roles (`Albedo`,
+  `NormalMap`, `OrmMap`, `EmissiveMap`), the `TextureCache` singleton, `ShaderMap`,
   `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`AmbientLight`, `DirectionalLight`, `PointLight`),
   `Camera`, and the `Translucent` tag.
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
@@ -335,10 +342,9 @@ those fields. It registers:
 - `OnRemove` observer — calls `Release(path)` to decrement the ref count.
 
 An empty `path` means "a handle you own": `OnSet` keeps the given `handle` and acquires nothing, and `OnRemove`
-releases nothing. Replacing a path-loaded component with an owned handle is remove, then set (see "Runtime textures"
-above).
+releases nothing. Replacing a path-loaded component with an owned handle is remove, then set.
 
-Used for `AlbedoMap`, `MeshPrimitive`, `SoundEffect`, `Music` and `SkeletalAnimationSet`.
+Used for `MeshPrimitive`, `SoundEffect`, `Music` and `SkeletalAnimationSet`. Textures are Assets instead (above).
 
 ## Adding a renderable to an entity
 
@@ -359,7 +365,7 @@ auto mat = world.entity("Material::MyObject")
     .set<engine::render::Material>({.color = {200, 120, 60, 255}, .wireframe = false, .cast_shadow = true});
 
 // Optional: diffuse texture and/or custom shader on the material entity
-mat.set<engine::render::AlbedoMap>({.path = dataDir + "/textures/checker.png"});
+engine::assets::UseTexture<engine::render::Albedo>(mat, dataDir + "/textures/checker.png");
 // mat.set<engine::render::ShaderMap>({.stages = {{.type="vertex", .path="custom.vs"}, ...}});
 
 // Link the renderable to its material

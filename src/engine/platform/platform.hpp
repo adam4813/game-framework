@@ -11,6 +11,7 @@
 
 #include "engine/core/core.hpp"
 #include "engine/platform/debug_ui.hpp"
+#include "engine/platform/image_file.hpp"
 
 namespace engine::audio {
 class SynthSource;
@@ -342,6 +343,8 @@ public:
 	virtual void UnloadTexture(int handle) = 0;
 	// Configure filtering / wrap mode on an already-loaded texture.
 	virtual void SetTextureFilter(int handle, bool linear) = 0; // false = NEAREST (default)
+	// Build the mip chain of an uploaded texture from its current pixels, as a texture loaded from a file gets.
+	virtual void GenerateTextureMipmaps(int handle) = 0;
 	virtual void SetTextureWrap(int handle, bool clamp) = 0;    // true = CLAMP_TO_EDGE
 
 	// ── Audio ──

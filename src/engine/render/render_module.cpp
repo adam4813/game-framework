@@ -62,9 +62,18 @@ std::atomic<int64_t> g_render_threads_active{0};
 std::atomic<int64_t> g_render_frame_gen{0};
 thread_local int64_t tl_render_frame_gen = -1;
 
+// The platform texture SyncTextureCache uploaded for image Asset `texture`, or -1 when it has none (no Asset, not
+// synced yet, or a file that failed to load).
+int TextureHandleOf(const TextureCache& cache, const flecs::entity_t texture) {
+	if (texture == 0) return -1;
+	const auto it = cache.entries.find(texture);
+	return it == cache.entries.end() ? -1 : it->second.handle;
+}
+
 // Builds a DrawMaterial from a material entity already resolved via e.target<RenderWith>().
-// AlbedoMap and ShaderMap are components on the material entity itself (materials own their
-// texture/shader references, consistent with how AAA engines structure material assets).
+// The Albedo pair and ShaderMap are on the material entity itself (materials own their
+// texture/shader references, consistent with how AAA engines structure material assets). The Albedo pair may be
+// inherited from a prefab the material is an instance of.
 platform::DrawMaterial MakeDrawMaterial(const flecs::entity mat_e) {
 	// Guard an invalid (0) material entity — e.g. a RenderWith target that is unset or not yet
 	// resolved. is_valid() is safe for id 0, whereas try_get/ecs_get_id on 0 asserts (debug) or reads
@@ -72,10 +81,10 @@ platform::DrawMaterial MakeDrawMaterial(const flecs::entity mat_e) {
 	if (!mat_e.is_valid()) return {};
 	const auto* mat = mat_e.try_get<Material>();
 	if (!mat) return {};
-	const auto* albedo = mat_e.try_get<AlbedoMap>();
+	const flecs::entity albedo = mat_e.target<Albedo>();
 	const auto* shader = mat_e.try_get<ShaderMap>();
 	return {
-		.texture = albedo ? albedo->handle : -1,
+		.texture = albedo ? TextureHandleOf(mat_e.world().get<TextureCache>(), albedo) : -1,
 		.shader = shader ? shader->handle : -1,
 		.tint = mat->color,
 		.wireframe = mat->wireframe,
@@ -85,20 +94,26 @@ platform::DrawMaterial MakeDrawMaterial(const flecs::entity mat_e) {
 	};
 }
 
+} // namespace
+
+flecs::entity MaterialSourceOf(const flecs::entity e) {
+	if (e.has<Material>()) return e;
+	const flecs::entity mat = e.target<RenderWith>();
+	if (mat.is_valid()) return mat;
+	// Overflow chunk entities are children of a carrier that owns the RenderWith relationship.
+	const flecs::entity parent = e.parent();
+	return parent.is_valid() ? parent.target<RenderWith>() : flecs::entity{};
+}
+
+namespace {
+
 // Resolves an entity's draw material. Inline components on the entity itself take precedence over a
 // RenderWith material entity. The inline path is important for performance: high-count entities
 // (e.g. thousands of agents) that each need a distinct colour should carry a plain Material value
 // rather than a unique RenderWith target — a unique relationship pair per entity would put every
 // entity in its own Flecs table (archetype fragmentation) and destroy iteration performance.
 // Falls back to the parent entity's RenderWith for overflow chunk children that inherit material.
-platform::DrawMaterial ResolveDrawMaterial(const flecs::entity e) {
-	if (e.has<Material>()) return MakeDrawMaterial(e);
-	const flecs::entity mat = e.target<RenderWith>();
-	if (mat.is_valid()) return MakeDrawMaterial(mat);
-	// Overflow chunk entities are children of a carrier that owns the RenderWith relationship.
-	const flecs::entity parent = e.parent();
-	return MakeDrawMaterial(parent.is_valid() ? parent.target<RenderWith>() : flecs::entity{});
-}
+platform::DrawMaterial ResolveDrawMaterial(const flecs::entity e) { return MakeDrawMaterial(MaterialSourceOf(e)); }
 
 // Entities must have a material source to draw: inline Material, a direct (RenderWith,*) pair, or a parent with
 // (RenderWith,*) — the latter covers overflow chunk children whose atlas/material is inherited from the carrier entity.
@@ -274,10 +289,10 @@ bool IsModelCulled(
 }
 
 // Builds a DrawMaterial from inline component columns (fast path). A null `mat` yields defaults.
-platform::DrawMaterial MaterialFromColumns(const Material* mat, const AlbedoMap* albedo, const ShaderMap* shader) {
+platform::DrawMaterial MaterialFromColumns(const Material* mat, const int texture, const ShaderMap* shader) {
 	if (mat == nullptr) return {};
 	return {
-		.texture = albedo != nullptr ? albedo->handle : -1,
+		.texture = texture,
 		.shader = shader != nullptr ? shader->handle : -1,
 		.tint = mat->color,
 		.wireframe = mat->wireframe,
@@ -294,7 +309,7 @@ platform::DrawMaterial MaterialFromColumns(const Material* mat, const AlbedoMap*
 // Performance: this is the hot path for scenes with tens of thousands of primitives, so it is
 // written the idiomatic ECS way. It uses .run to fetch the per-frame singletons (Render3DState,
 // RenderQueue, RenderStats, CameraFrustum, PlatformRef) ONCE per invocation rather than once per
-// entity, and reads Material/AlbedoMap/ShaderMap as self columns (direct field access) instead of
+// entity, and reads Material/ShaderMap as self columns and the Albedo pair per table (direct field access) instead of
 // per-entity try_get lookups. Entities that instead use a RenderWith material entity (rare, low
 // count) fall back to a per-entity relationship lookup.
 //
@@ -316,9 +331,8 @@ void RegisterPrimitiveEnqueuer(
 		.template with<const Material>()
 		.self()
 		.optional() // field 2
-		.template with<const AlbedoMap>()
-		.self()
-		.optional() // field 3
+		.template with<Albedo>(flecs::Wildcard)
+		.optional() // field 3: self or inherited through IsA, one target per table
 		.template with<const ShaderMap>()
 		.self()
 		.optional()                      // field 4
@@ -341,6 +355,7 @@ void RegisterPrimitiveEnqueuer(
 			}
 
 			const auto& cull = world.get<CameraFrustum>();
+			const auto& textures = world.get<TextureCache>();
 			auto* platform = world.get<platform::PlatformRef>().ptr;
 
 			// Accumulate into a thread-local buffer so concurrent system invocations never race on
@@ -366,7 +381,7 @@ void RegisterPrimitiveEnqueuer(
 				// it.field<T>(N) is a stable pointer into iter->ptrs[] for the whole table; calling
 				// it inside the for loop (as it.field<T>(N)[i]) redundantly resolves it each time.
 				const Material* mat_ptr = has_inline ? &it.field<const Material>(2)[0] : nullptr;
-				const AlbedoMap* albedo_ptr = has_albedo ? &it.field<const AlbedoMap>(3)[0] : nullptr;
+				const int albedo = has_albedo ? TextureHandleOf(textures, it.pair(3).second()) : -1;
 				const ShaderMap* shader_ptr = has_shader ? &it.field<const ShaderMap>(4)[0] : nullptr;
 
 				for (const auto i : it) {
@@ -384,11 +399,7 @@ void RegisterPrimitiveEnqueuer(
 
 					platform::DrawMaterial material;
 					if (has_inline) {
-						material = MaterialFromColumns(
-							mat_ptr + i,
-							albedo_ptr ? albedo_ptr + i : nullptr,
-							shader_ptr ? shader_ptr + i : nullptr
-						);
+						material = MaterialFromColumns(mat_ptr + i, albedo, shader_ptr ? shader_ptr + i : nullptr);
 					}
 					else {
 						material = MakeDrawMaterial(it.entity(i).target<RenderWith>());
@@ -520,7 +531,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		e.set<Material>(m);
 	});
 	level::RegisterComponentLoader(world, "albedo", [](const flecs::entity e, const json& j) {
-		e.set<AlbedoMap>({.path = assets::ResolveAsset(e.world(), j.value("path", std::string{}))});
+		assets::UseTexture<Albedo>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
 	});
 	level::RegisterComponentLoader(world, "shader", [](const flecs::entity e, const json& j) {
 		ShaderMap sm{};
@@ -591,7 +602,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 	level::RegisterRef(world, "use_sprite_atlas", [](const flecs::entity self, const flecs::entity target) {
 		self.add<UseSpriteAtlas>(target);
 		// Wire RenderWith so the render system finds the atlas as the material source.
-		// The atlas entity has Material + AlbedoMap set by SpriteAtlasAutoMaterial.
+		// The atlas entity has Material + Albedo set by SpriteAtlasAutoMaterial.
 		if (!self.has<RenderWith>(flecs::Wildcard)) self.add<RenderWith>(target);
 	});
 }
@@ -610,6 +621,14 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.set<RenderStats>({});
 	world.component<CameraFrustum>();
 	world.set<CameraFrustum>({});
+	world.component<TextureCache>();
+	world.set<TextureCache>({});
+
+	// === Asset Roles ===
+	assets::RegisterAssetRole<Albedo>(world);
+	assets::RegisterAssetRole<NormalMap>(world);
+	assets::RegisterAssetRole<OrmMap>(world);
+	assets::RegisterAssetRole<EmissiveMap>(world);
 
 	// === Reflection ===
 	world.component<RenderWith>().add(flecs::Exclusive);
@@ -676,9 +695,6 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member<bool>("unlit")
 		.member<bool>("double_sided")
 		.add<scripting::ScriptTraversal>(world.component<RenderWith>());
-	world.component<AlbedoMap>().member<std::string>("path").member<int>("handle").add<scripting::ScriptTraversal>(
-		world.component<RenderWith>()
-	);
 	world.component<ShaderMap>().member<int>("handle").add<scripting::ScriptTraversal>(world.component<RenderWith>());
 
 	// === Scripting ===
@@ -694,7 +710,47 @@ RenderModule::RenderModule(const flecs::world& world) {
 	scripting::RegisterComponentForScripts(world, world.component<PointLight>());
 	scripting::RegisterComponentForScripts(world, world.component<Material>());
 	scripting::RegisterComponentForScripts(world, world.component<SpriteAtlas>());
-	scripting::RegisterComponentForScripts(world, world.component<AlbedoMap>());
+
+	// === Script globals: string GetAlbedo(Entity) and SetAlbedo(Entity, const string &in path) ===
+	// The albedo of the entity's material source (MaterialSourceOf): the texture Asset's path, "" for none. SetAlbedo
+	// points it at the texture for `path` (an asset path as the level loader resolves it), or removes it for "".
+	const auto entity_type = scripting::ScriptValueType::MakeObject(world.component<scripting::ScriptEntityRef>());
+	const auto string_type = scripting::ScriptValueType::MakeString();
+	const auto material_of = [](const scripting::ScriptCallContext& ctx) {
+		const auto* ref = static_cast<scripting::ScriptEntityRef*>(ctx.GetArgObject(0));
+		const flecs::entity e = ref != nullptr ? ref->GetEntity() : flecs::entity{};
+		if (!e.is_valid()) return flecs::entity{};
+		const flecs::entity source = MaterialSourceOf(e);
+		return source.is_valid() ? source : e;
+	};
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		scripting::ScriptMethodSignature{
+			.name = "GetAlbedo",
+			.return_type = string_type,
+			.params = {{.type = entity_type, .by_reference = false, .name = "entity"}},
+		},
+		[material_of](scripting::ScriptCallContext& ctx, const flecs::world&) {
+			const flecs::entity material = material_of(ctx);
+			const flecs::entity texture = material.is_valid() ? material.target<Albedo>() : flecs::entity{};
+			const auto* path = texture.is_valid() ? texture.try_get<assets::AssetPath>() : nullptr;
+			ctx.SetReturnString(path != nullptr ? path->path : std::string{});
+		}
+	);
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		scripting::ScriptMethodSignature{
+			.name = "SetAlbedo",
+			.return_type = scripting::ScriptValueType::MakeVoid(),
+			.params =
+				{{.type = entity_type, .by_reference = false, .name = "entity"},
+				 {.type = string_type, .by_reference = true, .name = "path"}},
+		},
+		[material_of](const scripting::ScriptCallContext& ctx, const flecs::world&) {
+			const flecs::entity material = material_of(ctx);
+			if (material.is_valid()) assets::UseTexture<Albedo>(material, ctx.GetArgString(1));
+		}
+	);
 
 	// === Script global: DrawLine3D(const vec3 &in from, const vec3 &in to, const Rgba &in color) ===
 	// Pushes onto the LineQueue, so a script's Tick draws a depth-tested line this frame (see LineQueue).
@@ -724,7 +780,6 @@ RenderModule::RenderModule(const flecs::world& world) {
 	RegisterRenderLevelLoaders(world);
 
 	// === Path-asset resolvers ===
-	assets::RegisterPathAsset<AlbedoMap>(world, assets::AssetType::Texture);
 	assets::RegisterPathAsset<MeshPrimitive>(world, assets::AssetType::Mesh);
 
 	// === OBSERVERS ===
@@ -767,9 +822,9 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.observer<const SpriteAtlas>("SpriteAtlasAutoMaterial")
 		.event(flecs::OnSet)
 		.each([](const flecs::entity e, const SpriteAtlas& sa) {
-			if (e.has<AlbedoMap>()) return; // already set up
+			if (e.has<Albedo>(flecs::Wildcard)) return; // already set up
 			e.set<Material>({.color = {.r = 255, .g = 255, .b = 255, .a = 255}});
-			e.set<AlbedoMap>({.path = sa.texture_path});
+			assets::UseTexture<Albedo>(e, sa.texture_path);
 		});
 
 	world.observer<>("LinkSpriteAtlasToRenderWith")
@@ -817,6 +872,51 @@ RenderModule::RenderModule(const flecs::world& world) {
 								  .src("$target")
 								  .optional()
 								  .build();
+
+	// The drawing side pulls image Assets (ADR 0012): upload an image not seen before, rewrite one whose version moved,
+	// and free the GPU texture of an Asset that is gone. Path images upload as a file texture always has (mipmapped,
+	// bilinear); runtime images as an uploaded one (nearest, no mips). PreStore, so every OnStore draw finds this
+	// Frame's handles. Not Pausable and not scene-scoped: anything drawn in any scene may need a texture.
+	world.system<const assets::ImageData>("SyncTextureCache")
+		.with<const assets::AssetPath>()
+		.optional()
+		.kind(flecs::PreStore)
+		.run([](flecs::iter& it) {
+			auto& cache = it.world().get_mut<TextureCache>();
+			auto& platform = *it.world().get<platform::PlatformRef>().ptr;
+			const uint64_t pass = ++cache.pass;
+			while (it.next()) {
+				const auto images = it.field<const assets::ImageData>(0);
+				const bool from_file = it.is_set(1);
+				for (const auto i : it) {
+					const assets::ImageData& image = images[i];
+					auto [entry, added] = cache.entries.try_emplace(it.entity(i).id());
+					TextureCache::Entry& cached = entry->second;
+					cached.seen = pass;
+					if (!added && cached.version == image.version) continue;
+					cached.version = image.version;
+					if (cached.handle >= 0 && cached.width == image.width && cached.height == image.height) {
+						platform.UpdateTexture(cached.handle, image.rgba);
+						continue;
+					}
+					if (cached.handle >= 0) platform.UnloadTexture(cached.handle);
+					cached.handle = -1;
+					if (image.rgba.empty()) continue; // a file that failed to load: drawn untextured
+					cached.width = image.width;
+					cached.height = image.height;
+					cached.handle = platform.UploadTexture(image.width, image.height, image.rgba);
+					if (from_file && cached.handle >= 0) {
+						platform.GenerateTextureMipmaps(cached.handle);
+						platform.SetTextureFilter(cached.handle, true);
+					}
+				}
+			}
+			std::erase_if(cache.entries, [&platform, pass](const auto& entry) {
+				if (entry.second.seen == pass) return false;
+				if (entry.second.handle >= 0) platform.UnloadTexture(entry.second.handle);
+				return true;
+			});
+		});
 
 	// Sets the view and projection matrices for subsequent render calls
 	std::ignore =

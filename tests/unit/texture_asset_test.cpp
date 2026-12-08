@@ -1,0 +1,210 @@
+// Texture Assets (ADR 0012): a texture file becomes one Asset entity holding its decoded pixels, shared by every
+// entity that points at it through an Asset Role pair, and destroyed when the last pair goes.
+
+#include <atomic>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include "engine/engine.hpp"
+#include "engine_world.hpp"
+
+using engine::assets::AssetPath;
+using engine::assets::ImageData;
+using engine::assets::LoadTexture;
+using engine::render::Albedo;
+using engine::render::NormalMap;
+
+namespace {
+
+void AppendBigEndian(std::string& out, const uint32_t value) {
+	for (int shift = 24; shift >= 0; shift -= 8) {
+		out.push_back(static_cast<char>((value >> shift) & 0xFFU));
+	}
+}
+
+// Writes a `width` x `height` QOI image of one opaque color, so the test commits no binary asset. QOI is one of the
+// formats the image decoder reads; every pixel is a QOI_OP_RGBA chunk.
+std::filesystem::path WriteQoi(const std::string& name, const uint32_t width, const uint32_t height) {
+	static std::atomic<int> counter{0};
+	const auto dir = std::filesystem::temp_directory_path() / "texture_asset_test";
+	std::filesystem::create_directories(dir);
+	const auto path = dir / (std::to_string(counter++) + "_" + name);
+
+	std::string qoi = "qoif";
+	AppendBigEndian(qoi, width);
+	AppendBigEndian(qoi, height);
+	qoi.push_back(4); // channels
+	qoi.push_back(0); // sRGB
+	for (uint32_t i = 0; i < width * height; ++i) {
+		qoi.append({static_cast<char>(0xFE), static_cast<char>(200), static_cast<char>(100), static_cast<char>(50)});
+	}
+	qoi.append(7, '\0');
+	qoi.push_back(1);
+
+	std::ofstream file(path, std::ios::binary);
+	file.write(qoi.data(), static_cast<std::streamsize>(qoi.size()));
+	return path;
+}
+
+struct TextureWorld : test_support::EngineWorld {
+	std::string path = WriteQoi("brick.qoi", 3, 2).string();
+};
+
+TEST(TextureAsset, TwoUsersOfOnePathShareOneAsset) {
+	const TextureWorld w;
+	const auto a = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));
+	const auto b = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));
+
+	EXPECT_EQ(a.target<Albedo>(), b.target<Albedo>());
+	EXPECT_EQ(a.target<Albedo>().get<AssetPath>().path, w.path);
+}
+
+TEST(TextureAsset, AHeadlessWorldKnowsTheRealSizeOfALoadedTexture) {
+	const TextureWorld w;
+	const auto& image = LoadTexture(w.World(), w.path).get<ImageData>();
+
+	EXPECT_EQ(image.width, 3);
+	EXPECT_EQ(image.height, 2);
+	EXPECT_EQ(image.rgba.size(), 3U * 2U * 4U);
+	EXPECT_EQ(image.rgba[0], 200);
+}
+
+TEST(TextureAsset, TheAssetIsDestroyedWhenTheLastPairGoes) {
+	const TextureWorld w;
+	const auto a = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));
+	const auto b = w.World().entity().add<NormalMap>(LoadTexture(w.World(), w.path));
+	const flecs::entity texture = a.target<Albedo>();
+
+	a.remove<Albedo>(texture);
+	EXPECT_TRUE(texture.is_alive());
+
+	b.destruct();
+	EXPECT_FALSE(texture.is_alive());
+	EXPECT_NE(LoadTexture(w.World(), w.path), texture); // the path loads a new asset
+}
+
+TEST(TextureAsset, ARoleHoldsOneTextureAndSwappingItReleasesTheOld) {
+	const TextureWorld w;
+	const std::string other = WriteQoi("stone.qoi", 1, 1).string();
+	const auto e = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));
+	const flecs::entity first = e.target<Albedo>();
+
+	e.add<Albedo>(LoadTexture(w.World(), other));
+
+	EXPECT_EQ(e.target<Albedo>().get<AssetPath>().path, other);
+	EXPECT_FALSE(first.is_alive());
+}
+
+TEST(TextureAsset, DeletingTheTextureRemovesThePair) {
+	const TextureWorld w;
+	const auto a = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));
+	const auto b = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));
+
+	a.target<Albedo>().destruct();
+
+	EXPECT_FALSE(a.has<Albedo>(flecs::Wildcard));
+	EXPECT_FALSE(b.has<Albedo>(flecs::Wildcard));
+}
+
+TEST(TextureAsset, AMissingFileIsStillOneAssetForItsPathWithNoPixels) {
+	const TextureWorld w;
+	const auto e = w.World().entity().add<Albedo>(LoadTexture(w.World(), "missing/nothing.png"));
+
+	const flecs::entity texture = e.target<Albedo>();
+	EXPECT_EQ(texture.get<AssetPath>().path, "missing/nothing.png");
+	EXPECT_EQ(texture.get<ImageData>().width, 0);
+	EXPECT_EQ(LoadTexture(w.World(), "missing/nothing.png"), texture);
+}
+
+TEST(TextureAsset, AnEmptyPathIsNoAsset) {
+	const TextureWorld w;
+	EXPECT_FALSE(LoadTexture(w.World(), ""));
+}
+
+TEST(TextureAsset, APrefabsTextureIsInheritedByItsInstances) {
+	const TextureWorld w;
+	const auto prefab = w.World().prefab().add<Albedo>(LoadTexture(w.World(), w.path));
+	const auto instance = w.World().entity().is_a(prefab);
+
+	EXPECT_EQ(instance.target<Albedo>(), prefab.target<Albedo>());
+}
+
+TEST(TextureAsset, UseTextureAddsThePairAndAnEmptyPathRemovesIt) {
+	const TextureWorld w;
+	const auto e = w.World().entity();
+
+	engine::assets::UseTexture<Albedo>(e, w.path);
+	const flecs::entity texture = e.target<Albedo>();
+	EXPECT_EQ(texture.get<AssetPath>().path, w.path);
+
+	engine::assets::UseTexture<Albedo>(e, "");
+	EXPECT_FALSE(e.has<Albedo>(flecs::Wildcard));
+	EXPECT_FALSE(texture.is_alive());
+}
+
+TEST(TextureAsset, ARuntimeImageHasNoPathAndSurvivesUntilItsMakerDestroysIt) {
+	const TextureWorld w;
+	const flecs::entity image = engine::assets::CreateImage(w.World(), 2, 2, std::vector<uint8_t>(16, 255));
+	const auto e = w.World().entity().add<Albedo>(image);
+
+	e.destruct();
+
+	EXPECT_TRUE(image.is_alive());
+	EXPECT_FALSE(image.has<AssetPath>());
+	EXPECT_EQ(image.get<ImageData>().width, 2);
+}
+
+// Where a test script writes the albedo path it read.
+struct AlbedoProbe {
+	std::string path{"unset"};
+};
+
+// A "Cube" entity drawing with a "Material" entity through RenderWith, the material's albedo at `albedo` (none when
+// empty), and a script running `source` on the cube, after a few Frames.
+struct ScriptWorld : test_support::EngineWorld {
+	flecs::entity material;
+	flecs::entity cube;
+
+	ScriptWorld(const std::string& albedo, const std::string& source) {
+		flecs::world& world = World();
+		world.component<AlbedoProbe>().member("path", &AlbedoProbe::path);
+		engine::scripting::RegisterComponentForScripts(world, world.component<AlbedoProbe>());
+		material = world.entity("Material").set<engine::render::Material>({});
+		engine::assets::UseTexture<Albedo>(material, albedo);
+		cube = world.entity("Cube").set<AlbedoProbe>({}).add<engine::render::RenderWith>(material);
+		world.entity().child_of(cube).set<engine::scripting::ScriptComponent>({.inline_source = source});
+		Step(3);
+	}
+};
+
+TEST(TextureScript, GetAlbedoReadsThePathOfTheMaterialsTexture) {
+	const std::string path = WriteQoi("brick.qoi", 1, 1).generic_string();
+	const ScriptWorld w(path, R"(
+		void Tick(Entity self, float dt) { self.GetAlbedoProbe().path = GetAlbedo(self); }
+	)");
+
+	EXPECT_EQ(w.cube.get<AlbedoProbe>().path, path);
+}
+
+TEST(TextureScript, SetAlbedoPointsTheMaterialNotTheCubeAtThePath) {
+	const std::string path = WriteQoi("brick.qoi", 1, 1).generic_string();
+	const ScriptWorld w("", "void Tick(Entity self, float dt) { SetAlbedo(self, '" + path + "'); }");
+
+	EXPECT_EQ(w.material.target<Albedo>().get<AssetPath>().path, path);
+	EXPECT_FALSE(w.cube.has<Albedo>(flecs::Wildcard));
+}
+
+TEST(TextureScript, SetAlbedoWithAnEmptyPathRemovesTheMaterialsTexture) {
+	const std::string path = WriteQoi("brick.qoi", 1, 1).generic_string();
+	const ScriptWorld w(path, R"(void Tick(Entity self, float dt) { SetAlbedo(self, ""); })");
+
+	EXPECT_FALSE(w.material.has<Albedo>(flecs::Wildcard));
+	EXPECT_EQ(w.World().count<ImageData>(), 0);
+}
+
+} // namespace
