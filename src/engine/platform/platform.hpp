@@ -57,6 +57,24 @@ struct ShaderStage {
 	std::string path; // full resolved path to the shader source file
 };
 
+// How a texture is read between and past its texels. Default `int` underlying types: an image Asset's sampler is
+// reflected, and the serializer reads 4 bytes for every enum.
+enum class TextureFilter {
+	Nearest,   // the nearest texel, no mip chain: low-res art stays crisp
+	Linear,    // bilinear between the four nearest texels, no mip chain
+	Mipmapped, // bilinear within the nearest mip level of a built mip chain, as a texture loaded from a file gets
+};
+enum class TextureWrap {
+	Repeat, // past an edge the texture tiles
+	Clamp,  // past an edge the edge texel stretches
+};
+struct TextureSampler {
+	TextureFilter filter{TextureFilter::Nearest};
+	TextureWrap wrap{TextureWrap::Repeat};
+
+	bool operator==(const TextureSampler&) const = default;
+};
+
 struct DrawMaterial {
 	int texture{-1}; // albedo texture handle (-1 = no texture / solid colour)
 	int shader{-1};  // shader handle (-1 = backend default for this draw path)
@@ -251,7 +269,7 @@ public:
 	// `tint` (use white for the texture's own colours). A `src` the size of `dest` draws at native
 	// resolution, 1:1 texel to pixel, repeating past the texture's edge via its wrap mode: low-res art
 	// stays crisp, an N64-style look rather than a stretched blur. A different size scales it (nearest
-	// or linear per SetTextureFilter). Falls back to a solid `tint` rect when the handle is invalid.
+	// or linear per the texture's sampler). Falls back to a solid `tint` rect when the handle is invalid.
 	// Handles come from LoadTexture. Used by the 2D UI layer; fit modes are resolved into `src` and
 	// `dest` before this call.
 	virtual void DrawTexturedRect(int texture, Rect src, Rect dest, Rgba tint) = 0;
@@ -317,10 +335,12 @@ public:
 	// for a model with no vertices: a caller can't cull it.
 	[[nodiscard]] virtual std::optional<BoundingSphere> MeshBounds(int handle) const = 0;
 	virtual int LoadTexture(std::string_view path) = 0; // loads an image file, returns handle or -1
-	// Upload a texture from raw RGBA8 pixel data (width × height × 4 bytes). Returns a handle or -1.
-	// Use UpdateTexture to replace the pixels later without allocating a new GPU resource.
-	virtual int UploadTexture(int width, int height, const std::vector<uint8_t>& rgba) = 0;
-	// Replace the pixel data of a previously uploaded texture. `rgba` must be the same dimensions.
+	// Upload a texture from raw RGBA8 pixel data (width × height × 4 bytes), read through `sampler` (a Mipmapped one
+	// gets its mip chain built here). Returns a handle or -1. Use UpdateTexture to replace the pixels later without
+	// allocating a new GPU resource; a different sampler is a new upload.
+	virtual int UploadTexture(int width, int height, const std::vector<uint8_t>& rgba, TextureSampler sampler) = 0;
+	// Replace the pixel data of a previously uploaded texture. `rgba` must be the same dimensions; a Mipmapped texture's
+	// mip chain is rebuilt from them.
 	virtual void UpdateTexture(int handle, const std::vector<uint8_t>& rgba) = 0;
 	// Free a previously loaded resource. Safe to call with an out-of-range or already-unloaded
 	// handle (no-op). Handles are not reused, so the freed slot stays valid-but-empty.
@@ -340,11 +360,6 @@ public:
 		const DrawMaterial& material
 	) = 0;
 	virtual void UnloadTexture(int handle) = 0;
-	// Configure filtering / wrap mode on an already-loaded texture.
-	virtual void SetTextureFilter(int handle, bool linear) = 0; // false = NEAREST (default)
-	// Build the mip chain of an uploaded texture from its current pixels, as a texture loaded from a file gets.
-	virtual void GenerateTextureMipmaps(int handle) = 0;
-	virtual void SetTextureWrap(int handle, bool clamp) = 0;    // true = CLAMP_TO_EDGE
 
 	// ── Audio ──
 	virtual int LoadSound(std::string_view path) = 0; // returns handle, or -1

@@ -85,8 +85,7 @@ void NoiseScene::RebuildTexture(const flecs::world& world) {
 
 	auto* platform = world.get<platform::PlatformRef>().ptr;
 	if (noiseTexture_ < 0) {
-		noiseTexture_ = platform->UploadTexture(kTexSize, kTexSize, rgba);
-		platform->SetTextureWrap(noiseTexture_, true); // clamp edges
+		noiseTexture_ = platform->UploadTexture(kTexSize, kTexSize, rgba, {.wrap = platform::TextureWrap::Clamp});
 	}
 	else {
 		platform->UpdateTexture(noiseTexture_, rgba);

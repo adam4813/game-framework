@@ -267,6 +267,7 @@
 | TestSteering#Transform.scale.x                  | 1                       | 1                       | 1                       | [MATCH]     |
 | TestSteering#Transform.scale.y                  | 1                       | 1                       | 1                       | [MATCH]     |
 | TestSteering#Transform.scale.z                  | 1                       | 1                       | 1                       | [MATCH]     |
+| TestTilemap#TilemapMesh.mesh                    | 0                       | 0                       | 0                       | [MATCH]     |
 | TestTilemap#TilemapViewport.buffer_height       | 10                      | 0                       | 10                      | [KNOWN #13] |
 | TestTilemap#TilemapViewport.buffer_width        | 10                      | 0                       | 10                      | [KNOWN #13] |
 | TestTilemap#TilemapViewport.origin_tile_x       | -2147483648             | -2147483648             | -2147483648             | [MATCH]     |

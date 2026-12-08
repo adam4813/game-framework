@@ -125,16 +125,13 @@ public:
 	int LoadMesh(std::string_view) override { return -1; }
 	[[nodiscard]] std::optional<BoundingSphere> MeshBounds(int) const override { return std::nullopt; }
 	int LoadTexture(std::string_view) override { return -1; }
-	int UploadTexture(int, int, const std::vector<uint8_t>&) override { return -1; }
+	int UploadTexture(int, int, const std::vector<uint8_t>&, TextureSampler) override { return -1; }
 	void UpdateTexture(int, const std::vector<uint8_t>&) override {}
 	void UnloadMesh(int) override {}
 	int LoadSkeletalAnimationSet(std::string_view) override { return -1; }
 	void UnloadSkeletalAnimationSet(int) override {}
 	void DrawSkinnedMesh(int, int, const SkeletalPose&, const glm::mat4&, const DrawMaterial&) override {}
 	void UnloadTexture(int) override {}
-	void SetTextureFilter(int, bool) override {}
-	void GenerateTextureMipmaps(int) override {}
-	void SetTextureWrap(int, bool) override {}
 
 	int LoadSound(std::string_view) override { return -1; }
 	void UnloadSound(int) override {}

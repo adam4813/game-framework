@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -28,8 +29,8 @@ enum class AssetType : int {
 };
 
 // The file an Asset was loaded from. Only a path Asset has one; it is shared by everything that names that path and
-// destroyed when the last Asset Role pair targeting it goes. A runtime Asset (CreateImage) has none and belongs to
-// whoever made it.
+// destroyed when the last Asset Role pair targeting it goes. A runtime Asset (CreateImage, CreateMesh) has none and
+// belongs to whoever made it.
 struct AssetPath {
 	std::string path;
 };
@@ -48,18 +49,36 @@ struct AssetUsers {
 struct AssetUnused {};
 
 // An image Asset's pixels on the CPU: RGBA8, row by row from the top, width * height * 4 bytes. Empty (0 x 0) when
-// its file failed to load. Writing the pixels and bumping `version` is how a runtime image changes; the drawing side
-// uploads a version it hasn't seen.
+// its file failed to load. Writing the pixels and bumping `version` is how a runtime image changes (UpdateImage); the
+// drawing side uploads a version it hasn't seen. `sampler` is how the image is read: a file texture is Mipmapped, a
+// runtime one Nearest unless its maker says otherwise. Writing it needs no version bump; the drawing side uploads the
+// image afresh when it differs from the one it used.
 struct ImageData {
 	int width{0};
 	int height{0};
 	uint32_t version{0};
 	std::vector<uint8_t> rgba;
+	platform::TextureSampler sampler{};
+};
+
+// A runtime mesh Asset's vertices on the CPU (CreateMesh): positions, triangle indices into them, and per-vertex
+// colors (RGBA, 0..1) and texture coordinates. Colors and UVs shorter than positions default to opaque white and
+// (0, 0). Writing the colors or UVs and bumping `version` is how the mesh changes (UpdateMeshColors, UpdateMeshUVs);
+// the drawing side rewrites its copy for a version it hasn't seen. Positions and indices are fixed for the mesh's
+// life: a new shape is a new mesh. At most kMaxMeshVertices vertices; CreateMesh logs a mesh that won't draw.
+inline constexpr size_t kMaxMeshVertices = 65536; // 16-bit indices on the drawing side
+struct MeshData {
+	std::vector<glm::vec3> positions;
+	std::vector<uint32_t> indices;
+	std::vector<glm::vec4> colors;
+	std::vector<glm::vec2> uvs;
+	uint32_t version{0};
 };
 
 // A mesh Asset's local bounds: the box around every triangle of its model file, with the file's node transforms
 // applied, in the model's own frame (before the entity's WorldTransform). Read on the CPU with cgltf, so a headless
-// world knows them. Empty (min == max == 0) when the file failed to load or holds no triangles.
+// world knows them; a runtime mesh's are the box around its positions. Empty (min == max == 0) when the file failed to
+// load or holds no triangles.
 struct MeshBounds {
 	glm::vec3 min{0.0F};
 	glm::vec3 max{0.0F};

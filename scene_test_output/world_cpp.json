@@ -840,6 +840,9 @@
     "TestTilemap": {
       "components": {
         "Tilemap": null,
+        "TilemapMesh": {
+          "mesh": 0
+        },
         "TilemapViewport": {
           "buffer_height": 10,
           "buffer_width": 10,

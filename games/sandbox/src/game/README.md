@@ -10,8 +10,8 @@ the working reference for a few engine features. Find the feature you need below
 | Game-registered level loaders and tags | `tilemap_scene.cpp` (`RegisterLoaders`, `bt_wanderer`) |
 | A dialog tree built from script and started from a tile's `onenter` | `assets/scripts/tilemap_dialog.as`, `src/engine/dialog/dialog_module.cpp` (`RegisterScripting`) |
 | Thousands of tinted primitives that stay one instanced draw call (inline `Material`, not `RenderWith`) | `src/engine/render/README.md` ("Many entities"), `games/crabnado/src/horde.cpp` |
-| A texture made at runtime (`UploadTexture` / `UpdateTexture`) as a lit mesh's albedo | `cube_scene.cpp` (`SetupRuntimeAlbedo`, `RuntimeAlbedoQuad` in `assets/levels/demo.level.json`) |
-| Translucent models and primitives (`"translucent": {}`), and a translucent cutout runtime `DynamicMesh` | `translucent_scene.cpp` + `assets/levels/translucent_demo.level.json` |
+| A texture made at runtime (`assets::CreateImage` / `UpdateImage`) as a lit mesh's albedo | `cube_scene.cpp` (`SetupRuntimeAlbedo`, `RuntimeAlbedoQuad` in `assets/levels/demo.level.json`) |
+| Translucent models and primitives (`"translucent": {}`), and a translucent cutout runtime mesh (`assets::CreateMesh`) | `translucent_scene.cpp` + `assets/levels/translucent_demo.level.json` |
 | Many point lights with a `range`, and reading their cost from `RenderStats` | `lights_scene.cpp` + `assets/levels/lights_demo.level.json` |
 | Physics raycasts (hit-scan) and sphere casts (C toggles) against rigid bodies and a character, with the hit marked and read back | `raycast_scene.cpp` + `assets/levels/raycast_demo.level.json`, `src/engine/physics/README.md` ("Queries") |
 | A continuous particle emitter (`particle_emitter` in JSON) | `assets/levels/demo.level.json`, `src/engine/particles/README.md` |

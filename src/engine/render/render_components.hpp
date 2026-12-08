@@ -41,13 +41,9 @@ struct CapsulePrimitive {
 // which holds the model's local bounds (assets::MeshBounds). Exclusive, inherited by prefab instances, and counted as
 // one user of the Asset. With an animation::UseAnimationSet pair too, the model draws skinned.
 // Level JSON: "mesh": {"path": "models/x.glb"}.
+// A runtime mesh Asset (assets::CreateMesh: vertices built in code, such as a tilemap's baked grid) is drawn the same
+// way, `entity.add<UseMesh>(mesh)`, and never skinned.
 struct UseMesh {};
-
-// Dynamically uploaded mesh (built from vertices, indices, colors at runtime).
-// `handle` is set by the platform when the mesh is uploaded (value < 0 means "not uploaded yet").
-struct DynamicMesh {
-	int handle{-1};
-};
 
 // Asset Role (ADR 0012): `material.add<UseShader>(assets::LoadShader(world, stages))` draws with a shader Asset's
 // stage files (assets::ShaderSource, relative to the platform's shader directory) in place of the backend's default.
@@ -88,10 +84,31 @@ struct TextureCache {
 		uint32_t version{0};
 		int width{0}; // the size uploaded: a version of another size uploads afresh
 		int height{0};
+		platform::TextureSampler sampler{}; // the sampler uploaded with: another one uploads afresh
+		uint64_t seen{0};                   // the sync pass that last found this Asset alive
+	};
+	std::unordered_map<flecs::entity_t, Entry> entries;
+	uint64_t pass{0};
+};
+
+// Runtime singleton: the drawing side's GPU copy of each runtime mesh Asset (assets::MeshData), until the Renderer
+// takes it over. Each Frame, SyncDynamicMeshCache uploads a mesh it hasn't seen, rewrites the colors and UVs of one
+// whose version moved, and frees the GPU meshes of Assets that are gone. The draw systems only read it.
+struct DynamicMeshCache {
+	struct Entry {
+		int handle{-1}; // -1 when the platform refused the mesh (empty, or too many vertices)
+		uint32_t version{0};
 		uint64_t seen{0}; // the sync pass that last found this Asset alive
 	};
 	std::unordered_map<flecs::entity_t, Entry> entries;
 	uint64_t pass{0};
+
+	// The platform dynamic-mesh handle uploaded for `mesh`, or -1 when it has none (not a runtime mesh, not synced
+	// yet, or refused).
+	[[nodiscard]] int HandleOf(const flecs::entity_t mesh) const {
+		const auto it = entries.find(mesh);
+		return it == entries.end() ? -1 : it->second.handle;
+	}
 };
 
 // Runtime singletons: the drawing side's copy of each mesh, animation-set and shader Asset, until the Renderer takes
@@ -227,7 +244,7 @@ struct CameraFollow {
 // alpha-blended by its Material color's alpha, with depth test on and depth write off. Translucent
 // entities are sorted back to front by their distance from the camera, so overlapping ones composite
 // correctly per object. Works on every shape: the primitives, UseMesh models (skinned too) and
-// DynamicMesh. Limits: the sort is per object, not per triangle, so two intersecting translucent
+// runtime meshes. Limits: the sort is per object, not per triangle, so two intersecting translucent
 // objects (or one concave model seen through itself) can blend in the wrong order where they overlap.
 // Level JSON key: "translucent" (value ignored).
 struct Translucent {};
