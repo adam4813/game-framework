@@ -2241,7 +2241,6 @@ int RaylibBackend::LoadShader(const std::vector<ShaderStage>& stages) {
 	return handle;
 }
 
-
 void RaylibBackend::UnloadShader(const int handle) {
 	if (handle < 0 || handle >= static_cast<int>(g_custom_shaders.size())) return;
 	auto& entry = g_custom_shaders[static_cast<size_t>(handle)];

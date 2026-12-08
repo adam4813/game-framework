@@ -1140,37 +1140,37 @@ RenderModule::RenderModule(const flecs::world& world) {
 	});
 
 	// === SYSTEM: Flush the render queue as GPU-instanced batches ===
-	std::ignore =
-		world.system("Render3DFlush")
-			.kind(flecs::OnStore)
-			.run([](const flecs::iter& it) {
-				profiling::Zone _zone{"Render3DFlush"};
-				auto& queue = it.world().get_mut<RenderQueue>();
-				auto& stats = it.world().get_mut<RenderStats>();
-				const auto flush_start = std::chrono::steady_clock::now();
-				stats.enqueue_ms = std::chrono::duration<double, std::milli>(flush_start - g_render_begin_time).count();
-				const bool active = it.world().get<Render3DState>().active;
-				if (active && !queue.commands.empty()) {
-					const auto& platform_ref = it.world().get<platform::PlatformRef>();
-					platform::BatchStats batch;
-					{
-						profiling::Zone _batch_zone{"Render3DFlush::SubmitBatch"};
-						batch = platform_ref.ptr->SubmitBatch(queue.commands);
-					}
-					stats.draw_calls = batch.draw_calls;
-					stats.instances = batch.instances;
-					stats.group_ms = batch.group_ms;
-					stats.draw_ms = batch.draw_ms;
-				}
-				else {
-					stats.draw_calls = 0;
-					stats.instances = 0;
-					stats.group_ms = 0.0;
-					stats.draw_ms = 0.0;
-				}
-				queue.commands.clear();
-			})
-			.add<scene::GameScene>();
+	std::ignore = world.system("Render3DFlush")
+					  .kind(flecs::OnStore)
+					  .run([](const flecs::iter& it) {
+						  profiling::Zone _zone{"Render3DFlush"};
+						  auto& queue = it.world().get_mut<RenderQueue>();
+						  auto& stats = it.world().get_mut<RenderStats>();
+						  const auto flush_start = std::chrono::steady_clock::now();
+						  stats.enqueue_ms =
+							  std::chrono::duration<double, std::milli>(flush_start - g_render_begin_time).count();
+						  const bool active = it.world().get<Render3DState>().active;
+						  if (active && !queue.commands.empty()) {
+							  const auto& platform_ref = it.world().get<platform::PlatformRef>();
+							  platform::BatchStats batch;
+							  {
+								  profiling::Zone _batch_zone{"Render3DFlush::SubmitBatch"};
+								  batch = platform_ref.ptr->SubmitBatch(queue.commands);
+							  }
+							  stats.draw_calls = batch.draw_calls;
+							  stats.instances = batch.instances;
+							  stats.group_ms = batch.group_ms;
+							  stats.draw_ms = batch.draw_ms;
+						  }
+						  else {
+							  stats.draw_calls = 0;
+							  stats.instances = 0;
+							  stats.group_ms = 0.0;
+							  stats.draw_ms = 0.0;
+						  }
+						  queue.commands.clear();
+					  })
+					  .add<scene::GameScene>();
 
 	// === SYSTEM: Translucent pass ===
 	// Draws every Translucent entity after all opaque geometry (registered after Render3DFlush, so it runs after the
