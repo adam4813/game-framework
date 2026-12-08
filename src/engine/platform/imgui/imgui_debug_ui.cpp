@@ -2,6 +2,7 @@
 
 #include "imgui_debug_ui.hpp"
 
+#include <cfloat>
 #include <string>
 
 #include <imgui.h>
@@ -128,6 +129,99 @@ void ImGuiDebugUi::ProgressBar(const float fraction, const std::string_view labe
 void ImGuiDebugUi::Tooltip(const std::string_view text) {
 	if (frameActive_ && ImGui::IsItemHovered()) {
 		ImGui::SetTooltip("%s", NulTerminated(text).c_str());
+	}
+}
+
+void ImGuiDebugUi::PlotLines(
+	const std::string_view label,
+	const std::span<const float> values,
+	const size_t offset,
+	const std::string_view overlay,
+	const float height
+) {
+	if (!frameActive_) {
+		return;
+	}
+	ImGui::PlotLines(
+		NulTerminated(label).c_str(),
+		values.data(),
+		static_cast<int>(values.size()),
+		static_cast<int>(offset),
+		overlay.empty() ? nullptr : NulTerminated(overlay).c_str(),
+		0.0f,
+		FLT_MAX,
+		{-FLT_MIN, height}
+	);
+}
+
+// ── Trees ──
+
+bool ImGuiDebugUi::TreeNode(const std::string_view label) {
+	return frameActive_ && ImGui::TreeNodeEx(NulTerminated(label).c_str(), ImGuiTreeNodeFlags_SpanFullWidth);
+}
+
+void ImGuiDebugUi::TreePop() {
+	if (frameActive_) {
+		ImGui::TreePop();
+	}
+}
+
+// ── Tables ──
+
+bool ImGuiDebugUi::BeginTable(const std::string_view id, const int columns, const bool sortable) {
+	if (!frameActive_) {
+		return false;
+	}
+	ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable;
+	if (sortable) {
+		flags |= ImGuiTableFlags_Sortable;
+	}
+	return ImGui::BeginTable(NulTerminated(id).c_str(), columns, flags);
+}
+
+void ImGuiDebugUi::TableSetupColumn(const std::string_view label, const float width, const bool sortable) {
+	if (!frameActive_) {
+		return;
+	}
+	ImGuiTableColumnFlags flags = width > 0.0f ? ImGuiTableColumnFlags_WidthFixed : ImGuiTableColumnFlags_WidthStretch;
+	if (!sortable) {
+		flags |= ImGuiTableColumnFlags_NoSort;
+	}
+	ImGui::TableSetupColumn(NulTerminated(label).c_str(), flags, width);
+}
+
+void ImGuiDebugUi::TableHeadersRow() {
+	if (frameActive_) {
+		ImGui::TableHeadersRow();
+	}
+}
+
+void ImGuiDebugUi::TableNextRow() {
+	if (frameActive_) {
+		ImGui::TableNextRow();
+	}
+}
+
+bool ImGuiDebugUi::TableNextColumn() { return frameActive_ && ImGui::TableNextColumn(); }
+
+DebugUi::TableSort ImGuiDebugUi::TableSorting() {
+	if (!frameActive_) {
+		return {};
+	}
+	// The caller sorts every frame, so the dirty flag ImGui raises on a header click carries nothing extra.
+	const ImGuiTableSortSpecs* specs = ImGui::TableGetSortSpecs();
+	if (specs == nullptr || specs->SpecsCount == 0) {
+		return {};
+	}
+	return {
+		.column = specs->Specs[0].ColumnIndex,
+		.descending = specs->Specs[0].SortDirection == ImGuiSortDirection_Descending,
+	};
+}
+
+void ImGuiDebugUi::EndTable() {
+	if (frameActive_) {
+		ImGui::EndTable();
 	}
 }
 

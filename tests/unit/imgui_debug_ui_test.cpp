@@ -1,3 +1,5 @@
+#include <array>
+
 #include <gtest/gtest.h>
 #include <imgui.h>
 
@@ -82,6 +84,49 @@ TEST_F(ImGuiDebugUiTest, visible_panel_opens_and_frame_produces_draw_data) {
 
 	EXPECT_TRUE(ui.EndFrame());
 	EXPECT_FALSE(ui.EndFrame()) << "a second EndFrame in the same frame is a no-op";
+}
+
+TEST_F(ImGuiDebugUiTest, hidden_ui_opens_no_table_or_tree) {
+	ui.BeginFrame(kDisplay, kDt);
+	EXPECT_FALSE(ui.BeginTable("t", 2, true));
+	EXPECT_FALSE(ui.TreeNode("node"));
+	EXPECT_FALSE(ui.EndFrame());
+}
+
+TEST_F(ImGuiDebugUiTest, sortable_table_with_tree_rows_and_plots_draws) {
+	ui.SetVisible(true);
+	const std::array<float, 4> samples{1.0f, 3.0f, 2.0f, 5.0f};
+
+	for (int frame = 0; frame < 3; ++frame) {
+		ui.BeginFrame(kDisplay, kDt);
+		ASSERT_TRUE(ui.BeginPanel("Stats"));
+		const bool table = ui.BeginTable("systems", 3, true);
+		if (frame < 2 && !table) { // a new window skips its items while it sizes itself
+			ui.EndPanel();
+			ui.EndFrame();
+			continue;
+		}
+		ASSERT_TRUE(table);
+		ui.TableSetupColumn("name", 0.0f, true);
+		ui.TableSetupColumn("ms", 60.0f, true);
+		ui.TableSetupColumn("history", 100.0f, false);
+		ui.TableHeadersRow();
+		const auto sort = ui.TableSorting();
+		EXPECT_EQ(sort.column, 0) << "a sortable table starts sorted by its first column";
+		EXPECT_FALSE(sort.descending);
+		ui.TableNextRow();
+		EXPECT_TRUE(ui.TableNextColumn());
+		if (ui.TreeNode("module")) {
+			ui.TreePop();
+		}
+		ui.TableNextColumn();
+		ui.Text("1.0");
+		ui.TableNextColumn();
+		ui.PlotLines("##history", samples, 2, "", 14.0f);
+		ui.EndTable();
+		ui.EndPanel();
+		EXPECT_TRUE(ui.EndFrame());
+	}
 }
 
 TEST_F(ImGuiDebugUiTest, captures_mouse_only_while_pointer_is_over_a_panel) {

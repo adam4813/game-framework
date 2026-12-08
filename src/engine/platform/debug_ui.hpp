@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -61,6 +63,32 @@ public:
 	virtual bool Selectable(std::string_view, bool) { return false; }
 	virtual void ProgressBar(float, std::string_view) {}
 	virtual void Tooltip(std::string_view) {} // shown while the previous widget is hovered
+	// A line graph of `values` read as a ring from `offset` (the oldest sample), filling the available width at
+	// `height` pixels (0 = default), with `overlay` drawn on top. The vertical scale starts at 0 and fits the data.
+	// A label starting with "##" is an id only.
+	virtual void PlotLines(std::string_view, std::span<const float>, size_t /*offset*/, std::string_view, float) {}
+
+	// ── Trees ──
+	// Expandable node; the expanded state persists by label (or id). Call TreePop only when it returned true.
+	virtual bool TreeNode(std::string_view) { return false; }
+	virtual void TreePop() {}
+
+	// ── Tables ──
+	// BeginTable returns false when hidden or clipped; call EndTable only when it returned true. Declare each column
+	// with TableSetupColumn, then TableHeadersRow, then per row TableNextRow and a TableNextColumn per cell.
+	struct TableSort {
+		int column{-1}; // the primary sort column, or -1 when unsorted
+		bool descending{false};
+	};
+	virtual bool BeginTable(std::string_view /*id*/, int /*columns*/, bool /*sortable*/) { return false; }
+	// `width` > 0 fixes the column's width in pixels; 0 stretches it. An unsortable column ignores header clicks.
+	virtual void TableSetupColumn(std::string_view /*label*/, float /*width*/, bool /*sortable*/) {}
+	virtual void TableHeadersRow() {}
+	virtual void TableNextRow() {}
+	virtual bool TableNextColumn() { return false; }
+	// The order the user picked by clicking a sortable table's headers. Valid after TableSetupColumn.
+	[[nodiscard]] virtual TableSort TableSorting() { return {}; }
+	virtual void EndTable() {}
 
 	// ── Layout ──
 	virtual void Separator() {}
