@@ -811,8 +811,7 @@ void OnInit(Entity self) {
     ap.playing = true;
 
     Entity albedo_ent = CreateNamedEntity("TestAlbedo");
-    AlbedoMap@ am = albedo_ent.AddAlbedoMap();
-    am.path = "./textures/checker.png";
+    SetAlbedo(albedo_ent, "./textures/checker.png");
 
     Entity music_ent = CreateNamedEntity("TestMusic");
     Music@ mus = music_ent.AddMusic();

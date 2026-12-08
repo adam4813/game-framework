@@ -13,4 +13,8 @@ public:
 	explicit RenderModule(const flecs::world& world);
 };
 
+/// The entity whose Material, textures and shader `e` draws with: `e` itself when it has an inline Material, else its
+/// RenderWith target, else its parent's RenderWith target (an overflow chunk under its carrier). Invalid when none.
+[[nodiscard]] flecs::entity MaterialSourceOf(flecs::entity e);
+
 } // namespace engine::render

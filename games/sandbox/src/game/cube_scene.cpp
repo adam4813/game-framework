@@ -79,28 +79,25 @@ void CubeScene::SetupPhysicsDemo(const flecs::world& world) const {
 	level::LoadLevel(world, assets::ResolveAsset(world, "levels/demo.level.json"), sceneRoot_);
 }
 
-// Shows a texture uploaded at runtime as the albedo of the level's lit RuntimeAlbedoQuad. An AlbedoMap with an
-// empty path keeps the handle it is given, so this scene owns the texture and frees it in Unload.
+// Shows an image made at runtime as the albedo of the level's lit RuntimeAlbedoQuad. A runtime image Asset has no
+// path, so the quad's Albedo pair doesn't own it: this scene destroys it in Unload. It uploads unfiltered (nearest),
+// which keeps the checker cells crisp.
 void CubeScene::SetupRuntimeAlbedo(const flecs::world& world) {
 	const auto quad = sceneRoot_.lookup("RuntimeAlbedoQuad");
 	if (!quad) {
 		spdlog::warn("[CubeScene] RuntimeAlbedoQuad missing from the demo level; runtime albedo demo skipped");
 		return;
 	}
-	auto* platform = world.get<platform::PlatformRef>().ptr;
 	runtimeTextureStep_ = 0;
 	runtimeTextureTimer_ = 0.0F;
-	runtimeTexture_ = platform->UploadTexture(kRuntimeTextureSize, kRuntimeTextureSize, FillRuntimeTexture(0));
-	if (runtimeTexture_ < 0) {
-		return;
-	}
-	platform->SetTextureFilter(runtimeTexture_, false); // crisp checker cells
-	quad.set<render::AlbedoMap>({.path = "", .handle = runtimeTexture_});
+	runtimeTexture_ = assets::CreateImage(world, kRuntimeTextureSize, kRuntimeTextureSize, FillRuntimeTexture(0));
+	quad.add<render::Albedo>(runtimeTexture_);
 }
 
-// Refills the runtime albedo in place once a second; the quad's AlbedoMap handle stays the same.
-void CubeScene::TickRuntimeAlbedo(const flecs::world& world, const float deltaTime) {
-	if (runtimeTexture_ < 0) {
+// Refills the runtime albedo once a second by writing the image's pixels and bumping its version; the drawing side
+// rewrites the GPU texture in place.
+void CubeScene::TickRuntimeAlbedo(const float deltaTime) {
+	if (!runtimeTexture_) {
 		return;
 	}
 	runtimeTextureTimer_ += deltaTime;
@@ -109,7 +106,9 @@ void CubeScene::TickRuntimeAlbedo(const flecs::world& world, const float deltaTi
 	}
 	runtimeTextureTimer_ -= kRuntimeTextureInterval;
 	++runtimeTextureStep_;
-	world.get<platform::PlatformRef>().ptr->UpdateTexture(runtimeTexture_, FillRuntimeTexture(runtimeTextureStep_));
+	auto& image = runtimeTexture_.get_mut<assets::ImageData>();
+	image.rgba = FillRuntimeTexture(runtimeTextureStep_);
+	++image.version;
 }
 
 void CubeScene::BuildUI(const flecs::world& world) {
@@ -167,7 +166,7 @@ void CubeScene::BuildUI(const flecs::world& world) {
 void CubeScene::Tick(const flecs::world& world, const float deltaTime) {
 	const bool paused = world.has<scene::Paused>();
 	if (!paused) {
-		TickRuntimeAlbedo(world, deltaTime);
+		TickRuntimeAlbedo(deltaTime);
 	}
 	// The LineQueue is cleared after each draw, so the lines are pushed every frame.
 	if (world.has<render::LineQueue>()) {
@@ -204,10 +203,10 @@ void CubeScene::Unload(flecs::world& world) {
 		uiRoot_.destruct();
 		uiRoot_ = flecs::entity{};
 	}
-	// The quad's AlbedoMap had no path, so destroying it released nothing: the texture is this scene's to free.
-	if (runtimeTexture_ >= 0) {
-		world.get<platform::PlatformRef>().ptr->UnloadTexture(runtimeTexture_);
-		runtimeTexture_ = -1;
+	// The runtime image has no path, so destroying the quad left it alive: it is this scene's to destroy.
+	if (runtimeTexture_) {
+		runtimeTexture_.destruct();
+		runtimeTexture_ = flecs::entity{};
 	}
 	// hud_/pauseModal_ were children of uiRoot_ and are already destroyed; clear the stale handles.
 	hud_ = flecs::entity{};

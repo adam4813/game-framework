@@ -2,8 +2,7 @@
   "children": {
     "TestAlbedo": {
       "components": {
-        "AlbedoMap": {
-          "handle": -1,
+        "Albedo": {
           "path": "./textures/checker.png"
         }
       },

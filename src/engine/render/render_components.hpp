@@ -1,7 +1,10 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
+#include <unordered_map>
 
+#include <flecs.h>
 #include <glm/glm.hpp>
 
 #include "engine/core/core.hpp"
@@ -65,16 +68,32 @@ struct Material {
 	bool double_sided{false};
 };
 
-// Convention: each texture-map component carries `std::string path` and `int handle`. They are
-// independent Flecs component types (NOT C++ inheritance) so Flecs sees each as a distinct data
-// component. The RegisterTextureResolver<T> template in render_module.cpp works on any type that
-// has these two fields. Migrating to Flecs relationship pairs (TextureMap, AlbedoTag) later is
-// low-effort: pairs would use one component type with a tag discriminator.
+// Asset Roles for textures (ADR 0012): exclusive relationships from a material (or an entity with an inline Material)
+// to an image Asset, registered with assets::RegisterAssetRole. Each pair counts as one user of its texture, which is
+// destroyed with its last user. Prefab instances inherit them, and a renderable reaches its material entity's through
+// RenderWith.
+//
+//   material.add<render::Albedo>(assets::LoadTexture(world, path));   // or assets::UseTexture<render::Albedo>(e, path)
+//
+// Only Albedo is drawn today; the other three are carried for the material data to come.
+struct Albedo {};      // base color texture. Level JSON: "albedo": {"path": "textures/x.png"}
+struct NormalMap {};   // tangent-space normal texture
+struct OrmMap {};      // occlusion (R), roughness (G) and metalness (B) texture
+struct EmissiveMap {}; // emitted color texture
 
-// Diffuse / albedo texture. OnSet observer resolves path → handle.
-struct AlbedoMap {
-	std::string path;
-	int handle{-1};
+// Runtime singleton: the drawing side's GPU copy of each image Asset, until the Renderer takes it over. Each Frame,
+// SyncTextureCache uploads an image it hasn't seen, rewrites one whose version moved, and frees the textures of Assets
+// that are gone. The draw systems only read it, to turn an Albedo target into a platform texture handle.
+struct TextureCache {
+	struct Entry {
+		int handle{-1};
+		uint32_t version{0};
+		int width{0}; // the size uploaded: a version of another size uploads afresh
+		int height{0};
+		uint64_t seen{0}; // the sync pass that last found this Asset alive
+	};
+	std::unordered_map<flecs::entity_t, Entry> entries;
+	uint64_t pass{0};
 };
 
 // Ambient light singleton: a uniform base illumination applied to every lit surface so shadowed
@@ -120,16 +139,16 @@ struct PointLightOverflowLog {
 };
 
 // Relationship: links a renderable entity to a dedicated material entity that carries Material,
-// optionally AlbedoMap, and optionally ShaderMap. Registered with flecs::Exclusive so each entity
+// optionally an Albedo texture, and optionally ShaderMap. Registered with flecs::Exclusive so each entity
 // can target at most one material at a time. Usage:
 //
 //   auto mat = world.entity("Material::MyObject")
 //       .set<Material>({.color = colors::Accent})
-//       .set<AlbedoMap>({.path = "textures/foo.png"});
+//       .add<Albedo>(assets::LoadTexture(world, "textures/foo.png"));
 //   object.add<RenderWith>(mat);
 //
 // Render systems accept both this relationship pattern and the legacy inline-component pattern
-// (Material + optional AlbedoMap + optional ShaderMap directly on the renderable entity), so
+// (Material + optional Albedo + optional ShaderMap directly on the renderable entity), so
 // particles and other entities that mutate their material per-frame can continue to use either.
 struct RenderWith {};
 
@@ -195,7 +214,7 @@ struct Translucent {};
 
 // A sprite atlas (texture sheet with uniform or irregular tile layout).
 // Carries the atlas image path and its pixel dimensions. Entities that ARE a sprite atlas also
-// carry AlbedoMap, Material, and ShaderMap directly — the atlas entity is the material entity.
+// carry an Albedo texture, Material, and ShaderMap directly — the atlas entity is the material entity.
 //
 // JSON level loader key: "sprite_atlas" (registered by the module that uses it, e.g. tilemap).
 struct SpriteAtlas {
@@ -205,7 +224,7 @@ struct SpriteAtlas {
 };
 
 // Relationship: `consumer.add<UseSpriteAtlas>(atlas_entity)` pairs a consumer with a sprite-atlas
-// entity. The atlas entity carries SpriteAtlas + AlbedoMap + Material + ShaderMap; an observer
+// entity. The atlas entity carries SpriteAtlas + Albedo + Material + ShaderMap; an observer
 // wires consumer.add<RenderWith>(atlas_entity) so the render system uses it as the material source.
 // Not exclusive — multiple tilemaps/sprites can share one atlas.
 // JSON: "refs": { "use_sprite_atlas": "AtlasEntityName" }

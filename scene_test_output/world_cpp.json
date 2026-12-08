@@ -2,8 +2,7 @@
   "children": {
     "TestAlbedo": {
       "components": {
-        "AlbedoMap": {
-          "handle": -1,
+        "Albedo": {
           "path": "./textures/checker.png"
         }
       },
@@ -890,8 +889,7 @@
     },
     "TestTilemapAtlas": {
       "components": {
-        "AlbedoMap": {
-          "handle": -1,
+        "Albedo": {
           "path": "./textures/tileset.png"
         },
         "Material": {
