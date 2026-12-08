@@ -238,6 +238,15 @@ void UpdateImage(const flecs::entity image, std::vector<uint8_t> rgba) {
 }
 
 flecs::entity CreateMesh(const flecs::world& world, MeshData data) {
+	if (data.positions.empty() || data.indices.empty() || data.positions.size() > kMaxMeshVertices) {
+		ecs::Log(world).warn(
+			"[AssetModule] Runtime mesh with {} vertices and {} indices won't draw: it needs 1 to {} vertices and some "
+			"indices",
+			data.positions.size(),
+			data.indices.size(),
+			kMaxMeshVertices
+		);
+	}
 	const MeshBounds bounds = BoundsOf(data.positions);
 	data.version = 0;
 	return NewRuntimeAsset(world).set<MeshBounds>(bounds).set<MeshData>(std::move(data));

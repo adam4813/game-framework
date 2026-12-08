@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -64,7 +65,8 @@ struct ImageData {
 // colors (RGBA, 0..1) and texture coordinates. Colors and UVs shorter than positions default to opaque white and
 // (0, 0). Writing the colors or UVs and bumping `version` is how the mesh changes (UpdateMeshColors, UpdateMeshUVs);
 // the drawing side rewrites its copy for a version it hasn't seen. Positions and indices are fixed for the mesh's
-// life: a new shape is a new mesh. At most 65536 vertices.
+// life: a new shape is a new mesh. At most kMaxMeshVertices vertices; CreateMesh logs a mesh that won't draw.
+inline constexpr size_t kMaxMeshVertices = 65536; // 16-bit indices on the drawing side
 struct MeshData {
 	std::vector<glm::vec3> positions;
 	std::vector<uint32_t> indices;

@@ -120,9 +120,10 @@ drawing side's pull: it uploads image Assets it hasn't seen, rewrites those whos
 textures of Assets that are gone, before the OnStore draws. `SyncDynamicMeshCache` does the same for runtime mesh
 Assets (`assets::CreateMesh`), rewriting their colors and UVs in place when `version` moves.
 
-**Primitive rendering**: `RegisterPrimitiveRenderer<T>(world, name, draw)` is a template that registers a system for
-shape `T`. Each system queries `(RenderWith, *)` with `.self().up()` to resolve the material entity, then issues the
-draw call.
+**Primitive rendering**: `RegisterPrimitiveEnqueuer<T>` registers the system that queues shape `T` into the instanced
+batch, culled, reading an inline `Material` and the `Albedo` / `UseShader` pairs per table, or a `RenderWith` material
+entity per entity. Models, skinned models and runtime meshes have their own systems (`RenderMeshes`,
+`RenderSkinnedMeshes`, `RenderDynamicMeshes`), which find the mesh through the `UseMesh` pair's target.
 
 **Camera**: Camera matrices (`view_matrix`, `projection_matrix`) are **computed on-demand** in `Render3DBegin` from the
 camera's `WorldTransform` and its optional `LookAt` target.

@@ -335,18 +335,12 @@ A runtime mesh's vertex alpha is plain opacity in every engine shader.
 
 ## Primitive Rendering Template
 
-`RegisterPrimitiveRenderer<TPrim>(world, name, draw)` is a generic template that registers a system for any shape type
-`TPrim`. The system queries entities with `TPrim`, resolves the material via `(RenderWith, *)` `.self().up()`, and
-issues the draw call:
-
-```cpp
-// Register renderers for all primitives
-RegisterPrimitiveRenderer<engine::render::CubePrimitive>(
-    world, "RenderCubes",
-    [platform](const auto& prim, const auto& wt, const auto& mat) {
-        platform->DrawCube(wt.matrix, prim.size, mat.color);
-    });
-```
+`RegisterPrimitiveEnqueuer<TPrim>(world, name, zone, shape, unit_radius, to_model)` registers the system that queues
+shape `TPrim` into the instanced batch: it frustum-culls each entity, reads an inline `Material` and the `Albedo` /
+`UseShader` pairs once per table (a `RenderWith` material entity per entity), and appends a `RenderCommand` for the
+built-in mesh `shape`. `Render3DFlush` draws the batch. Models, skinned models and runtime meshes have their own systems
+(`RenderMeshes`, `RenderSkinnedMeshes`, `RenderDynamicMeshes`), which find the mesh through the `UseMesh` pair's
+target.
 
 ## Path-Asset Resolution Template
 
