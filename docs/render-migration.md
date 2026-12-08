@@ -73,6 +73,36 @@ New: `GetAlbedo(self)` returns the albedo's asset path (`""` for none); `SetAlbe
 `RenderWith`.
 Used by: Sandbox (`cube_jump.as`, migrated in #235).
 
+### `assets::LoadMesh` → returns a mesh Asset entity (#215)
+
+Old: `const int handle = assets::LoadMesh(world, path);` and `assets::Acquire`/`Release` with `AssetType::Mesh` or
+`AssetType::Animation`
+New: `const flecs::entity mesh = assets::LoadMesh(world, path);` (and `assets::LoadAnimationSet(world, path)`,
+`assets::LoadShader(world, stages)`), used through an Asset Role pair. `Acquire` of those kinds now returns -1 and logs.
+Used by: no game.
+
+The mesh Asset holds the model's local bounds (`assets::MeshBounds`), the animation-set Asset its clips' names and
+durations (`assets::AnimationClips`), both read on the CPU, so a headless world has them.
+
+### `AddMeshPrimitive()` / `AddSkeletalAnimationSet()` in scripts → `SetMesh(e, path)` / `SetAnimationSet(e, path)` (#215)
+
+Old: `e.AddMeshPrimitive().path = p`, `e.AddSkeletalAnimationSet().path = p`
+New: `SetMesh(e, p)`, `SetAnimationSet(e, p)`; `""` removes the pair, and `GetMesh(e)` / `GetAnimationSet(e)` return the
+path.
+Used by: the scene equivalence test only.
+
+### `Platform::SkeletalClipCount` / `SkeletalClipName` / `SkeletalClipDuration` → `assets::AnimationClips` (#215)
+
+Old: `platform.SkeletalClipCount(set)`, `platform.SkeletalClipName(set, i)`, `platform.SkeletalClipDuration(set, i)`
+New: `e.target<animation::UseAnimationSet>().get<assets::AnimationClips>().clips` (each `{name, duration}`)
+Used by: no game.
+
+### `engine/physics/gltf_geometry.hpp` → `engine/platform/gltf_geometry.hpp` (#215)
+
+Old: `#include "engine/physics/gltf_geometry.hpp"`, `physics::LoadGltfGeometry(path)`
+New: `#include "engine/platform/gltf_geometry.hpp"`, `platform::LoadGltfGeometry(path)`
+Used by: no game.
+
 ## Components
 
 Components, singletons and tags a game adds, sets or queries.
@@ -94,6 +124,35 @@ Used by: Sandbox (`TranslucentScene`, `CubeScene`, migrated in #235).
 The texture is an Asset entity holding its pixels (`assets::ImageData`, with the real width and height even headless)
 and its `assets::AssetPath`. A prefab's pair is inherited by its instances. `NormalMap`, `OrmMap` and `EmissiveMap` are
 the other texture roles; nothing draws them yet. The level JSON field `"albedo": {"path": ...}` is unchanged.
+
+### `MeshPrimitive` → the `(render::UseMesh, mesh)` pair (#215)
+
+Old: `e.set<render::MeshPrimitive>({.path = path})`, `e.has<render::MeshPrimitive>()`,
+`e.get<render::MeshPrimitive>().handle`
+New: `e.add<render::UseMesh>(assets::LoadMesh(world, path))` (or `assets::Use<render::UseMesh>(e, mesh)`, which removes
+it for an invalid entity), `e.has<render::UseMesh>(flecs::Wildcard)`, `e.target<render::UseMesh>()`
+Used by: no game in C++; level JSON's `"mesh": {"path": ...}` is unchanged.
+
+A runtime model handle on `MeshPrimitive{.path = "", .handle = h}` has no replacement; a runtime mesh is a
+`DynamicMesh` until #216 makes it an Asset. A prefab's pair is inherited by its instances.
+
+### `SkeletalAnimationSet` → the `(animation::UseAnimationSet, set)` pair (#215)
+
+Old: `e.set<animation::SkeletalAnimationSet>({.path = path})`
+New: `e.add<animation::UseAnimationSet>(assets::LoadAnimationSet(world, path))`
+Used by: no game in C++; level JSON's `"skeletal_animation_set": {"path": ...}` is unchanged.
+
+`BindSkeletalClips` binds a player from the Asset's clips, so it binds headless too. A clip's `clip_duration` is now the
+file's last keyframe time, which can be up to one 17 ms frame shorter than raylib's frame count gave.
+
+### `ShaderMap` → the `(render::UseShader, shader)` pair (#215)
+
+Old: `e.set<render::ShaderMap>({.stages = {{.type = "vertex", .path = "a.vs"}, ...}})`
+New: `e.add<render::UseShader>(assets::LoadShader(world, {{.type = "vertex", .path = "a.vs"}, ...}))`
+Used by: Sandbox (`TranslucentScene`, migrated in #215); level JSON's `"shader": {"stages": [...]}` is unchanged.
+
+The pair sits on the material entity like the texture roles and is inherited through `IsA`; `ShaderMap` was read from
+the entity itself only. #220 replaces named GLSL shaders with `SurfaceShader`.
 
 ## JSON fields
 

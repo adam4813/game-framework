@@ -12,8 +12,8 @@
 
 namespace engine::assets {
 
-// Asset module: owns the AssetRegistry singleton and the `assets` root entity, makes texture Assets (ADR 0012), and
-// keeps the reference-counted int-handle API over the platform's sound/mesh/music loaders.
+// Asset module: owns the AssetRegistry singleton and the `assets` root entity, makes texture, mesh, animation-set and
+// shader Assets (ADR 0012), and keeps the reference-counted int-handle API over the platform's sound/music loaders.
 class AssetModule {
 public:
 	explicit AssetModule(const flecs::world& world);
@@ -26,6 +26,26 @@ public:
 // The Asset lives while Asset Role pairs target it: `material.add<render::Albedo>(LoadTexture(world, path))`. It is
 // destroyed when the last pair goes; one no pair ever targets stays until the world ends.
 [[nodiscard]] flecs::entity LoadTexture(const flecs::world& world, std::string_view path);
+
+// The mesh Asset for the model file at `path`, made on first use like LoadTexture: its MeshBounds read from the file
+// on the CPU. The drawing side loads the model itself, by this Asset's AssetPath. A file that fails to load still gets
+// its Asset, with empty bounds, and logs once. An empty path returns an invalid entity.
+// `user.add<render::UseMesh>(LoadMesh(world, path))`.
+[[nodiscard]] flecs::entity LoadMesh(const flecs::world& world, std::string_view path);
+
+// The animation-set Asset for the clips of the model file at `path`, made on first use like LoadTexture: its
+// AnimationClips read from the file on the CPU. A mesh and an animation set of one file are two Assets. A file with no
+// clips still gets its Asset, with none, and logs once. An empty path returns an invalid entity.
+// `user.add<animation::UseAnimationSet>(LoadAnimationSet(world, path))`.
+[[nodiscard]] flecs::entity LoadAnimationSet(const flecs::world& world, std::string_view path);
+
+// The AssetPath of the shader Asset for `stages`: each stage as "type:path", joined by ';'.
+[[nodiscard]] std::string ShaderKey(const std::vector<platform::ShaderStage>& stages);
+
+// The shader Asset for `stages` (paths relative to the platform's shader directory), made on first use like
+// LoadTexture and holding them as ShaderSource. The drawing side compiles it. No stages returns an invalid entity.
+// `material.add<render::UseShader>(LoadShader(world, stages))`.
+[[nodiscard]] flecs::entity LoadShader(const flecs::world& world, const std::vector<platform::ShaderStage>& stages);
 
 // A runtime image Asset holding `rgba` (width * height * 4 bytes, RGBA8): no path, not shared, and not destroyed when
 // pairs to it go. Its maker destroys it. Change its pixels by writing ImageData and bumping `version`.
@@ -61,16 +81,30 @@ void RegisterAssetRole(const flecs::world& world) {
 		.each([](flecs::iter& it, size_t) { ReleaseAssetUser(it.world(), it.pair(0).second()); });
 }
 
-// Point `user`'s `Role` at the texture Asset for `path` (LoadTexture), replacing the one it had. An empty path removes
-// the role. This is what level JSON's texture fields and the script bindings call.
+// Point `user`'s `Role` at `asset`, replacing the one it had. An invalid `asset` (what a Load function returns for an
+// empty path) removes the role. This is what level JSON's asset fields and the script bindings call.
 template<typename Role>
-void UseTexture(const flecs::entity user, const std::string_view path) {
-	const flecs::entity texture = LoadTexture(user.world(), path);
-	if (!texture) {
+void Use(const flecs::entity user, const flecs::entity asset) {
+	if (!asset) {
 		user.template remove<Role>(flecs::Wildcard);
 		return;
 	}
-	user.template add<Role>(texture);
+	user.template add<Role>(asset);
+}
+
+// Point `user`'s `Role` at the texture Asset for `path` (LoadTexture); an empty path removes the role.
+template<typename Role>
+void UseTexture(const flecs::entity user, const std::string_view path) {
+	Use<Role>(user, LoadTexture(user.world(), path));
+}
+
+// The AssetPath of the Asset `user`'s `Role` points at, inherited pairs included; empty when it points at none or at a
+// runtime Asset. What the script getters (GetAlbedo, GetMesh, ...) return.
+template<typename Role>
+[[nodiscard]] std::string PathOf(const flecs::entity user) {
+	const flecs::entity asset = user.template target<Role>();
+	const auto* path = asset.is_valid() ? asset.template try_get<AssetPath>() : nullptr;
+	return path != nullptr ? path->path : std::string{};
 }
 
 // Acquire an asset by path: loads it through the platform on first request (or returns the cached
@@ -97,15 +131,13 @@ int RegisterAlias(const flecs::world& world, std::string_view id, AssetType type
 // Resolve a previously registered alias id to its platform handle. Returns -1 if unknown.
 [[nodiscard]] int Find(const flecs::world& world, std::string_view id);
 
-// Convenience wrappers around Acquire for each int-handle asset kind. Textures are Assets: see LoadTexture.
+// Convenience wrappers around Acquire for each int-handle asset kind. Textures, meshes, animation sets and shaders are
+// Assets: see LoadTexture, LoadMesh, LoadAnimationSet and LoadShader.
 inline int LoadSound(const flecs::world& world, const std::string_view path) {
 	return Acquire(world, AssetType::Sound, path);
 }
 inline int LoadMusic(const flecs::world& world, const std::string_view path) {
 	return Acquire(world, AssetType::Music, path);
-}
-inline int LoadMesh(const flecs::world& world, const std::string_view path) {
-	return Acquire(world, AssetType::Mesh, path);
 }
 
 // Register the standard resolve/release observers for a "path asset" component T — any component
@@ -115,8 +147,7 @@ inline int LoadMesh(const flecs::world& world, const std::string_view path) {
 // - A non-empty `path` is a registry-loaded asset: on set its handle is acquired (deduplicated and
 //   ref-counted); on remove one reference is released, unloading the resource with the last one.
 // - An empty `path` means "a handle you own": on set the component keeps the `handle` it was given
-//   (e.g. a mesh from Platform::UploadDynamicMesh) and nothing is acquired; on remove nothing is
-//   released. Whoever created the handle frees it.
+//   and nothing is acquired; on remove nothing is released. Whoever created the handle frees it.
 //
 // To swap a path-loaded asset for an owned handle, remove the component, then set it. Setting over
 // an existing component fires only OnSet, so the old path's reference would never be released.

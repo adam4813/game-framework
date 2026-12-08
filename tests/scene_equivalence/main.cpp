@@ -688,17 +688,19 @@ json BuildCppWorld() {
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestMesh")
-		.set<engine::render::MeshPrimitive>({
-			.path = engine::assets::ResolveAsset(test_world.World(), "models/cube.glb"),
-		});
+		.add<engine::render::UseMesh>(engine::assets::LoadMesh(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "models/cube.glb")
+		));
 
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestAnimated")
-		.set<engine::animation::SkeletalAnimationSet>({
-			.path = engine::assets::ResolveAsset(test_world.World(), "models/character.glb"),
-		})
+		.add<engine::animation::UseAnimationSet>(engine::assets::LoadAnimationSet(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "models/character.glb")
+		))
 		.set<engine::animation::AnimationPlayer>({
 			.clip = "Walk",
 			.clip_index = -1,

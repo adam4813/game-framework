@@ -4,13 +4,11 @@
 
 namespace engine::animation {
 
-// The clips of one model file, loaded as a path asset (AssetType::Animation, deduplicated and
-// reference-counted by path). Pair it with MeshPrimitive on the same entity to draw the skinned model.
-// This is the skeletal Animation Kind; `handle` is -1 until the asset resolves.
-struct SkeletalAnimationSet {
-	std::string path;
-	int handle{-1};
-};
+// Asset Role (ADR 0012): `entity.add<UseAnimationSet>(assets::LoadAnimationSet(world, path))` points an entity at the
+// animation-set Asset of a model file, which holds its clips' names and durations (assets::AnimationClips). Exclusive,
+// inherited by prefab instances, and counted as one user of the Asset. Beside a render::UseMesh pair the entity draws
+// as a skinned model. This is the skeletal Animation Kind. Level JSON: "skeletal_animation_set": {"path": ...}.
+struct UseAnimationSet {};
 
 // Playback state for one animated entity. Kind-agnostic: it knows nothing of meshes, so a sprite or spline
 // kind can reuse it. `clip` is a name (empty means the first clip); a kind's binding system resolves it to

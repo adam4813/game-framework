@@ -126,12 +126,12 @@ std::vector<std::vector<bool>> g_model_double_sided;
 std::vector<std::optional<BoundingSphere>> g_model_bounds;
 
 // Skeletal animation sets (all clips of one model file), indexed by the handle LoadSkeletalAnimationSet returns.
-// raylib resamples every clip to a fixed 17 ms frame step, so a clip's length is frameCount * kSkeletalFrameSeconds.
+// raylib resamples every clip to a fixed 17 ms frame step. Clip names and durations come from the animation-set Asset
+// (read with cgltf), not from here.
 struct SkeletalSet {
 	ModelAnimation* clips = nullptr;
 	int count = 0;
 };
-constexpr float kSkeletalFrameSeconds = 0.017f;
 constexpr int kMaxSkinningBones = 64; // keep in sync with MAX_BONES in lit_skinned.vs
 std::vector<SkeletalSet> g_skeletal_sets;
 std::unordered_map<std::string, int> g_skeletal_set_paths;
@@ -2399,27 +2399,17 @@ void RaylibBackend::UnloadSkeletalAnimationSet(const int set) {
 	std::erase_if(g_skeletal_set_paths, [set](const auto& kv) { return kv.second == set; });
 }
 
-int RaylibBackend::SkeletalClipCount(const int set) const {
+namespace {
+
+// How many clips animation set `set` holds; 0 for an invalid or unloaded handle.
+int SkeletalClipCount(const int set) {
 	if (set < 0 || set >= static_cast<int>(g_skeletal_sets.size())) {
 		return 0;
 	}
 	return g_skeletal_sets[static_cast<std::size_t>(set)].count;
 }
 
-std::string RaylibBackend::SkeletalClipName(const int set, const int clip) const {
-	if (clip < 0 || clip >= SkeletalClipCount(set)) {
-		return {};
-	}
-	return g_skeletal_sets[static_cast<std::size_t>(set)].clips[clip].name;
-}
-
-float RaylibBackend::SkeletalClipDuration(const int set, const int clip) const {
-	if (clip < 0 || clip >= SkeletalClipCount(set)) {
-		return 0.0f;
-	}
-	return static_cast<float>(g_skeletal_sets[static_cast<std::size_t>(set)].clips[clip].frameCount)
-		   * kSkeletalFrameSeconds;
-}
+} // namespace
 
 void RaylibBackend::DrawSkinnedMesh(
 	const int mesh,

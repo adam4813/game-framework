@@ -12,7 +12,7 @@
 
 #include <spdlog/spdlog.h>
 
-#include "engine/physics/gltf_geometry.hpp"
+#include "engine/platform/gltf_geometry.hpp"
 
 // Jolt Physics includes. Order matters!
 // clang-format off
@@ -549,7 +549,8 @@ static JPH::ShapeRefC BuildMeshShape(
 	else {
 		ShapeConfig cfg;
 		cfg.type = ShapeType::Mesh;
-		GltfGeometry geometry = shape.mesh_path.empty() ? GltfGeometry{} : LoadGltfGeometry(shape.mesh_path);
+		platform::GltfGeometry geometry =
+			shape.mesh_path.empty() ? platform::GltfGeometry{} : platform::LoadGltfGeometry(shape.mesh_path);
 		if (geometry.Empty()) {
 			spdlog::error(
 				"[Physics] Entity '{}': mesh collider '{}' is missing, unreadable, or has no triangles.",

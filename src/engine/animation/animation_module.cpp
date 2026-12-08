@@ -1,5 +1,6 @@
 #include "animation_module.hpp"
 
+#include <algorithm>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -18,7 +19,7 @@ namespace engine::animation {
 
 AnimationModule::AnimationModule(const flecs::world& world) {
 	// === Reflection ===
-	world.component<SkeletalAnimationSet>().member<std::string>("path").member<int>("handle");
+	assets::RegisterAssetRole<UseAnimationSet>(world);
 	world.component<AnimationPlayer>()
 		.member<std::string>("clip")
 		.member<int>("clip_index")
@@ -30,12 +31,19 @@ AnimationModule::AnimationModule(const flecs::world& world) {
 	world.component<UnboundAnimationWarned>();
 
 	// === Scripting ===
-	scripting::RegisterComponentForScripts(world, world.component<SkeletalAnimationSet>());
 	scripting::RegisterComponentForScripts(world, world.component<AnimationPlayer>());
+	scripting::RegisterAssetRoleForScripts<UseAnimationSet>(
+		world,
+		"AnimationSet",
+		[](const flecs::entity e, const std::string& path) {
+			assets::Use<UseAnimationSet>(e, assets::LoadAnimationSet(e.world(), path));
+		}
+	);
 
 	// === Level loaders ===
 	level::RegisterComponentLoader(world, "skeletal_animation_set", [](const flecs::entity e, const nlohmann::json& j) {
-		e.set<SkeletalAnimationSet>({.path = assets::ResolveAsset(e.world(), j.value("path", std::string{}))});
+		const std::string path = assets::ResolveAsset(e.world(), j.value("path", std::string{}));
+		assets::Use<UseAnimationSet>(e, assets::LoadAnimationSet(e.world(), path));
 	});
 	level::RegisterComponentLoader(world, "animation", [](const flecs::entity e, const nlohmann::json& j) {
 		AnimationPlayer p{};
@@ -46,44 +54,33 @@ AnimationModule::AnimationModule(const flecs::world& world) {
 		e.set<AnimationPlayer>(p);
 	});
 
-	// === Path-asset resolver ===
-	assets::RegisterPathAsset<SkeletalAnimationSet>(world, assets::AssetType::Animation);
-
 	// === SYSTEM: BindSkeletalClips ===
-	// Resolves a player's clip name against its entity's loaded SkeletalAnimationSet once, so it doesn't depend
-	// on the order the asset observer and the player's OnSet fire in. An empty name is the first clip; an
-	// unknown name warns once (the player is bound right after) and falls back to the first clip.
-	world.system<AnimationPlayer, const SkeletalAnimationSet>("BindSkeletalClips")
+	// Resolves a player's clip name against its animation-set Asset's clips once, so it doesn't depend on the order
+	// the pair and the player's OnSet arrive in. An empty name is the first clip; an unknown name warns once (the
+	// player is bound right after) and falls back to the first clip.
+	world.system<AnimationPlayer>("BindSkeletalClips")
+		.with<UseAnimationSet>(flecs::Wildcard)
 		.kind(flecs::OnUpdate)
-		.each([](const flecs::iter& it, size_t i, AnimationPlayer& player, const SkeletalAnimationSet& set) {
-			if (player.clip_index >= 0 || set.handle < 0) return;
-			auto& platform = *it.world().get<platform::PlatformRef>().ptr;
-			const int count = platform.SkeletalClipCount(set.handle);
+		.each([](flecs::iter& it, size_t i, AnimationPlayer& player) {
+			if (player.clip_index >= 0) return;
+			const auto* set = it.world().entity(it.pair(1).second()).try_get<assets::AnimationClips>();
+			if (set == nullptr) return;
+			const auto& clips = set->clips;
 			const auto name = std::string{it.entity(i).name().c_str()};
-			if (count <= 0) {
+			if (clips.empty()) {
 				// Bind to an empty clip so the player stops looking unbound; nothing is drawn for it.
-				ecs::Log(it.world()).warn("[Animation] '{}' has a SkeletalAnimationSet with no clips", name);
+				ecs::Log(it.world()).warn("[Animation] '{}' has an animation set with no clips", name);
 				player.clip_index = 0;
 				return;
 			}
-			int index = 0;
-			for (int c = 0; c < count && !player.clip.empty(); ++c) {
-				if (platform.SkeletalClipName(set.handle, c) == player.clip) {
-					index = c;
-					break;
-				}
-				if (c == count - 1) {
-					ecs::Log(it.world())
-						.warn(
-							"[Animation] '{}' has no clip '{}'; playing '{}'",
-							name,
-							player.clip,
-							platform.SkeletalClipName(set.handle, 0)
-						);
-				}
+			const auto found = std::ranges::find(clips, player.clip, &assets::AnimationClip::name);
+			if (!player.clip.empty() && found == clips.end()) {
+				ecs::Log(it.world())
+					.warn("[Animation] '{}' has no clip '{}'; playing '{}'", name, player.clip, clips.front().name);
 			}
-			player.clip_index = index;
-			player.clip_duration = platform.SkeletalClipDuration(set.handle, index);
+			const auto index = player.clip.empty() || found == clips.end() ? 0 : found - clips.begin();
+			player.clip_index = static_cast<int>(index);
+			player.clip_duration = clips[static_cast<size_t>(index)].duration;
 		})
 		.add<scene::GameScene>();
 

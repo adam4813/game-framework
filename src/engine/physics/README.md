@@ -5,8 +5,6 @@ Concise Jolt Physics integration with Flecs ECS using standard C++ headers/sourc
 ## Structure
 
 - **physics_types.hpp** — Core physics types, enums (MotionType, ShapeType, etc.), and data structures
-- **gltf_geometry.hpp/cpp** — CPU glTF/GLB triangle loader for mesh colliders (cgltf, no raylib); it compiles the
-  engine's prefixed cgltf copy (`engine/platform/cgltf_prefixed.hpp`)
 - **physics_components.hpp** — ECS components (RigidBody, CollisionShape, PhysicsVelocity, etc.)
 - **physics_module.hpp/cpp** — Flecs system registration, ECS integration, and physics-world setup
 - **physics_queries.hpp/cpp** — `Raycast`, `RaycastAll`, the shape casts and the overlaps (see Queries); no Jolt
@@ -105,7 +103,7 @@ node's transform applied (so a multi-node `.glb` comes out assembled):
 ```
 
 - `mesh_path` is read only when `type` is `mesh`. Level JSON resolves it against the asset directory with
-  `assets::ResolveAsset` (`engine/assets/assets.hpp`, the same call `MeshPrimitive` uses), so a level can use the same
+  `assets::ResolveAsset` (`engine/assets/assets.hpp`, the same call the level's `mesh` key uses), so a level can use the same
   string for `mesh` and `collision_shape`. C++ and script authors pass a path in the form `ResolveAsset` produces; the
   collider does not resolve it again.
 - **Static bodies only.** A mesh on a dynamic or kinematic body logs an error and creates no body.
@@ -115,7 +113,7 @@ node's transform applied (so a multi-node `.glb` comes out assembled):
 - `CollisionShape.offset` and `rotation` are honored. `Transform.scale` on a mesh is **unsupported**.
 - The shape keeps the file's winding. A `CharacterVirtual` collides with back faces, but rigid bodies collide
   one-sided, so check that a converted asset faces into the room.
-- The CPU loader (`gltf_geometry.hpp`, built on cgltf) has no raylib dependency, so a headless server can build the
+- The CPU loader (`engine/platform/gltf_geometry.hpp`, built on cgltf) has no raylib dependency, so a headless server can build the
   same collision world.
 
 

@@ -36,10 +36,10 @@ Legend:
 | `PointLight` | color(Rgba), intensity, constant, linear, quadratic, range | ✅     |                                                                                      |
 | `DirectionalLight` | direction(vec3), color(Rgba), intensity, specular_strength, shininess, casts_shadows, shadow_ground_y, shadow_color(Rgba) | ✅     |                                                                                      |
 | `Material`         | color(Rgba), wireframe, cast_shadow, unlit, double_sided                                                                  | ✅     | Tested standalone; RenderWith relationship not compared                              |
-| `MeshPrimitive`    | path(string), handle(int)                                                                                                 | ✅     | handle skipped (runtime); path compared via direct property assignment               |
+| `UseMesh`          | path (target AssetPath)                                                                                                   | ✅     | pair to a mesh Asset, serialized as its AssetPath; script uses `SetMesh`             |
 | `Albedo`           | path (target AssetPath)                                                                                                   | ✅     | pair to a texture Asset, serialized as its AssetPath; standalone                     |
-| `SpriteAtlas`      | texture_path(string), image_width_px(int), image_height_px(int)                                                           | ✅     | Atlas entity carries SpriteAtlas, Albedo pair, Material, and ShaderMap               |
-| `ShaderMap`        | handle(int)                                                                                                               | 🚫     | Only meta field is runtime handle                                                    |
+| `SpriteAtlas`      | texture_path(string), image_width_px(int), image_height_px(int)                                                           | ✅     | Atlas entity carries SpriteAtlas, Albedo pair, Material, and UseShader pair          |
+| `UseShader`        | path (target AssetPath)                                                                                                   | ⏳     | pair to a shader Asset; not in the test scene yet (#220 replaces it with SurfaceShader) |
 | `DynamicMesh`      | handle(int)                                                                                                               | 🚫     | GPU-uploaded mesh; runtime handle only                                               |
 | `AmbientLight`     | color(Rgba), intensity                                                                                                    | 🔧     | **World singleton**, not per-entity — needs `SerializeSingletons()` helper           |
 | `Translucent`      | (tag)                                                                                                                     | 🚫     | Tag with no data (`"translucent": {}`); nothing to compare                           |
@@ -54,7 +54,7 @@ Legend:
 
 | Component              | Meta fields                                                 | Status | Notes                                                                    |
 |------------------------|-------------------------------------------------------------|--------|--------------------------------------------------------------------------|
-| `SkeletalAnimationSet` | path(string), handle(int)                                   | ✅     | handle skipped (runtime); path compared                                  |
+| `UseAnimationSet`      | path (target AssetPath)                                     | ✅     | pair to an animation-set Asset, serialized as its AssetPath              |
 | `AnimationPlayer`      | clip, clip_index, clip_duration, time, speed, loop, playing | ✅     | authored in all three paths; HeadlessPlatform never binds it             |
 | `SkeletalPose`         |                                                             | 🚫     | value struct passed to `Platform::DrawSkinnedMesh`, not a component      |
 

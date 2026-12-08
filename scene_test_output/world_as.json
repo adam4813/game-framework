@@ -20,8 +20,7 @@
           "speed": 1.5,
           "time": 0
         },
-        "SkeletalAnimationSet": {
-          "handle": -1,
+        "UseAnimationSet": {
           "path": "./models/character.glb"
         }
       },
@@ -457,8 +456,7 @@
     },
     "TestMesh": {
       "components": {
-        "MeshPrimitive": {
-          "handle": -1,
+        "UseMesh": {
           "path": "./models/cube.glb"
         }
       },

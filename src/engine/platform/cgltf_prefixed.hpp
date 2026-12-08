@@ -1,7 +1,7 @@
 #pragma once
 
 // The engine's own copy of cgltf, with every public function renamed. Include this instead of <cgltf.h>; exactly one
-// translation unit (physics/gltf_geometry.cpp) defines CGLTF_IMPLEMENTATION before including it.
+// translation unit (platform/gltf_geometry.cpp) defines CGLTF_IMPLEMENTATION before including it.
 //
 // cgltf is header-only and has no way to give its functions internal linkage. Raylib compiles its own copy, and in the
 // web build its symbols are external too (wasm-ld: duplicate symbol cgltf_parse). Prefixing every public function this

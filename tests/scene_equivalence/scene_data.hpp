@@ -798,12 +798,10 @@ void OnInit(Entity self) {
     sfx.path = "./audio/sfx/jump.wav";
 
     Entity mesh_ent = CreateNamedEntity("TestMesh");
-    MeshPrimitive@ mp = mesh_ent.AddMeshPrimitive();
-    mp.path = "./models/cube.glb";
+    SetMesh(mesh_ent, "./models/cube.glb");
 
     Entity anim_ent = CreateNamedEntity("TestAnimated");
-    SkeletalAnimationSet@ sas = anim_ent.AddSkeletalAnimationSet();
-    sas.path = "./models/character.glb";
+    SetAnimationSet(anim_ent, "./models/character.glb");
     AnimationPlayer@ ap = anim_ent.AddAnimationPlayer();
     ap.clip = "Walk";
     ap.speed = 1.5f;

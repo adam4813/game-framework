@@ -130,9 +130,6 @@ public:
 	void UnloadMesh(int) override {}
 	int LoadSkeletalAnimationSet(std::string_view) override { return -1; }
 	void UnloadSkeletalAnimationSet(int) override {}
-	[[nodiscard]] int SkeletalClipCount(int) const override { return 0; }
-	[[nodiscard]] std::string SkeletalClipName(int, int) const override { return {}; }
-	[[nodiscard]] float SkeletalClipDuration(int, int) const override { return 0.0F; }
 	void DrawSkinnedMesh(int, int, const SkeletalPose&, const glm::mat4&, const DrawMaterial&) override {}
 	void UnloadTexture(int) override {}
 	void SetTextureFilter(int, bool) override {}

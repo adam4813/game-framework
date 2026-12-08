@@ -37,12 +37,11 @@ struct CapsulePrimitive {
 	float height{1.0F};
 };
 
-// Model loaded from a file on disk. `handle` is filled lazily by the render system on first
-// draw (a value < 0 means "not loaded yet").
-struct MeshPrimitive {
-	std::string path;
-	int handle{-1};
-};
+// Asset Role (ADR 0012): `entity.add<UseMesh>(assets::LoadMesh(world, path))` draws the model file of a mesh Asset,
+// which holds the model's local bounds (assets::MeshBounds). Exclusive, inherited by prefab instances, and counted as
+// one user of the Asset. With an animation::UseAnimationSet pair too, the model draws skinned.
+// Level JSON: "mesh": {"path": "models/x.glb"}.
+struct UseMesh {};
 
 // Dynamically uploaded mesh (built from vertices, indices, colors at runtime).
 // `handle` is set by the platform when the mesh is uploaded (value < 0 means "not uploaded yet").
@@ -50,12 +49,11 @@ struct DynamicMesh {
 	int handle{-1};
 };
 
-// Per-entity shader override for DynamicMesh rendering. `stages` lists the shader source files
-// (resolved to the platform's shader directory); the render observer calls LoadShader on OnSet.
-struct ShaderMap {
-	std::vector<platform::ShaderStage> stages;
-	int handle{-1};
-};
+// Asset Role (ADR 0012): `material.add<UseShader>(assets::LoadShader(world, stages))` draws with a shader Asset's
+// stage files (assets::ShaderSource, relative to the platform's shader directory) in place of the backend's default.
+// Sits on a material entity (or an entity with an inline Material) like the texture roles: exclusive, inherited by
+// prefab instances, and reached through RenderWith. Level JSON: "shader": {"stages": [{"type", "path"}, ...]}.
+struct UseShader {};
 
 // Surface appearance shared by every primitive.
 struct Material {
@@ -95,6 +93,28 @@ struct TextureCache {
 	std::unordered_map<flecs::entity_t, Entry> entries;
 	uint64_t pass{0};
 };
+
+// Runtime singletons: the drawing side's copy of each mesh, animation-set and shader Asset, until the Renderer takes
+// them over. Each Frame, SyncMeshCache / SyncAnimationSetCache / SyncShaderCache load an Asset they haven't seen
+// through the platform, by its AssetPath (or ShaderSource), and free what belongs to Assets that are gone. The draw
+// systems only read them, to turn a UseMesh / UseAnimationSet / UseShader target into a platform handle.
+struct LoadedAssetCache {
+	struct Entry {
+		int handle{-1};   // -1 when the platform failed to load it
+		uint64_t seen{0}; // the sync pass that last found this Asset alive
+	};
+	std::unordered_map<flecs::entity_t, Entry> entries;
+	uint64_t pass{0};
+
+	// The platform handle loaded for `asset`, or -1 when it has none (no Asset, not synced yet, or a failed load).
+	[[nodiscard]] int HandleOf(const flecs::entity_t asset) const {
+		const auto it = entries.find(asset);
+		return it == entries.end() ? -1 : it->second.handle;
+	}
+};
+struct MeshCache : LoadedAssetCache {};
+struct AnimationSetCache : LoadedAssetCache {};
+struct ShaderCache : LoadedAssetCache {};
 
 // Ambient light singleton: a uniform base illumination applied to every lit surface so shadowed
 // faces never go fully black. Set one on the world.
@@ -139,7 +159,7 @@ struct PointLightOverflowLog {
 };
 
 // Relationship: links a renderable entity to a dedicated material entity that carries Material,
-// optionally an Albedo texture, and optionally ShaderMap. Registered with flecs::Exclusive so each entity
+// optionally an Albedo texture, and optionally a UseShader shader. Registered with flecs::Exclusive so each entity
 // can target at most one material at a time. Usage:
 //
 //   auto mat = world.entity("Material::MyObject")
@@ -148,13 +168,13 @@ struct PointLightOverflowLog {
 //   object.add<RenderWith>(mat);
 //
 // Render systems accept both this relationship pattern and the legacy inline-component pattern
-// (Material + optional Albedo + optional ShaderMap directly on the renderable entity), so
+// (Material + optional Albedo + optional UseShader directly on the renderable entity), so
 // particles and other entities that mutate their material per-frame can continue to use either.
 struct RenderWith {};
 
 // Sphere frustum cull for positioned entities (e.g. individual upright sprites): the entity isn't drawn when a
 // sphere of this radius around its WorldTransform position is outside the camera frustum.
-// On a static opaque MeshPrimitive it replaces the bounds the model is culled by otherwise; set it larger than the
+// On a static opaque UseMesh model it replaces the bounds the model is culled by otherwise; set it larger than the
 // model to keep an off-screen caster's shadow. Dynamic, skinned and translucent entities without this component are
 // never position-culled (e.g. the tilemap ring-buffer mesh and the streaming world-object layer).
 struct FrustumCullRadius {
@@ -206,7 +226,7 @@ struct CameraFollow {
 // Tag: draw this entity translucent. It skips the opaque passes and draws after all opaque geometry,
 // alpha-blended by its Material color's alpha, with depth test on and depth write off. Translucent
 // entities are sorted back to front by their distance from the camera, so overlapping ones composite
-// correctly per object. Works on every shape: the primitives, MeshPrimitive models (skinned too) and
+// correctly per object. Works on every shape: the primitives, UseMesh models (skinned too) and
 // DynamicMesh. Limits: the sort is per object, not per triangle, so two intersecting translucent
 // objects (or one concave model seen through itself) can blend in the wrong order where they overlap.
 // Level JSON key: "translucent" (value ignored).
@@ -214,7 +234,7 @@ struct Translucent {};
 
 // A sprite atlas (texture sheet with uniform or irregular tile layout).
 // Carries the atlas image path and its pixel dimensions. Entities that ARE a sprite atlas also
-// carry an Albedo texture, Material, and ShaderMap directly — the atlas entity is the material entity.
+// carry an Albedo texture, Material, and UseShader directly — the atlas entity is the material entity.
 //
 // JSON level loader key: "sprite_atlas" (registered by the module that uses it, e.g. tilemap).
 struct SpriteAtlas {
@@ -224,7 +244,7 @@ struct SpriteAtlas {
 };
 
 // Relationship: `consumer.add<UseSpriteAtlas>(atlas_entity)` pairs a consumer with a sprite-atlas
-// entity. The atlas entity carries SpriteAtlas + Albedo + Material + ShaderMap; an observer
+// entity. The atlas entity carries SpriteAtlas + Albedo + Material + UseShader; an observer
 // wires consumer.add<RenderWith>(atlas_entity) so the render system uses it as the material source.
 // Not exclusive — multiple tilemaps/sprites can share one atlas.
 // JSON: "refs": { "use_sprite_atlas": "AtlasEntityName" }

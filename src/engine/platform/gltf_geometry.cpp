@@ -8,7 +8,7 @@
 #define CGLTF_IMPLEMENTATION
 #include "engine/platform/cgltf_prefixed.hpp"
 
-namespace engine::physics {
+namespace engine::platform {
 
 namespace {
 
@@ -76,4 +76,4 @@ GltfGeometry LoadGltfGeometry(const std::string& path) {
 	return geometry;
 }
 
-} // namespace engine::physics
+} // namespace engine::platform

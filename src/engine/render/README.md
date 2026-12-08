@@ -10,7 +10,7 @@ render systems resolve the world matrix and material, then issue draw calls thro
 Each renderable entity links to a named **material entity** via the `(RenderWith, mat_entity)` relationship. The
 material entity carries all surface data: `Material` (colour, wireframe, cast-shadow, unlit and double-sided flags; wireframe is desktop-only,
 since WebGL has no polygon wire mode), optionally an `Albedo` pair
-to a texture Asset (diffuse texture), and optionally `ShaderMap` (custom GLSL shader stages). This mirrors AAA engine conventions where
+to a texture Asset (diffuse texture), and optionally a `UseShader` pair to a shader Asset (custom GLSL shader stages). This mirrors AAA engine conventions where
 materials own their texture references and multiple objects can share the same material entity.
 
 Materials can be authored declaratively in JSON levels as nested children with a `"link": "render_with"`:
@@ -57,7 +57,7 @@ materials.
 
 ### ScriptTraversal — transparent script access
 
-`Material` and `ShaderMap` are tagged with `(ScriptTraversal, RenderWith)` on their component entities.
+`Material` is tagged with `(ScriptTraversal, RenderWith)` on its component entity.
 This tells the scripting backend to navigate through `RenderWith` when `GetMaterial()` etc. are
 called from a script and the component is not found directly on the host entity — allowing scripts to work without any
 code changes regardless of where the material data lives. The albedo is a pair, not a component, so scripts reach it
@@ -136,12 +136,19 @@ the web (see "Shaders" below).
 - **Loaded models** — a `mesh` entity queues one `RenderCommand` holding its model handle, and `Render3DFlush` draws
   all copies of a model that share a texture and material flags in one instanced draw per sub-mesh (plus one for
   shadows). Tint is per instance, so differently colored copies still batch. Sub-meshes keep their authored texture,
-  color, vertex colors and double-sided flag. Models with a `ShaderMap` or `wireframe` draw directly, one call per
+  color, vertex colors and double-sided flag. Models with a `UseShader` shader or `wireframe` draw directly, one call per
   sub-mesh, before the batch.
 - **Model culling** — a static opaque model outside the camera frustum isn't drawn, and neither is its shadow (the
   primitives' rule). `Platform::MeshBounds` gives its bounding sphere, computed at load; an entity's own
   `FrustumCullRadius` replaces it, so a large one keeps an off-screen caster's shadow.
-- **Skinned models** — a `mesh` entity that also has a `skeletal_animation_set` is drawn by `RenderSkinnedMeshes`
+- **Models are Assets** — `"mesh": {"path": ...}` points the entity's `UseMesh` Asset Role at the mesh Asset for that
+  file (`assets::LoadMesh`, ADR 0012), which holds the model's local bounds (`MeshBounds`) read on the CPU, so a
+  headless world knows them. Every entity naming the path shares the Asset, which is destroyed with its last user, and
+  a prefab's pair is inherited by its instances. Until the Renderer exists, `SyncMeshCache` (PreStore) loads each mesh
+  Asset's model through `Platform::LoadMesh` by its path once and unloads it when the Asset is gone (`MeshCache`);
+  `SyncAnimationSetCache` and `SyncShaderCache` do the same for animation-set and shader Assets.
+- **Skinned models** — a `mesh` entity that also has a `skeletal_animation_set` (`UseAnimationSet`) is drawn by
+  `RenderSkinnedMeshes`
   (and skipped by `RenderMeshes`) through `Platform::DrawSkinnedMesh`, at its `AnimationPlayer`'s clip and time (clip 0
   at time 0 without a player). See `src/engine/animation/README.md`.
 - **Shadows** — cheap **planar projected shadows** flattened onto `DirectionalLight.shadow_ground_y`. No render targets,
@@ -162,7 +169,8 @@ the web (see "Shaders" below).
   `Albedo`, `NormalMap`, `OrmMap` and `EmissiveMap`: exclusive pairs, so `e.add<Albedo>(other)` swaps the texture.
   Each pair counts as one user of its texture, which is destroyed with its last user. A prefab's pairs are inherited by
   its instances, and a renderable reaches its material entity's through `RenderWith`. Only `Albedo` is drawn today.
-  `ShaderMap { stages, handle }` loads a custom GLSL shader.
+  `UseShader` points a material at a shader Asset (`assets::LoadShader(world, stages)`; level JSON
+  `"shader": {"stages": [...]}`), one per stage list, compiled by `SyncShaderCache`.
 - **Texture upload** — until the Renderer exists, the `SyncTextureCache` system (PreStore) is the drawing side's GPU
   copy (`TextureCache`): it uploads an image Asset it hasn't seen, rewrites one whose `ImageData::version` moved
   (afresh when the size changed), and frees the GPU texture of an Asset that is gone. A file texture uploads mipmapped
@@ -231,7 +239,7 @@ and precision lines, so the file has neither, and expands `#include "file"` line
 decimal point. `#ifdef GL_ES` separates them where it must. A file that starts with its own `#version` is compiled as it
 is.
 
-A custom `ShaderMap` shader opts in to the scene lighting by including `lighting.glsl` and calling
+A custom `UseShader` shader opts in to the scene lighting by including `lighting.glsl` and calling
 `SceneLighting(worldPosition, normal)`; the backend feeds its uniforms. `lit.vs` supplies `fragPosition` and
 `fragNormal`:
 
@@ -268,7 +276,7 @@ slopes through the floor (`games/sandbox/src/game/cube_scene.cpp`).
 ## Translucent pass
 
 Add the `Translucent` tag (`"translucent": {}` in level JSON) to draw an entity see-through, by the alpha of its
-`Material.color`. It works on every shape: cube, sphere, quad, capsule, `MeshPrimitive` models (skinned ones too) and
+`Material.color`. It works on every shape: cube, sphere, quad, capsule, `UseMesh` models (skinned ones too) and
 `DynamicMesh`. Use it for placement previews (a translucent copy of a model), glass, ghosts and force fields.
 
 ```json
@@ -310,7 +318,8 @@ A `DynamicMesh`'s vertex alpha is plain opacity in every engine shader.
 ## Structure
 
 - **render_components.hpp** — plain-data components: shape primitives, `Material`, the texture Asset Roles (`Albedo`,
-  `NormalMap`, `OrmMap`, `EmissiveMap`), the `TextureCache` singleton, `ShaderMap`,
+  `NormalMap`, `OrmMap`, `EmissiveMap`), the `UseMesh` and `UseShader` Asset Roles, the `TextureCache`, `MeshCache`,
+  `AnimationSetCache` and `ShaderCache` singletons,
   `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`AmbientLight`, `DirectionalLight`, `PointLight`),
   `Camera`, and the `Translucent` tag.
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
@@ -344,7 +353,7 @@ those fields. It registers:
 An empty `path` means "a handle you own": `OnSet` keeps the given `handle` and acquires nothing, and `OnRemove`
 releases nothing. Replacing a path-loaded component with an owned handle is remove, then set.
 
-Used for `MeshPrimitive`, `SoundEffect`, `Music` and `SkeletalAnimationSet`. Textures are Assets instead (above).
+Used for `SoundEffect` and `Music`. Textures, meshes, animation sets and shaders are Assets instead (above).
 
 ## Adding a renderable to an entity
 
@@ -357,7 +366,7 @@ e.set<engine::render::CubePrimitive>({.size = {1.0F, 1.0F, 1.0F}});
 // e.set<engine::render::SpherePrimitive>({.radius = 0.5F});
 // e.set<engine::render::QuadPrimitive>({.size = {2.0F, 2.0F}});
 // e.set<engine::render::CapsulePrimitive>({.radius = 0.5F, .height = 1.0F});
-// e.set<engine::render::MeshPrimitive>({.path = dataDir + "/models/ball.obj"});
+// e.add<engine::render::UseMesh>(engine::assets::LoadMesh(world, dataDir + "/models/ball.glb"));
 
 // Create a material entity (child of scene root for auto-cleanup)
 auto mat = world.entity("Material::MyObject")
@@ -366,7 +375,7 @@ auto mat = world.entity("Material::MyObject")
 
 // Optional: diffuse texture and/or custom shader on the material entity
 engine::assets::UseTexture<engine::render::Albedo>(mat, dataDir + "/textures/checker.png");
-// mat.set<engine::render::ShaderMap>({.stages = {{.type="vertex", .path="custom.vs"}, ...}});
+// mat.add<engine::render::UseShader>(engine::assets::LoadShader(world, {{.type="vertex", .path="custom.vs"}}));
 
 // Link the renderable to its material
 e.add<engine::render::RenderWith>(mat);
