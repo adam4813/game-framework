@@ -21,16 +21,10 @@ AudioModule::AudioModule(const flecs::world& world) {
 	assets::RegisterAssetRole<UseMusic>(world);
 	world.component<SoundHandle>().member<int>("handle");
 	world.component<MusicHandle>().member<int>("handle");
-	world.component<SoundEffect>()
-		.member<bool>("playing")
-		.member<float>("min_gap")
-		.member<float>("pitch_spread");
+	world.component<SoundEffect>().member<bool>("playing").member<float>("min_gap").member<float>("pitch_spread");
 	world.component<AudioPlayState>();
 	world.set<AudioPlayState>({});
-	world.component<Music>()
-		.member<bool>("loop")
-		.member<float>("volume")
-		.member<bool>("playing");
+	world.component<Music>().member<bool>("loop").member<float>("volume").member<bool>("playing");
 	world.component<AudioMix>().member<float>("music_gain").member<float>("effects_gain");
 	world.set<AudioMix>({});
 
@@ -38,12 +32,20 @@ AudioModule::AudioModule(const flecs::world& world) {
 	scripting::RegisterComponentForScripts(world, world.component<SoundEffect>());
 	scripting::RegisterComponentForScripts(world, world.component<Music>());
 	scripting::RegisterComponentMethodForScripts<&SoundEffect::Fire>(world, "Fire");
-	scripting::RegisterAssetRoleForScripts<UseSound>(world, "Sound", [](const flecs::entity e, const std::string& path) {
-		assets::Use<UseSound>(e, assets::LoadSound(e.world(), path));
-	});
-	scripting::RegisterAssetRoleForScripts<UseMusic>(world, "Music", [](const flecs::entity e, const std::string& path) {
-		assets::Use<UseMusic>(e, assets::LoadMusic(e.world(), path));
-	});
+	scripting::RegisterAssetRoleForScripts<UseSound>(
+		world,
+		"Sound",
+		[](const flecs::entity e, const std::string& path) {
+			assets::Use<UseSound>(e, assets::LoadSound(e.world(), path));
+		}
+	);
+	scripting::RegisterAssetRoleForScripts<UseMusic>(
+		world,
+		"Music",
+		[](const flecs::entity e, const std::string& path) {
+			assets::Use<UseMusic>(e, assets::LoadMusic(e.world(), path));
+		}
+	);
 
 	// === Level loader ===
 	level::RegisterComponentLoader(world, "sound_effect", [](const flecs::entity e, const nlohmann::json& j) {
@@ -100,13 +102,15 @@ AudioModule::AudioModule(const flecs::world& world) {
 		});
 	// A Music component taken away stops its track, so no stream is left playing unfed. The track itself goes with
 	// the last (UseMusic, track) pair.
-	world.observer<const Music>("StopRemovedMusic").event(flecs::OnRemove).each([](const flecs::entity e, const Music&) {
-		const flecs::entity track = e.target<UseMusic>();
-		const auto* loaded = track.is_valid() ? track.try_get<MusicHandle>() : nullptr;
-		if (loaded != nullptr && loaded->handle >= 0 && !ecs_is_fini(ecs_get_world(e.world().c_ptr()))) {
-			e.world().get<platform::PlatformRef>().ptr->StopMusic(loaded->handle);
-		}
-	});
+	world.observer<const Music>("StopRemovedMusic")
+		.event(flecs::OnRemove)
+		.each([](const flecs::entity e, const Music&) {
+			const flecs::entity track = e.target<UseMusic>();
+			const auto* loaded = track.is_valid() ? track.try_get<MusicHandle>() : nullptr;
+			if (loaded != nullptr && loaded->handle >= 0 && !ecs_is_fini(ecs_get_world(e.world().c_ptr()))) {
+				e.world().get<platform::PlatformRef>().ptr->StopMusic(loaded->handle);
+			}
+		});
 
 	// === SYSTEM: SoundEffectPlayback ===
 	world.system<SoundEffect>("SoundEffectPlayback")
@@ -114,7 +118,11 @@ AudioModule::AudioModule(const flecs::world& world) {
 		.each([](const flecs::iter& it, const size_t i, SoundEffect& sfx) {
 			if (!sfx.playing) return;
 			sfx.playing = false;
-			PlaySound(it.world(), SoundHandleOf(it.entity(i)), {.min_gap = sfx.min_gap, .pitch_spread = sfx.pitch_spread});
+			PlaySound(
+				it.world(),
+				SoundHandleOf(it.entity(i)),
+				{.min_gap = sfx.min_gap, .pitch_spread = sfx.pitch_spread}
+			);
 		});
 
 	// === SYSTEM: MusicPlayback ===
@@ -171,7 +179,9 @@ AudioModule::AudioModule(const flecs::world& world) {
 		}
 	);
 
-	ecs::Log(world).info("[AudioModule] Registered audio components, Asset Roles, handle observers, and script globals");
+	ecs::Log(world).info(
+		"[AudioModule] Registered audio components, Asset Roles, handle observers, and script globals"
+	);
 }
 
 } // namespace engine::audio
