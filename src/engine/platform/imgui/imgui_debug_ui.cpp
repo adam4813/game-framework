@@ -75,6 +75,13 @@ void ImGuiDebugUi::EndPanel() {
 	}
 }
 
+void ImGuiDebugUi::SetNextPanelRect(const core::Rect rect) {
+	if (frameActive_) {
+		ImGui::SetNextWindowPos({rect.x, rect.y}, ImGuiCond_FirstUseEver);
+		ImGui::SetNextWindowSize({rect.w, rect.h}, ImGuiCond_FirstUseEver);
+	}
+}
+
 bool ImGuiDebugUi::CollapsingHeader(const std::string_view label) {
 	return frameActive_ && ImGui::CollapsingHeader(NulTerminated(label).c_str());
 }

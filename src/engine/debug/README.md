@@ -46,7 +46,8 @@ world.system("FaultDebugPanel").kind(flecs::OnUpdate).run([](const flecs::iter& 
 
 Besides text, buttons, checkboxes, sliders and input fields, `DebugUi` has tree nodes (`TreeNode` / `TreePop`),
 tables (`BeginTable`, `TableSetupColumn`, `TableHeadersRow`, `TableNextRow`, `TableNextColumn`, `TableSorting`,
-`EndTable`) and a line graph over a float array (`PlotLines`). Unlike `EndPanel`, `TreePop` and `EndTable` are called
+`EndTable`) and a line graph over a float array (`PlotLines`). `SetNextPanelRect`, called just before `BeginPanel`,
+places a panel the first time it opens; afterwards the user's move or resize wins. Unlike `EndPanel`, `TreePop` and `EndTable` are called
 only when their opener returned true.
 
 While hidden or compiled out, `BeginPanel` returns false and every widget is a no-op, so panels need

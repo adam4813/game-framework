@@ -49,6 +49,9 @@ public:
 	// call EndPanel.
 	virtual bool BeginPanel(std::string_view) { return false; }
 	virtual void EndPanel() {}
+	// Where the next BeginPanel opens the first time it is shown, in pixels; afterwards the user's move or resize
+	// wins. Call just before BeginPanel.
+	virtual void SetNextPanelRect(core::Rect) {}
 	// Collapsible section inside a panel. Returns true when expanded.
 	virtual bool CollapsingHeader(std::string_view) { return false; }
 

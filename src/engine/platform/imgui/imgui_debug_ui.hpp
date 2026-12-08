@@ -33,6 +33,7 @@ public:
 
 	bool BeginPanel(std::string_view title) override;
 	void EndPanel() override;
+	void SetNextPanelRect(core::Rect rect) override;
 	bool CollapsingHeader(std::string_view label) override;
 
 	void Text(std::string_view text) override;

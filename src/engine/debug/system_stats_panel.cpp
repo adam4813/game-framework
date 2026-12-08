@@ -24,6 +24,8 @@ using profiling::Severity;
 using profiling::SystemStats;
 using profiling::SystemTiming;
 
+// Opens below the Engine panel (ImGui's default spot, 60,60), tall enough for the systems table.
+constexpr core::Rect kPanelRect{.x = 20.0f, .y = 130.0f, .w = 560.0f, .h = 560.0f};
 constexpr float kWorldGraphHeight = 28.0f;
 constexpr float kSparklineHeight = 14.0f;
 constexpr float kValueColumnWidth = 70.0f;
@@ -233,6 +235,7 @@ void RegisterSystemStatsPanel(const flecs::world& world) {
 			return;
 		}
 		DebugUi& ui = world.get<platform::PlatformRef>().ptr->GetDebugUi();
+		ui.SetNextPanelRect(kPanelRect);
 		if (ui.BeginPanel("System Stats")) {
 			auto& stats = world.get_mut<SystemStats>();
 			stats.viewed = true;
