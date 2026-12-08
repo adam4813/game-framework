@@ -173,6 +173,14 @@ void MarkFrame() {
 #endif
 }
 
+bool IsTracing() {
+#ifdef TRACY_ENABLE
+	return true;
+#else
+	return false;
+#endif
+}
+
 bool IsModuleEnabled([[maybe_unused]] const std::string_view module_key) {
 #ifdef TRACY_ENABLE
 	return !g_disabled_modules.contains(std::string(module_key));

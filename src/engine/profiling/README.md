@@ -20,6 +20,7 @@ Two emission paths exist:
 | `profiling_trace.hpp/.cpp`  | Consumer API: `Zone`, `Plot`, `MarkFrame`, module filter. Hides the backend. |
 | `profiling_components.hpp`  | `PlotEntry`, `ProfileStats` component, `ProfilerConfig` singleton.           |
 | `profiling_module.hpp/.cpp` | `ProfilerModule`, the flush phase/systems, and `RegisterStatsEmitter`.       |
+| `system_stats.hpp/.cpp`     | `SystemStats` / `StatsTelemetry` singletons and the `SystemStatsSample` system. |
 | `profiling.hpp`             | Public umbrella header.                                                      |
 
 ## Consumer API (`profiling_trace.hpp`)
@@ -68,6 +69,26 @@ before the (readonly) flush runs.
 world.set<engine::profiling::ProfilerConfig>({.file_enabled = true, .file_path = "profiler.jsonl"});
 ```
 
+### `SystemStats` (Singleton)
+
+Per-system and world timing, written every `refresh_frames` (5) frames by `SystemStatsSample`. Each system keeps a
+rolling window of `average_window` (10) per-frame ms samples, their average, a `Severity` (steady, variable, spiking),
+and its matched entity and table counts; the world keeps frame / system / merge / emit ms and observer runs, each with
+`world_history` (120) samples for a graph. A system's first sample is zero, and so is the world's: the first sample
+only seeds the running totals. The debug UI's System Stats panel draws it (`src/engine/debug/README.md`).
+
+The sampler runs only while something reads the result: the panel is open (it sets `viewed` each frame it draws),
+`StatsTelemetry` is recording, Tracy is built in (`IsTracing()`), or `ProfilerConfig` writes a file. Each sample also
+plots `<system>.ms` and `<system>.ent` under the system's module (flecs' own modules skipped while
+`hide_flecs_internals`).
+
+### `StatsTelemetry` (Singleton)
+
+JSON-lines recorder for `tools/stats-viewer.html`. While `enabled`, each sample appends one line per system to `path`
+(`stats-telemetry.jsonl`): `{"frame","t","system","ms","entities","tables"}`. Start it with
+`SetTelemetryRecording(telemetry, true)` (the panel's checkbox does); `ENABLE_PROFILE_LOGGING=ON` starts it at
+frame 1. It needs no debug UI.
+
 ## Emitting per-frame stats — `RegisterStatsEmitter`
 
 Registers a `PostFrame` system that owns a dedicated `ProfileStats` entity and invokes your callback
@@ -86,6 +107,7 @@ profiling::RegisterStatsEmitter(world, "RenderStatsPlot",
 | System / Observer   | Phase                | Role                                                                 |
 |---------------------|----------------------|----------------------------------------------------------------------|
 | `WorldStatsEmit`    | `PostFrame`          | Pushes `world.entities` / `world.tables`, `world.observers_ran` and the per-frame `world.frame_ms` / `system_ms` / `merge_ms` / `emit_ms` (via RegisterStatsEmitter). |
+| `SystemStatsSample` | `PostFrame`          | Samples per-system and world timing into `SystemStats`; writes telemetry and per-system plots. |
 | `<name>` emitters   | `PostFrame`          | One per `RegisterStatsEmitter` call (render, pathfinding, …).        |
 | `ProfilerFlush`     | `ProfilerFlushPhase` | Drains every `ProfileStats`: emits to backend + file, clears.        |
 | `ProfilerConfigSet` | Observer (`OnSet`)   | Opens the output file when `ProfilerConfig` is set.                  |

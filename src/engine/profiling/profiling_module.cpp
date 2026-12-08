@@ -11,6 +11,7 @@
 #include "engine/spatial/spatial.hpp"
 #include "profiling_components.hpp"
 #include "profiling_trace.hpp"
+#include "system_stats.hpp"
 
 namespace engine::profiling {
 
@@ -74,7 +75,10 @@ ProfilerModule::ProfilerModule(const flecs::world& world) {
 		}
 	);
 
-	// (4) Flush: ProfileStats must be in the template so it appears as a parameter in .each().
+	// (4) Per-system timing for the stats panel, the JSONL telemetry and the per-system plots.
+	RegisterSystemStatsSampler(world);
+
+	// (5) Flush: ProfileStats must be in the template so it appears as a parameter in .each().
 	// Iterates every entity with ProfileStats, routes each entry to the backend via profiling::Plot
 	// (which hides Tracy + the module filter) and/or the config file, then clears the list.
 	// ProfilerConfig is read-only (try_get) since the world is readonly during iteration; the file is
@@ -115,7 +119,7 @@ ProfilerModule::ProfilerModule(const flecs::world& world) {
 				stats.entries.clear();
 			});
 
-	// (5) Open the output file when ProfilerConfig is set — avoids lazy init inside the readonly flush.
+	// (6) Open the output file when ProfilerConfig is set — avoids lazy init inside the readonly flush.
 	world.observer<ProfilerConfig>("ProfilerConfigSet").event(flecs::OnSet).each([](ProfilerConfig& cfg) {
 		if (cfg.file_enabled && (!cfg.file || !cfg.file->is_open())) {
 			cfg.file = std::make_shared<std::ofstream>(cfg.file_path, std::ios::app);

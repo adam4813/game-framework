@@ -10,6 +10,7 @@ namespace engine::profiling {
 
 // Registers the ProfilerFlushPhase (after PostFrame) and the following systems:
 //   - WorldStatsEmit  (PostFrame)          — entity/table counts → ProfileStats
+//   - SystemStatsSample (PostFrame)        — per-system timing → SystemStats, telemetry, ProfileStats
 //   - ProfilerFlush   (ProfilerFlushPhase) — emit all ProfileStats entries to Tracy/file, then clear
 //
 // Any module that wants to participate either:

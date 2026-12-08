@@ -90,6 +90,10 @@ void InstallFlecsSystemZones();
 // Mark the end of a frame on the profiler timeline. Call once per rendered frame.
 void MarkFrame();
 
+// True when the build sends plots and zones to a profiler (Tracy). Lets a producer skip gathering plots that
+// nothing would receive.
+[[nodiscard]] bool IsTracing();
+
 // True when `module_key` is not disabled in the profiling filter. Lets a producer skip expensive
 // stat gathering entirely when its module is filtered out. Always true in non-profiled builds.
 [[nodiscard]] bool IsModuleEnabled(std::string_view module_key);
