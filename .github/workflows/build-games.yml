@@ -7,11 +7,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# trunk/** branches are long-lived integration trunks: a series of stacked PRs lands there, then merges to main.
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'trunk/**' ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, 'trunk/**' ]
   workflow_dispatch:
 
 env:
