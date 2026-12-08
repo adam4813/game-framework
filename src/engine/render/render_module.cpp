@@ -748,7 +748,9 @@ RenderModule::RenderModule(const flecs::world& world) {
 		},
 		[material_of](const scripting::ScriptCallContext& ctx, const flecs::world&) {
 			const flecs::entity material = material_of(ctx);
-			if (material.is_valid()) assets::UseTexture<Albedo>(material, ctx.GetArgString(1));
+			if (material.is_valid()) {
+				assets::UseTexture<Albedo>(material, ctx.GetArgString(1));
+			}
 		}
 	);
 
@@ -899,7 +901,9 @@ RenderModule::RenderModule(const flecs::world& world) {
 						platform.UpdateTexture(cached.handle, image.rgba);
 						continue;
 					}
-					if (cached.handle >= 0) platform.UnloadTexture(cached.handle);
+					if (cached.handle >= 0) {
+						platform.UnloadTexture(cached.handle);
+					}
 					cached.handle = -1;
 					if (image.rgba.empty()) continue; // a file that failed to load: drawn untextured
 					cached.width = image.width;
@@ -913,7 +917,9 @@ RenderModule::RenderModule(const flecs::world& world) {
 			}
 			std::erase_if(cache.entries, [&platform, pass](const auto& entry) {
 				if (entry.second.seen == pass) return false;
-				if (entry.second.handle >= 0) platform.UnloadTexture(entry.second.handle);
+				if (entry.second.handle >= 0) {
+					platform.UnloadTexture(entry.second.handle);
+				}
 				return true;
 			});
 		});

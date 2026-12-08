@@ -143,7 +143,7 @@ ui::BindToBlackboard(ui::CreateProgressBar(world, {x, y + 30, 200, 18}), state, 
 
 | Field     | Meaning                                                                                                   |
 |-----------|-----------------------------------------------------------------------------------------------------------|
-| `texture` | Handle from `assets::LoadTexture` (deduped by path, so sharing one is cheap). `-1` draws nothing.        |
+| `texture` | Handle from `Platform::LoadTexture` (deduped by path, so sharing one is cheap). `-1` draws nothing.      |
 | `fit`     | `Stretch` (fill, distorting), `Fit` (uniform scale, letterboxed), `Fill` (uniform scale, cropped), `Tile` (1:1 texel-to-pixel repeat, what `Panel.texture`/`Button.texture` do). Default `Stretch`. |
 | `source`  | Texel sub-rectangle, for an atlas cell. A zero width or height means the whole texture. `Fit` and `Fill` use its aspect ratio. |
 | `tint`    | Multiplies the texels; white (the default) leaves them unchanged.                                         |

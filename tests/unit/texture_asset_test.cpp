@@ -100,6 +100,23 @@ TEST(TextureAsset, ARoleHoldsOneTextureAndSwappingItReleasesTheOld) {
 	EXPECT_FALSE(first.is_alive());
 }
 
+// One entity lets go of a texture as another takes it up in the same deferred batch (a scene swapping one user of a
+// path for another inside a system): the texture must survive for the new user.
+TEST(TextureAsset, ATextureReleasedAndTakenUpInOneDeferredBatchSurvives) {
+	const TextureWorld w;
+	const auto old_user = w.World().entity();
+	engine::assets::UseTexture<Albedo>(old_user, w.path);
+	const auto new_user = w.World().entity();
+
+	w.World().defer_begin();
+	old_user.destruct();
+	engine::assets::UseTexture<Albedo>(new_user, w.path);
+	w.World().defer_end();
+
+	ASSERT_TRUE(new_user.has<Albedo>(flecs::Wildcard));
+	EXPECT_EQ(new_user.target<Albedo>().get<AssetPath>().path, w.path);
+}
+
 TEST(TextureAsset, DeletingTheTextureRemovesThePair) {
 	const TextureWorld w;
 	const auto a = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));

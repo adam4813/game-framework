@@ -39,6 +39,10 @@ struct AssetUsers {
 	int count{0};
 };
 
+// Tag: a path Asset's user count dropped to zero. Its OnAdd observer destroys the Asset if the count is still zero
+// when the tag lands, so a user that takes the Asset up again in the same deferred batch keeps it.
+struct AssetUnused {};
+
 // An image Asset's pixels on the CPU: RGBA8, row by row from the top, width * height * 4 bytes. Empty (0 x 0) when
 // its file failed to load. Writing the pixels and bumping `version` is how a runtime image changes; the drawing side
 // uploads a version it hasn't seen.

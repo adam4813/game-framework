@@ -46,6 +46,7 @@ AssetModule::AssetModule(const flecs::world& world) {
 	world.component<AssetRole>();
 	world.component<AssetPath>().member<std::string>("path");
 	world.component<AssetUsers>().member<int>("count");
+	world.component<AssetUnused>();
 	// The pixels stay out of reflection: the Explorer and REST API would otherwise list every byte.
 	world.component<ImageData>()
 		.member("width", &ImageData::width)
@@ -61,14 +62,27 @@ AssetModule::AssetModule(const flecs::world& world) {
 	// A destroyed path Asset leaves the path map, so the next LoadTexture of its path makes a new one.
 	world.observer<const AssetPath>("ForgetAssetPath")
 		.event(flecs::OnRemove)
-		.each([](const flecs::entity asset, const AssetPath&) {
+		.each([](const flecs::entity asset, const AssetPath& path) {
 			if (!ecs::HasSingleton<AssetRegistry>(asset.world())) {
 				return;
 			}
-			std::erase_if(asset.world().get_mut<AssetRegistry>().entities, [asset](const auto& entry) {
-				return entry.second == asset.id();
-			});
+			auto& entities = asset.world().get_mut<AssetRegistry>().entities;
+			if (const auto it = entities.find(MakeKey(AssetType::Texture, path.path));
+				it != entities.end() && it->second == asset.id()) {
+				entities.erase(it);
+			}
 		});
+
+	// The destroy half of ReleaseAssetUser. Deferred like the command that added the tag, so it sees every pair
+	// added in the same batch: an Asset taken up again keeps living.
+	world.observer<>("DestroyUnusedAsset").with<AssetUnused>().event(flecs::OnAdd).each([](const flecs::entity asset) {
+		const auto* users = asset.try_get<AssetUsers>();
+		if (users != nullptr && users->count > 0) {
+			asset.remove<AssetUnused>();
+			return;
+		}
+		asset.destruct();
+	});
 	ecs::Log(world).info("[AssetModule] Registered asset registry");
 }
 
@@ -123,7 +137,7 @@ void ReleaseAssetUser(const flecs::world& world, const flecs::entity_t asset) {
 		return;
 	}
 	if (entity.has<AssetPath>()) {
-		entity.destruct();
+		entity.add<AssetUnused>(); // DestroyUnusedAsset destroys it unless a user returns first
 	}
 }
 
@@ -132,6 +146,10 @@ void ReleaseAssetUser(const flecs::world& world, const flecs::entity_t asset) {
 // Acquires of that key return -1 without retrying. Returns the platform handle.
 int Acquire(const flecs::world& world, const AssetType type, const std::string_view path) {
 	if (path.empty() || !ecs::HasSingleton<AssetRegistry>(world)) {
+		return -1;
+	}
+	if (type == AssetType::Texture) {
+		ecs::Log(world).error("[AssetModule] Textures are Assets: LoadTexture('{}'), not Acquire", path);
 		return -1;
 	}
 	auto& registry = world.get_mut<AssetRegistry>();

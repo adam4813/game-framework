@@ -36,7 +36,9 @@ const flecs::entity runtime = engine::assets::CreateImage(world, 8, 8, std::move
   the render module's `Albedo`, `NormalMap`, `OrmMap` and `EmissiveMap`. Prefab instances inherit them, and a
   renderable reaches its material entity's through `RenderWith`.
 - **Refcount.** Every role's pairs run the same two callbacks (`CountAssetUser` / `ReleaseAssetUser`), which keep
-  `AssetUsers::count`. A path Asset is destroyed when its count drops to zero; an inherited pair adds no user. Deleting
+  `AssetUsers::count`. A path Asset is destroyed when its count drops to zero; an inherited pair adds no user. Zero
+  adds the `AssetUnused` tag, whose observer destroys the Asset only if the count is still zero when the tag lands,
+  so a user that takes the path up in the same deferred batch keeps it. Deleting
   an Asset removes the pairs pointing at it (Flecs' default `OnDeleteTarget: Remove`). An Asset no pair ever targets
   stays until the world ends.
 - **A missing file** still gets its Asset, with no pixels (0 x 0), and logs once: the path resolves to one entity and
@@ -44,7 +46,9 @@ const flecs::entity runtime = engine::assets::CreateImage(world, 8, 8, std::move
 - **Runtime images** (`CreateImage`) have no `AssetPath` and no refcount: their maker destroys them. Change one by
   writing `ImageData::rgba` and bumping `version`.
 - **The drawing side** (the render module's `SyncTextureCache`, until the Renderer exists) uploads each image Asset,
-  rewrites one whose `version` moved, and frees the GPU texture of an Asset that is gone.
+  rewrites one whose `version` moved, and frees the GPU texture of an Asset that is gone. Until the image carries its
+  sampler as data (#216, ADR 0012's filter and wrap), a file image uploads mipmapped and bilinear and a runtime image
+  nearest.
 
 ## Int-handle assets
 
@@ -73,6 +77,7 @@ engine::assets::Release(world, engine::assets::AssetType::Sound, path);
 ## Registered observers
 
 - `ForgetAssetPath` (`OnRemove` of `AssetPath`) — drops a destroyed path Asset from the path map.
+- `DestroyUnusedAsset` (`OnAdd` of `AssetUnused`) — destroys a path Asset still unused when the tag lands.
 - `Count<Role>Users` / `Release<Role>Users` (`OnAdd` / `OnRemove` of `(Role, *)`) — one pair per Asset Role, made by
   `RegisterAssetRole`.
 
