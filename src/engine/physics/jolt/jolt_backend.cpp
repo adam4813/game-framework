@@ -12,7 +12,7 @@
 
 #include <spdlog/spdlog.h>
 
-#include "engine/platform/gltf_geometry.hpp"
+#include "engine/platform/platform.hpp"
 
 // Jolt Physics includes. Order matters!
 // clang-format off

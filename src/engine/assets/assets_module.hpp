@@ -39,9 +39,6 @@ public:
 // `user.add<animation::UseAnimationSet>(LoadAnimationSet(world, path))`.
 [[nodiscard]] flecs::entity LoadAnimationSet(const flecs::world& world, std::string_view path);
 
-// The AssetPath of the shader Asset for `stages`: each stage as "type:path", joined by ';'.
-[[nodiscard]] std::string ShaderKey(const std::vector<platform::ShaderStage>& stages);
-
 // The shader Asset for `stages` (paths relative to the platform's shader directory), made on first use like
 // LoadTexture and holding them as ShaderSource. The drawing side compiles it. No stages returns an invalid entity.
 // `material.add<render::UseShader>(LoadShader(world, stages))`.

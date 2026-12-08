@@ -81,7 +81,7 @@ struct AnimationClips {
 };
 
 // A shader Asset's stage files, relative to the platform's shader directory. Its AssetPath is the stages written as
-// "type:path" joined by ';' (ShaderKey), so one stage list is one Asset.
+// "type:path" joined by ';' (LoadShader), so one stage list is one Asset.
 struct ShaderSource {
 	std::vector<platform::ShaderStage> stages;
 };

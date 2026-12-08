@@ -7,6 +7,8 @@
 // web build its symbols are external too (wasm-ld: duplicate symbol cgltf_parse). Prefixing every public function this
 // copy defines keeps the two apart. If a cgltf upgrade adds a public function, the link names it as a duplicate: add
 // it here.
+//
+// It also holds ParseGltf / LoadGltf, the one way the engine's CPU glTF readers open a file.
 #define cgltf_accessor_read_float engine_cgltf_accessor_read_float
 #define cgltf_accessor_read_index engine_cgltf_accessor_read_index
 #define cgltf_accessor_read_uint engine_cgltf_accessor_read_uint
@@ -45,3 +47,35 @@
 #define cgltf_skin_index engine_cgltf_skin_index
 #define cgltf_texture_index engine_cgltf_texture_index
 #include <cgltf.h>
+
+#include <memory>
+#include <string>
+
+namespace engine::platform {
+
+struct CgltfDeleter {
+	void operator()(cgltf_data* data) const { cgltf_free(data); }
+};
+
+/// A parsed glTF file, freed when it goes out of scope.
+using GltfData = std::unique_ptr<cgltf_data, CgltfDeleter>;
+
+/// Parses the .glb/.gltf file at `path` (its JSON: nodes, meshes, materials, animations). Null when the file is missing
+/// or fails to parse.
+[[nodiscard]] inline GltfData ParseGltf(const std::string& path) {
+	constexpr cgltf_options options{};
+	cgltf_data* raw_data = nullptr;
+	if (cgltf_parse_file(&options, path.c_str(), &raw_data) != cgltf_result_success) return nullptr;
+	return GltfData{raw_data};
+}
+
+/// ParseGltf, then loads the buffers its accessors read (vertices, indices, keyframes). Null when either step fails.
+[[nodiscard]] inline GltfData LoadGltf(const std::string& path) {
+	GltfData data = ParseGltf(path);
+	constexpr cgltf_options options{};
+	if (data == nullptr || cgltf_load_buffers(&options, data.get(), path.c_str()) != cgltf_result_success)
+		return nullptr;
+	return data;
+}
+
+} // namespace engine::platform

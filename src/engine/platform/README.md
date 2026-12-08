@@ -19,7 +19,7 @@ reaches it with `world.get<platform::PlatformRef>().ptr`.
 | `render_batch.hpp/.cpp` | Groups `RenderCommand`s into instanced draws for `SubmitBatch`. |
 | `light_clusters.hpp/.cpp` | Culls the point lights and lists them per view cluster for `SetLighting` (ADR 0009). |
 | `shader_source.hpp/.cpp` | Turns a shader file into the target's GLSL: the prepended `#version`, and `#include`. |
-| `gltf_materials.hpp/.cpp`, `cgltf_prefixed.hpp` | Reads glTF material flags raylib drops; the engine's prefixed cgltf copy. |
+| `gltf_materials.hpp/.cpp`, `cgltf_prefixed.hpp` | Reads glTF material flags raylib drops; the engine's prefixed cgltf copy, with `ParseGltf` / `LoadGltf` to open a file. |
 | `gltf_geometry.hpp/.cpp` | Reads a glTF file's triangles on the CPU (mesh colliders, mesh Asset bounds); compiles the prefixed cgltf. |
 | `gltf_clips.hpp/.cpp` | Reads a glTF file's animation clip names and durations on the CPU (animation-set Assets). |
 

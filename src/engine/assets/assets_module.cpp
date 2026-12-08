@@ -6,8 +6,6 @@
 
 #include "engine/ecs/ecs.hpp"
 #include "engine/ecs/opaque_containers.hpp"
-#include "engine/platform/gltf_clips.hpp"
-#include "engine/platform/gltf_geometry.hpp"
 #include "engine/platform/platform.hpp"
 
 namespace engine::assets {
@@ -172,6 +170,9 @@ flecs::entity LoadAnimationSet(const flecs::world& world, const std::string_view
 	});
 }
 
+namespace {
+
+// The AssetPath of the shader Asset for `stages`: each stage as "type:path", joined by ';'.
 std::string ShaderKey(const std::vector<platform::ShaderStage>& stages) {
 	std::string key;
 	for (const auto& stage : stages) {
@@ -179,6 +180,8 @@ std::string ShaderKey(const std::vector<platform::ShaderStage>& stages) {
 	}
 	return key;
 }
+
+} // namespace
 
 flecs::entity LoadShader(const flecs::world& world, const std::vector<platform::ShaderStage>& stages) {
 	return LoadPathAsset(world, AssetType::Shader, ShaderKey(stages), [&](const flecs::entity shader) {

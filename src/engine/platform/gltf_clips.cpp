@@ -1,7 +1,6 @@
 #include "gltf_clips.hpp"
 
 #include <algorithm>
-#include <memory>
 #include <utility>
 
 #include "engine/platform/cgltf_prefixed.hpp"
@@ -12,10 +11,6 @@ namespace {
 
 // raylib keeps a clip's name in a char[32], so it holds 31 characters at most.
 constexpr std::size_t kMaxClipNameLength = 31;
-
-struct CgltfDeleter {
-	void operator()(cgltf_data* data) const { cgltf_free(data); }
-};
 
 // The time of a sampler's last keyframe: glTF lists keyframe times in increasing order.
 float LastKeyframeTime(const cgltf_animation_sampler& sampler) {
@@ -29,11 +24,8 @@ float LastKeyframeTime(const cgltf_animation_sampler& sampler) {
 } // namespace
 
 std::vector<GltfClip> LoadGltfClips(const std::string& path) {
-	constexpr cgltf_options options{};
-	cgltf_data* raw_data = nullptr;
-	if (cgltf_parse_file(&options, path.c_str(), &raw_data) != cgltf_result_success) return {};
-	const std::unique_ptr<cgltf_data, CgltfDeleter> data(raw_data);
-	if (cgltf_load_buffers(&options, data.get(), path.c_str()) != cgltf_result_success) return {};
+	const GltfData data = LoadGltf(path);
+	if (data == nullptr) return {};
 
 	std::vector<GltfClip> clips;
 	clips.reserve(data->animations_count);

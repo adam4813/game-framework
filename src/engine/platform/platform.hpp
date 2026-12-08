@@ -11,6 +11,8 @@
 
 #include "engine/core/core.hpp"
 #include "engine/platform/debug_ui.hpp"
+#include "engine/platform/gltf_clips.hpp"
+#include "engine/platform/gltf_geometry.hpp"
 #include "engine/platform/image_file.hpp"
 
 namespace engine::audio {
