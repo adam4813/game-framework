@@ -75,7 +75,13 @@ struct CascadeWorld {
 	}
 
 	void Report(const char* label, const double ms) const {
-		std::printf("[cascade] %-28s on_sets=%5d changed_pushes=%5d frame=%.2f ms\n", label, on_sets, changed_pushes, ms);
+		std::printf(
+			"[cascade] %-28s on_sets=%5d changed_pushes=%5d frame=%.2f ms\n",
+			label,
+			on_sets,
+			changed_pushes,
+			ms
+		);
 	}
 };
 
@@ -116,7 +122,8 @@ TEST(TransformCascade, MovingTheParentMovesEveryChildBody) {
 	const double ms = w.Frame();
 	w.Report("parent new value", ms);
 	EXPECT_EQ(w.on_sets, kChildren);
-	const flecs::entity child = w.World().query_builder<const Transform>().with(flecs::ChildOf, w.parent).build().first();
+	const flecs::entity child =
+		w.World().query_builder<const Transform>().with(flecs::ChildOf, w.parent).build().first();
 	EXPECT_NEAR(child.get<WorldTransform>().position.x, child.get<Transform>().position.x + 2.0F, 1e-4F);
 }
 
