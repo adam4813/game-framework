@@ -96,7 +96,7 @@ void TitleScene::Load(flecs::world& world) {
 					  .set_name("SynthDemoButton")
 					  .child_of(uiRoot_);
 
-	// Translucent Demo button (the render translucent pass and the occluder fade)
+	// Translucent Demo button (the render translucent pass)
 	std::ignore = ui::CreateButton(
 					  world,
 					  {.x = w / 2.0F - 330.0F, .y = h / 2.0F - 90.0F, .w = 200.0F, .h = 44.0F},
