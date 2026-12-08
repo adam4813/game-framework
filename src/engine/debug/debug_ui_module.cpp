@@ -6,6 +6,7 @@
 
 #include "engine/ecs/ecs_types.hpp"
 #include "engine/platform/platform.hpp"
+#include "system_stats_panel.hpp"
 
 namespace engine::debug {
 
@@ -28,6 +29,8 @@ DebugUiModule::DebugUiModule(const flecs::world& world) {
 		}
 		ui.EndPanel();
 	});
+
+	RegisterSystemStatsPanel(world);
 }
 
 } // namespace engine::debug

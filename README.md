@@ -566,17 +566,20 @@ system and observer, plus the outer render calls, so you can spot hitches at fra
 
 ### System Stats Overlay (In-Game)
 
-Press **F4** in any scene to toggle the stats panel. It shows:
+Press **`** (backtick) in any scene to show the debug UI; its **System Stats** panel shows:
 
-- The world's per-frame totals: frame, system, merge and observer-emit time, and observer runs. Merge time is where the
-  observers that deferred commands fire run, which no system row includes
+- The world's per-frame totals: frame, system, merge and observer-emit time, and observer runs, each with a graph of
+  the last 120 samples, so a merge spike stands out at a glance. Merge time is where the observers that deferred
+  commands fire run, which no system row includes
 - FPS, render draw calls, instance count, and batch CPU times
-- Per-module rollup of Flecs system timings, with rolling average and spike/variability colour-coding (green = steady,
-  orange = variable, red = spiking)
-- Per-system matched entity count alongside the timing, so expensive-per-entity systems stand out
+- A sortable table of Flecs systems under collapsible module rollups: rolling-average ms, matched entities, and a
+  sparkline of the window. Times are colored by severity (white = steady, orange = variable, red = spiking), and a
+  module's total takes its worst system's color
 
 The **"Record telemetry"** checkbox at the top of the panel writes `stats-telemetry.jsonl` to the working directory (the
-build output folder). The profiling preset starts recording automatically from frame 1.
+build output folder). The profiling preset starts recording automatically from frame 1. Sampling lives in the profiling
+module (`profiling::SystemStats`), not the panel, so recording works in builds without the debug UI
+(`ENABLE_DEBUG_UI=OFF`). It runs only while the panel is open, telemetry is recording, or a profiler takes the plots.
 
 ### Stats Viewer
 

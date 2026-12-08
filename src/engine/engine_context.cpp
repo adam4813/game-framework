@@ -70,10 +70,6 @@ EngineContext::EngineContext(std::unique_ptr<platform::Platform> platform) :
 	world_.import<profiling::ProfilerModule>();
 	world_.import<debug::DebugUiModule>(); // after SceneManagementModule: OnDebugUI follows OnUI
 
-	// The per-system stats panel driver systems are registered once here so they exist in a
-	// single deterministic scope regardless of which scene first builds a panel.
-	ui::RegisterSystemStatsPanelSystems(world_);
-
 	// ── Optional modules ─────────────────────────────────────────────────────────────────────
 	// Register but do not import. Call GetModuleRegistry().Import(world, {...}) in GameModule
 	// (or ImportAll to get everything). Entries import their own dependencies first.

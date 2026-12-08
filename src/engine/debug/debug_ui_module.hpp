@@ -8,6 +8,7 @@ namespace engine::debug {
 //   - registers the ecs::OnDebugUI phase (after ecs::OnUI)
 //   - DebugUiDraw         (OnDebugUI) — renders this frame's debug UI on top of everything
 //   - EngineDebugPanel    (OnUpdate)  — built-in "Engine" panel: FPS, frame time, entity count
+//   - SystemStatsPanel    (OnUpdate)  — built-in "System Stats" panel: world totals, per-system timing
 //
 // Game panels are plain systems that call Platform::GetDebugUi() widgets, usually in OnUpdate.
 class DebugUiModule {

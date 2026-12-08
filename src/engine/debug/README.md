@@ -5,7 +5,14 @@ through the backend-agnostic `platform::DebugUi` interface and never includes Im
 
 Press **`** (backtick, `input::kDebugUiToggleKey`) to show/hide it. The key is reserved while the
 debug UI is compiled in: the game never sees it, and nothing typed on the toggle frame reaches a text
-field. The built-in **Engine** panel shows FPS, frame time and the live entity count.
+field. Two panels are built in:
+
+- **Engine**: FPS, frame time and the live entity count.
+- **System Stats**: the world's per-frame totals (frame, system, merge, emit ms and observer runs) with a graph of
+  each over the last samples; the render stats; and a sortable table of systems (ms, matched entities, a sparkline)
+  under collapsible module rollups, colored by severity. The **Record telemetry** checkbox writes
+  `stats-telemetry.jsonl` for `tools/stats-viewer.html`. It only draws: `profiling::SystemStats` holds the data,
+  sampled by the profiling module while the panel is open or telemetry records (`src/engine/profiling/README.md`).
 
 ## Structure
 
@@ -15,6 +22,7 @@ field. The built-in **Engine** panel shows FPS, frame time and the live entity c
 | `platform/imgui/imgui_debug_ui.hpp/.cpp`| ImGui implementation: context, frame, widgets, input-capture flags.       |
 | `platform/raylib/rl_imgui.hpp/.cpp`     | Raylib bridge (vendored from rlImGui): font upload, input feed, rendering.|
 | `debug/debug_ui_module.hpp/.cpp`        | `OnDebugUI` phase, `DebugUiDraw` system, built-in `EngineDebugPanel`.     |
+| `debug/system_stats_panel.hpp/.cpp`     | Built-in `SystemStatsPanel`, drawn from `profiling::SystemStats`.         |
 
 ## Frame
 
@@ -35,6 +43,12 @@ world.system("FaultDebugPanel").kind(flecs::OnUpdate).run([](const flecs::iter& 
 	ui.EndPanel(); // always, even when BeginPanel returned false
 }).add<scene::GameScene>(); // optional: gameplay scenes only (or create it under a scene root in Load())
 ```
+
+Besides text, buttons, checkboxes, sliders and input fields, `DebugUi` has tree nodes (`TreeNode` / `TreePop`),
+tables (`BeginTable`, `TableSetupColumn`, `TableHeadersRow`, `TableNextRow`, `TableNextColumn`, `TableSorting`,
+`EndTable`) and a line graph over a float array (`PlotLines`). `SetNextPanelRect`, called just before `BeginPanel`,
+places a panel the first time it opens; afterwards the user's move or resize wins. Unlike `EndPanel`, `TreePop` and `EndTable` are called
+only when their opener returned true.
 
 While hidden or compiled out, `BeginPanel` returns false and every widget is a no-op, so panels need
 no `#ifdef`s and cost almost nothing.

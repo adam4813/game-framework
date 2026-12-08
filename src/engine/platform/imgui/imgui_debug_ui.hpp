@@ -33,6 +33,7 @@ public:
 
 	bool BeginPanel(std::string_view title) override;
 	void EndPanel() override;
+	void SetNextPanelRect(core::Rect rect) override;
 	bool CollapsingHeader(std::string_view label) override;
 
 	void Text(std::string_view text) override;
@@ -45,6 +46,24 @@ public:
 	bool Selectable(std::string_view label, bool selected) override;
 	void ProgressBar(float fraction, std::string_view label) override;
 	void Tooltip(std::string_view text) override;
+	void PlotLines(
+		std::string_view label,
+		std::span<const float> values,
+		size_t offset,
+		std::string_view overlay,
+		float height
+	) override;
+
+	bool TreeNode(std::string_view label) override;
+	void TreePop() override;
+
+	bool BeginTable(std::string_view id, int columns, bool sortable) override;
+	void TableSetupColumn(std::string_view label, float width, bool sortable) override;
+	void TableHeadersRow() override;
+	void TableNextRow() override;
+	bool TableNextColumn() override;
+	[[nodiscard]] TableSort TableSorting() override;
+	void EndTable() override;
 
 	void Separator() override;
 	void SameLine() override;

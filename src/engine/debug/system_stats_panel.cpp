@@ -1,0 +1,262 @@
+#include "system_stats_panel.hpp"
+
+#include <algorithm>
+#include <format>
+#include <map>
+#include <ranges>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "engine/core/core.hpp"
+#include "engine/ecs/ecs.hpp"
+#include "engine/platform/platform.hpp"
+#include "engine/profiling/profiling.hpp"
+#include "engine/render/render.hpp"
+
+namespace engine::debug {
+
+namespace {
+
+using platform::DebugUi;
+using profiling::SampleWindow;
+using profiling::Severity;
+using profiling::SystemStats;
+using profiling::SystemTiming;
+
+// Opens below the Engine panel (ImGui's default spot, 60,60), tall enough for the systems table.
+constexpr core::Rect kPanelRect{.x = 20.0f, .y = 130.0f, .w = 560.0f, .h = 560.0f};
+constexpr float kWorldGraphHeight = 28.0f;
+constexpr float kSparklineHeight = 14.0f;
+constexpr float kValueColumnWidth = 70.0f;
+constexpr float kGraphColumnWidth = 160.0f;
+
+// Columns of the systems table, in order.
+enum SystemColumn { kNameColumn, kMsColumn, kEntitiesColumn, kHistoryColumn };
+
+core::Rgba SeverityColor(const Severity severity) {
+	switch (severity) {
+	case Severity::Spiking: return core::colors::Hazard;
+	case Severity::Variable: return core::colors::Boost;
+	default: return core::colors::Text;
+	}
+}
+
+// "1.2k" / "3.4M", so entity counts stay narrow.
+std::string CompactCount(const double count) {
+	if (count >= 1'000'000.0) {
+		return std::format("{:.1f}M", count / 1'000'000.0);
+	}
+	if (count >= 1'000.0) {
+		return std::format("{:.1f}k", count / 1'000.0);
+	}
+	return std::format("{:.0f}", count);
+}
+
+struct SystemRow {
+	std::string_view name;
+	double ms{0.0};
+	double entities{0.0};
+	const SystemTiming* timing{nullptr};
+};
+
+// A module rollup: its systems' summed time and entities, and the worst severity among them.
+struct ModuleRow {
+	std::string_view name;
+	std::string_view key;
+	double ms{0.0};
+	double entities{0.0};
+	Severity worst{Severity::Steady};
+	std::vector<SystemRow> systems;
+};
+
+std::vector<ModuleRow> GroupByModule(const SystemStats& stats) {
+	std::map<std::string_view, ModuleRow> modules;
+	for (const SystemTiming& timing : stats.systems | std::views::values) {
+		if (stats.hide_flecs_internals && timing.flecs_internal) {
+			continue;
+		}
+		ModuleRow& module = modules[timing.module_key];
+		module.name = timing.module;
+		module.key = timing.module_key;
+		module.ms += timing.avg_ms;
+		module.entities += timing.entities;
+		module.worst = std::max(module.worst, timing.severity);
+		module.systems.push_back(
+			{.name = timing.name, .ms = timing.avg_ms, .entities = timing.entities, .timing = &timing}
+		);
+	}
+	std::vector<ModuleRow> rows;
+	rows.reserve(modules.size());
+	for (ModuleRow& module : modules | std::views::values) {
+		rows.push_back(std::move(module));
+	}
+	return rows;
+}
+
+// Order rows by the column the user clicked; name ascending when no column is picked.
+template<typename Row>
+void SortRows(std::vector<Row>& rows, const DebugUi::TableSort sort) {
+	std::ranges::stable_sort(rows, [sort](const Row& a, const Row& b) {
+		switch (sort.column) {
+		case kMsColumn: return sort.descending ? a.ms > b.ms : a.ms < b.ms;
+		case kEntitiesColumn: return sort.descending ? a.entities > b.entities : a.entities < b.entities;
+		default: return sort.descending ? a.name > b.name : a.name < b.name;
+		}
+	});
+}
+
+void Sparkline(DebugUi& ui, const SampleWindow& window, const float height) {
+	ui.PlotLines("##history", window.values, window.Offset(), {}, height);
+}
+
+void DrawWorld(DebugUi& ui, const SystemStats& stats) {
+	if (!ui.BeginTable("world", 3, false)) {
+		return;
+	}
+	ui.TableSetupColumn("world", 0.0f, false);
+	ui.TableSetupColumn("per frame", kValueColumnWidth, false);
+	ui.TableSetupColumn(std::format("last {} samples", stats.world_history), kGraphColumnWidth, false);
+	ui.TableHeadersRow();
+	const auto row = [&ui](const std::string_view label, const std::string& value, const SampleWindow& history) {
+		ui.TableNextRow();
+		ui.TableNextColumn();
+		ui.Text(label);
+		ui.TableNextColumn();
+		ui.Text(value);
+		ui.TableNextColumn();
+		ui.PushId(label);
+		Sparkline(ui, history, kWorldGraphHeight);
+		ui.PopId();
+	};
+	const profiling::WorldTimings& world = stats.world;
+	row("frame ms", std::format("{:.2f}", world.frame.ms), world.frame.history);
+	row("system ms", std::format("{:.2f}", world.system.ms), world.system.history);
+	row("merge ms", std::format("{:.2f}", world.merge.ms), world.merge.history);
+	row("emit ms", std::format("{:.2f}", world.emit.ms), world.emit.history);
+	row("observer runs", CompactCount(static_cast<double>(world.observers_ran)), world.observers_history);
+	ui.EndTable();
+}
+
+// The render module's counters for the last frame, when it is present.
+void DrawRenderStats(DebugUi& ui, const flecs::world& world) {
+	if (!ecs::HasSingleton<render::RenderStats>(world)) {
+		return;
+	}
+	const auto& stats = world.get<render::RenderStats>();
+	const int fps = world.get<platform::PlatformRef>().ptr->Fps();
+	ui.Text(
+		std::format(
+			"FPS {}   enqueued {}  culled {}   draws {}  inst {}",
+			fps,
+			stats.queued,
+			stats.culled,
+			stats.draw_calls,
+			stats.instances
+		)
+	);
+	ui.Text(
+		std::format(
+			"render CPU: enq {:.2f}  grp {:.2f}  draw {:.2f} ms",
+			stats.enqueue_ms,
+			stats.group_ms,
+			stats.draw_ms
+		)
+	);
+	if (stats.lights > 0) {
+		ui.Text(
+			std::format(
+				"lights {}   visible {}  dropped {}   cluster {:.2f} ms",
+				stats.lights,
+				stats.lights_visible,
+				stats.lights_dropped,
+				stats.light_cluster_ms
+			)
+		);
+	}
+}
+
+void DrawSystemRow(DebugUi& ui, const SystemRow& row) {
+	ui.TableNextRow();
+	ui.TableNextColumn();
+	ui.Text(row.name);
+	ui.TableNextColumn();
+	ui.TextColored(SeverityColor(row.timing->severity), std::format("{:.3f}", row.ms));
+	ui.TableNextColumn();
+	ui.Text(CompactCount(row.entities));
+	ui.TableNextColumn();
+	ui.PushId(row.timing->path);
+	Sparkline(ui, row.timing->window, kSparklineHeight);
+	ui.PopId();
+}
+
+void DrawSystems(DebugUi& ui, const SystemStats& stats) {
+	if (!ui.BeginTable("systems", 4, true)) {
+		return;
+	}
+	ui.TableSetupColumn("module / system", 0.0f, true);
+	ui.TableSetupColumn("ms", kValueColumnWidth, true);
+	ui.TableSetupColumn("entities", kValueColumnWidth, true);
+	ui.TableSetupColumn("history", kGraphColumnWidth, false);
+	ui.TableHeadersRow();
+
+	const DebugUi::TableSort sort = ui.TableSorting();
+	std::vector<ModuleRow> modules = GroupByModule(stats);
+	SortRows(modules, sort);
+	for (ModuleRow& module : modules) {
+		ui.TableNextRow();
+		ui.TableNextColumn();
+		// "###" keys the node's open state on the module path alone, so it survives a change in the count.
+		const bool open = ui.TreeNode(std::format("{} ({})###{}", module.name, module.systems.size(), module.key));
+		ui.TableNextColumn();
+		ui.TextColored(SeverityColor(module.worst), std::format("{:.3f}", module.ms));
+		ui.TableNextColumn();
+		ui.Text(CompactCount(module.entities));
+		ui.TableNextColumn();
+		if (!open) {
+			continue;
+		}
+		SortRows(module.systems, sort);
+		for (const SystemRow& row : module.systems) {
+			DrawSystemRow(ui, row);
+		}
+		ui.TreePop();
+	}
+	ui.EndTable();
+}
+
+} // namespace
+
+void RegisterSystemStatsPanel(const flecs::world& world) {
+	// Single-threaded (the default): ImGui's context is global.
+	world.system("SystemStatsPanel").kind(flecs::OnUpdate).run([](const flecs::iter& it) {
+		const flecs::world world = it.world();
+		if (!ecs::HasSingleton<SystemStats>(world)) {
+			return;
+		}
+		DebugUi& ui = world.get<platform::PlatformRef>().ptr->GetDebugUi();
+		ui.SetNextPanelRect(kPanelRect);
+		if (ui.BeginPanel("System Stats")) {
+			auto& stats = world.get_mut<SystemStats>();
+			stats.viewed = true;
+
+			auto& telemetry = world.get_mut<profiling::StatsTelemetry>();
+			if (bool recording = telemetry.enabled; ui.Checkbox("Record telemetry", recording)) {
+				profiling::SetTelemetryRecording(telemetry, recording);
+			}
+			ui.Tooltip(
+				std::format("Appends every sample to {} (read it with tools/stats-viewer.html)", telemetry.path)
+			);
+			ui.SameLine();
+			ui.Checkbox("Hide flecs internals", stats.hide_flecs_internals);
+
+			DrawWorld(ui, stats);
+			DrawRenderStats(ui, world);
+			ui.Separator();
+			DrawSystems(ui, stats);
+		}
+		ui.EndPanel();
+	});
+}
+
+} // namespace engine::debug

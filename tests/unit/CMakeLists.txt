@@ -271,6 +271,12 @@ add_engine_test(transform_cascade_test
     transform_cascade_test.cpp
 )
 
+# System stats sampling: per-frame deltas, the rolling window, severity, world totals' first-sample seeding, and
+# telemetry recorded with no panel open
+add_engine_test(system_stats_test
+    system_stats_test.cpp
+)
+
 # collision_mask on RigidBody and CharacterBody: the symmetric rule between bodies, floors and characters
 add_engine_test(collision_mask_test
     collision_mask_test.cpp
