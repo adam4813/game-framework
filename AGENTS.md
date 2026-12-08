@@ -63,6 +63,10 @@ Working examples of engine features (scenes, level JSON, particles, nav graphs, 
 - **CI skips what didn't change**: `.github/actions/changed-targets/changed-targets.sh` decides. A new top-level
   folder that nothing builds from goes in that script's ignore list.
 
+- **A game folder holding `OUT_OF_BUILD.md` is out of the build**: the root CMake and CI skip it until the file is
+  deleted, and the file says why. Don't fix such a game in an engine PR. An engine PR that breaks a game-facing API
+  adds its old-to-new entries to `docs/render-migration.md` instead.
+
 - **vcpkg ports are cached by hand.** `setup-environment` restores them and `save-vcpkg-cache` saves them after the
   build, because vcpkg-tool dropped the `x-gha` backend run-vcpkg relied on. A job that sets up the environment ends
   with `save-vcpkg-cache`.
@@ -98,16 +102,19 @@ A bump can move other ports (flecs 4.1.0 → 4.2.0 drops the world's deferred mo
 - **Commit before `/code-review`**: it reviews `<base>...HEAD`, so uncommitted and untracked files are invisible to it.
   Review fixes land as follow-up commits.
 - **Be on this feature's branch before the first commit.** A skill that says "commit to the current branch" means this
-  branch. When the checked-out branch is `main` or belongs to other work, start one from the latest `main` first,
-  unless told otherwise: `git fetch origin && git switch --no-track -c <type>/<slug> origin/main`. `--no-track`
+  branch. When the checked-out branch is `main` or belongs to other work, start one from the latest `main` (or the
+  ticket's `Base:` trunk) first, unless told otherwise:
+  `git fetch origin && git switch --no-track -c <type>/<slug> origin/main`. `--no-track`
   keeps a bare `git push` off `main`; push with `git push -u origin <branch>` and open a pull request to merge.
 - **A long series lands on a trunk, not on `main`.** A `trunk/<name>` branch (e.g. `trunk/render`) is cut from `main`
   and takes the series as a `gh stack` with `--base trunk/<name>`. CI runs for pull requests into and pushes to
   `trunk/**`. `main` can still take fixes meanwhile; merge `main` into the trunk to pick them up, and merge the trunk
-  into `main` when the series is done. Branch a ticket of the series from its trunk, not from `main`.
+  into `main` when the series is done. A ticket's `Base: trunk/<name>` line says it belongs to the series
+  (`docs/agents/issue-tracker.md`).
 - **Post-merge verification:** After merging an integration branch into your feature branch, rerun the verify steps
   (Build). The test count must equal or exceed the pre-merge baseline — a drop
-  means conflict resolution silently discarded tests or source files.
+  means conflict resolution silently discarded tests or source files. The exception is a game the merge took out of
+  the build (`OUT_OF_BUILD.md`): its tests leave the count.
 - **Multi-ticket worktrees:** Work only in your assigned worktree, not the main repo checkout. Never merge your
   branch into the integration branch yourself — the coordinator does that. Verify before starting:
   ```powershell

@@ -13,7 +13,7 @@ outputs:
     description: "'true' when the engine tests must be built and run"
     value: ${{ steps.detect.outputs.tests }}
   games:
-    description: 'JSON array of the Game Targets to build and test (every game when the engine changed)'
+    description: 'JSON array of the Game Targets to build and test (every game in the build when the engine changed)'
     value: ${{ steps.detect.outputs.games }}
 
 runs:

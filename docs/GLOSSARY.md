@@ -20,6 +20,10 @@ _Avoid_: core module, base module
 An independent cmake executable under `games/<name>/` that links `engine_lib` and provides all game-specific Modules, Scenes, and tests in one self-contained subtree. Each Game Target has its own entry point, its own Flecs top-level Module, and its own test suite.
 _Avoid_: game project, game executable
 
+**Out of Build**:
+A Game Target whose folder holds `OUT_OF_BUILD.md`. The root CMake and CI skip it until the file is deleted, and the file says why and how to bring it back. Used while engine changes break a game that migrates later.
+_Avoid_: disabled game, excluded game
+
 **Sandbox**:
 The `sandbox` Game Target built from `games/sandbox/src/game/`. It contains engine demonstration Scenes (CubeScene, NoiseScene, TilemapScene, TitleScene) used for engine feature development and manual testing. Not a production game.
 _Avoid_: game, playground, demo (use Sandbox consistently)

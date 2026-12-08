@@ -21,7 +21,11 @@ Root `.scratch/` is gitignored scratch space for local planning notes. Framework
 - **Triage state**: a label (see `triage-labels.md`). Each issue carries exactly one category and one state label.
 - **Comments and history**: issue comments.
 - **Blocking**: a `Blocked by: #NN` line near the top of the body.
-- **Done**: the pull request that finishes the ticket says `Closes #NN`. It closes when the PR merges.
+- **Base branch**: a `Base: trunk/<name>` line, under `Blocked by:`, puts the ticket in a series that lands on that
+  trunk instead of `main` (AGENTS.md, Git). Its PR joins the trunk's `gh stack`: branch from the trunk, or from the
+  branch of the unmerged PR it is blocked by, and add it with `gh stack add`. No line means `main`.
+- **Done**: the pull request that finishes the ticket says `Closes #NN`. It closes when the PR merges into `main`; a
+  PR into a trunk leaves it open until the trunk merges.
 
 ### When a skill says "publish to the issue tracker"
 

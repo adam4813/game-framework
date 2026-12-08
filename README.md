@@ -223,6 +223,7 @@ Start with the **framework reference** in the `docs/` folder:
 | **[docs/systems-reference.md](docs/systems-reference.md)** | Every system and observer, by module                  |
 | **[docs/scripting-api.md](docs/scripting-api.md)**         | AngelScript integration, component accessors, globals |
 | **[docs/ui.md](docs/ui.md)**                               | Data-driven UI components, layout, interaction        |
+| **[docs/render-migration.md](docs/render-migration.md)**   | Render rework API changes, old form to new            |
 
 Each engine module (e.g., `src/engine/physics/`) includes a `README.md` with deep-dive details.
 
@@ -346,7 +347,8 @@ If you're starting a new game:
    `project(<target> VERSION ...)` and `setup_game_target(<target>)`, a top-level module that registers scenes,
    `tests/` with an `add_<target>_test` helper that adds each test to a `<target>_tests` target and the `<target>`
    CTest label, optionally `assets/`). `<target>` is a CMake name, so `games/signal-room/` declares
-   `signal_room`; the root `CMakeLists.txt` picks up every `games/*/CMakeLists.txt` on its own. A test
+   `signal_room`; the root `CMakeLists.txt` picks up every `games/*/CMakeLists.txt` on its own, except a folder
+   holding `OUT_OF_BUILD.md`, which the build and CI skip until the file is deleted. A test
    harness that presses keys sets the `KeyOverride` singleton (`src/engine/input/README.md`) rather than writing
    `InputState`, which `InputPoll` overwrites every frame
 4. **Use the scripting API** — wire up AngelScript bindings for fast iteration (`docs/scripting-api.md`)
