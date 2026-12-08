@@ -8,5 +8,6 @@ at a time, and only Sandbox is kept building through them. Football migrates onc
 [`docs/render-migration.md`](../../docs/render-migration.md), then deletes this file.
 
 **Reference shots:** how Football looked under raylib before the change, from `main` at `6a70955` (#211):
-`football-title.png` and `football-football.png` in `.scratch/render-pipeline/ref-shots/6a70955/desktop/` and `chrome/` (local, gitignored), also attached to
-https://github.com/adam4813/game-framework/issues/211#issuecomment-7500698625. Judge the migrated game against them.
+`football-title.png` and `football-football.png` in `.scratch/render-pipeline/ref-shots/6a70955/desktop/` and `chrome/`
+(local, gitignored), also attached to https://github.com/adam4813/game-framework/issues/211#issuecomment-7500698625.
+Judge the migrated game against them.

@@ -111,7 +111,8 @@ A bump can move other ports (flecs 4.1.0 → 4.2.0 drops the world's deferred mo
   into `main` when the series is done. Branch a ticket of the series from its trunk, not from `main`.
 - **Post-merge verification:** After merging an integration branch into your feature branch, rerun the verify steps
   (Build). The test count must equal or exceed the pre-merge baseline — a drop
-  means conflict resolution silently discarded tests or source files.
+  means conflict resolution silently discarded tests or source files. The exception is a game the merge took out of
+  the build (`OUT_OF_BUILD.md`): its tests leave the count.
 - **Multi-ticket worktrees:** Work only in your assigned worktree, not the main repo checkout. Never merge your
   branch into the integration branch yourself — the coordinator does that. Verify before starting:
   ```powershell

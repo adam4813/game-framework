@@ -7,20 +7,22 @@
 # Writes to $GITHUB_OUTPUT (or stdout when unset):
 #   engine=true|false   build the engine (src/, CMake, vcpkg, shared assets, CI setup); implies tests
 #   tests=true|false    build and run the engine tests (tests/, or anything that sets engine)
-#   games=["a","b"]     Game Targets to build and test: every game when the engine or the shared test
-#                       support (tests/support/) changed, otherwise the games whose own files changed
-#                       (games/<name>/ or assets/<type>/<name>/)
+#   games=["a","b"]     Game Targets to build and test: every game in the build when the engine or the shared
+#                       test support (tests/support/) changed, otherwise the games whose own files changed
+#                       (games/<name>/ or assets/<type>/<name>/). A game holding OUT_OF_BUILD.md is never listed.
 #
-# Files nothing builds from (docs, Markdown, .scratch/, tools/, editor config) change none of them.
+# Files nothing builds from (docs, Markdown, .scratch/, tools/, editor config) change none of them. The exception
+# is a deleted OUT_OF_BUILD.md marker, which puts its game back.
 set -euo pipefail
 
 out="${GITHUB_OUTPUT:-/dev/stdout}"
 
 # A game is any games/<name>/ with a CMakeLists.txt and no OUT_OF_BUILD.md (the root CMakeLists.txt skips those
 # too). Games are named by folder here; build-games.yml reads each one's CMake target from its project() line.
+marker=OUT_OF_BUILD.md
 mapfile -t all_games < <(find games -mindepth 2 -maxdepth 2 -name CMakeLists.txt 2>/dev/null \
 	| sed -E 's#^games/([^/]+)/CMakeLists.txt$#\1#' | sort \
-	| while IFS= read -r game; do [ -e "games/$game/OUT_OF_BUILD.md" ] || echo "$game"; done)
+	| while IFS= read -r game; do [ -e "games/$game/$marker" ] || echo "$game"; done)
 
 is_game() {
 	local candidate="$1" game
@@ -28,6 +30,13 @@ is_game() {
 		[ "$game" = "$candidate" ] && return 0
 	done
 	return 1
+}
+
+# Adds the game that owns games/<name>/..., if it is a game in the build.
+add_game_of() {
+	local name="${1#games/}"
+	name="${name%%/*}"
+	if is_game "$name"; then games+=("$name"); fi
 }
 
 emit() {
@@ -62,11 +71,7 @@ while IFS= read -r file; do
 	[ -n "$file" ] || continue
 	case "$file" in
 		# Deleting a game's marker puts it back, so build it. Adding one leaves nothing of that game to build.
-		games/*/OUT_OF_BUILD.md)
-			name="${file#games/}"
-			name="${name%%/*}"
-			if is_game "$name"; then games+=("$name"); fi
-			;;
+		games/*/"$marker") add_game_of "$file" ;;
 		# Nothing builds from these.
 		*.md | .scratch/* | */.scratch/* | docs/* | games/*/docs/* | tools/* | games/*/tools/* | plan/* \
 			| scene_test_output/* | .claude/* | .idea/* | .vscode/* | .mcp.json | .clangd | .clang-format \
@@ -77,18 +82,14 @@ while IFS= read -r file; do
 		.github/workflows/deploy-wasm.yml) games+=(sandbox) ;;
 		.github/workflows/*) engine=true ;;
 		# A path in a folder that isn't a Game Target (a removed game, say) builds nothing.
-		games/*)
-			name="${file#games/}"
-			name="${name%%/*}"
-			if is_game "$name"; then games+=("$name"); fi
-			;;
+		games/*) add_game_of "$file" ;;
 		# assets/<type>/<game>/... belongs to that game (nothing to build while it is out of the build); anything
 		# else in assets/ is shared.
 		assets/*/*/*)
 			name=$(cut -d/ -f3 <<< "$file")
 			if is_game "$name"; then
 				games+=("$name")
-			elif [ ! -e "games/$name/OUT_OF_BUILD.md" ]; then
+			elif [ ! -e "games/$name/$marker" ]; then
 				engine=true
 			fi
 			;;

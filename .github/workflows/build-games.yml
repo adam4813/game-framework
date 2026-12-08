@@ -20,7 +20,7 @@ env:
 
 jobs:
   # Builds every game when the engine changed, only the changed games otherwise, and none for a docs-only
-  # change (see .github/actions/changed-targets). A manual run builds every game.
+  # change (see .github/actions/changed-targets). A manual run builds every game in the build (no OUT_OF_BUILD.md).
   discover:
     name: Discover changed games
     runs-on: ubuntu-latest
