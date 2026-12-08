@@ -23,6 +23,8 @@ UIModule::UIModule(const flecs::world& world) {
 	// (1) Singletons.
 	world.component<UIDrawList>();
 	world.set<UIDrawList>({});
+	world.component<UIFontCache>();
+	world.set<UIFontCache>({});
 	world.component<UIConfig>();
 	world.set<UIConfig>({});
 	world.component<UIModalState>();

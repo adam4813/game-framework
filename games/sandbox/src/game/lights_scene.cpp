@@ -149,14 +149,15 @@ void LightsScene::DrawUI(const flecs::world& world, const input::InputState&) {
 	);
 	const std::string timing =
 		std::format("Frame {:.2f} ms   cluster build {:.2f} ms", demo.frame_ms, stats.light_cluster_ms);
-	platform->DrawText(counts, 16.0F, 14.0F, 20.0F, core::colors::Title);
-	platform->DrawText(timing, 16.0F, 40.0F, 20.0F, core::colors::Title);
+	platform->DrawText(counts, 16.0F, 14.0F, 20.0F, core::colors::Title, -1);
+	platform->DrawText(timing, 16.0F, 40.0F, 20.0F, core::colors::Title, -1);
 	platform->DrawText(
 		"1-5: 4, 64, 256, 512, 1024 lights   O: 2000 lights out of view   U: uncap the frame rate   Esc: back",
 		16.0F,
 		66.0F,
 		16.0F,
-		core::colors::Subtle
+		core::colors::Subtle,
+		-1
 	);
 }
 

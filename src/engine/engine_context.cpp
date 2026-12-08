@@ -9,6 +9,7 @@
 #include "engine/dialog/dialog.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/fixed_step/fixed_step.hpp"
+#include "engine/font/font.hpp"
 #include "engine/graph/graph.hpp"
 #include "engine/input/input.hpp"
 #include "engine/level/level.hpp"
@@ -60,6 +61,7 @@ EngineContext::EngineContext(std::unique_ptr<platform::Platform> platform) :
 	world_.import<spatial::SpatialModule>();
 	world_.import<scene::SceneManagementModule>();
 	world_.import<assets::AssetModule>();
+	world_.import<font::FontModule>(); // after assets: fonts are Assets
 	world_.import<audio::AudioModule>();
 	world_.import<input::InputModule>();
 	world_.import<fixed_step::FixedStepModule>(); // after scene and input: it runs their systems each Frame

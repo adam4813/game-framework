@@ -135,6 +135,41 @@ Old: `#include "engine/physics/gltf_geometry.hpp"`, `physics::LoadGltfGeometry(p
 New: `#include "engine/platform/gltf_geometry.hpp"`, `platform::LoadGltfGeometry(path)`
 Used by: no game.
 
+### `Platform::MeasureText` → `font::MeasureText` (#218)
+
+Old: `platform->MeasureText(text, size)`
+New: `font::MeasureText(world, font, text, size)`, with `font` the text's font Asset, or `{}` for the world's default
+font; `font::FontOf(entity)` gives an entity's (its `UseFont`, else the default)
+Used by: Crabnado (`arena_scene.cpp`, `title_logo.cpp`, `title_scene.cpp`, `wind.cpp`), Farm
+(`worldgen_preview_scene.cpp`), Signal Room (`radio_systems.cpp`), Sandbox (`noise_scene.cpp`, migrated in #218).
+
+Widths now come from the font's metrics on the CPU (stb_truetype), so a headless world measures real widths where it
+measured 0. With no game font the default is the engine's own font (Inter), which raylib still draws in its built-in
+pixel font until the render swap: text measured in it is placed by Inter's widths and drawn a little narrower or
+wider. A game font (Crabnado's) is loaded by both sides, so measure and draw agree. `title_logo.cpp` and `wind.cpp`
+take a `Platform&` today; give them the world (or the font Asset) to measure with.
+
+### `Platform::SetTextFont` → `font::SetDefaultFont` (#218)
+
+Old: `platform->SetTextFont(assets::ResolveAsset(world, constants::kUiFontPath))`
+New: `font::SetDefaultFont(world, font::LoadFont(world, assets::ResolveAsset(world, constants::kUiFontPath)))`
+Used by: Crabnado (`ui_theme.cpp`).
+
+The font is an Asset (`font::FontMetrics`, `assets::AssetPath`) kept alive by the default-font pair; it returns no
+`bool`, and a file that fails to load measures 0 and draws in raylib's built-in font (both log). One text can use a
+font of its own instead: `label.add<font::UseFont>(font)`, or `"font": {"path": ...}` in level JSON.
+
+### `Platform::DrawText` takes a font (#218)
+
+Old: `platform->DrawText(text, x, y, size, color)`
+New: `platform->DrawText(text, x, y, size, color, -1)` for raylib's built-in font; or, better, push it onto the 2D
+list in a font: `world.get_mut<ui::UIDrawList>().PushText(text, x, y, size, color, font.id())`
+Used by: Farm (`worldgen_preview_scene.cpp`, `world_interaction_system.cpp`), Signal Room (`radio_systems.cpp`),
+Sandbox (`lights_scene.cpp`, `raycast_scene.cpp`, migrated in #218 with `-1`).
+
+A font handle comes from `Platform::LoadFont`, which only the UI module's `SyncFontCache` calls; `-1` was the only
+font a game could name. The 2D list (#219) replaces direct `DrawText` calls.
+
 ## Components
 
 Components, singletons and tags a game adds, sets or queries.

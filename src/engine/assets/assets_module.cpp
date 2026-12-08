@@ -1,6 +1,7 @@
 #include "assets_module.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <string>
 #include <utility>
 
@@ -14,7 +15,7 @@ namespace {
 
 // The kinds that are Asset entities rather than int handles.
 constexpr AssetType kEntityAssetTypes[] =
-	{AssetType::Texture, AssetType::Mesh, AssetType::Animation, AssetType::Shader};
+	{AssetType::Texture, AssetType::Mesh, AssetType::Animation, AssetType::Shader, AssetType::Font};
 
 bool IsEntityAsset(const AssetType type) {
 	return std::ranges::find(kEntityAssetTypes, type) != std::end(kEntityAssetTypes);
@@ -44,10 +45,27 @@ void PlatformUnload(platform::Platform* platform, const AssetType type, const in
 	}
 }
 
-// The path Asset of `type` for `path`: the live one already made for it, or a new one under the `assets` root, with
-// AssetPath and AssetUsers, that `fill` gives its CPU data. An empty path, or a world with no AssetModule, makes none.
-template<typename Fill>
-flecs::entity LoadPathAsset(const flecs::world& world, const AssetType type, const std::string_view path, Fill fill) {
+// The box around `positions`; empty when there are none.
+MeshBounds BoundsOf(const std::vector<glm::vec3>& positions) {
+	if (positions.empty()) {
+		return {};
+	}
+	MeshBounds bounds{.min = positions.front(), .max = positions.front()};
+	for (const glm::vec3& p : positions) {
+		bounds.min = glm::min(bounds.min, p);
+		bounds.max = glm::max(bounds.max, p);
+	}
+	return bounds;
+}
+
+} // namespace
+
+flecs::entity LoadPathAsset(
+	const flecs::world& world,
+	const AssetType type,
+	const std::string_view path,
+	const std::function<void(flecs::entity)>& fill
+) {
 	if (path.empty() || !ecs::HasSingleton<AssetRegistry>(world)) {
 		return {};
 	}
@@ -63,20 +81,13 @@ flecs::entity LoadPathAsset(const flecs::world& world, const AssetType type, con
 	return asset;
 }
 
-// The box around `positions`; empty when there are none.
-MeshBounds BoundsOf(const std::vector<glm::vec3>& positions) {
-	if (positions.empty()) {
-		return {};
+flecs::entity NewRuntimeAsset(const flecs::world& world) {
+	const flecs::entity asset = world.entity();
+	if (ecs::HasSingleton<AssetRegistry>(world)) {
+		asset.child_of(world.get<AssetRegistry>().root);
 	}
-	MeshBounds bounds{.min = positions.front(), .max = positions.front()};
-	for (const glm::vec3& p : positions) {
-		bounds.min = glm::min(bounds.min, p);
-		bounds.max = glm::max(bounds.max, p);
-	}
-	return bounds;
+	return asset;
 }
-
-} // namespace
 
 AssetModule::AssetModule(const flecs::world& world) {
 	world.component<AssetRegistry>();
@@ -205,19 +216,6 @@ flecs::entity LoadShader(const flecs::world& world, const std::vector<platform::
 		shader.set<ShaderSource>({.stages = stages});
 	});
 }
-
-namespace {
-
-// A new runtime Asset: under the `assets` root when the world has one, with no AssetPath or AssetUsers.
-flecs::entity NewRuntimeAsset(const flecs::world& world) {
-	const flecs::entity asset = world.entity();
-	if (ecs::HasSingleton<AssetRegistry>(world)) {
-		asset.child_of(world.get<AssetRegistry>().root);
-	}
-	return asset;
-}
-
-} // namespace
 
 flecs::entity CreateImage(
 	const flecs::world& world,

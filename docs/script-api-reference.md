@@ -295,6 +295,18 @@ it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small 
 
 ---
 
+## Font (`font_module.cpp`)
+
+### Globals
+
+| Global                                                     | Returns  | Description |
+|------------------------------------------------------------|----------|-------------|
+| `MeasureText(Entity entity, const string &in text, float size)` | `float` | The width in pixels of `text` (UTF-8) at `size` pixels in `entity`'s font: its `UseFont` font Asset, else the world's default font. Real widths headless too. |
+| `GetFont(Entity entity)`                                   | `string` | The asset path of `entity`'s font (its `UseFont` font Asset, inherited from a prefab too); `""` for none or the default. |
+| `SetFont(Entity entity, const string &in path)`            | `void`   | Points `entity`'s text at the font Asset for `path` (an asset path as the level loader resolves it), or back to the default for `""`. |
+
+---
+
 ## UI (`ui_module.cpp`)
 
 ### Components (via GetButton/MutButton etc.)

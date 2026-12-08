@@ -153,7 +153,7 @@ void RaycastScene::DrawUI(const flecs::world& world, const input::InputState&) {
 											  demo.hit_point.z
 										  )
 										: std::string{"Miss"};
-	platform->DrawText(status, 16.0F, 14.0F, 20.0F, core::colors::Title);
+	platform->DrawText(status, 16.0F, 14.0F, 20.0F, core::colors::Title, -1);
 	platform->DrawText(
 		std::format(
 			"{}   angle {:.1f}   sweep {}   characters {}",
@@ -165,14 +165,16 @@ void RaycastScene::DrawUI(const flecs::world& world, const input::InputState&) {
 		16.0F,
 		40.0F,
 		20.0F,
-		core::colors::Title
+		core::colors::Title,
+		-1
 	);
 	platform->DrawText(
 		"Space: pause the sweep   L: filter out characters (Player layer)   C: ray / sphere cast   Esc: back",
 		16.0F,
 		66.0F,
 		16.0F,
-		core::colors::Subtle
+		core::colors::Subtle,
+		-1
 	);
 }
 

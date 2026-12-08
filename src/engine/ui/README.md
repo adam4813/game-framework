@@ -19,7 +19,8 @@ composite on top rather than relying on registration order.
 - **ui_components.hpp** — Plain-data components (`UIRect`, `Panel`, `Label`, `Button`, `Slider`,
   `ProgressBar`, `Spinner`, `Stack`, `ScrollRect`, `Modal`) and pure-data singletons/tags.
 - **ui_draw_list.hpp** — Deferred-render types (`UIDrawCommand`, `UIDrawList` with its `Push*`
-  helpers, `SetLayer`, and `BeginClip`/`EndClip`), sorted by `(layer, seq)`.
+  helpers, `SetLayer`, and `BeginClip`/`EndClip`), sorted by `(layer, seq)`, and `UIFontCache`, the drawing side's
+  platform font per font Asset.
 - **ui_events.hpp** — Callback/behaviour components (`OnClick`).
 - **ui_factories.hpp/cpp** — The `Create*` convenience factories + `SetDefaultClickSound`.
 - **ui_systems.hpp/cpp** — Internal helpers + `RegisterUISystems` (layout/interaction/build/render).
@@ -96,15 +97,16 @@ for (int i = 0; i < 10; ++i)
 
 The `UIConfig` singleton is the theme the factories build from. `CreateButton` copies `UIConfig::button`'s style,
 `CreateModal` takes `modal_panel` and `modal_backdrop`, and `CreateLabel` takes `label_color`. Set it once at startup,
-before any UI is built (it doesn't restyle existing widgets). Pair it with `Platform::SetTextFont` to swap the font
-every UI label and button draws with.
+before any UI is built (it doesn't restyle existing widgets). Pair it with `font::SetDefaultFont` to swap the font
+every UI label and button draws with, or give one widget its own font with a `(font::UseFont, font)` pair (see
+`src/engine/font/README.md`).
 
 ```cpp
 auto& theme = world.get_mut<ui::UIConfig>();
 theme.button = {.font_size = 26.0F, .normal = coral, .border_color = navy, .roundness = 0.4F, .border_thickness = 4.0F};
 theme.modal_panel = {.color = sand, .border_color = navy, .border_thickness = 5.0F, .roundness = 0.08F};
 theme.label_color = navy;
-platform->SetTextFont(assets::ResolveAsset(world, "fonts/my_game/Display.ttf"));
+font::SetDefaultFont(world, font::LoadFont(world, assets::ResolveAsset(world, "fonts/my_game/Display.ttf")));
 ```
 
 > **Deferred context:** a scene's `Load()` runs inside the scene-activation observer, so component
@@ -286,7 +288,11 @@ clears the per-frame flags)
 
 - `UIBuildDrawList` — walks UI roots and recurses through children in `children()` order (tree pre-order
   determines layering, plus scroll offset, `z_index` inheritance into `layer`, and clip regions), stamping each
-  emitted command with `(layer, seq)`.
+  emitted command with `(layer, seq)`. Text is measured with `font::MeasureText` in the element's font
+  (`font::FontOf`: its `UseFont`, else the world's default), and each `Text` command carries that font.
+- `SyncFontCache` — loads each font Asset with a file (`Platform::LoadFont`) the first time it is seen, and frees the
+  font of an Asset that is gone. The engine's own font has no file and draws in raylib's built-in font until the
+  render swap, so its drawn widths only approximate the measured ones.
 
 **`OnUI` — rendering** (the "presentation", after 3D in `OnStore`)
 

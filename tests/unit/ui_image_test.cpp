@@ -43,7 +43,6 @@ public:
 		draws.push_back({.texture = texture, .src = src, .dest = dest, .tint = tint});
 	}
 	void BeginScissor(const Rect r) override { scissors.push_back(r); }
-	[[nodiscard]] float MeasureText(std::string_view, float) const override { return 40.0F; }
 };
 
 void ExpectRect(const Rect actual, const Rect expected) {
@@ -313,10 +312,12 @@ TEST(UiButtonIcon, AnIconBesideTheLabelDrawsBothWithTheIconLeftOfTheText) {
 
 	ASSERT_EQ(icons.size(), 1U);
 	ASSERT_EQ(texts.size(), 1U);
-	// Content is 28 high (40 less 6 padding a side); icon 28 + gap 6 + text 40 = 74 wide, centered in 120.
-	// Fit letterboxes the 2:1 texture into the 28 square: 28 x 14, centered vertically.
-	ExpectRect(icons[0].rect, {.x = 23, .y = 13, .w = 28, .h = 14});
-	EXPECT_FLOAT_EQ(texts[0].p0.x, 23.0F + 28.0F + 6.0F);
+	// Content is 28 high (40 less 6 padding a side); icon 28 + gap 6 + the label's width in the default font,
+	// centered in 120. Fit letterboxes the 2:1 texture into the 28 square: 28 x 14, centered vertically.
+	const float text = engine::font::MeasureText(w.World(), {}, "Go", w.World().lookup("B").get<Button>().font_size);
+	const float x0 = (120.0F - (28.0F + 6.0F + text)) / 2.0F;
+	ExpectRect(icons[0].rect, {.x = x0, .y = 13, .w = 28, .h = 14});
+	EXPECT_FLOAT_EQ(texts[0].p0.x, x0 + 28.0F + 6.0F);
 }
 
 TEST(UiButtonIcon, AnIconOnlyButtonDrawsNoLabel) {

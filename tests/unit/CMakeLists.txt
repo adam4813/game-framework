@@ -73,6 +73,11 @@ add_engine_test(gltf_materials_test
     gltf_materials_test.cpp
 )
 
+# Font Assets and MeasureText: real widths headless, per font, used by UI layout and scripts
+add_engine_test(font_test
+    font_test.cpp
+)
+
 # Render command batching: double-sided and culled draws split, tint doesn't
 add_engine_test(render_batch_test
     render_batch_test.cpp

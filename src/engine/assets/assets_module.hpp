@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -43,6 +44,20 @@ public:
 // LoadTexture and holding them as ShaderSource. The drawing side compiles it. No stages returns an invalid entity.
 // `material.add<render::UseShader>(LoadShader(world, stages))`.
 [[nodiscard]] flecs::entity LoadShader(const flecs::world& world, const std::vector<platform::ShaderStage>& stages);
+
+// The path Asset of `type` for `path`, for a module that owns an Asset kind (the font module's LoadFont): the live
+// one already made for that path, or a new one under the `assets` root, with AssetPath and AssetUsers, that `fill`
+// gives its CPU data. An empty path, or a world with no AssetModule, makes none. The Load functions above use it.
+[[nodiscard]] flecs::entity LoadPathAsset(
+	const flecs::world& world,
+	AssetType type,
+	std::string_view path,
+	const std::function<void(flecs::entity)>& fill
+);
+
+// A new runtime Asset with no data yet: under the `assets` root when the world has one, with no AssetPath or
+// AssetUsers. Its maker gives it its data and destroys it. CreateImage and CreateMesh use it.
+[[nodiscard]] flecs::entity NewRuntimeAsset(const flecs::world& world);
 
 // A runtime image Asset holding `rgba` (width * height * 4 bytes, RGBA8), read through `sampler`: no path, not
 // shared, and not destroyed when pairs to it go. Its maker destroys it (`image.destruct()`), which removes the pairs.

@@ -12,8 +12,10 @@
 #include <glm/glm.hpp>
 #include <spdlog/spdlog.h>
 
+#include "engine/assets/assets.hpp"
 #include "engine/audio/audio.hpp"
 #include "engine/ecs/ecs.hpp"
+#include "engine/font/font.hpp"
 #include "engine/input/input.hpp"
 #include "engine/platform/platform.hpp"
 #include "ui_components.hpp"
@@ -126,15 +128,15 @@ void DispatchClick(const flecs::entity entity) {
 constexpr float kButtonIconPadding = 6.0F;
 constexpr float kButtonIconGap = 6.0F;
 
-// Centre `text` horizontally within `r` for the given alignment and vertically in all cases.
+// Centre `text` (in `font`) horizontally within `r` for the given alignment and vertically in all cases.
 glm::vec2 PlaceText(
-	const platform::Platform* platform,
+	const flecs::entity font,
 	const core::Rect r,
 	const std::string_view text,
 	const float font_size,
 	const TextAlign align
 ) {
-	const float text_width = platform->MeasureText(text, font_size);
+	const float text_width = font::MeasureText(font.world(), font, text, font_size);
 	float x = r.x;
 	switch (align) {
 	case TextAlign::Left: x = r.x; break;
@@ -148,7 +150,7 @@ glm::vec2 PlaceText(
 // and honouring explicit '\n'. A single word wider than max_width is left on its own (overflowing)
 // line rather than dropped. Used by wrapped Labels.
 std::vector<std::string>
-WrapText(const platform::Platform* platform, const std::string& text, const float max_width, const float font_size) {
+WrapText(const flecs::entity font, const std::string& text, const float max_width, const float font_size) {
 	std::vector<std::string> lines;
 	std::string line;
 	std::string word;
@@ -157,7 +159,7 @@ WrapText(const platform::Platform* platform, const std::string& text, const floa
 			return;
 		}
 		const std::string trial = line.empty() ? word : line + ' ' + word;
-		if (line.empty() || platform->MeasureText(trial, font_size) <= max_width) {
+		if (line.empty() || font::MeasureText(font.world(), font, trial, font_size) <= max_width) {
 			line = trial;
 		}
 		else {
@@ -222,6 +224,15 @@ void EmitElement(
 	}
 	list.SetLayer(z);
 	const core::Rect r = Translate(ui->rect, offset);
+	// The element's text is drawn and measured in its font (its UseFont, else the world's default).
+	const flecs::entity font = font::FontOf(entity);
+	const auto measure = [&font](const std::string_view text, const float size) {
+		return font::MeasureText(font.world(), font, text, size);
+	};
+	const auto push_text =
+		[&list, &font](std::string text, const float x, const float y, const float size, const core::Rgba color) {
+			list.PushText(std::move(text), x, y, size, color, font.id());
+		};
 
 	if (const auto* modal = entity.try_get<Modal>()) {
 		const core::Rect full{
@@ -368,20 +379,20 @@ void EmitElement(
 		else if (has_icon) {
 			// A square icon box the height of the content, then the label, centered together.
 			const float side = inner.h;
-			const float text_width = has_label ? platform->MeasureText(button->label, button->font_size) : 0.0F;
+			const float text_width = has_label ? measure(button->label, button->font_size) : 0.0F;
 			const float gap = has_label ? kButtonIconGap : 0.0F;
 			const float group_w = side + gap + text_width;
 			const float x0 = r.x + (r.w - group_w) / 2.0F;
 			push_icon({.x = x0, .y = inner.y, .w = side, .h = side});
 			if (has_label) {
 				const core::Rect text_box{.x = x0 + side + gap, .y = r.y, .w = text_width, .h = r.h};
-				const glm::vec2 pos = PlaceText(platform, text_box, button->label, button->font_size, TextAlign::Left);
-				list.PushText(button->label, pos.x, pos.y, button->font_size, button->text_color);
+				const glm::vec2 pos = PlaceText(font, text_box, button->label, button->font_size, TextAlign::Left);
+				push_text(button->label, pos.x, pos.y, button->font_size, button->text_color);
 			}
 		}
 		else if (has_label) {
-			const glm::vec2 pos = PlaceText(platform, r, button->label, button->font_size, TextAlign::Center);
-			list.PushText(button->label, pos.x, pos.y, button->font_size, button->text_color);
+			const glm::vec2 pos = PlaceText(font, r, button->label, button->font_size, TextAlign::Center);
+			push_text(button->label, pos.x, pos.y, button->font_size, button->text_color);
 		}
 	}
 
@@ -392,7 +403,7 @@ void EmitElement(
 				const int steps = label->outline <= 2.0F ? 8 : 16;
 				for (int i = 0; i < steps; ++i) {
 					const float angle = kTwoPi * static_cast<float>(i) / static_cast<float>(steps);
-					list.PushText(
+					push_text(
 						text,
 						x + std::cos(angle) * label->outline,
 						y + std::sin(angle) * label->outline,
@@ -401,15 +412,15 @@ void EmitElement(
 					);
 				}
 			}
-			list.PushText(text, x, y, label->font_size, label->color);
+			push_text(text, x, y, label->font_size, label->color);
 		};
 		if (!label->text.empty()) {
 			if (label->wrap) {
 				const float line_height = label->font_size + label->line_spacing;
 				float ly = r.y;
-				for (const auto& line : WrapText(platform, label->text, r.w, label->font_size)) {
+				for (const auto& line : WrapText(font, label->text, r.w, label->font_size)) {
 					if (!line.empty()) {
-						const float tw = platform->MeasureText(line, label->font_size);
+						const float tw = measure(line, label->font_size);
 						float lx = r.x;
 						switch (label->align) {
 						case TextAlign::Left: lx = r.x; break;
@@ -422,7 +433,7 @@ void EmitElement(
 				}
 			}
 			else {
-				const glm::vec2 pos = PlaceText(platform, r, label->text, label->font_size, label->align);
+				const glm::vec2 pos = PlaceText(font, r, label->text, label->font_size, label->align);
 				push_label_text(label->text, pos.x, pos.y);
 			}
 		}
@@ -439,7 +450,7 @@ void EmitElement(
 		}
 		if (!cb->label.empty()) {
 			const float tx = box.x + box.w + 8.0F;
-			list.PushText(cb->label, tx, r.y + (r.h - cb->font_size) / 2.0F, cb->font_size, cb->text_color);
+			push_text(cb->label, tx, r.y + (r.h - cb->font_size) / 2.0F, cb->font_size, cb->text_color);
 		}
 	}
 
@@ -452,7 +463,7 @@ void EmitElement(
 		}
 		if (!rb->label.empty()) {
 			const float tx = center.x + rb->radius + 8.0F;
-			list.PushText(rb->label, tx, r.y + (r.h - rb->font_size) / 2.0F, rb->font_size, rb->text_color);
+			push_text(rb->label, tx, r.y + (r.h - rb->font_size) / 2.0F, rb->font_size, rb->text_color);
 		}
 	}
 
@@ -465,13 +476,13 @@ void EmitElement(
 		list.PushBeginClip(inner);
 		const float ty = r.y + (r.h - ti->font_size) / 2.0F;
 		if (!ti->text.empty()) {
-			list.PushText(ti->text, inner.x, ty, ti->font_size, ti->text_color);
+			push_text(ti->text, inner.x, ty, ti->font_size, ti->text_color);
 		}
 		else if (!focused && !ti->placeholder.empty()) {
-			list.PushText(ti->placeholder, inner.x, ty, ti->font_size, ti->placeholder_color);
+			push_text(ti->placeholder, inner.x, ty, ti->font_size, ti->placeholder_color);
 		}
 		if (focused && std::fmod(ti->caret_blink, 1.0F) < 0.5F) {
-			const float caret_x = inner.x + platform->MeasureText(ti->text, ti->font_size) + 1.0F;
+			const float caret_x = inner.x + measure(ti->text, ti->font_size) + 1.0F;
 			list.PushLine({caret_x, r.y + r.h * 0.2F}, {caret_x, r.y + r.h * 0.8F}, 1.5F, ti->caret_color);
 		}
 		list.PushEndClip();
@@ -486,19 +497,19 @@ void EmitElement(
 		list.PushBeginClip(inner);
 		const float line_height = ta->font_size + ta->line_spacing;
 		if (ta->text.empty() && !focused && !ta->placeholder.empty()) {
-			list.PushText(ta->placeholder, inner.x, inner.y, ta->font_size, ta->placeholder_color);
+			push_text(ta->placeholder, inner.x, inner.y, ta->font_size, ta->placeholder_color);
 		}
 		else {
-			const std::vector<std::string> lines = WrapText(platform, ta->text, inner.w, ta->font_size);
+			const std::vector<std::string> lines = WrapText(font, ta->text, inner.w, ta->font_size);
 			float ly = inner.y;
 			for (const auto& line : lines) {
 				if (!line.empty()) {
-					list.PushText(line, inner.x, ly, ta->font_size, ta->text_color);
+					push_text(line, inner.x, ly, ta->font_size, ta->text_color);
 				}
 				ly += line_height;
 			}
 			if (focused && std::fmod(ta->caret_blink, 1.0F) < 0.5F) {
-				const float last_w = lines.empty() ? 0.0F : platform->MeasureText(lines.back(), ta->font_size);
+				const float last_w = lines.empty() ? 0.0F : measure(lines.back(), ta->font_size);
 				const float caret_x = inner.x + last_w + 1.0F;
 				const float caret_y = ly - line_height;
 				list.PushLine({caret_x, caret_y}, {caret_x, caret_y + ta->font_size}, 1.5F, ta->caret_color);
@@ -512,7 +523,7 @@ void EmitElement(
 		list.PushRoundedRectLines(r, dd->roundness, 2.0F, dd->hovered ? core::colors::Accent : dd->border_color);
 		constexpr float pad = 8.0F;
 		const core::Rgba label_color = dd->selected >= 0 ? dd->text_color : core::colors::Subtle;
-		list.PushText(dd->DisplayText(), r.x + pad, r.y + (r.h - dd->font_size) / 2.0F, dd->font_size, label_color);
+		push_text(dd->DisplayText(), r.x + pad, r.y + (r.h - dd->font_size) / 2.0F, dd->font_size, label_color);
 		const float ax = r.x + r.w - 20.0F;
 		const float ay = r.y + r.h / 2.0F - 2.0F;
 		list.PushLine({ax, ay}, {ax + 5.0F, ay + 5.0F}, 2.0F, dd->text_color);
@@ -530,7 +541,7 @@ void EmitElement(
 					.h = dd->row_height
 				};
 				list.PushRect(row, i == dd->hover_index ? dd->hover_color : dd->panel_color);
-				list.PushText(
+				push_text(
 					dd->options[static_cast<size_t>(i)],
 					row.x + pad,
 					row.y + (dd->row_height - dd->font_size) / 2.0F,
@@ -1232,6 +1243,34 @@ void RegisterUISystems(const flecs::world& world) {
 		});
 	});
 
+	// === SYSTEM: Load the fonts the flush draws with (PreStore) ===
+	// The drawing side pulls font Assets (ADR 0012): load a font file not seen before, free the font of an Asset that
+	// is gone. Only path fonts load; the engine's own font draws in the platform's built-in font until the Renderer.
+	world.system<const font::FontMetrics, const assets::AssetPath>("SyncFontCache")
+		.kind(flecs::PreStore)
+		.run([](flecs::iter& it) {
+			auto& cache = it.world().get_mut<UIFontCache>();
+			auto& platform = *it.world().get<platform::PlatformRef>().ptr;
+			const uint64_t pass = ++cache.pass;
+			while (it.next()) {
+				const auto paths = it.field<const assets::AssetPath>(1);
+				for (const auto i : it) {
+					auto [entry, added] = cache.entries.try_emplace(it.entity(i).id());
+					entry->second.seen = pass;
+					if (added) {
+						entry->second.handle = platform.LoadFont(paths[i].path);
+					}
+				}
+			}
+			std::erase_if(cache.entries, [&platform, pass](const auto& entry) {
+				if (entry.second.seen == pass) return false;
+				if (entry.second.handle >= 0) {
+					platform.UnloadFont(entry.second.handle);
+				}
+				return true;
+			});
+		});
+
 	// === SYSTEM: Flush the draw list (OnUI) ===
 	// The "presentation" pass: sorts by (layer, seq) — a total order fixed by the build walk, not by
 	// iteration order — then issues the platform 2D draw calls, maintaining a clip stack for
@@ -1247,6 +1286,13 @@ void RegisterUISystems(const flecs::world& world) {
 			}
 			return a.seq < b.seq;
 		});
+
+		const auto& fonts = ecs_world.get<UIFontCache>();
+		const uint64_t default_font = font::DefaultFontOf(ecs_world).id();
+		const auto font_handle = [&fonts, default_font](const uint64_t font) {
+			const auto found = fonts.entries.find(font != 0 ? font : default_font);
+			return found != fonts.entries.end() ? found->second.handle : -1;
+		};
 
 		std::vector<core::Rect> clip_stack;
 		const auto intersect = [](const core::Rect a, const core::Rect b) {
@@ -1265,7 +1311,9 @@ void RegisterUISystems(const flecs::world& world) {
 			case UIDrawKind::RoundedRectLines:
 				platform->DrawRoundedRectLines(cmd.rect, cmd.roundness, cmd.thickness, cmd.color);
 				break;
-			case UIDrawKind::Text: platform->DrawText(cmd.text, cmd.p0.x, cmd.p0.y, cmd.font_size, cmd.color); break;
+			case UIDrawKind::Text:
+				platform->DrawText(cmd.text, cmd.p0.x, cmd.p0.y, cmd.font_size, cmd.color, font_handle(cmd.font));
+				break;
 			case UIDrawKind::Line: platform->DrawLine(cmd.p0, cmd.p1, cmd.thickness, cmd.color); break;
 			case UIDrawKind::Circle: platform->DrawCircle(cmd.p0, cmd.radius, cmd.color); break;
 			case UIDrawKind::TexturedRect: platform->DrawTexturedRect(cmd.texture, cmd.src, cmd.rect, cmd.color); break;

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -57,6 +58,7 @@ struct UIDrawCommand {
 	core::Rect src{};       // TexturedRect: texel region drawn into `rect`; larger than the texture = repeats
 	std::string text;       // Text
 	float font_size{20.0F}; // Text
+	uint64_t font{0};       // Text: the font Asset entity (font::UseFont); 0 for the world's default font
 	int layer{0};           // primary sort key (z_index)
 	int seq{0};             // secondary sort key (tree pre-order paint sequence, stamped on push)
 };
@@ -123,13 +125,23 @@ struct UIDrawList {
 		);
 	}
 
-	void PushText(std::string text, const float x, const float y, const float font_size, const core::Rgba color) {
+	// Queue `text` (UTF-8) at (x, y) in font Asset `font` (its entity id), or the world's default font when 0. Measure
+	// it with font::MeasureText in the same font.
+	void PushText(
+		std::string text,
+		const float x,
+		const float y,
+		const float font_size,
+		const core::Rgba color,
+		const uint64_t font = 0
+	) {
 		commands.push_back(
 			{.kind = UIDrawKind::Text,
 			 .color = color,
 			 .p0 = {x, y},
 			 .text = std::move(text),
 			 .font_size = font_size,
+			 .font = font,
 			 .layer = layer,
 			 .seq = seq++}
 		);
@@ -178,6 +190,19 @@ struct UIDrawList {
 	}
 
 	void PushEndClip() { commands.push_back({.kind = UIDrawKind::EndClip, .layer = layer, .seq = seq++}); }
+};
+
+// Runtime singleton: the drawing side's copy of each font Asset loaded from a file, until the Renderer takes it over.
+// Each Frame, SyncFontCache loads a font Asset with an AssetPath it hasn't seen (Platform::LoadFont) and frees the
+// fonts of Assets that are gone; the UI flush draws a Text command with its font's handle. A font with no handle (the
+// engine's own font, a file the platform couldn't load, a headless world) draws in the platform's built-in font.
+struct UIFontCache {
+	struct Entry {
+		int handle{-1};
+		uint64_t seen{0}; // the sync pass that last found this Asset alive
+	};
+	std::unordered_map<uint64_t, Entry> entries; // font Asset entity id -> its platform font
+	uint64_t pass{0};
 };
 
 } // namespace engine::ui

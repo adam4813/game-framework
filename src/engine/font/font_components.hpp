@@ -1,0 +1,48 @@
+#pragma once
+
+#include <vector>
+
+#include <flecs.h>
+
+// Font Assets (ADR 0012) and their metrics, read on the CPU with stb_truetype, so a headless world measures text.
+namespace engine::font {
+
+// Extra space between two glyphs, as a fraction of the font size: what MeasureText adds and the drawing side draws.
+inline constexpr float kGlyphSpacing = 0.02F;
+
+// The pixel size the drawing side rasterizes a font file at; text at other sizes is scaled from it. A glyph's advance
+// is a whole number of pixels at this size, so MeasureText rounds the same way and agrees with what is drawn.
+inline constexpr int kRasterSize = 96;
+
+// The codepoints a font Asset measures and the drawing side loads: printable ASCII and Latin-1 (accented letters,
+// « », ×, ·). Any other codepoint measures as '?'.
+inline constexpr char32_t kFirstCodepoint = 32;
+inline constexpr char32_t kLastCodepoint = 255;
+[[nodiscard]] constexpr bool IsMeasured(const char32_t c) {
+	return c >= kFirstCodepoint && c <= kLastCodepoint && (c < 127 || c >= 160);
+}
+
+// Asset Role: the font an entity's text uses. `label.add<font::UseFont>(font::LoadFont(world, path))`. An entity with
+// none uses the world's default font (DefaultFont). Level JSON: "font": {"path": "fonts/x.ttf"}.
+struct UseFont {};
+
+// A font Asset's metrics on the CPU. `advances[c]` is codepoint c's advance as a fraction of the font size (the
+// pixel height from the top of the tallest glyph to the bottom of the lowest), for every IsMeasured codepoint; 0 for
+// the rest. Empty when the font file failed to load: every text then measures 0.
+struct FontMetrics {
+	std::vector<float> advances;
+};
+
+// Singleton tag whose entity holds the world's default font, as its `(UseFont, font)` pair: the font for any text
+// with no UseFont of its own. The pair keeps a path font alive. SetDefaultFont changes it; the engine's own font
+// (Inter, built into the binary) is the default until then.
+struct DefaultFont {};
+
+// Singleton: the engine's own font, a runtime Asset made from the font built into the binary, so every world can
+// measure text whatever its asset directory holds. The drawing side draws it with raylib's built-in font until the
+// render swap, so drawn widths of default-font text are approximate in this phase.
+struct EngineFont {
+	flecs::entity_t font{0};
+};
+
+} // namespace engine::font

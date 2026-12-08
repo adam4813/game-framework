@@ -257,12 +257,16 @@ public:
 	virtual void DrawRectLines(Rect r, float thickness, Rgba c) = 0;
 	virtual void DrawRoundedRect(Rect r, float roundness, Rgba c) = 0;
 	virtual void DrawRoundedRectLines(Rect r, float roundness, float thickness, Rgba c) = 0;
-	virtual void DrawText(std::string_view text, float x, float y, float size, Rgba c) = 0;
-	[[nodiscard]] virtual float MeasureText(std::string_view text, float size) const = 0;
-	// Loads a TTF/OTF font file and makes it the font DrawText and MeasureText use from now on (the 2D UI
-	// and game overlays; not the debug UI). Text is UTF-8; the printable ASCII and Latin-1 glyphs are loaded. Returns false and keeps the current font when the file can't
-	// be loaded. Call after Init.
-	virtual bool SetTextFont(std::string_view path) = 0;
+	// Draws `text` (UTF-8) with its top-left at (x, y), `size` pixels high, in font `font` (a LoadFont handle), or the
+	// platform's built-in font for -1. Measure it with font::MeasureText; the built-in font's widths differ from the
+	// engine font's until the render swap.
+	virtual void DrawText(std::string_view text, float x, float y, float size, Rgba c, int font) = 0;
+	// Loads the TTF/OTF font file at `path` for DrawText, its printable ASCII and Latin-1 glyphs rasterized at
+	// font::kRasterSize. Returns its handle, or -1 when it can't be loaded. The UI module's SyncFontCache calls it for
+	// each font Asset; nothing else should. Call after Init.
+	virtual int LoadFont(std::string_view path) = 0;
+	// Frees a font LoadFont returned. -1 is a no-op.
+	virtual void UnloadFont(int font) = 0;
 	virtual void DrawLine(glm::vec2 a, glm::vec2 b, float thickness, Rgba c) = 0;
 	virtual void DrawCircle(glm::vec2 center, float radius, Rgba c) = 0;
 	// Draws the `src` region of `texture` (in texels) into `dest` (screen-space pixels), modulated by
