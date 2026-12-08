@@ -184,24 +184,6 @@ struct CameraFollow {
 	glm::vec3 bounds_max{0.0F};
 };
 
-// Singleton: Stardew-style occluder fade. Upright cutout quads (trees, buildings, NPCs) that cover
-// the camera's LookAt focus on screen become alpha-blended translucent so the focus (the player)
-// shows through. The focus point is taken each frame from the active camera's LookAt target — this
-// component only carries tuning. Set one on the world to enable; remove it (or set enabled=false)
-// to turn the effect off. Consumed by the RenderOcclusionFadeUpload system. Requires the faded
-// meshes to carry TransparentPass so they draw after the opaque scene.
-struct OcclusionFade {
-	float radius{130.0F};  // screen-space radius (px) of the fade region around the focus
-	float strength{0.75F}; // transparency over the focus (0 = off, 1 = fully invisible)
-	bool enabled{true};
-};
-
-// Tag: the occluder-fade ghost for a DynamicMesh drawn with a fade-aware shader (cutout.fs). The mesh
-// still draws in the opaque pass, which punches a hole where it covers the focus; this tag adds a
-// second, alpha-blended draw after the opaque geometry that fills the hole with a faint ghost, so the
-// player shows through. For an ordinary see-through object, use Translucent instead.
-struct TransparentPass {};
-
 // Tag: draw this entity translucent. It skips the opaque passes and draws after all opaque geometry,
 // alpha-blended by its Material color's alpha, with depth test on and depth write off. Translucent
 // entities are sorted back to front by their distance from the camera, so overlapping ones composite
