@@ -86,17 +86,30 @@ void ComposeWorldTransform(const Transform& local, const WorldTransform* parent_
 
 namespace {
 
+bool SameWorldTransform(const WorldTransform& a, const WorldTransform& b) {
+	return a.matrix == b.matrix && a.position == b.position && a.orientation == b.orientation && a.scale == b.scale;
+}
+
 // Sets `e`'s WorldTransform from its Transform composed with its parent's, then does the same for each
-// child that has a Transform, so the whole subtree is composed in parent-first order.
-void SeedWorldTransform(const flecs::entity e) {
+// child that has a Transform, so the whole subtree is composed in parent-first order. `e` itself is always
+// set (a Transform set teleports its rigid body, even to the same value). A descendant whose composed
+// WorldTransform is unchanged is left alone with its subtree: its children compose against the same parent
+// matrix, so re-setting them would only fire an OnSet and a body push per descendant.
+void SeedWorldTransform(const flecs::entity e, const bool is_descendant = false) {
 	const auto* local = e.try_get<Transform>();
 	if (local == nullptr) return;
 	const flecs::entity parent = e.parent();
 	const auto* parent_wt = parent ? parent.try_get<WorldTransform>() : nullptr;
 	WorldTransform world_transform;
 	ComposeWorldTransform(*local, parent_wt, world_transform);
+	if (is_descendant) {
+		if (const auto* current = e.try_get<WorldTransform>();
+			current != nullptr && SameWorldTransform(*current, world_transform)) {
+			return;
+		}
+	}
 	e.set<WorldTransform>(world_transform);
-	e.children([](const flecs::entity child) { SeedWorldTransform(child); });
+	e.children([](const flecs::entity child) { SeedWorldTransform(child, true); });
 }
 
 } // namespace

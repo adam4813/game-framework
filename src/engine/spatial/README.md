@@ -42,6 +42,7 @@ world.system<const WorldTransform>()
 **TransformSeedWorldTransform** (OnSet observer)
 - Fires every time Transform is set (OnSet, so an undeferred set never seeds from a default Transform).
 - Sets WorldTransform from Transform composed with the parent's WorldTransform, then re-seeds each child that has a Transform (parent first), so the whole subtree is right before the first frame.
+- A descendant whose composed WorldTransform hasn't changed is skipped with its subtree, so setting a parent's Transform to the value it already has costs no per-descendant set or body push. The entity whose Transform was set is always set, so the set still teleports its body.
 - Guarantee: an entity spawned from a system, in any component order and with children created before or after its Transform, has composed WorldTransforms on itself and each child as soon as the deferred merge completes, before any PreStore system runs, paused or not.
 - The only Transform -> WorldTransform path for rigid bodies; the physics module moves the body on that set.
 
