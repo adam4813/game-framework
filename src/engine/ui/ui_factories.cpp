@@ -17,13 +17,10 @@ void SetDefaultClickSound(const flecs::world& world, std::string path) {
 	if (!ecs::HasSingleton<UIConfig>(world)) {
 		return;
 	}
-	// Pin one permanent reference to the click sound so it stays cached even as buttons — each
-	// carrying their own ref-counted SoundEffect — are created and destroyed during UI rebuilds.
-	// Without this pin, destroying the last button drops the asset's ref count to zero and unloads
-	// it, forcing a disk reload on the very next button/click.
-	if (!path.empty()) {
-		(void) assets::LoadSound(world, path); // intentionally never released (app lifetime)
-	}
+	// The UIConfig component entity holds the click sound's pair for the app's lifetime, so the sound stays loaded
+	// even as buttons, each another user of it, are created and destroyed during UI rebuilds. Without this pin,
+	// destroying the last button would free the sound and force a disk reload on the very next click.
+	assets::Use<audio::UseSound>(world.component<UIConfig>(), assets::LoadSound(world, path));
 	world.get_mut<UIConfig>().default_click_sound_path = std::move(path);
 }
 
@@ -59,7 +56,8 @@ flecs::entity CreateButton(
 	// Auto-attach the default click sound so every factory-created button sounds consistent.
 	if (ecs::HasSingleton<UIConfig>(world)) {
 		if (const auto& cfg = world.get<UIConfig>(); !cfg.default_click_sound_path.empty()) {
-			entity.set<audio::SoundEffect>({.path = cfg.default_click_sound_path});
+			entity.set<audio::SoundEffect>({});
+			assets::Use<audio::UseSound>(entity, assets::LoadSound(world, cfg.default_click_sound_path));
 		}
 	}
 	return entity;

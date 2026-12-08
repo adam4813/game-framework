@@ -794,8 +794,8 @@ void OnInit(Entity self) {
     grav.acceleration = vec3(0.0f, -5.0f, 0.0f);
 
     Entity audio = CreateNamedEntity("TestAudio");
-    SoundEffect@ sfx = audio.AddSoundEffect();
-    sfx.path = "./audio/sfx/jump.wav";
+    audio.AddSoundEffect();
+    SetSound(audio, "./audio/sfx/jump.wav");
 
     Entity mesh_ent = CreateNamedEntity("TestMesh");
     SetMesh(mesh_ent, "./models/cube.glb");
@@ -813,8 +813,8 @@ void OnInit(Entity self) {
 
     Entity music_ent = CreateNamedEntity("TestMusic");
     Music@ mus = music_ent.AddMusic();
-    mus.path = "./audio/music/theme.ogg";
     mus.loop = true;
+    SetMusic(music_ent, "./audio/music/theme.ogg");
 
     Entity tm_registry = CreateNamedEntity("TestTilemapRegistry");
     tm_registry.AddTileSet();

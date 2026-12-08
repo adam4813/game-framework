@@ -2,21 +2,29 @@
 
 #include <string>
 
-// Playable audio components. These let an entity carry the audio it should play so higher layers
-// (UI, scripting, gameplay systems) trigger audio through data rather than juggling raw platform
-// handles. Sound ownership, deduplication and reference-counting live in the assets module
-// (engine::assets), which the audio module loads handles through.
+// Playable audio components. An entity carries the audio it plays as data: a SoundEffect or Music component, and an
+// Asset Role pair naming the sound or music Asset (ADR 0012), so higher layers (UI, scripting, gameplay systems) never
+// juggle raw platform handles. The audio module loads each Asset's file and keeps its playback handle on the Asset.
 namespace engine::audio {
 
-// One-shot sound effect attached to an entity. `path` is loaded to a platform handle on first
-// set (via the ResolveSoundEffect observer); call Fire() to request one-shot playback.
-// Kept a POD-compatible struct — `path` is a std::string but the component is accessed via ref
-// handle in scripts, so bitwise-copy semantics are never needed from the script layer.
-// Call Fire() to request playback; the audio module's SoundEffectPlayback system will play the
-// sound once and reset `playing` to false, so Fire() is a one-shot trigger, not a continuous flag.
-struct SoundEffect {
-	std::string path;
+// Asset Roles: `(UseSound, sound)` names the sound Asset a SoundEffect plays, `(UseMusic, music)` the track a Music
+// streams (assets::LoadSound / assets::LoadMusic). Each pair counts as one user of its Asset.
+struct UseSound {};
+struct UseMusic {};
+
+// On a sound / music Asset: the platform handle the audio module loaded its file as, or -1 when the load failed. Set
+// when a pair first targets the Asset (or at its first play); the file is unloaded when the Asset is destroyed.
+struct SoundHandle {
 	int handle{-1};
+};
+struct MusicHandle {
+	int handle{-1};
+};
+
+// One-shot sound effect attached to an entity, playing the sound Asset of its (UseSound, sound) pair. Call Fire() to
+// request playback; the audio module's SoundEffectPlayback system plays the sound once and resets `playing` to false,
+// so Fire() is a one-shot trigger, not a continuous flag.
+struct SoundEffect {
 	bool playing{false};
 	// Play options (see PlayOptions): the least world time, in seconds, between two plays of this sound, and how far
 	// its pitch may stray from 1 either way. 0 means no gap / no jitter.
@@ -26,13 +34,11 @@ struct SoundEffect {
 	void Fire() { playing = true; }
 };
 
-// Streamed music track attached to an entity. `path` is loaded to a platform handle by the
-// ResolveMusic observer; the MusicPlayback system starts it once, keeps its stream fed every frame
-// and applies `volume`. `playing` is runtime state: it is set once playback has started. Removing the
-// component (or destroying the entity) releases the track, which stops it.
+// Streamed music track attached to an entity, streaming the music Asset of its (UseMusic, music) pair. The
+// MusicPlayback system starts it once, keeps its stream fed every frame and applies `volume`. `playing` is runtime
+// state: it is set once playback has started, and cleared when the pair names another track. Removing the component
+// stops the track; the last pair on a track going frees it.
 struct Music {
-	std::string path;
-	int handle{-1};
 	bool loop{true};
 	float volume{1.0F};
 	bool playing{false};

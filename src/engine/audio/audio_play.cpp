@@ -1,9 +1,51 @@
 #include "audio_play.hpp"
 
 #include "audio_components.hpp"
+#include "engine/assets/assets_components.hpp"
+#include "engine/ecs/ecs.hpp"
 #include "engine/platform/platform.hpp"
 
 namespace engine::audio {
+
+namespace {
+
+// The handle `Handle` on the Asset `user`'s `Role` pair names, loading the Asset's file through `load` and storing
+// the handle (or -1 for a failed load, logged once) the first time.
+template<typename Role, typename Handle, typename Load>
+int HandleOf(const flecs::entity user, Load load) {
+	const flecs::entity asset = user.target<Role>();
+	if (!asset.is_valid()) {
+		return -1;
+	}
+	if (const auto* loaded = asset.try_get<Handle>()) {
+		return loaded->handle;
+	}
+	const auto* path = asset.try_get<assets::AssetPath>();
+	if (path == nullptr) {
+		return -1;
+	}
+	const flecs::world world = asset.world();
+	const int handle = load(world.get<platform::PlatformRef>().ptr, path->path);
+	if (handle < 0) {
+		ecs::Log(world).warn("[AudioModule] Failed to load '{}'", path->path);
+	}
+	asset.set<Handle>({handle});
+	return handle;
+}
+
+} // namespace
+
+int SoundHandleOf(const flecs::entity user) {
+	return HandleOf<UseSound, SoundHandle>(user, [](platform::Platform* platform, const std::string& path) {
+		return platform->LoadSound(path);
+	});
+}
+
+int MusicHandleOf(const flecs::entity user) {
+	return HandleOf<UseMusic, MusicHandle>(user, [](platform::Platform* platform, const std::string& path) {
+		return platform->LoadMusic(path);
+	});
+}
 
 bool PlaySound(const flecs::world& world, const int handle, const PlayOptions& options) {
 	if (handle < 0) {
@@ -37,8 +79,7 @@ int FindSound(const flecs::world& world, const std::string_view name) {
 	if (it == named.end() || !world.is_alive(it->second)) {
 		return -1;
 	}
-	const auto* sfx = world.entity(it->second).try_get<SoundEffect>();
-	return sfx != nullptr ? sfx->handle : -1;
+	return SoundHandleOf(world.entity(it->second));
 }
 
 } // namespace engine::audio

@@ -109,11 +109,6 @@ Jolt is kept in sync via `OnSet`/`OnRemove` observers.
 | Draw systems (Cubes, Spheres, Quads, Capsules, Meshes, SkinnedMeshes, DynamicMeshes)            | system           | `OnStore`          | GameScene | ✘       |
 | `Render3DEnd`                                                                                   | system `.run()`  | `OnStore`          | GameScene | ✘       |
 
-**Path-asset resolution**: `RegisterPathAsset<T>(world, AssetType)` is a unified template for any component with a
-`std::string path` + `int handle`. It registers `OnSet` (acquire via asset registry) and `OnRemove` (release) observers.
-An empty `path` keeps the `handle` it was set with and is never released: the caller owns that handle (e.g. an
-handle from another loader). Used for `SoundEffect` and `Music`; textures, meshes, animation sets and shaders are Assets.
-
 **Texture Assets**: `assets::RegisterAssetRole<Role>` registers the `Count<Role>Users` / `Release<Role>Users` observers
 that refcount a texture Asset by the pairs targeting it; a path Asset is destroyed at zero. `SyncTextureCache` is the
 drawing side's pull: it uploads image Assets it hasn't seen, rewrites those whose `version` moved, and frees the GPU
@@ -148,12 +143,18 @@ across `PreUpdate`/`OnUpdate`/`OnUI`. See [ui.md](ui.md).
 
 | Name                  | Kind             | Phase / Event | Scope | Pausable |
 |-----------------------|------------------|---------------|-------|----------|
-| `ResolveSoundEffect`  | observer         | `OnSet`       | —     | —        |
-| `ResolveMusic`        | observer         | `OnSet`       | —     | —        |
+| `LoadUsedSound`       | observer         | `OnAdd`       | —     | —        |
+| `LoadUsedMusic`       | observer         | `OnAdd`       | —     | —        |
+| `UnloadSound`         | observer         | `OnRemove`    | —     | —        |
+| `UnloadMusic`         | observer         | `OnRemove`    | —     | —        |
+| `StopRemovedMusic`    | observer         | `OnRemove`    | —     | —        |
 | `SoundEffectPlayback` | system `.each()` | `OnUpdate`    | all   | ✘       |
+| `MusicPlayback`       | system `.each()` | `OnUpdate`    | all   | ✘       |
 
-`SoundEffect::Fire()` sets `playing`; `SoundEffectPlayback` plays once and resets it (one-shot trigger). Handles resolve
-through the asset registry on `OnSet`. `MusicPlayback` (not Pausable) plays each track at `Music::volume` times
+`SoundEffect::Fire()` sets `playing`; `SoundEffectPlayback` plays once and resets it (one-shot trigger). A sound or
+track is an Asset named by a `(UseSound, sound)` / `(UseMusic, music)` pair; `LoadUsedSound` / `LoadUsedMusic` load its
+file when a pair first names it and keep the handle on the Asset, and `UnloadSound` / `UnloadMusic` free it with the
+Asset. `MusicPlayback` (not Pausable) plays each track at `Music::volume` times
 `AudioMix::music_gain`; every sound effect plays at `AudioMix::effects_gain`.
 
 ## timer (`src/engine/timer/timer_module.cpp`)
