@@ -21,6 +21,7 @@ This folder is the framework-level reference. It consolidates and cross-links th
 | [scripting-api.md](scripting-api.md)               | The backend-agnostic **scripting API**: component accessors, singletons, globals, key codes, and the script lifecycle.                                         |
 | [script-api-reference.md](script-api-reference.md) | **Complete catalogue** of every type, global, component method, and constant exposed to scripts, grouped by module.                                            |
 | [ui.md](ui.md)                                     | The data-driven **UI components**, factories, layout/interaction/render systems, and scripting/tooling hooks.                                                  |
+| [render-migration.md](render-migration.md)         | Every game-facing API change of render phases 1 to 4, old form to new, for the games waiting out of the build. Deleted once they are all back.                  |
 
 ## Directory structure
 

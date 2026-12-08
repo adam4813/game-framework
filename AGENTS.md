@@ -63,6 +63,10 @@ Working examples of engine features (scenes, level JSON, particles, nav graphs, 
 - **CI skips what didn't change**: `.github/actions/changed-targets/changed-targets.sh` decides. A new top-level
   folder that nothing builds from goes in that script's ignore list.
 
+- **A game folder holding `OUT_OF_BUILD.md` is out of the build**: the root CMake and CI skip it until the file is
+  deleted, and the file says why. Don't fix such a game in an engine PR. An engine PR that breaks a game-facing API
+  adds its old-to-new entries to `docs/render-migration.md` instead.
+
 - **vcpkg ports are cached by hand.** `setup-environment` restores them and `save-vcpkg-cache` saves them after the
   build, because vcpkg-tool dropped the `x-gha` backend run-vcpkg relied on. A job that sets up the environment ends
   with `save-vcpkg-cache`.

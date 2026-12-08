@@ -16,10 +16,11 @@ set -euo pipefail
 
 out="${GITHUB_OUTPUT:-/dev/stdout}"
 
-# A game is any games/<name>/ with a CMakeLists.txt. Games are named by folder here; build-games.yml reads
-# each one's CMake target from its project() line.
+# A game is any games/<name>/ with a CMakeLists.txt and no OUT_OF_BUILD.md (the root CMakeLists.txt skips those
+# too). Games are named by folder here; build-games.yml reads each one's CMake target from its project() line.
 mapfile -t all_games < <(find games -mindepth 2 -maxdepth 2 -name CMakeLists.txt 2>/dev/null \
-	| sed -E 's#^games/([^/]+)/CMakeLists.txt$#\1#' | sort)
+	| sed -E 's#^games/([^/]+)/CMakeLists.txt$#\1#' | sort \
+	| while IFS= read -r game; do [ -e "games/$game/OUT_OF_BUILD.md" ] || echo "$game"; done)
 
 is_game() {
 	local candidate="$1" game
@@ -60,6 +61,12 @@ games=()
 while IFS= read -r file; do
 	[ -n "$file" ] || continue
 	case "$file" in
+		# Deleting a game's marker puts it back, so build it. Adding one leaves nothing of that game to build.
+		games/*/OUT_OF_BUILD.md)
+			name="${file#games/}"
+			name="${name%%/*}"
+			if is_game "$name"; then games+=("$name"); fi
+			;;
 		# Nothing builds from these.
 		*.md | .scratch/* | */.scratch/* | docs/* | games/*/docs/* | tools/* | games/*/tools/* | plan/* \
 			| scene_test_output/* | .claude/* | .idea/* | .vscode/* | .mcp.json | .clangd | .clang-format \
@@ -75,10 +82,15 @@ while IFS= read -r file; do
 			name="${name%%/*}"
 			if is_game "$name"; then games+=("$name"); fi
 			;;
-		# assets/<type>/<game>/... belongs to that game; anything else in assets/ is shared.
+		# assets/<type>/<game>/... belongs to that game (nothing to build while it is out of the build); anything
+		# else in assets/ is shared.
 		assets/*/*/*)
 			name=$(cut -d/ -f3 <<< "$file")
-			if is_game "$name"; then games+=("$name"); else engine=true; fi
+			if is_game "$name"; then
+				games+=("$name")
+			elif [ ! -e "games/$name/OUT_OF_BUILD.md" ]; then
+				engine=true
+			fi
 			;;
 		# The shared test main and helpers: every game's tests link them too.
 		tests/support/*)
