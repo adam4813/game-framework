@@ -68,6 +68,19 @@ struct SystemStatsPanel {
 	// timing with the amount of work processed (hotspot spotting: high ms + low entities = expensive
 	// per entity).
 	std::unordered_map<uint64_t, double> entities;
+
+	// World-level work no system row shows: per-frame averages (ms) since the last sample, from the world's
+	// running totals. Merge time holds the observers that deferred commands fire, so a cascade of sets shows
+	// up there and in observers_ran, not under any system.
+	double prev_frame_total{0.0};
+	double prev_system_total{0.0};
+	double prev_merge_total{0.0};
+	double prev_emit_total{0.0};
+	double frame_ms{0.0};
+	double system_ms{0.0};
+	double merge_ms{0.0};
+	double emit_ms{0.0};
+	int64_t observers_ran{0}; // observer invocations in the last frame
 };
 
 /// Create a scrollable, collapsible per-system timing panel occupying `rect`. Returns the panel's

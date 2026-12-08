@@ -236,7 +236,19 @@ void SampleTimings(
 	const int64_t cur_frame = info->frame_count_total;
 	const double world_time = info->world_time_total;
 	const auto frames = static_cast<double>(std::max<int64_t>(1, cur_frame - panel.last_frame_count));
+	// The first sample only seeds the totals, so the time before the panel existed isn't shown as one frame.
+	const bool seeded = panel.last_frame_count != 0;
 	panel.last_frame_count = cur_frame;
+	const auto per_frame_ms = [&](const double total, double& prev) {
+		const double ms = seeded ? std::max(0.0, total - prev) / frames * 1000.0 : 0.0;
+		prev = total;
+		return ms;
+	};
+	panel.frame_ms = per_frame_ms(info->frame_time_total, panel.prev_frame_total);
+	panel.system_ms = per_frame_ms(info->system_time_total, panel.prev_system_total);
+	panel.merge_ms = per_frame_ms(info->merge_time_total, panel.prev_merge_total);
+	panel.emit_ms = per_frame_ms(info->emit_time_total, panel.prev_emit_total);
+	panel.observers_ran = info->observers_ran_frame;
 	const auto window_size = static_cast<size_t>(std::max(1, panel.average_window));
 
 	// Use get_mut so flecs tracks the write and the shared_ptr stream is properly accessible.
@@ -360,10 +372,23 @@ GatherGroups(const SystemStatsPanel& panel, const flecs::query<>& systems, const
 	return groups;
 }
 
-// The render-stats lines shown at the top of the panel, read straight from the render module's
-// RenderStats singleton plus the platform frame rate. Empty when the render module isn't present.
-std::vector<std::string> BuildRenderSummary(const flecs::world& world) {
+// The lines shown at the top of the panel: the world's per-frame totals from the last sample (merge time and
+// observer runs belong to no system row), then the render module's RenderStats plus the platform frame rate
+// when the render module is present.
+std::vector<std::string> BuildSummary(const flecs::world& world, const SystemStatsPanel& panel) {
 	std::vector<std::string> lines;
+	char world_line[160];
+	std::snprintf(
+		world_line,
+		sizeof(world_line),
+		"world: frame %.1f  sys %.1f  merge %.1f  emit %.1f ms  obs %s",
+		panel.frame_ms,
+		panel.system_ms,
+		panel.merge_ms,
+		panel.emit_ms,
+		CompactCount(static_cast<double>(panel.observers_ran)).c_str()
+	);
+	lines.emplace_back(world_line);
 	const auto* stats = world.try_get<render::RenderStats>();
 	if (stats == nullptr) {
 		return lines;
@@ -701,7 +726,7 @@ void RefreshTree(
 	const flecs::query<>& systems,
 	const flecs::query<>& observers
 ) {
-	const std::vector<std::string> summary = BuildRenderSummary(world);
+	const std::vector<std::string> summary = BuildSummary(world, panel);
 	const std::map<std::string, StatGroup> groups = GatherGroups(panel, systems, observers);
 	std::string signature = BuildSignature(panel, groups, summary.size());
 	if (panel.dirty || signature != panel.signature) {
@@ -741,8 +766,10 @@ CreateSystemStatsPanel(const flecs::world& world, const core::Rect rect, const S
 }
 
 void RegisterSystemStatsPanelSystems(const flecs::world& world) {
-	// Per-system timing is only accumulated while system-time measurement is enabled.
+	// Per-system timing is only accumulated while system-time measurement is enabled, and the world line's
+	// frame, merge and emit times only while frame-time measurement is.
 	ecs_measure_system_time(world.c_ptr(), true);
+	ecs_measure_frame_time(world.c_ptr(), true);
 
 	world.component<SystemStatsPanel>();
 	// Exclusive: one source per label. PairIsTag: keep (StatBoundTo, *) pairs pure tags even when the
