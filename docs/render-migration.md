@@ -167,7 +167,7 @@ list in a font: `world.get_mut<ui::UIDrawList>().PushText(text, x, y, size, colo
 Used by: Farm (`worldgen_preview_scene.cpp`, `world_interaction_system.cpp`), Signal Room (`radio_systems.cpp`),
 Sandbox (`lights_scene.cpp`, `raycast_scene.cpp`, migrated in #218 with `-1`).
 
-A font handle comes from `Platform::LoadFont`, which only the UI module's `SyncFontCache` calls; `-1` was the only
+A font handle comes from `Platform::LoadFont`, which only the render module's `SyncFontCache` calls; `-1` was the only
 font a game could name. The 2D list (#219) replaces direct `DrawText` calls.
 
 ## Components

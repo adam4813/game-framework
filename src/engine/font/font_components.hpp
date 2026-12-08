@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <vector>
 
 #include <flecs.h>
@@ -21,6 +23,17 @@ inline constexpr char32_t kLastCodepoint = 255;
 [[nodiscard]] constexpr bool IsMeasured(const char32_t c) {
 	return c >= kFirstCodepoint && c <= kLastCodepoint && (c < 127 || c >= 160);
 }
+// Every IsMeasured codepoint, in order: what a font Asset measures and the drawing side rasterizes.
+inline constexpr auto kMeasuredCodepoints = [] {
+	std::array<char32_t, (127 - kFirstCodepoint) + (kLastCodepoint + 1 - 160)> codepoints{};
+	size_t n = 0;
+	for (char32_t c = kFirstCodepoint; c <= kLastCodepoint; ++c) {
+		if (IsMeasured(c)) {
+			codepoints[n++] = c;
+		}
+	}
+	return codepoints;
+}();
 
 // Asset Role: the font an entity's text uses. `label.add<font::UseFont>(font::LoadFont(world, path))`. An entity with
 // none uses the world's default font (DefaultFont). Level JSON: "font": {"path": "fonts/x.ttf"}.

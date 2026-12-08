@@ -12,12 +12,12 @@
 #include <glm/glm.hpp>
 #include <spdlog/spdlog.h>
 
-#include "engine/assets/assets.hpp"
 #include "engine/audio/audio.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/font/font.hpp"
 #include "engine/input/input.hpp"
 #include "engine/platform/platform.hpp"
+#include "engine/render/render.hpp"
 #include "ui_components.hpp"
 #include "ui_draw_list.hpp"
 #include "ui_events.hpp"
@@ -128,15 +128,16 @@ void DispatchClick(const flecs::entity entity) {
 constexpr float kButtonIconPadding = 6.0F;
 constexpr float kButtonIconGap = 6.0F;
 
-// Centre `text` (in `font`) horizontally within `r` for the given alignment and vertically in all cases.
+// Center `text` (in `font`) horizontally within `r` for the given alignment and vertically in all cases.
 glm::vec2 PlaceText(
+	const flecs::world& world,
 	const flecs::entity font,
 	const core::Rect r,
 	const std::string_view text,
 	const float font_size,
 	const TextAlign align
 ) {
-	const float text_width = font::MeasureText(font.world(), font, text, font_size);
+	const float text_width = font::MeasureText(world, font, text, font_size);
 	float x = r.x;
 	switch (align) {
 	case TextAlign::Left: x = r.x; break;
@@ -149,8 +150,13 @@ glm::vec2 PlaceText(
 // Split `text` into lines that fit within `max_width` (in pixels at `font_size`), breaking on spaces
 // and honouring explicit '\n'. A single word wider than max_width is left on its own (overflowing)
 // line rather than dropped. Used by wrapped Labels.
-std::vector<std::string>
-WrapText(const flecs::entity font, const std::string& text, const float max_width, const float font_size) {
+std::vector<std::string> WrapText(
+	const flecs::world& world,
+	const flecs::entity font,
+	const std::string& text,
+	const float max_width,
+	const float font_size
+) {
 	std::vector<std::string> lines;
 	std::string line;
 	std::string word;
@@ -159,7 +165,7 @@ WrapText(const flecs::entity font, const std::string& text, const float max_widt
 			return;
 		}
 		const std::string trial = line.empty() ? word : line + ' ' + word;
-		if (line.empty() || font::MeasureText(font.world(), font, trial, font_size) <= max_width) {
+		if (line.empty() || font::MeasureText(world, font, trial, font_size) <= max_width) {
 			line = trial;
 		}
 		else {
@@ -225,9 +231,10 @@ void EmitElement(
 	list.SetLayer(z);
 	const core::Rect r = Translate(ui->rect, offset);
 	// The element's text is drawn and measured in its font (its UseFont, else the world's default).
+	const flecs::world world = entity.world();
 	const flecs::entity font = font::FontOf(entity);
-	const auto measure = [&font](const std::string_view text, const float size) {
-		return font::MeasureText(font.world(), font, text, size);
+	const auto measure = [&world, &font](const std::string_view text, const float size) {
+		return font::MeasureText(world, font, text, size);
 	};
 	const auto push_text =
 		[&list, &font](std::string text, const float x, const float y, const float size, const core::Rgba color) {
@@ -386,12 +393,13 @@ void EmitElement(
 			push_icon({.x = x0, .y = inner.y, .w = side, .h = side});
 			if (has_label) {
 				const core::Rect text_box{.x = x0 + side + gap, .y = r.y, .w = text_width, .h = r.h};
-				const glm::vec2 pos = PlaceText(font, text_box, button->label, button->font_size, TextAlign::Left);
+				const glm::vec2 pos =
+					PlaceText(world, font, text_box, button->label, button->font_size, TextAlign::Left);
 				push_text(button->label, pos.x, pos.y, button->font_size, button->text_color);
 			}
 		}
 		else if (has_label) {
-			const glm::vec2 pos = PlaceText(font, r, button->label, button->font_size, TextAlign::Center);
+			const glm::vec2 pos = PlaceText(world, font, r, button->label, button->font_size, TextAlign::Center);
 			push_text(button->label, pos.x, pos.y, button->font_size, button->text_color);
 		}
 	}
@@ -418,7 +426,7 @@ void EmitElement(
 			if (label->wrap) {
 				const float line_height = label->font_size + label->line_spacing;
 				float ly = r.y;
-				for (const auto& line : WrapText(font, label->text, r.w, label->font_size)) {
+				for (const auto& line : WrapText(world, font, label->text, r.w, label->font_size)) {
 					if (!line.empty()) {
 						const float tw = measure(line, label->font_size);
 						float lx = r.x;
@@ -433,7 +441,7 @@ void EmitElement(
 				}
 			}
 			else {
-				const glm::vec2 pos = PlaceText(font, r, label->text, label->font_size, label->align);
+				const glm::vec2 pos = PlaceText(world, font, r, label->text, label->font_size, label->align);
 				push_label_text(label->text, pos.x, pos.y);
 			}
 		}
@@ -500,7 +508,7 @@ void EmitElement(
 			push_text(ta->placeholder, inner.x, inner.y, ta->font_size, ta->placeholder_color);
 		}
 		else {
-			const std::vector<std::string> lines = WrapText(font, ta->text, inner.w, ta->font_size);
+			const std::vector<std::string> lines = WrapText(world, font, ta->text, inner.w, ta->font_size);
 			float ly = inner.y;
 			for (const auto& line : lines) {
 				if (!line.empty()) {
@@ -1243,34 +1251,6 @@ void RegisterUISystems(const flecs::world& world) {
 		});
 	});
 
-	// === SYSTEM: Load the fonts the flush draws with (PreStore) ===
-	// The drawing side pulls font Assets (ADR 0012): load a font file not seen before, free the font of an Asset that
-	// is gone. Only path fonts load; the engine's own font draws in the platform's built-in font until the Renderer.
-	world.system<const font::FontMetrics, const assets::AssetPath>("SyncFontCache")
-		.kind(flecs::PreStore)
-		.run([](flecs::iter& it) {
-			auto& cache = it.world().get_mut<UIFontCache>();
-			auto& platform = *it.world().get<platform::PlatformRef>().ptr;
-			const uint64_t pass = ++cache.pass;
-			while (it.next()) {
-				const auto paths = it.field<const assets::AssetPath>(1);
-				for (const auto i : it) {
-					auto [entry, added] = cache.entries.try_emplace(it.entity(i).id());
-					entry->second.seen = pass;
-					if (added) {
-						entry->second.handle = platform.LoadFont(paths[i].path);
-					}
-				}
-			}
-			std::erase_if(cache.entries, [&platform, pass](const auto& entry) {
-				if (entry.second.seen == pass) return false;
-				if (entry.second.handle >= 0) {
-					platform.UnloadFont(entry.second.handle);
-				}
-				return true;
-			});
-		});
-
 	// === SYSTEM: Flush the draw list (OnUI) ===
 	// The "presentation" pass: sorts by (layer, seq) — a total order fixed by the build walk, not by
 	// iteration order — then issues the platform 2D draw calls, maintaining a clip stack for
@@ -1287,11 +1267,12 @@ void RegisterUISystems(const flecs::world& world) {
 			return a.seq < b.seq;
 		});
 
-		const auto& fonts = ecs_world.get<UIFontCache>();
-		const uint64_t default_font = font::DefaultFontOf(ecs_world).id();
-		const auto font_handle = [&fonts, default_font](const uint64_t font) {
-			const auto found = fonts.entries.find(font != 0 ? font : default_font);
-			return found != fonts.entries.end() ? found->second.handle : -1;
+		// The platform font of each Text command's font Asset (render::SyncFontCache); -1 draws the built-in font.
+		const auto* fonts =
+			ecs::HasSingleton<render::FontCache>(ecs_world) ? &ecs_world.get<render::FontCache>() : nullptr;
+		const flecs::entity_t default_font = font::DefaultFontOf(ecs_world).id();
+		const auto font_handle = [fonts, default_font](const flecs::entity_t font) {
+			return fonts != nullptr ? fonts->HandleOf(font != 0 ? font : default_font) : -1;
 		};
 
 		std::vector<core::Rect> clip_stack;

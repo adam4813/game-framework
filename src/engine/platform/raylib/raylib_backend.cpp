@@ -143,6 +143,14 @@ std::vector<Mesh> g_dynamic_meshes;
 // Fonts loaded by LoadFont, indexed by handle; a freed slot keeps texture id 0.
 std::vector<Font> g_fonts;
 
+// The font LoadFont gave `handle`, or nullptr for -1, an unknown handle or a freed one.
+const Font* LoadedFont(const int handle) {
+	if (handle < 0 || static_cast<size_t>(handle) >= g_fonts.size() || g_fonts[handle].texture.id == 0) {
+		return nullptr;
+	}
+	return &g_fonts[handle];
+}
+
 // Loaded textures, indexed by the handle returned from LoadTexture.
 std::vector<Texture2D> g_textures;
 // Maps canonical path → handle
@@ -1551,7 +1559,8 @@ void RaylibBackend::DrawText(
 	const Rgba c,
 	const int font
 ) {
-	if (font < 0 || static_cast<size_t>(font) >= g_fonts.size() || g_fonts[font].texture.id == 0) {
+	const Font* loaded = LoadedFont(font);
+	if (loaded == nullptr) {
 		::DrawText(
 			std::string(text).c_str(),
 			static_cast<int>(x),
@@ -1561,23 +1570,11 @@ void RaylibBackend::DrawText(
 		);
 		return;
 	}
-	DrawTextEx(
-		g_fonts[font],
-		std::string(text).c_str(),
-		Vector2{.x = x, .y = y},
-		size,
-		size * font::kGlyphSpacing,
-		ToRay(c)
-	);
+	DrawTextEx(*loaded, std::string(text).c_str(), Vector2{.x = x, .y = y}, size, size * font::kGlyphSpacing, ToRay(c));
 }
 
 int RaylibBackend::LoadFont(const std::string_view path) {
-	std::vector<int> codepoints;
-	for (char32_t c = font::kFirstCodepoint; c <= font::kLastCodepoint; ++c) {
-		if (font::IsMeasured(c)) {
-			codepoints.push_back(static_cast<int>(c));
-		}
-	}
+	std::vector<int> codepoints(font::kMeasuredCodepoints.begin(), font::kMeasuredCodepoints.end());
 	Font loaded = LoadFontEx(
 		std::string(path).c_str(),
 		font::kRasterSize,
@@ -1597,7 +1594,7 @@ int RaylibBackend::LoadFont(const std::string_view path) {
 }
 
 void RaylibBackend::UnloadFont(const int font) {
-	if (font < 0 || static_cast<size_t>(font) >= g_fonts.size() || g_fonts[font].texture.id == 0) {
+	if (LoadedFont(font) == nullptr) {
 		return;
 	}
 	::UnloadFont(g_fonts[font]);

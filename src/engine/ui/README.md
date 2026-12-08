@@ -19,8 +19,7 @@ composite on top rather than relying on registration order.
 - **ui_components.hpp** — Plain-data components (`UIRect`, `Panel`, `Label`, `Button`, `Slider`,
   `ProgressBar`, `Spinner`, `Stack`, `ScrollRect`, `Modal`) and pure-data singletons/tags.
 - **ui_draw_list.hpp** — Deferred-render types (`UIDrawCommand`, `UIDrawList` with its `Push*`
-  helpers, `SetLayer`, and `BeginClip`/`EndClip`), sorted by `(layer, seq)`, and `UIFontCache`, the drawing side's
-  platform font per font Asset.
+  helpers, `SetLayer`, and `BeginClip`/`EndClip`), sorted by `(layer, seq)`.
 - **ui_events.hpp** — Callback/behaviour components (`OnClick`).
 - **ui_factories.hpp/cpp** — The `Create*` convenience factories + `SetDefaultClickSound`.
 - **ui_systems.hpp/cpp** — Internal helpers + `RegisterUISystems` (layout/interaction/build/render).
@@ -290,14 +289,13 @@ clears the per-frame flags)
   determines layering, plus scroll offset, `z_index` inheritance into `layer`, and clip regions), stamping each
   emitted command with `(layer, seq)`. Text is measured with `font::MeasureText` in the element's font
   (`font::FontOf`: its `UseFont`, else the world's default), and each `Text` command carries that font.
-- `SyncFontCache` — loads each font Asset with a file (`Platform::LoadFont`) the first time it is seen, and frees the
-  font of an Asset that is gone. The engine's own font has no file and draws in raylib's built-in font until the
-  render swap, so its drawn widths only approximate the measured ones.
 
 **`OnUI` — rendering** (the "presentation", after 3D in `OnStore`)
 
 - `UIRenderDrawList` — sorts by `(layer, seq)`, issues the platform 2D draw calls, and maintains a clip stack for
-  `ScrollRect` scissor regions.
+  `ScrollRect` scissor regions. A `Text` command draws in its font's platform font from the render module's `FontCache`;
+  the engine's own font has none and draws in raylib's built-in font until the render swap, so its drawn widths only
+  approximate the measured ones.
 
 Button state components (`hovered`/`pressed`/`clicked`) are written in `OnUpdate` and read by the `PreStore`
 build, so the draw list reflects the same-frame interaction with no lag.

@@ -38,10 +38,8 @@ std::filesystem::path WriteEngineFont() {
 FontMetrics Monospace(const float advance) {
 	FontMetrics metrics;
 	metrics.advances.assign(engine::font::kLastCodepoint + 1, 0.0F);
-	for (char32_t c = 0; c <= engine::font::kLastCodepoint; ++c) {
-		if (engine::font::IsMeasured(c)) {
-			metrics.advances[c] = advance;
-		}
+	for (const char32_t c : engine::font::kMeasuredCodepoints) {
+		metrics.advances[c] = advance;
 	}
 	return metrics;
 }
@@ -172,7 +170,9 @@ TEST(Font, LevelJsonPointsAnEntityAtAFontByPath) {
 TEST(FontLayout, ACenteredLabelIsPlacedByItsFontsWidth) {
 	const test_support::EngineWorld w;
 	const flecs::world& world = w.World();
+	const flecs::entity narrow = engine::assets::NewRuntimeAsset(world).set<FontMetrics>(Monospace(0.5F));
 	const flecs::entity wide = engine::assets::NewRuntimeAsset(world).set<FontMetrics>(Monospace(1.0F));
+	SetDefaultFont(world, narrow);
 	world.entity("Plain")
 		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 200, .h = 40}})
 		.set<engine::ui::Label>({.text = "ab", .font_size = 10.0F, .align = engine::ui::TextAlign::Center});
@@ -190,9 +190,10 @@ TEST(FontLayout, ACenteredLabelIsPlacedByItsFontsWidth) {
 		}
 	}
 	ASSERT_EQ(texts.size(), 2U);
-	EXPECT_FLOAT_EQ(texts[0].p0.x, (200.0F - MeasureText(world, {}, "ab", 10.0F)) / 2.0F);
-	EXPECT_EQ(texts[0].font, DefaultFontOf(world).id());
-	EXPECT_FLOAT_EQ(texts[1].p0.x, (200.0F - 20.2F) / 2.0F);
+	// "ab" at 10 is 10.2 wide in the default (half-size advances) and 20.2 in the wide font, centered in 200.
+	EXPECT_FLOAT_EQ(texts[0].p0.x, 94.9F);
+	EXPECT_EQ(texts[0].font, narrow.id());
+	EXPECT_FLOAT_EQ(texts[1].p0.x, 89.9F);
 	EXPECT_EQ(texts[1].font, wide.id());
 }
 

@@ -132,6 +132,9 @@ struct LoadedAssetCache {
 struct MeshCache : LoadedAssetCache {};
 struct AnimationSetCache : LoadedAssetCache {};
 struct ShaderCache : LoadedAssetCache {};
+// The platform font SyncFontCache loaded for each font Asset with a file (Platform::LoadFont), read by the UI flush. The
+// engine's own font has no file, so it has no handle and draws in the platform's built-in font until the Renderer.
+struct FontCache : LoadedAssetCache {};
 
 // Ambient light singleton: a uniform base illumination applied to every lit surface so shadowed
 // faces never go fully black. Set one on the world.

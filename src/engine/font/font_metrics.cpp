@@ -26,10 +26,7 @@ std::optional<FontMetrics> ReadFontMetrics(const std::span<const uint8_t> file) 
 	const float scale = stbtt_ScaleForPixelHeight(&info, static_cast<float>(kRasterSize));
 	FontMetrics metrics;
 	metrics.advances.assign(kLastCodepoint + 1, 0.0F);
-	for (char32_t c = kFirstCodepoint; c <= kLastCodepoint; ++c) {
-		if (!IsMeasured(c)) {
-			continue;
-		}
+	for (const char32_t c : kMeasuredCodepoints) {
 		int advance = 0;
 		stbtt_GetCodepointHMetrics(&info, static_cast<int>(c), &advance, nullptr);
 		metrics.advances[c] = std::floor(static_cast<float>(advance) * scale) / static_cast<float>(kRasterSize);

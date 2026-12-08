@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -190,19 +189,6 @@ struct UIDrawList {
 	}
 
 	void PushEndClip() { commands.push_back({.kind = UIDrawKind::EndClip, .layer = layer, .seq = seq++}); }
-};
-
-// Runtime singleton: the drawing side's copy of each font Asset loaded from a file, until the Renderer takes it over.
-// Each Frame, SyncFontCache loads a font Asset with an AssetPath it hasn't seen (Platform::LoadFont) and frees the
-// fonts of Assets that are gone; the UI flush draws a Text command with its font's handle. A font with no handle (the
-// engine's own font, a file the platform couldn't load, a headless world) draws in the platform's built-in font.
-struct UIFontCache {
-	struct Entry {
-		int handle{-1};
-		uint64_t seen{0}; // the sync pass that last found this Asset alive
-	};
-	std::unordered_map<uint64_t, Entry> entries; // font Asset entity id -> its platform font
-	uint64_t pass{0};
 };
 
 } // namespace engine::ui

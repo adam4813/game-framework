@@ -357,6 +357,14 @@ inline constexpr std::string_view kTestSceneJson = R"json(
       }
     },
     {
+      "name": "TestFont",
+      "components": {
+        "font": {
+          "path": "fonts/display.ttf"
+        }
+      }
+    },
+    {
       "name": "TestMusic",
       "components": {
         "music": {
@@ -810,6 +818,9 @@ void OnInit(Entity self) {
 
     Entity albedo_ent = CreateNamedEntity("TestAlbedo");
     SetAlbedo(albedo_ent, "./textures/checker.png");
+
+    Entity font_ent = CreateNamedEntity("TestFont");
+    SetFont(font_ent, "./fonts/display.ttf");
 
     Entity music_ent = CreateNamedEntity("TestMusic");
     Music@ mus = music_ent.AddMusic();

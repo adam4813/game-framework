@@ -723,6 +723,15 @@ json BuildCppWorld() {
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
+		.set_name("TestFont")
+		.add<engine::font::UseFont>(engine::font::LoadFont(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "fonts/display.ttf")
+		));
+
+	test_world.World()
+		.entity()
+		.child_of(scene_root)
 		.set_name("TestMusic")
 		.set<engine::audio::Music>({
 			.path = engine::assets::ResolveAsset(test_world.World(), "audio/music/theme.ogg"),

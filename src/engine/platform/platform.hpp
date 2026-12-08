@@ -262,7 +262,7 @@ public:
 	// engine font's until the render swap.
 	virtual void DrawText(std::string_view text, float x, float y, float size, Rgba c, int font) = 0;
 	// Loads the TTF/OTF font file at `path` for DrawText, its printable ASCII and Latin-1 glyphs rasterized at
-	// font::kRasterSize. Returns its handle, or -1 when it can't be loaded. The UI module's SyncFontCache calls it for
+	// font::kRasterSize. Returns its handle, or -1 when it can't be loaded. The render module's SyncFontCache calls it for
 	// each font Asset; nothing else should. Call after Init.
 	virtual int LoadFont(std::string_view path) = 0;
 	// Frees a font LoadFont returned. -1 is a no-op.

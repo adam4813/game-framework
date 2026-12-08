@@ -41,7 +41,7 @@ Level JSON: `"font": {"path": "fonts/x.ttf"}` on an entity points its text at th
 - **The default font** is the target of the `(UseFont, font)` pair on the `DefaultFont` entity, so a path font set as
   the default stays alive. Until a game sets one it is the engine's own font, a runtime Asset (`EngineFont`).
 - **A missing file** still gets its Asset, with empty metrics (its text measures 0), and logs once.
-- **The drawing side** is the UI module's `SyncFontCache`: it loads each font Asset that has a file with
+- **The drawing side** is the render module's `SyncFontCache`: it loads each font Asset that has a file with
   `Platform::LoadFont` and frees it when the Asset goes. The engine's own font has no file, so raylib draws its text
   in raylib's built-in font: those drawn widths only approximate the measured ones until the render swap. A game's
   TTF is loaded by both, so they agree.

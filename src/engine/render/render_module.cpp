@@ -21,6 +21,7 @@
 #include "engine/assets/assets.hpp"
 #include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
+#include "engine/font/font.hpp"
 #include "engine/level/level.hpp"
 #include "engine/platform/light_clusters.hpp"
 #include "engine/platform/platform.hpp"
@@ -643,6 +644,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.set<AnimationSetCache>({});
 	world.component<ShaderCache>();
 	world.set<ShaderCache>({});
+	world.component<FontCache>();
+	world.set<FontCache>({});
 
 	// === Asset Roles ===
 	assets::RegisterAssetRole<Albedo>(world);
@@ -931,6 +934,13 @@ RenderModule::RenderModule(const flecs::world& world) {
 			return p.LoadShader(resolved);
 		},
 		[](platform::Platform& p, const int handle) { p.UnloadShader(handle); }
+	);
+	// Fonts load by the Asset's path for the UI flush's DrawText.
+	RegisterAssetCacheSync<FontCache, font::FontMetrics>(
+		world,
+		"SyncFontCache",
+		[](platform::Platform& p, const flecs::entity f) { return p.LoadFont(f.get<assets::AssetPath>().path); },
+		[](platform::Platform& p, const int handle) { p.UnloadFont(handle); }
 	);
 
 	// The drawing side of runtime mesh Assets, like SyncTextureCache: upload a mesh not seen before, rewrite the colors
