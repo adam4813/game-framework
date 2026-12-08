@@ -1,5 +1,6 @@
 #include "profiling_module.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <utility>
 #include <variant>
@@ -46,11 +47,32 @@ ProfilerModule::ProfilerModule(const flecs::world& world) {
 	const flecs::entity flush_phase = world.entity("ProfilerFlushPhase").add(flecs::Phase).depends_on(flecs::PostFrame);
 
 	// (3) World ECS health metrics — dogfoods the same emitter helper modules use.
-	RegisterStatsEmitter(world, "WorldStatsEmit", [](const flecs::world& w, ProfileStats& stats) {
-		const ecs_world_info_t* info = ecs_get_world_info(w.c_ptr());
-		stats.Plot("World", "world.entities", static_cast<int64_t>(w.count<spatial::Transform>()));
-		stats.Plot("World", "world.tables", static_cast<int64_t>(info->table_count));
-	});
+	// The per-frame times are deltas of the world's running totals. Merge time holds the observers that deferred
+	// commands fire, work no system's own time includes.
+	struct WorldTotals {
+		double frame{0.0};
+		double system{0.0};
+		double merge{0.0};
+		double emit{0.0};
+	};
+	RegisterStatsEmitter(
+		world,
+		"WorldStatsEmit",
+		[prev = WorldTotals{}](const flecs::world& w, ProfileStats& stats) mutable {
+			const ecs_world_info_t* info = ecs_get_world_info(w.c_ptr());
+			stats.Plot("World", "world.entities", static_cast<int64_t>(w.count<spatial::Transform>()));
+			stats.Plot("World", "world.tables", static_cast<int64_t>(info->table_count));
+			stats.Plot("World", "world.observers_ran", static_cast<int64_t>(info->observers_ran_frame));
+			const auto plot_ms = [&stats](const char* name, const double total, double& last) {
+				stats.Plot("World", name, std::max(0.0, total - last) * 1000.0);
+				last = total;
+			};
+			plot_ms("world.frame_ms", info->frame_time_total, prev.frame);
+			plot_ms("world.system_ms", info->system_time_total, prev.system);
+			plot_ms("world.merge_ms", info->merge_time_total, prev.merge);
+			plot_ms("world.emit_ms", info->emit_time_total, prev.emit);
+		}
+	);
 
 	// (4) Flush: ProfileStats must be in the template so it appears as a parameter in .each().
 	// Iterates every entity with ProfileStats, routes each entry to the backend via profiling::Plot

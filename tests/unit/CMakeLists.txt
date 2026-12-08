@@ -266,6 +266,11 @@ add_engine_test(rigid_body_update_test
     rigid_body_update_test.cpp
 )
 
+# A parent's Transform set with nothing moved costs no per-descendant sets or body pushes
+add_engine_test(transform_cascade_test
+    transform_cascade_test.cpp
+)
+
 # collision_mask on RigidBody and CharacterBody: the symmetric rule between bodies, floors and characters
 add_engine_test(collision_mask_test
     collision_mask_test.cpp

@@ -568,6 +568,8 @@ system and observer, plus the outer render calls, so you can spot hitches at fra
 
 Press **F4** in any scene to toggle the stats panel. It shows:
 
+- The world's per-frame totals: frame, system, merge and observer-emit time, and observer runs. Merge time is where the
+  observers that deferred commands fire run, which no system row includes
 - FPS, render draw calls, instance count, and batch CPU times
 - Per-module rollup of Flecs system timings, with rolling average and spike/variability colour-coding (green = steady,
   orange = variable, red = spiking)
