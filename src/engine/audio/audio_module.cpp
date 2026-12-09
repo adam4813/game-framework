@@ -6,7 +6,7 @@
 
 #include "audio_components.hpp"
 #include "audio_play.hpp"
-#include "engine/assets/assets_module.hpp"
+#include "engine/assets/assets.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
 #include "engine/platform/platform.hpp"
@@ -16,20 +16,14 @@ namespace engine::audio {
 
 AudioModule::AudioModule(const flecs::world& world) {
 	// === Reflection
-	world.component<SoundEffect>()
-		.member<std::string>("path")
-		.member<int>("handle")
-		.member<bool>("playing")
-		.member<float>("min_gap")
-		.member<float>("pitch_spread");
+	assets::RegisterAssetRole<UseSound>(world);
+	assets::RegisterAssetRole<UseMusic>(world);
+	world.component<SoundHandle>().member<int>("handle");
+	world.component<MusicHandle>().member<int>("handle");
+	world.component<SoundEffect>().member<bool>("playing").member<float>("min_gap").member<float>("pitch_spread");
 	world.component<AudioPlayState>();
 	world.set<AudioPlayState>({});
-	world.component<Music>()
-		.member<std::string>("path")
-		.member<int>("handle")
-		.member<bool>("loop")
-		.member<float>("volume")
-		.member<bool>("playing");
+	world.component<Music>().member<bool>("loop").member<float>("volume").member<bool>("playing");
 	world.component<AudioMix>().member<float>("music_gain").member<float>("effects_gain");
 	world.set<AudioMix>({});
 
@@ -37,51 +31,114 @@ AudioModule::AudioModule(const flecs::world& world) {
 	scripting::RegisterComponentForScripts(world, world.component<SoundEffect>());
 	scripting::RegisterComponentForScripts(world, world.component<Music>());
 	scripting::RegisterComponentMethodForScripts<&SoundEffect::Fire>(world, "Fire");
+	scripting::RegisterAssetRoleForScripts<UseSound>(
+		world,
+		"Sound",
+		[](const flecs::entity e, const std::string& path) {
+			assets::Use<UseSound>(e, assets::LoadSound(e.world(), path));
+		}
+	);
+	scripting::RegisterAssetRoleForScripts<UseMusic>(
+		world,
+		"Music",
+		[](const flecs::entity e, const std::string& path) {
+			assets::Use<UseMusic>(e, assets::LoadMusic(e.world(), path));
+		}
+	);
 
 	// === Level loader ===
 	level::RegisterComponentLoader(world, "sound_effect", [](const flecs::entity e, const nlohmann::json& j) {
 		e.set<SoundEffect>({
-			.path = assets::ResolveAsset(e.world(), j.value("path", std::string{})),
 			.min_gap = j.value("min_gap", 0.0F),
 			.pitch_spread = j.value("pitch_spread", 0.0F),
 		});
+		const std::string path = assets::ResolveAsset(e.world(), j.value("path", std::string{}));
+		assets::Use<UseSound>(e, assets::LoadSound(e.world(), path));
 		if (const std::string name = j.value("name", std::string{e.name().c_str()}); !name.empty()) {
 			e.world().get_mut<AudioPlayState>().named_sounds[name] = e.id();
 		}
 	});
 	level::RegisterComponentLoader(world, "music", [](const flecs::entity e, const nlohmann::json& j) {
 		e.set<Music>({
-			.path = assets::ResolveAsset(e.world(), j.value("path", std::string{})),
 			.loop = j.value("loop", false),
 			.volume = j.value("volume", 1.0F),
 		});
+		const std::string path = assets::ResolveAsset(e.world(), j.value("path", std::string{}));
+		assets::Use<UseMusic>(e, assets::LoadMusic(e.world(), path));
 	});
 
-	// === Path-asset resolvers ===
-	assets::RegisterPathAsset<SoundEffect>(world, assets::AssetType::Sound);
-	assets::RegisterPathAsset<Music>(world, assets::AssetType::Music);
+	// === Handle observers ===
+	// A sound or track is loaded when a pair first names it, so its first play doesn't wait on the file.
+	world.observer("LoadUsedSound")
+		.with<UseSound>(flecs::Wildcard)
+		.self()
+		.event(flecs::OnAdd)
+		.each([](const flecs::entity user) { (void) SoundHandleOf(user); });
+	world.observer("LoadUsedMusic")
+		.with<UseMusic>(flecs::Wildcard)
+		.self()
+		.event(flecs::OnAdd)
+		.each([](const flecs::entity user) {
+			(void) MusicHandleOf(user);
+			if (auto* music = user.try_get_mut<Music>()) {
+				music->playing = false; // a new track starts from the top
+			}
+		});
+	// The Asset's file goes with the Asset. World teardown skips it: the platform frees every sound at shutdown.
+	world.observer<const SoundHandle>("UnloadSound")
+		.event(flecs::OnRemove)
+		.each([](const flecs::entity asset, const SoundHandle& sound) {
+			if (sound.handle >= 0 && !ecs_is_fini(ecs_get_world(asset.world().c_ptr()))) {
+				asset.world().get<platform::PlatformRef>().ptr->UnloadSound(sound.handle);
+			}
+		});
+	world.observer<const MusicHandle>("UnloadMusic")
+		.event(flecs::OnRemove)
+		.each([](const flecs::entity asset, const MusicHandle& music) {
+			if (music.handle >= 0 && !ecs_is_fini(ecs_get_world(asset.world().c_ptr()))) {
+				asset.world().get<platform::PlatformRef>().ptr->UnloadMusic(music.handle);
+			}
+		});
+	// A Music component taken away stops its track, so no stream is left playing unfed. The track itself goes with
+	// the last (UseMusic, track) pair.
+	world.observer<const Music>("StopRemovedMusic")
+		.event(flecs::OnRemove)
+		.each([](const flecs::entity e, const Music&) {
+			const flecs::entity track = e.target<UseMusic>();
+			const auto* loaded = track.is_valid() ? track.try_get<MusicHandle>() : nullptr;
+			if (loaded != nullptr && loaded->handle >= 0 && !ecs_is_fini(ecs_get_world(e.world().c_ptr()))) {
+				e.world().get<platform::PlatformRef>().ptr->StopMusic(loaded->handle);
+			}
+		});
 
 	// === SYSTEM: SoundEffectPlayback ===
 	world.system<SoundEffect>("SoundEffectPlayback")
 		.kind(flecs::OnUpdate)
-		.each([](const flecs::iter& it, size_t, SoundEffect& sfx) {
+		.each([](const flecs::iter& it, const size_t i, SoundEffect& sfx) {
 			if (!sfx.playing) return;
 			sfx.playing = false;
-			PlaySound(it.world(), sfx.handle, {.min_gap = sfx.min_gap, .pitch_spread = sfx.pitch_spread});
+			PlaySound(
+				it.world(),
+				SoundHandleOf(it.entity(i)),
+				{.min_gap = sfx.min_gap, .pitch_spread = sfx.pitch_spread}
+			);
 		});
 
 	// === SYSTEM: MusicPlayback ===
 	// Not Pausable: music keeps streaming, and follows AudioMix::music_gain, while a scene is paused.
-	world.system<Music>("MusicPlayback").kind(flecs::OnUpdate).each([](const flecs::iter& it, size_t, Music& music) {
-		if (music.handle < 0) return;
-		auto* platform = it.world().get<platform::PlatformRef>().ptr;
-		if (!music.playing) {
-			music.playing = true;
-			platform->PlayMusic(music.handle, music.loop);
-		}
-		platform->SetMusicVolume(music.handle, music.volume * it.world().get<AudioMix>().music_gain);
-		platform->UpdateMusic(music.handle);
-	});
+	world.system<Music>("MusicPlayback")
+		.kind(flecs::OnUpdate)
+		.each([](const flecs::iter& it, const size_t i, Music& music) {
+			const int handle = MusicHandleOf(it.entity(i));
+			if (handle < 0) return;
+			auto* platform = it.world().get<platform::PlatformRef>().ptr;
+			if (!music.playing) {
+				music.playing = true;
+				platform->PlayMusic(handle, music.loop);
+			}
+			platform->SetMusicVolume(handle, music.volume * it.world().get<AudioMix>().music_gain);
+			platform->UpdateMusic(handle);
+		});
 
 	// === Script global: PlaySoundHandle(int handle) ===
 	scripting::RegisterGlobalFunctionForScripts(
@@ -121,7 +178,9 @@ AudioModule::AudioModule(const flecs::world& world) {
 		}
 	);
 
-	ecs::Log(world).info("[AudioModule] Registered audio registry, components, resolve observers, and script globals");
+	ecs::Log(world).info(
+		"[AudioModule] Registered audio components, Asset Roles, handle observers, and script globals"
+	);
 }
 
 } // namespace engine::audio

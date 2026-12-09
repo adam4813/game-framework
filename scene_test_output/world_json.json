@@ -30,11 +30,12 @@
     "TestAudio": {
       "components": {
         "SoundEffect": {
-          "handle": -1,
           "min_gap": 0,
-          "path": "./audio/sfx/jump.wav",
           "pitch_spread": 0,
           "playing": false
+        },
+        "UseSound": {
+          "path": "./audio/sfx/jump.wav"
         }
       },
       "name": "TestAudio",
@@ -479,11 +480,12 @@
     "TestMusic": {
       "components": {
         "Music": {
-          "handle": -1,
           "loop": true,
-          "path": "./audio/music/theme.ogg",
           "playing": false,
           "volume": 1
+        },
+        "UseMusic": {
+          "path": "./audio/music/theme.ogg"
         }
       },
       "name": "TestMusic",

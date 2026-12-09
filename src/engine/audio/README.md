@@ -2,8 +2,12 @@
 
 Two kinds of audio, both behind `Platform`:
 
-- **File-based**: `SoundEffect` / `Music` components, loaded through the assets module and played
-  by the `SoundEffectPlayback` and `MusicPlayback` systems.
+- **File-based**: `SoundEffect` / `Music` components, each naming a sound / music Asset (ADR 0012) through a
+  `(UseSound, sound)` / `(UseMusic, music)` pair, and played by the `SoundEffectPlayback` and `MusicPlayback` systems.
+  The module loads an Asset's file when a pair first names it (`LoadUsedSound` / `LoadUsedMusic`), keeps the
+  platform handle on the Asset (`SoundHandle` / `MusicHandle`), and unloads it with the Asset (`UnloadSound` /
+  `UnloadMusic`). `SoundHandleOf(e)` / `MusicHandleOf(e)` read an entity's handle; scripts get `GetSound(e)` /
+  `SetSound(e, path)` and `GetMusic(e)` / `SetMusic(e, path)`.
 - **Procedural**: one synthesised stream that the platform pulls from a `SynthSource` on the
   audio thread.
 
@@ -24,16 +28,19 @@ when nothing played (a negative handle, or a play inside the gap).
 
 ## Music
 
-`Music` is a streamed track (`path`, `loop`, `volume`). Setting it loads the file through the assets
-module (`AssetType::Music`, backed by `Platform::LoadMusic`); `MusicPlayback` then starts it once and
-refills its stream every frame, so it keeps playing while a scene is paused. Removing the component or
-destroying the entity releases the track and stops it, so a scene owns its music by parenting the entity
-to its root. The level JSON loader is `"music"` (`path`, `loop`, `volume`). A missing file or no audio
-device leaves `handle` at -1 and the system does nothing.
+`Music` is a streamed track (`loop`, `volume`) playing the music Asset of its `(UseMusic, music)` pair (backed by
+`Platform::LoadMusic`). `MusicPlayback` starts it once, restarts it when the pair names another track, and refills its
+stream every frame, so it keeps playing while a scene is paused. Removing the component stops the track; destroying the
+entity drops its pair, and the last pair going frees the track, so a scene owns its music by parenting the entity to
+its root. The level JSON loader is `"music"` (`path`, `loop`, `volume`). A missing file or no audio device leaves the
+handle at -1 and the system does nothing.
 
 ```cpp
-world.entity("Music").child_of(sceneRoot).set<engine::audio::Music>(
-	{.path = engine::assets::ResolveAsset(world, "audio/mygame/music.ogg"), .loop = true, .volume = 0.5F});
+world.entity("Music")
+	.child_of(sceneRoot)
+	.set<engine::audio::Music>({.loop = true, .volume = 0.5F})
+	.add<engine::audio::UseMusic>(
+		engine::assets::LoadMusic(world, engine::assets::ResolveAsset(world, "audio/mygame/music.ogg")));
 ```
 
 ## Mix

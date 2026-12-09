@@ -342,19 +342,6 @@ built-in mesh `shape`. `Render3DFlush` draws the batch. Models, skinned models a
 (`RenderMeshes`, `RenderSkinnedMeshes`, `RenderDynamicMeshes`), which find the mesh through the `UseMesh` pair's
 target.
 
-## Path-Asset Resolution Template
-
-`RegisterPathAsset<T>(world, AssetType)` is a unified template for resolving `path` → `handle` for any component with
-those fields. It registers:
-
-- `OnSet` observer — calls `Acquire(path)` via the asset registry, stores the returned handle.
-- `OnRemove` observer — calls `Release(path)` to decrement the ref count.
-
-An empty `path` means "a handle you own": `OnSet` keeps the given `handle` and acquires nothing, and `OnRemove`
-releases nothing. Replacing a path-loaded component with an owned handle is remove, then set.
-
-Used for `SoundEffect` and `Music`. Textures, meshes, animation sets and shaders are Assets instead (above).
-
 ## Adding a renderable to an entity
 
 ```cpp
