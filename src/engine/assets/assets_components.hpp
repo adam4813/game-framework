@@ -98,12 +98,6 @@ struct AnimationClips {
 	std::vector<AnimationClip> clips;
 };
 
-// A shader Asset's stage files, relative to the platform's shader directory. Its AssetPath is the stages written as
-// "type:path" joined by ';' (LoadShader), so one stage list is one Asset.
-struct ShaderSource {
-	std::vector<platform::ShaderStage> stages;
-};
-
 // Central asset ownership singleton, set on the world by AssetModule.
 // - `root` is the entity every Asset is a child of, outside every scene.
 // - `entities` maps "<type>:<path>" to that path's Asset entity.

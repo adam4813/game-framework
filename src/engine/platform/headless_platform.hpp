@@ -118,10 +118,6 @@ public:
 	void UpdateDynamicMeshUVs(int, const std::vector<glm::vec2>&) override {}
 	void UpdateDynamicMeshColors(int, const std::vector<glm::vec4>&) override {}
 
-	[[nodiscard]] std::string ShaderDirectory() const override { return assetDirectory_ + "/shaders"; }
-	int LoadShader(const std::vector<ShaderStage>&) override { return -1; }
-	void UnloadShader(int) override {}
-
 	int LoadMesh(std::string_view) override { return -1; }
 	[[nodiscard]] std::optional<BoundingSphere> MeshBounds(int) const override { return std::nullopt; }
 	int LoadTexture(std::string_view) override { return -1; }

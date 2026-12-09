@@ -16,16 +16,23 @@ uniform float shadowPass;
 uniform vec4 shadowColor;
 
 uniform float unlit; // > 0.5: output the base color without lighting
+// Above 0: drop texels whose texture alpha is below it (Material.alpha_cutoff, like glTF MASK). Only the texture's
+// alpha is tested, so the vertex alpha and colDiffuse stay plain opacity and a translucent cutout keeps its silhouette.
+uniform float alphaCutoff;
 
 out vec4 finalColor;
 
 void main() {
+	vec4 texel = texture(texture0, fragTexCoord);
+	// Tested before the shadow pass too, so a cutout's flattened shadow keeps its shape.
+	if (alphaCutoff > 0.0 && texel.a < alphaCutoff) discard;
+
 	if (shadowPass > 0.5) {
 		finalColor = shadowColor;
 		return;
 	}
 
-	vec4 base = texture(texture0, fragTexCoord) * colDiffuse * fragColor;
+	vec4 base = texel * colDiffuse * fragColor;
 	if (unlit > 0.5) {
 		finalColor = base;
 		return;

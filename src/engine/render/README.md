@@ -8,9 +8,9 @@ render systems resolve the world matrix and material, then issue draw calls thro
 ## Relationships and Material Entities
 
 Each renderable entity links to a named **material entity** via the `(RenderWith, mat_entity)` relationship. The
-material entity carries all surface data: `Material` (colour, wireframe, cast-shadow, unlit and double-sided flags; wireframe is desktop-only,
-since WebGL has no polygon wire mode), optionally an `Albedo` pair
-to a texture Asset (diffuse texture), and optionally a `UseShader` pair to a shader Asset (custom GLSL shader stages). This mirrors AAA engine conventions where
+material entity carries all surface data: `Material` (colour, wireframe, cast-shadow, unlit and double-sided flags and
+the alpha cutoff; wireframe is desktop-only, since WebGL has no polygon wire mode), optionally an `Albedo` pair
+to a texture Asset (diffuse texture), and optionally a `UseShader` pair to its Surface Shader (data only for now). This mirrors AAA engine conventions where
 materials own their texture references and multiple objects can share the same material entity.
 
 Materials can be authored declaratively in JSON levels as nested children with a `"link": "render_with"`:
@@ -136,7 +136,7 @@ the web (see "Shaders" below).
 - **Loaded models** — a `mesh` entity queues one `RenderCommand` holding its model handle, and `Render3DFlush` draws
   all copies of a model that share a texture and material flags in one instanced draw per sub-mesh (plus one for
   shadows). Tint is per instance, so differently colored copies still batch. Sub-meshes keep their authored texture,
-  color, vertex colors and double-sided flag. Models with a `UseShader` shader or `wireframe` draw directly, one call per
+  color, vertex colors and double-sided flag. Models with `wireframe` draw directly, one call per
   sub-mesh, before the batch.
 - **Model culling** — a static opaque model outside the camera frustum isn't drawn, and neither is its shadow (the
   primitives' rule). `Platform::MeshBounds` gives its bounding sphere, computed at load; an entity's own
@@ -146,16 +146,21 @@ the web (see "Shaders" below).
   headless world knows them. Every entity naming the path shares the Asset, which is destroyed with its last user, and
   a prefab's pair is inherited by its instances. Until the Renderer exists, `SyncMeshCache` (PreStore) loads each mesh
   Asset's model through `Platform::LoadMesh` by its path once and unloads it when the Asset is gone (`MeshCache`);
-  `SyncAnimationSetCache` and `SyncShaderCache` do the same for animation-set and shader Assets, and `SyncFontCache`
-  for font Assets with a file (`Platform::LoadFont`, `FontCache`), which the UI flush draws text with.
+  `SyncAnimationSetCache` does the same for animation-set Assets, and `SyncFontCache` for font Assets with a file
+  (`Platform::LoadFont`, `FontCache`), which the UI flush draws text with.
 - **Skinned models** — a `mesh` entity that also has a `skeletal_animation_set` (`UseAnimationSet`) is drawn by
   `RenderSkinnedMeshes`
   (and skipped by `RenderMeshes`) through `Platform::DrawSkinnedMesh`, at its `AnimationPlayer`'s clip and time (clip 0
   at time 0 without a player). See `src/engine/animation/README.md`.
 - **Shadows** — cheap **planar projected shadows** flattened onto `DirectionalLight.shadow_ground_y`. No render targets,
   so it works on desktop and WebGL alike.
-- **Unlit** — `Material.unlit` draws the colour exactly as given, skipping the scene light (flat white art, markers).
-  It is independent of `cast_shadow`, which only controls the projected shadow.
+- **Unlit** — `Material.unlit` draws the colour exactly as given, skipping the scene light (flat white art, markers,
+  tilemaps and sprite sheets). It is independent of `cast_shadow`, which only controls the projected shadow.
+- **Alpha cutoff** — `Material.alpha_cutoff` (`"alpha_cutoff": 0.5` in a level's `material`) alpha-tests after glTF's
+  MASK mode: above 0, a texel whose texture alpha is below the cutoff isn't drawn, and its projected shadow keeps the
+  same holes. 0, the default, is off. Unlike glTF, only the texture's alpha is tested, so the color's and the vertex alpha stay
+  plain opacity: a `Translucent` cutout fades without losing its silhouette. It combines with `unlit` (sprite sheets)
+  or with lighting (leaves). Every draw path honors it, and the instanced batch splits by cutoff.
 - **Double-sided** — `Material.double_sided` (`"double_sided": true` in a level's `material`) turns back-face culling
   off for that draw, on every path (primitives, instanced batches, models, skinned models, dynamic meshes). Use it for
   foliage cards, flags and banners, grates, ribbons, and open geometry whose inside shows; billboards and particles
@@ -170,8 +175,10 @@ the web (see "Shaders" below).
   `Albedo`, `NormalMap`, `OrmMap` and `EmissiveMap`: exclusive pairs, so `e.add<Albedo>(other)` swaps the texture.
   Each pair counts as one user of its texture, which is destroyed with its last user. A prefab's pairs are inherited by
   its instances, and a renderable reaches its material entity's through `RenderWith`. Only `Albedo` is drawn today.
-  `UseShader` points a material at a shader Asset (`assets::LoadShader(world, stages)`; level JSON
-  `"shader": {"stages": [...]}`), one per stage list, compiled by `SyncShaderCache`.
+  `UseShader` points a material at its Surface Shader (ADR 0013), a shader Asset for one file
+  (`assets::LoadSurfaceShader(world, path)`; level JSON `"shader": {"path": "shaders/x.wgsl"}`). It is data only for
+  now: the raylib backend draws every material with its built-in lit shaders, picked by the `Material` fields, so a
+  level never names an engine GLSL file.
 - **Texture upload** — until the Renderer exists, the `SyncTextureCache` system (PreStore) is the drawing side's GPU
   copy (`TextureCache`): it uploads an image Asset it hasn't seen with its `ImageData::sampler`, rewrites one whose
   `ImageData::version` moved (afresh when the size or sampler changed), and frees the GPU texture of an Asset that is
@@ -246,7 +253,7 @@ and precision lines, so the file has neither, and expands `#include "file"` line
 decimal point. `#ifdef GL_ES` separates them where it must. A file that starts with its own `#version` is compiled as it
 is.
 
-A custom `UseShader` shader opts in to the scene lighting by including `lighting.glsl` and calling
+The built-in lit shaders get the scene lighting by including `lighting.glsl` and calling
 `SceneLighting(worldPosition, normal)`; the backend feeds its uniforms. `lit.vs` supplies `fragPosition` and
 `fragNormal`:
 
@@ -320,13 +327,13 @@ Sandbox example: `TranslucentScene` (`games/sandbox/src/game/translucent_scene.c
 `games/sandbox/assets/levels/translucent_demo.level.json`).
 
 A runtime mesh's vertex alpha is plain opacity in every engine shader.
-`TranslucentScene`'s wall is a half-opaque runtime mesh drawn with the alpha-tested `cutout.fs`.
+`TranslucentScene`'s wall is a half-opaque, unlit runtime mesh with an `alpha_cutoff` of 0.5.
 
 ## Structure
 
 - **render_components.hpp** — plain-data components: shape primitives, `Material`, the texture Asset Roles (`Albedo`,
   `NormalMap`, `OrmMap`, `EmissiveMap`), the `UseMesh` and `UseShader` Asset Roles, the `TextureCache`, `MeshCache`,
-  `DynamicMeshCache`, `AnimationSetCache`, `ShaderCache` and `FontCache` singletons,
+  `DynamicMeshCache`, `AnimationSetCache` and `FontCache` singletons,
   `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`AmbientLight`, `DirectionalLight`, `PointLight`),
   `Camera`, and the `Translucent` tag.
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
@@ -337,8 +344,8 @@ A runtime mesh's vertex alpha is plain opacity in every engine shader.
 ## Primitive Rendering Template
 
 `RegisterPrimitiveEnqueuer<TPrim>(world, name, zone, shape, unit_radius, to_model)` registers the system that queues
-shape `TPrim` into the instanced batch: it frustum-culls each entity, reads an inline `Material` and the `Albedo` /
-`UseShader` pairs once per table (a `RenderWith` material entity per entity), and appends a `RenderCommand` for the
+shape `TPrim` into the instanced batch: it frustum-culls each entity, reads an inline `Material` and the `Albedo`
+pair once per table (a `RenderWith` material entity per entity), and appends a `RenderCommand` for the
 built-in mesh `shape`. `Render3DFlush` draws the batch. Models, skinned models and runtime meshes have their own systems
 (`RenderMeshes`, `RenderSkinnedMeshes`, `RenderDynamicMeshes`), which find the mesh through the `UseMesh` pair's
 target.
@@ -361,9 +368,9 @@ auto mat = world.entity("Material::MyObject")
     .child_of(sceneRoot)
     .set<engine::render::Material>({.color = {200, 120, 60, 255}, .wireframe = false, .cast_shadow = true});
 
-// Optional: diffuse texture and/or custom shader on the material entity
+// Optional: diffuse texture and/or surface shader on the material entity
 engine::assets::UseTexture<engine::render::Albedo>(mat, dataDir + "/textures/checker.png");
-// mat.add<engine::render::UseShader>(engine::assets::LoadShader(world, {{.type="vertex", .path="custom.vs"}}));
+// mat.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world, dataDir + "/shaders/water.wgsl"));
 
 // Link the renderable to its material
 e.add<engine::render::RenderWith>(mat);

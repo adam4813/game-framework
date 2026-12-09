@@ -152,6 +152,7 @@
 | TestLight#Transform.scale.x                     | 1                       | 1                       | 1                       | [MATCH]     |
 | TestLight#Transform.scale.y                     | 1                       | 1                       | 1                       | [MATCH]     |
 | TestLight#Transform.scale.z                     | 1                       | 1                       | 1                       | [MATCH]     |
+| TestMaterial#Material.alpha_cutoff              | 0.500000                | 0.500000                | 0.500000                | [MATCH]     |
 | TestMaterial#Material.cast_shadow               | true                    | true                    | true                    | [MATCH]     |
 | TestMaterial#Material.color.a                   | 255                     | 255                     | 255                     | [MATCH]     |
 | TestMaterial#Material.color.b                   | 50                      | 50                      | 50                      | [MATCH]     |
@@ -268,6 +269,7 @@
 | TestSteering#Transform.scale.x                  | 1                       | 1                       | 1                       | [MATCH]     |
 | TestSteering#Transform.scale.y                  | 1                       | 1                       | 1                       | [MATCH]     |
 | TestSteering#Transform.scale.z                  | 1                       | 1                       | 1                       | [MATCH]     |
+| TestSurfaceShader#UseShader.path                | ./shaders/water.wgsl    | ./shaders/water.wgsl    | ./shaders/water.wgsl    | [MATCH]     |
 | TestTilemap#TilemapMesh.mesh                    | 0                       | 0                       | 0                       | [MATCH]     |
 | TestTilemap#TilemapViewport.buffer_height       | 10                      | 0                       | 10                      | [KNOWN #13] |
 | TestTilemap#TilemapViewport.buffer_width        | 10                      | 0                       | 10                      | [KNOWN #13] |
@@ -283,6 +285,7 @@
 | TestTilemap#Transform.scale.y                   | 1                       | 1                       | 1                       | [MATCH]     |
 | TestTilemap#Transform.scale.z                   | 1                       | 1                       | 1                       | [MATCH]     |
 | TestTilemapAtlas#Albedo.path                    | ./textures/tileset.png  | N/A                     | ./textures/tileset.png  | [KNOWN #13] |
+| TestTilemapAtlas#Material.alpha_cutoff          | 0                       | 0                       | 0                       | [MATCH]     |
 | TestTilemapAtlas#Material.cast_shadow           | true                    | true                    | true                    | [MATCH]     |
 | TestTilemapAtlas#Material.color.a               | 255                     | 255                     | 255                     | [MATCH]     |
 | TestTilemapAtlas#Material.color.b               | 255                     | 255                     | 255                     | [MATCH]     |

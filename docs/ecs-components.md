@@ -52,10 +52,10 @@ Deep field-level docs live in each module's README; this is the map of *which co
 
 Shapes: `CubePrimitive`, `SpherePrimitive`, `QuadPrimitive`, `CapsulePrimitive`, and the `UseMesh` Asset Role (an
 exclusive pair to a mesh Asset, see `src/engine/assets/README.md`). Material/appearance: `Material`, the `UseShader`
-Asset Role (a pair to a shader Asset), and the texture Asset Roles `Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap`
-(exclusive pairs to texture Assets); `TextureCache`, `MeshCache`, `AnimationSetCache` and `ShaderCache` are the drawing
-side's copies of those Assets. Sprite atlases: `SpriteAtlas` (texture path + pixel dimensions; an atlas entity also
-carries an `Albedo` pair, `Material`, and a `UseShader` pair directly so it serves as a material source). Lights: `AmbientLight` (singleton), `DirectionalLight`,
+Asset Role (a pair to a Surface Shader Asset), and the texture Asset Roles `Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap`
+(exclusive pairs to texture Assets); `TextureCache`, `MeshCache` and `AnimationSetCache` are the drawing
+side's copies of those Assets (a Surface Shader is data only for now). Sprite atlases: `SpriteAtlas` (texture path + pixel dimensions; an atlas entity also
+carries an `Albedo` pair and `Material` directly so it serves as a material source). Lights: `AmbientLight` (singleton), `DirectionalLight`,
 `PointLight` (any number; clustered).
 View: `Camera` (+ an `ecs::Transform` as the eye). `CameraFollow` + `(FollowTarget, entity)` moves the camera to track an entity.
 

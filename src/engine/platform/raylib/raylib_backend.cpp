@@ -349,6 +349,7 @@ struct LitState {
 	int loc_shadow_pass = -1;
 	int loc_shadow_color = -1;
 	int loc_unlit = -1;
+	int loc_alpha_cutoff = -1;
 
 	bool shadows_enabled = false;
 	glm::mat4 shadow_matrix{1.0f};
@@ -379,6 +380,7 @@ struct InstancedState {
 	int loc_shadow_color = -1;
 	int loc_shadow_matrix = -1;
 	int loc_unlit = -1;
+	int loc_alpha_cutoff = -1;
 };
 
 InstancedState g_inst;
@@ -414,27 +416,9 @@ LightClusterState g_light_clusters;
 // The current 3D pass's camera, cached in BeginMode3D for the cluster build.
 ClusterView g_cluster_view;
 
-struct CustomShaderEntry {
-	bool ready = false;
-	Shader shader{};
-	Material material{};
-	Texture2D white{};
-	LightingLocs lighting; // all -1 unless the shader includes lighting.glsl
-};
-
-std::vector<CustomShaderEntry> g_custom_shaders;
-
 Texture2D ResolveTextureHandle(const int texture, const Texture2D& fallback) {
 	return (texture >= 0 && texture < static_cast<int>(g_textures.size())) ? g_textures[static_cast<size_t>(texture)]
 																		   : fallback;
-}
-
-CustomShaderEntry* ResolveCustomShaderEntry(const int shader) {
-	if (shader < 0 || shader >= static_cast<int>(g_custom_shaders.size())) {
-		return nullptr;
-	}
-	auto& entry = g_custom_shaders[static_cast<size_t>(shader)];
-	return entry.ready ? &entry : nullptr;
 }
 
 // glm is column-major; map column i to raylib Matrix column i (raylib is also column-major).
@@ -713,6 +697,7 @@ bool LoadLitProgram(LitState& lit, const std::string& vs, const std::string& fs)
 	lit.lighting.Resolve(lit.shader);
 	lit.loc_shadow_pass = GetShaderLocation(lit.shader, "shadowPass");
 	lit.loc_unlit = GetShaderLocation(lit.shader, "unlit");
+	lit.loc_alpha_cutoff = GetShaderLocation(lit.shader, "alphaCutoff");
 	lit.loc_shadow_color = GetShaderLocation(lit.shader, "shadowColor");
 
 	const Image white_img = GenImageColor(1, 1, WHITE);
@@ -868,6 +853,7 @@ void DrawLitMeshWithFallbackTexture(
 	// and unreadable. Draw them at the flat tint instead.
 	const float unlit = (material.unlit || wireframe) ? kOn : kOff;
 	SetShaderValue(lit.shader, lit.loc_unlit, &unlit, SHADER_UNIFORM_FLOAT);
+	SetShaderValue(lit.shader, lit.loc_alpha_cutoff, &material.alpha_cutoff, SHADER_UNIFORM_FLOAT);
 
 	if (wireframe) {
 		DrawMeshWithMaterial(mesh, lit.material, model, true, material.double_sided);
@@ -893,34 +879,6 @@ void DrawLitMesh(const Mesh& mesh, const glm::mat4& model, const DrawMaterial& m
 	DrawLitMeshWithFallbackTexture(g_lit, mesh, model, material, g_lit.white);
 }
 
-bool DrawCustomMesh(
-	const Mesh& mesh,
-	const glm::mat4& model,
-	const DrawMaterial& material,
-	const Texture2D& fallback_texture
-) {
-	const auto* entry = ResolveCustomShaderEntry(material.shader);
-	if (entry == nullptr) {
-		return false;
-	}
-
-	entry->material.maps[MATERIAL_MAP_DIFFUSE].color = ToRay(material.tint);
-	entry->material.maps[MATERIAL_MAP_DIFFUSE].texture =
-		ResolveTextureHandle(material.texture, fallback_texture.id != 0 ? fallback_texture : entry->white);
-	DrawMeshWithMaterial(mesh, entry->material, model, material.wireframe, material.double_sided);
-	return true;
-}
-
-bool DrawCustomMesh(const Mesh& mesh, const glm::mat4& model, const DrawMaterial& material) {
-	if (const auto* entry = ResolveCustomShaderEntry(material.shader)) {
-		entry->material.maps[MATERIAL_MAP_DIFFUSE].color = ToRay(material.tint);
-		entry->material.maps[MATERIAL_MAP_DIFFUSE].texture = ResolveTextureHandle(material.texture, entry->white);
-		DrawMeshWithMaterial(mesh, entry->material, model, material.wireframe, material.double_sided);
-		return true;
-	}
-	return false;
-}
-
 // Builds the instanced lit shader and registers the built-in unit primitive meshes used for
 // GPU-instanced batching. Call after InitLitResources; on shader-load failure g_inst.ready stays
 // false and SubmitBatch falls back to per-item immediate draws.
@@ -943,6 +901,7 @@ void InitInstancedResources() {
 	g_inst.lighting.Resolve(g_inst.shader);
 	g_inst.loc_shadow_pass = GetShaderLocation(g_inst.shader, "shadowPass");
 	g_inst.loc_unlit = GetShaderLocation(g_inst.shader, "unlit");
+	g_inst.loc_alpha_cutoff = GetShaderLocation(g_inst.shader, "alphaCutoff");
 	g_inst.loc_shadow_color = GetShaderLocation(g_inst.shader, "shadowColor");
 	g_inst.loc_shadow_matrix = GetShaderLocation(g_inst.shader, "shadowMatrix");
 
@@ -1111,9 +1070,6 @@ void ForEachLitProgram(Fn fn) {
 	if (g_lit.ready) fn(g_lit.shader, g_lit.lighting);
 	if (g_skin.ready) fn(g_skin.shader, g_skin.lighting);
 	if (g_inst.ready) fn(g_inst.shader, g_inst.lighting);
-	for (const CustomShaderEntry& entry : g_custom_shaders) {
-		if (entry.ready) fn(entry.shader, entry.lighting);
-	}
 }
 
 // (Re)allocates the per-instance VBOs on a RenderMesh when capacity must grow, attaching them to the
@@ -1190,6 +1146,7 @@ int DrawInstancedGroup(
 	SetShaderValue(g_inst.shader, g_inst.loc_shadow_pass, &kOff, SHADER_UNIFORM_FLOAT);
 	const float unlit = material.unlit ? kOn : kOff;
 	SetShaderValue(g_inst.shader, g_inst.loc_unlit, &unlit, SHADER_UNIFORM_FLOAT);
+	SetShaderValue(g_inst.shader, g_inst.loc_alpha_cutoff, &material.alpha_cutoff, SHADER_UNIFORM_FLOAT);
 
 	auto issue = [&] {
 		rlEnableVertexArray(rm.mesh.vaoId);
@@ -1303,15 +1260,6 @@ void RaylibBackend::Shutdown() {
 		}
 	}
 	g_dynamic_meshes.clear();
-	for (CustomShaderEntry& e : g_custom_shaders) {
-		if (e.ready) {
-			::UnloadTexture(e.white);
-			::UnloadShader(e.shader);
-			MemFree(e.material.maps);
-			e = CustomShaderEntry{};
-		}
-	}
-	g_custom_shaders.clear();
 	StopSynth();
 	CloseAudioDevice();
 	UnloadRenderTexture(g_canvas);
@@ -1710,9 +1658,6 @@ RaylibBackend::SetLighting(const LightParams& lighting, const std::span<const Po
 void RaylibBackend::DrawCube(const glm::mat4& transform, const glm::vec3 size, const DrawMaterial& material) {
 	const DepthWriteScope depth{material};
 	const glm::mat4 model = transform * glm::scale(glm::mat4(1.0f), size);
-	if (DrawCustomMesh(g_lit.cube, model, material)) {
-		return;
-	}
 	if (g_lit.ready) {
 		DrawLitMesh(g_lit.cube, model, material);
 		return;
@@ -1739,9 +1684,6 @@ void RaylibBackend::DrawLine3D(const glm::vec3 from, const glm::vec3 to, const R
 void RaylibBackend::DrawSphere(const glm::mat4& transform, const float radius, const DrawMaterial& material) {
 	const DepthWriteScope depth{material};
 	const glm::mat4 model = transform * glm::scale(glm::mat4(1.0f), glm::vec3(radius));
-	if (DrawCustomMesh(g_lit.sphere, model, material)) {
-		return;
-	}
 	if (g_lit.ready) {
 		DrawLitMesh(g_lit.sphere, model, material);
 		return;
@@ -1761,9 +1703,6 @@ void RaylibBackend::DrawSphere(const glm::mat4& transform, const float radius, c
 void RaylibBackend::DrawQuad(const glm::mat4& transform, const glm::vec2 size, const DrawMaterial& material) {
 	const DepthWriteScope depth{material};
 	const glm::mat4 model = transform * glm::scale(glm::mat4(1.0f), glm::vec3(size.x, 1.0f, size.y));
-	if (DrawCustomMesh(g_lit.plane, model, material)) {
-		return;
-	}
 	if (g_lit.ready) {
 		DrawLitMesh(g_lit.plane, model, material);
 		return;
@@ -1808,11 +1747,6 @@ void RaylibBackend::DrawCapsule(
 							 * glm::translate(glm::mat4(1.0f), {0.0f, -half, 0.0f})
 							 * glm::scale(glm::mat4(1.0f), glm::vec3(radius));
 
-	if (DrawCustomMesh(g_lit.cylinder, body, material)) {
-		DrawCustomMesh(g_lit.sphere, top, material);
-		DrawCustomMesh(g_lit.sphere, bottom, material);
-		return;
-	}
 	if (g_lit.ready) {
 		DrawLitMesh(g_lit.cylinder, body, material);
 		DrawLitMesh(g_lit.sphere, top, material);
@@ -1840,32 +1774,19 @@ void RaylibBackend::DrawMesh(const int handle, const glm::mat4& transform, const
 	Model& model = g_models[static_cast<size_t>(handle)];
 	const DepthWriteScope depth{material};
 
-	if (ResolveCustomShaderEntry(material.shader) != nullptr || g_lit.ready) {
-		auto draw_meshes = [&](auto&& draw_fn) {
-			for (int i = 0; i < model.meshCount; ++i) {
-				draw_fn(model.meshes[i], MeshFallbackTexture(model, i), i);
-			}
-		};
-
-		if (ResolveCustomShaderEntry(material.shader) != nullptr) {
-			draw_meshes([&](const Mesh& mesh, const Texture2D& fallback, const int i) {
-				DrawCustomMesh(mesh, transform, WithMeshDoubleSided(material, handle, model, i), fallback);
-			});
-			return;
-		}
-
+	if (g_lit.ready) {
 		constexpr float off = 0.0f;
 		SetShaderValue(g_lit.shader, g_lit.loc_shadow_pass, &off, SHADER_UNIFORM_FLOAT);
 
-		draw_meshes([&](const Mesh& mesh, const Texture2D& fallback, const int i) {
+		for (int i = 0; i < model.meshCount; ++i) {
 			DrawLitMeshWithFallbackTexture(
 				g_lit,
-				mesh,
+				model.meshes[i],
 				transform,
 				WithMeshDoubleSided(WithAuthoredColor(material, model, i), handle, model, i),
-				fallback
+				MeshFallbackTexture(model, i)
 			);
-		});
+		}
 		return;
 	}
 
@@ -1922,7 +1843,7 @@ BatchStats RaylibBackend::SubmitBatch(const std::span<const RenderCommand> comma
 			if (model.meshCount == 0) continue; // unloaded
 
 			std::vector<RenderMesh>* parts = nullptr;
-			if (g_inst.ready && material.shader < 0 && !material.wireframe) {
+			if (g_inst.ready && IsInstanceable(material)) {
 				parts = &ModelParts(head.model);
 			}
 			stats.instances += static_cast<int>(group.count);
@@ -1962,18 +1883,16 @@ BatchStats RaylibBackend::SubmitBatch(const std::span<const RenderCommand> comma
 							 ? &g_render_meshes[static_cast<size_t>(head.mesh)]
 							 : nullptr;
 
-		// Instancing handles the default lit path (no custom shader, not wireframe). Everything else
-		// falls back to per-item immediate draws, which already support those cases.
+		// Instancing handles filled faces. Wireframe falls back to per-item immediate draws, which set the
+		// raster mode per mesh.
 		const bool instanceable = rm != nullptr && g_inst.ready && IsInstanceable(material);
 
 		if (!instanceable) {
 			for (uint32_t k = 0; k < group.count; ++k) {
 				const RenderCommand& cmd = commands[order[group.begin + k]];
 				if (rm == nullptr) continue;
-				if (!DrawCustomMesh(rm->mesh, cmd.transform, cmd.material)) {
-					if (g_lit.ready) {
-						DrawLitMesh(rm->mesh, cmd.transform, cmd.material);
-					}
+				if (g_lit.ready) {
+					DrawLitMesh(rm->mesh, cmd.transform, cmd.material);
 				}
 				stats.draw_calls += 1;
 				stats.instances += 1;
@@ -2135,11 +2054,8 @@ void RaylibBackend::DrawDynamicMesh(const int handle, const glm::mat4& transform
 	// The translucent pass tests depth without writing it.
 	const DepthWriteScope depth{material};
 
-	const bool drawn = DrawCustomMesh(mesh, transform, material);
-	if (!drawn && g_lit.ready) {
+	if (g_lit.ready) {
 		DrawLitMesh(mesh, transform, material);
-	}
-	if (drawn || g_lit.ready) {
 		return;
 	}
 
@@ -2197,51 +2113,6 @@ void RaylibBackend::UpdateDynamicMeshColors(const int handle, const std::vector<
 		mesh.colors[i * 4 + 3] = static_cast<unsigned char>(glm::clamp(colors[i].a, 0.0f, 1.0f) * 255.0f);
 	}
 	UpdateMeshBuffer(mesh, 3, mesh.colors, count * 4, 0);
-}
-
-std::string RaylibBackend::ShaderDirectory() const { return ShaderPath({}); }
-
-int RaylibBackend::LoadShader(const std::vector<ShaderStage>& stages) {
-	// Raylib needs vertex + fragment paths; pick them by stage type.
-	std::string vs;
-	std::string fs;
-	for (const auto& [type, path] : stages) {
-		if (type == "vertex") {
-			vs = path;
-		}
-		else if (type == "fragment") {
-			fs = path;
-		}
-	}
-
-	const auto shader = LoadProgram(vs, fs);
-	if (!shader) return -1;
-	CustomShaderEntry entry;
-	entry.shader = *shader;
-	entry.lighting.Resolve(entry.shader);
-
-	const Image white_img = GenImageColor(1, 1, WHITE);
-	entry.white = LoadTextureFromImage(white_img);
-	UnloadImage(white_img);
-
-	entry.material = LoadMaterialDefault();
-	entry.material.shader = entry.shader;
-	entry.material.maps[MATERIAL_MAP_DIFFUSE].texture = entry.white;
-	entry.ready = true;
-
-	const int handle = static_cast<int>(g_custom_shaders.size());
-	g_custom_shaders.push_back(entry);
-	return handle;
-}
-
-void RaylibBackend::UnloadShader(const int handle) {
-	if (handle < 0 || handle >= static_cast<int>(g_custom_shaders.size())) return;
-	auto& entry = g_custom_shaders[static_cast<size_t>(handle)];
-	if (!entry.ready) return;
-	::UnloadTexture(entry.white);
-	::UnloadShader(entry.shader);
-	MemFree(entry.material.maps);
-	entry = CustomShaderEntry{};
 }
 
 int RaylibBackend::LoadTexture(const std::string_view path) {

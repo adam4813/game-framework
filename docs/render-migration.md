@@ -240,6 +240,17 @@ at the texture for `path`, or removes it for `""`. A Panel's and a Button's text
 pair: `GetPanelTexture` / `SetPanelTexture`, `GetButtonTexture` / `SetButtonTexture`, `GetButtonIcon` / `SetButtonIcon`.
 Used by: no game script.
 
+### `assets::LoadShader(world, stages)` → `assets::LoadSurfaceShader(world, path)` (#220)
+
+Old: `assets::LoadShader(world, {{.type = "vertex", .path = "a.vs"}, {.type = "fragment", .path = "a.fs"}})`
+New: `assets::LoadSurfaceShader(world, assets::ResolveAsset(world, "shaders/a.wgsl"))` for a material's own look, or
+no shader at all for an engine look: set `Material.unlit` and `Material.alpha_cutoff` instead (see Shaders)
+Used by: Sandbox (`TranslucentScene`, migrated in #220).
+
+A Surface Shader is one file, and data only until the WebGPU renderer: drawing ignores it. `assets::ShaderSource`,
+`platform::ShaderStage`, `Platform::LoadShader` / `UnloadShader` / `ShaderDirectory`, `DrawMaterial::shader` and the
+render module's `ShaderCache` are gone, so a game can no longer draw with GLSL of its own.
+
 ## Components
 
 Components, singletons and tags a game adds, sets or queries.
@@ -303,7 +314,8 @@ New: `e.add<render::UseShader>(assets::LoadShader(world, {{.type = "vertex", .pa
 Used by: Sandbox (`TranslucentScene`, migrated in #215); level JSON's `"shader": {"stages": [...]}` is unchanged.
 
 The pair sits on the material entity like the texture roles and is inherited through `IsA`; `ShaderMap` was read from
-the entity itself only. #220 replaces named GLSL shaders with `SurfaceShader`.
+the entity itself only. #220 makes its target a Surface Shader file and replaces the named GLSL shaders with
+`Material` fields: see `assets::LoadSurfaceShader` under Calls and the Shaders section.
 
 ### `SoundEffect::path` / `handle`, `Music::path` / `handle` → the `(audio::UseSound, sound)` / `(audio::UseMusic, music)` pairs (#217)
 
@@ -341,6 +353,18 @@ still gets an Asset, with no pixels, and the element draws as if it had none: wh
 
 Level, scene, prefab and config fields in a game's `assets/`.
 
+### `"shader": {"stages": [...]}` → `"material"` fields, or `"shader": {"path": ...}` (#220)
+
+Old: `"shader": {"stages": [{"type": "vertex", "path": "tilemap.vs"}, {"type": "fragment", "path": "tilemap.fs"}]}`
+New: `"material": {"color": [255, 255, 255, 255], "unlit": true, "cast_shadow": false}`, adding `"alpha_cutoff": 0.5`
+for `cutout.fs` or Farm's `upright.fs`; a material's own look is `"shader": {"path": "shaders/x.wgsl"}`
+Used by: Farm (`farm_world_map.level.json`'s `BasicSheet` and `ObjectSheet`). Sandbox's `tilemap_map.level.json` was
+migrated in #220.
+
+A sprite atlas's `"material"` is now kept: the atlas used to overwrite it with a plain white one. Give it the white
+`color` explicitly, since a level `material` defaults to grey. `"cast_shadow": false` keeps the old look; the named
+shaders drew no projected shadow, and a sheet that casts one now gets the cutout's holes in it.
+
 ## Shaders
 
 Shader files, their uniforms, and the inputs the engine binds.
@@ -355,18 +379,38 @@ Used by: Sandbox.
 
 A mesh that baked a vertex alpha of 1 as the flag draws as before. One that baked 0 for "never fades" now draws
 invisible: bake 1. `cutout.fs` also multiplies in `colDiffuse` now, so `Material.color` tints a cutout mesh where it
-was ignored before: keep it white for the old look.
+was ignored before: keep it white for the old look. #220 then deletes `cutout.fs` for `Material` fields, below.
 
 ### Farm's `upright.fs` fade → the engine `cutout.fs`, optional (#232)
 
 Old: `"path": "upright.fs"` in `farm_world_map.level.json`'s `ObjectSheet`, a game shader that alpha-tests the texture
 and multiplies the vertex alpha in as opacity, so the occluder mesh fades. It never used the engine's fade uniforms,
 so it keeps working unchanged.
-New: `"path": "cutout.fs"` can replace it, since it now does the same; then delete
-`games/farm/assets/shaders/upright.fs`.
+New: superseded by #220's entry below, since `cutout.fs` is gone.
 Used by: Farm.
 
-Material data (#220) later takes the shader name out of the level JSON as well, with its own entry.
+### `tilemap.vs`, `tilemap.fs`, `cutout.fs` → `Material.unlit` and `Material.alpha_cutoff` (#220)
+
+Old: a material drawn with the engine's `tilemap.vs` + `tilemap.fs` (unlit: texel times vertex color) or `tilemap.vs` +
+`cutout.fs` (the same, alpha-tested at 0.5 and tinted by `colDiffuse`)
+New: the default lit shader with `Material{.unlit = true}` for the tilemap look, plus `.alpha_cutoff = 0.5F` for the
+cutout. In level JSON: `"material": {"unlit": true, "alpha_cutoff": 0.5}`.
+Used by: Farm (`farm_world_map.level.json`, through `"shader"`; see JSON fields). Sandbox (`tilemap_map.level.json`,
+`TranslucentScene`) was migrated in #220.
+
+The lit shader multiplies in `Material.color` where `tilemap.fs` ignored it: keep the color white for the old look. Only
+the texture's alpha is tested against the cutoff, so a `Translucent` cutout still fades by its vertex alpha.
+
+### Farm's `upright.fs` → `Material.unlit` and `Material.alpha_cutoff` (#220)
+
+Old: `"shader": {"stages": [{"type": "vertex", "path": "tilemap.vs"}, {"type": "fragment", "path": "upright.fs"}]}` on
+`farm_world_map.level.json`'s `ObjectSheet`
+New: `"material": {"color": [255, 255, 255, 255], "unlit": true, "cast_shadow": false, "alpha_cutoff": 0.5}`; then delete
+`games/farm/assets/shaders/upright.fs`, which nothing can load any more, and its mention in
+`upright_object_mesh_builder.cpp`
+Used by: Farm.
+
+The occluder mesh still fades: the vertex alpha is plain opacity under the cutoff, as `upright.fs` drew it.
 
 ## Asset paths
 

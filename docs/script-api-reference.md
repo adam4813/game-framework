@@ -297,6 +297,8 @@ it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small 
 | `SetAlbedo(Entity entity, const string &in path)`              | `void`  | Points the albedo of `entity`'s material at the texture for `path` (an asset path as the level loader resolves it), or removes it for `""`. The material is resolved as for `GetAlbedo`; an entity with none gets the pair itself. |
 | `GetMesh(Entity entity)`                                       | `string` | The asset path of the model `entity` draws (its `UseMesh` mesh Asset, inherited from a prefab too); `""` for none. |
 | `SetMesh(Entity entity, const string &in path)`                | `void`  | Points `entity` at the mesh Asset for `path` (an asset path as the level loader resolves it), or removes it for `""`. |
+| `GetSurfaceShader(Entity entity)`                              | `string` | The asset path of `entity`'s Surface Shader (its `UseShader` shader Asset, inherited from a prefab too); `""` for none. |
+| `SetSurfaceShader(Entity entity, const string &in path)`       | `void`  | Points `entity`'s `UseShader` at the Surface Shader Asset for `path` (an asset path as the level loader resolves it), or removes it for `""`. Data only for now: drawing ignores it. |
 | `GetAnimationSet(Entity entity)`                               | `string` | The asset path of `entity`'s animation set (its `UseAnimationSet` Asset); `""` for none. |
 | `SetAnimationSet(Entity entity, const string &in path)`        | `void`  | Points `entity` at the animation-set Asset for `path`, or removes it for `""`. Beside a mesh, the model draws skinned. |
 

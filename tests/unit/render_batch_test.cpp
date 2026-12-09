@@ -41,9 +41,20 @@ TEST(RenderBatch, DifferentlyTintedCopiesStillShareOneDraw) {
 	EXPECT_EQ(GroupRenderCommands(commands, order).size(), 1U);
 }
 
-TEST(RenderBatch, WireframeAndCustomShaderDrawsSkipInstancing) {
-	// Instancing draws the default lit path only: wire mode and a custom shader are set per mesh draw.
+TEST(RenderBatch, CopiesWithDifferentAlphaCutoffsDrawSeparately) {
+	// The cutoff is one uniform per draw call, so a cutout quad must not ride in a solid quad's instanced draw.
+	const std::vector<RenderCommand> commands{
+		{.mesh = 2, .material = DrawMaterial{.alpha_cutoff = 0.0F}},
+		{.mesh = 2, .material = DrawMaterial{.alpha_cutoff = 0.5F}},
+	};
+	std::vector<uint32_t> order;
+
+	EXPECT_EQ(GroupRenderCommands(commands, order).size(), 2U);
+}
+
+TEST(RenderBatch, WireframeDrawsSkipInstancing) {
+	// Instancing draws filled faces only: wire mode is set per mesh draw. A cutout instances like any other draw.
 	EXPECT_TRUE(engine::platform::IsInstanceable(DrawMaterial{}));
+	EXPECT_TRUE(engine::platform::IsInstanceable(DrawMaterial{.alpha_cutoff = 0.5F}));
 	EXPECT_FALSE(engine::platform::IsInstanceable(DrawMaterial{.wireframe = true}));
-	EXPECT_FALSE(engine::platform::IsInstanceable(DrawMaterial{.shader = 3}));
 }

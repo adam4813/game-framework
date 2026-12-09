@@ -40,10 +40,11 @@ public:
 // `user.add<animation::UseAnimationSet>(LoadAnimationSet(world, path))`.
 [[nodiscard]] flecs::entity LoadAnimationSet(const flecs::world& world, std::string_view path);
 
-// The shader Asset for `stages` (paths relative to the platform's shader directory), made on first use like
-// LoadTexture and holding them as ShaderSource. The drawing side compiles it. No stages returns an invalid entity.
-// `material.add<render::UseShader>(LoadShader(world, stages))`.
-[[nodiscard]] flecs::entity LoadShader(const flecs::world& world, const std::vector<platform::ShaderStage>& stages);
+// The Surface Shader Asset for the shader file at `path` (ADR 0013), made on first use like LoadTexture. It holds only
+// its AssetPath, and nothing reads the file yet: the raylib backend draws every material with its built-in shaders. An
+// empty path returns an invalid entity.
+// `material.add<render::UseShader>(LoadSurfaceShader(world, path))`.
+[[nodiscard]] flecs::entity LoadSurfaceShader(const flecs::world& world, std::string_view path);
 
 // The sound / music Asset for the audio file at `path`, made on first use like LoadTexture. It holds only its
 // AssetPath: the audio module loads the file and keeps its playback handle on the Asset, freeing it with the Asset. A

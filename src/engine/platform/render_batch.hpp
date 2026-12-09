@@ -18,15 +18,15 @@ struct RenderBatchGroup {
 };
 
 // Sorts `order` (indices into `commands`) so that commands sharing the batch key
-// (mesh, model, shader, texture, wireframe, cast_shadow, unlit, double_sided) are contiguous, and returns the resulting
-// group ranges over `order`. The material tint is deliberately NOT part of the key: it is applied
-// per-instance, so differently-coloured copies of the same mesh/shader/texture still batch into a
+// (mesh, model, texture, wireframe, cast_shadow, unlit, alpha_cutoff, double_sided) are contiguous, and returns the
+// resulting group ranges over `order`. The material tint is deliberately NOT part of the key: it is applied
+// per-instance, so differently-coloured copies of the same mesh/texture still batch into a
 // single instanced draw. `order` is resized to match `commands`.
 std::vector<RenderBatchGroup>
 GroupRenderCommands(std::span<const RenderCommand> commands, std::vector<uint32_t>& order);
 
-// True when a group with `material` may draw as one GPU-instanced call. Instancing covers only the default lit
-// path: a custom shader or wireframe rasterization needs the per-item draw, which sets that state per mesh.
-constexpr bool IsInstanceable(const DrawMaterial& material) { return material.shader < 0 && !material.wireframe; }
+// True when a group with `material` may draw as one GPU-instanced call. Instancing covers filled faces only:
+// wireframe rasterization needs the per-item draw, which sets that state per mesh.
+constexpr bool IsInstanceable(const DrawMaterial& material) { return !material.wireframe; }
 
 } // namespace engine::platform

@@ -52,11 +52,6 @@ struct Camera3DParams {
 constexpr float kClipNear = 0.01f;
 constexpr float kClipFar = 1000.0f;
 
-struct ShaderStage {
-	std::string type; // "vertex", "fragment", "geometry", "compute", etc.
-	std::string path; // full resolved path to the shader source file
-};
-
 // How a texture is read between and past its texels. Default `int` underlying types: an image Asset's sampler is
 // reflected, and the serializer reads 4 bytes for every enum.
 enum class TextureFilter {
@@ -77,11 +72,11 @@ struct TextureSampler {
 
 struct DrawMaterial {
 	int texture{-1}; // albedo texture handle (-1 = no texture / solid colour)
-	int shader{-1};  // shader handle (-1 = backend default for this draw path)
 	core::Rgba tint{.r = 255, .g = 255, .b = 255, .a = 255};
 	bool wireframe{false};
 	bool cast_shadow{true};
 	bool unlit{false};        // draw the tint as-is, skipping the scene lighting
+	float alpha_cutoff{0.0F}; // above 0: drop texels whose texture alpha is below it (render::Material::alpha_cutoff)
 	bool double_sided{false}; // no back-face culling; the lit shaders flip a back face's normal
 	// When false, the draw tests depth but doesn't write it (the translucent pass). Honored by the direct draw calls
 	// (DrawCube ... DrawSkinnedMesh, DrawDynamicMesh); SubmitBatch ignores it.
@@ -324,14 +319,6 @@ public:
 	virtual void DrawDynamicMesh(int handle, const glm::mat4& transform, const DrawMaterial& material) = 0;
 	virtual void UpdateDynamicMeshUVs(int handle, const std::vector<glm::vec2>& uvs) = 0;
 	virtual void UpdateDynamicMeshColors(int handle, const std::vector<glm::vec4>& colors) = 0;
-
-	// ── Shaders ──
-	// Where shader files live. One file serves every target: the backend prepends the target's #version and precision
-	// and expands `#include "file"` lines (shader_source.hpp).
-	[[nodiscard]] virtual std::string ShaderDirectory() const = 0;
-	// A shader that includes lighting.glsl is fed the scene lighting like the built-in lit shaders.
-	virtual int LoadShader(const std::vector<ShaderStage>& stages) = 0;
-	virtual void UnloadShader(int handle) = 0;
 
 	// ── Assets ──
 	virtual int LoadMesh(std::string_view path) = 0; // loads a model file, returns handle or -1
