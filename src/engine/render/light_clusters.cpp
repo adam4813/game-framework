@@ -15,11 +15,11 @@ namespace {
 // Keeps a light at the camera from dividing by zero; any light this close is as important as it gets.
 constexpr float kMinDistanceSquared = 1e-4f;
 
-struct Candidate {
-	float importance;
-	uint64_t id;
-	uint32_t index; // into the caller's lights
-};
+// How much `light` matters at `eye`: its intensity over its squared distance. Not finite for a NaN position.
+float Importance(const RenderLight& light, const glm::vec3 eye) {
+	const glm::vec3 offset = light.position - eye;
+	return std::abs(light.intensity) / std::max(glm::dot(offset, offset), kMinDistanceSquared);
+}
 
 bool GivesLight(const RenderLight& light) {
 	return light.kind == LightKind::Point && light.intensity != 0.0f && light.range > 0.0f;
@@ -202,25 +202,19 @@ void SortLightsByImportance(
 	const glm::vec3 eye,
 	std::vector<uint32_t>& order
 ) {
-	std::vector<Candidate> ranked;
-	ranked.reserve(lights.size());
+	order.clear();
 	for (std::size_t i = 0; i < lights.size(); ++i) {
 		const RenderLight& light = lights[i];
-		if (!GivesLight(light)) continue;
-		const glm::vec3 offset = light.position - eye;
-		const float distance_squared = std::max(glm::dot(offset, offset), kMinDistanceSquared);
-		const float importance = std::abs(light.intensity) / distance_squared;
-		if (!std::isfinite(importance)) continue; // a NaN position: no place to light, and it would break the sort
-		ranked.push_back({.importance = importance, .id = light.id, .index = static_cast<uint32_t>(i)});
+		// A NaN position has no place to light, and it would break the sort.
+		if (GivesLight(light) && std::isfinite(Importance(light, eye))) order.push_back(static_cast<uint32_t>(i));
 	}
-	std::ranges::sort(ranked, [](const Candidate& a, const Candidate& b) {
-		if (a.importance != b.importance) return a.importance > b.importance;
-		return a.id < b.id;
+	// Sorts the indices in place, working the importance out again per comparison, so a Frame allocates nothing.
+	std::ranges::sort(order, [&](const uint32_t a, const uint32_t b) {
+		const float importance_a = Importance(lights[a], eye);
+		const float importance_b = Importance(lights[b], eye);
+		if (importance_a != importance_b) return importance_a > importance_b;
+		return lights[a].id < lights[b].id;
 	});
-	order.clear();
-	for (const Candidate& candidate : ranked) {
-		order.push_back(candidate.index);
-	}
 }
 
 void BuildLightClusters(const std::span<const RenderLight> lights, const ClusterView& view, LightClusters& out) {
