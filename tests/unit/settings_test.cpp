@@ -226,7 +226,8 @@ TEST_F(SettingsTest, ABadSlotKeepsTheDefaultsWithoutThrowing) {
 TEST_F(SettingsTest, SavedNumbersAreClampedToTheirRange) {
 	const auto w = Make();
 	w.RegisterVideo();
-	w.WriteSlot(R"({"audio": {"music_volume": 4.0, "effects_volume": -2.0}, "video": {"brightness": 0.0, "fps_cap": 1000}})"
+	w.WriteSlot(
+		R"({"audio": {"music_volume": 4.0, "effects_volume": -2.0}, "video": {"brightness": 0.0, "fps_cap": 1000}})"
 	);
 	settings::LoadSettings(w.World(), kSlot);
 

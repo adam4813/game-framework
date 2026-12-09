@@ -70,9 +70,7 @@ void RegisterScriptGlobals(const flecs::world& world) {
 			.return_type = ScriptValueType::MakeBool(),
 			.params = {{.type = ScriptValueType::MakeString(), .by_reference = false, .name = "name"}},
 		},
-		[](ScriptCallContext& ctx, const flecs::world& w) {
-			ctx.SetReturnBool(save::Has(w, ctx.GetArgString(0)));
-		}
+		[](ScriptCallContext& ctx, const flecs::world& w) { ctx.SetReturnBool(save::Has(w, ctx.GetArgString(0))); }
 	);
 
 	// AddParlorTokens(int amount)
@@ -292,8 +290,6 @@ void DeleteSaveSlot(const flecs::world& world, const std::string& name) {
 	spdlog::info("[SaveDemo] Deleted slot '{}'", name);
 }
 
-std::vector<std::string> ListSaveSlots(const flecs::world& world) {
-	return save::List(world);
-}
+std::vector<std::string> ListSaveSlots(const flecs::world& world) { return save::List(world); }
 
 } // namespace game
