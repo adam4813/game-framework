@@ -529,12 +529,11 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 	level::RegisterComponentLoader(world, "shader", [](const flecs::entity e, const json& j) {
 		if (j.contains("stages")) {
 			// The GLSL stage list of before #220: name the entity, since it now loads no shader.
-			ecs::Log(e.world())
-				.warn(
-					"[Render] '{}': \"shader\": {{\"stages\"}} is gone; use \"material\" fields or \"shader\": "
-					"{{\"path\"}} (docs/render-migration.md)",
-					e.name().c_str()
-				);
+			ecs::Log(e.world()).warn(
+				"[Render] '{}': \"shader\": {{\"stages\"}} is gone; use \"material\" fields or \"shader\": "
+				"{{\"path\"}} (docs/render-migration.md)",
+				e.name().c_str()
+			);
 		}
 		const std::string path = assets::ResolveAsset(e.world(), j.value("path", std::string{}));
 		assets::Use<UseShader>(e, assets::LoadSurfaceShader(e.world(), path));
