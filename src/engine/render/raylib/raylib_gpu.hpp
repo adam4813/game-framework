@@ -62,8 +62,12 @@ struct LightingLocs {
 	void Resolve(const Shader& shader);
 	void UploadCamera(const Shader& shader, glm::vec3 position, glm::vec3 forward) const;
 	// The directional light `sun`, the ambient light and the clustered point lights' grid.
-	void Upload(const Shader& shader, const RenderLight& sun, const RenderEnvironment& environment, int visible_lights)
-		const;
+	void Upload(
+		const Shader& shader,
+		const RenderLight& sun,
+		const RenderEnvironment& environment,
+		int visible_lights
+	) const;
 };
 
 // One lit program (lit.fs over a vertex stage), its uniform locations, its shared material and the Frame's shadow state.
@@ -241,11 +245,12 @@ private:
 	static void UnloadModelParts(std::vector<RenderMesh>& parts);
 	[[nodiscard]] Texture2D TextureOr(int handle, const Texture2D& fallback) const;
 	[[nodiscard]] Texture2D MeshFallbackTexture(const Model& model, int i) const;
-	[[nodiscard]] DrawMaterial WithMeshDoubleSided(const DrawMaterial& material, int handle, const Model& model, int i)
-		const;
+	[[nodiscard]] DrawMaterial
+	WithMeshDoubleSided(const DrawMaterial& material, int handle, const Model& model, int i) const;
 
 	LitState lit_;
-	LitState skin_; // lit_skinned.vs + lit.fs; `ready` stays false when it fails to load, and skinned models draw in bind pose
+	LitState
+		skin_; // lit_skinned.vs + lit.fs; `ready` stays false when it fails to load, and skinned models draw in bind pose
 	InstancedState inst_;
 
 	std::array<Mesh, kUnitMeshCount> units_{}; // the direct path's unit primitives
@@ -262,7 +267,7 @@ private:
 	// is a copy of the model's Mesh that borrows its geometry but has a VAO of its own: the instance attributes would
 	// otherwise overwrite attribute slots (vertex colors, tangents, bones) the model's direct and skinned draws read.
 	std::vector<std::vector<RenderMesh>> modelParts_;
-	std::vector<Mesh> runtimeMeshes_;     // a freed slot keeps vertexCount 0
+	std::vector<Mesh> runtimeMeshes_;       // a freed slot keeps vertexCount 0
 	std::vector<SkeletalSet> skeletalSets_; // a freed slot keeps clips null
 	std::vector<Font> fonts_;               // a freed slot keeps texture id 0
 
@@ -270,7 +275,7 @@ private:
 	unsigned int lightTexture_ = 0;
 	unsigned int clusterTexture_ = 0;
 	unsigned int lightIndexTexture_ = 0;
-	std::vector<float> texels_;              // staging buffer, reused across uploads
+	std::vector<float> texels_;             // staging buffer, reused across uploads
 	std::vector<glm::vec4> instanceColors_; // scratch: one instanced draw's colors
 };
 

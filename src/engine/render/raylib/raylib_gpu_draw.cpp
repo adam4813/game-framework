@@ -259,12 +259,8 @@ Texture2D RaylibGpu::MeshFallbackTexture(const Model& model, const int i) const 
 }
 
 // `material` for mesh `i` of loaded model `handle`, made double-sided when that mesh's glTF material is.
-DrawMaterial RaylibGpu::WithMeshDoubleSided(
-	const DrawMaterial& material,
-	const int handle,
-	const Model& model,
-	const int i
-) const {
+DrawMaterial
+RaylibGpu::WithMeshDoubleSided(const DrawMaterial& material, const int handle, const Model& model, const int i) const {
 	DrawMaterial result = material;
 	if (model.meshMaterial == nullptr) {
 		return result;

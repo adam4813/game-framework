@@ -131,8 +131,8 @@ bool LoadLitProgram(LitState& lit, const std::string& vs, const std::string& fs)
 std::array<Mesh, kUnitMeshCount> GenUnitMeshes() {
 	std::array<Mesh, kUnitMeshCount> meshes{};
 	meshes[kCubeMesh] = GenMeshCube(1.0f, 1.0f, 1.0f);
-	meshes[kSphereMesh] = GenMeshSphere(1.0f, 24, 24);         // unit radius
-	meshes[kPlaneMesh] = GenMeshPlane(1.0f, 1.0f, 1, 1);       // 1x1 on the XZ plane, +Y normal
+	meshes[kSphereMesh] = GenMeshSphere(1.0f, 24, 24);       // unit radius
+	meshes[kPlaneMesh] = GenMeshPlane(1.0f, 1.0f, 1, 1);     // 1x1 on the XZ plane, +Y normal
 	meshes[kCylinderMesh] = GenMeshCylinder(1.0f, 1.0f, 24); // unit radius, unit height, base at y = 0
 	return meshes;
 }
