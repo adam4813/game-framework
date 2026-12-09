@@ -63,6 +63,21 @@ std::atomic<int64_t> g_render_threads_active{0};
 std::atomic<int64_t> g_render_frame_gen{0};
 thread_local int64_t tl_render_frame_gen = -1;
 
+// Builds a DrawMaterial from a Material and the platform texture of its albedo. A null `mat` yields defaults. Every
+// draw path builds its DrawMaterial here, so a new Material field reaches all of them.
+platform::DrawMaterial MaterialFromColumns(const Material* mat, const int texture) {
+	if (mat == nullptr) return {};
+	return {
+		.texture = texture,
+		.tint = mat->color,
+		.wireframe = mat->wireframe,
+		.cast_shadow = mat->cast_shadow,
+		.unlit = mat->unlit,
+		.alpha_cutoff = mat->alpha_cutoff,
+		.double_sided = mat->double_sided,
+	};
+}
+
 // Builds a DrawMaterial from a material entity already resolved via e.target<RenderWith>().
 // The Albedo pair is on the material entity itself (materials own their texture references, consistent with how AAA
 // engines structure material assets), or inherited from a prefab the material is an instance of. Its UseShader surface
@@ -75,15 +90,7 @@ platform::DrawMaterial MakeDrawMaterial(const flecs::entity mat_e) {
 	const auto* mat = mat_e.try_get<Material>();
 	if (!mat) return {};
 	const flecs::entity albedo = mat_e.target<Albedo>();
-	return {
-		.texture = albedo ? mat_e.world().get<TextureCache>().HandleOf(albedo) : -1,
-		.tint = mat->color,
-		.wireframe = mat->wireframe,
-		.cast_shadow = mat->cast_shadow,
-		.unlit = mat->unlit,
-		.alpha_cutoff = mat->alpha_cutoff,
-		.double_sided = mat->double_sided,
-	};
+	return MaterialFromColumns(mat, albedo ? mat_e.world().get<TextureCache>().HandleOf(albedo) : -1);
 }
 
 } // namespace
@@ -289,20 +296,6 @@ bool IsModelCulled(
 	const auto center = glm::vec3(transform * glm::vec4(bounds->center, 1.0F));
 	const float radius = bounds->radius * MaxAxisScale(transform) * 1.1F; // same margin as the primitives
 	return !cull.frustum.ContainsSphere(center, radius);
-}
-
-// Builds a DrawMaterial from inline component columns (fast path). A null `mat` yields defaults.
-platform::DrawMaterial MaterialFromColumns(const Material* mat, const int texture) {
-	if (mat == nullptr) return {};
-	return {
-		.texture = texture,
-		.tint = mat->color,
-		.wireframe = mat->wireframe,
-		.cast_shadow = mat->cast_shadow,
-		.unlit = mat->unlit,
-		.alpha_cutoff = mat->alpha_cutoff,
-		.double_sided = mat->double_sided,
-	};
 }
 
 // Registers an OnStore system that enqueues primitive TPrim into the render queue (culled), mapping
@@ -534,6 +527,15 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		assets::UseTexture<Albedo>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
 	});
 	level::RegisterComponentLoader(world, "shader", [](const flecs::entity e, const json& j) {
+		if (j.contains("stages")) {
+			// The GLSL stage list of before #220: name the entity, since it now loads no shader.
+			ecs::Log(e.world())
+				.warn(
+					"[Render] '{}': \"shader\": {{\"stages\"}} is gone; use \"material\" fields or \"shader\": "
+					"{{\"path\"}} (docs/render-migration.md)",
+					e.name().c_str()
+				);
+		}
 		const std::string path = assets::ResolveAsset(e.world(), j.value("path", std::string{}));
 		assets::Use<UseShader>(e, assets::LoadSurfaceShader(e.world(), path));
 	});

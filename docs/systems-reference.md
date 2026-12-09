@@ -102,7 +102,7 @@ Jolt is kept in sync via `OnSet`/`OnRemove` observers.
 |-------------------------------------------------------------------------------------------------|------------------|--------------------|-----------|----------|
 | `Count<Role>Users` / `Release<Role>Users` (Albedo, NormalMap, OrmMap, EmissiveMap, UseMesh, UseShader) | observer | `OnAdd`/`OnRemove` | —  | —        |
 | `SyncTextureCache`                                                                              | system `.run()`  | `PreStore`         | —         | ✘       |
-| `SyncMeshCache`, `SyncAnimationSetCache`, `SyncShaderCache`                                     | system `.run()`  | `PreStore`         | —         | ✘       |
+| `SyncMeshCache`, `SyncAnimationSetCache`                                                        | system `.run()`  | `PreStore`         | —         | ✘       |
 | `SyncDynamicMeshCache`                                                                          | system `.run()`  | `PreStore`         | —         | ✘       |
 | `Render3DBegin`                                                                                 | system `.run()`  | `OnStore`          | GameScene | ✘       |
 | `RenderLightingUpload`                                                                          | system           | `OnStore`          | GameScene | ✘       |
@@ -116,7 +116,7 @@ textures of Assets that are gone, before the OnStore draws. `SyncDynamicMeshCach
 Assets (`assets::CreateMesh`), rewriting their colors and UVs in place when `version` moves.
 
 **Primitive rendering**: `RegisterPrimitiveEnqueuer<T>` registers the system that queues shape `T` into the instanced
-batch, culled, reading an inline `Material` and the `Albedo` / `UseShader` pairs per table, or a `RenderWith` material
+batch, culled, reading an inline `Material` and the `Albedo` pair per table, or a `RenderWith` material
 entity per entity. Models, skinned models and runtime meshes have their own systems (`RenderMeshes`,
 `RenderSkinnedMeshes`, `RenderDynamicMeshes`), which find the mesh through the `UseMesh` pair's target.
 

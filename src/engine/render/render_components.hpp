@@ -61,9 +61,9 @@ struct Material {
 	// Draw both faces (no back-face culling), lighting the back face with its flipped normal. A model's glTF
 	// `doubleSided` materials are double-sided whatever this says; true here makes the whole model double-sided.
 	bool double_sided{false};
-	// Alpha testing, like glTF's MASK mode: above 0, a texel whose texture alpha is below the cutoff is not drawn
-	// (sprite gaps, leaves). 0 is off. Only the texture's alpha is tested, so a Translucent cutout keeps its silhouette
-	// while the color and vertex alpha still fade it.
+	// Alpha testing, after glTF's MASK mode: above 0, a texel whose texture alpha is below the cutoff is not drawn
+	// (sprite gaps, leaves). 0 is off. Unlike glTF, only the texture's alpha is tested, not the color's or the vertex
+	// alpha, so a Translucent cutout keeps its silhouette while they fade it.
 	float alpha_cutoff{0.0F};
 };
 
@@ -199,7 +199,7 @@ struct PointLightOverflowLog {
 //   object.add<RenderWith>(mat);
 //
 // Render systems accept both this relationship pattern and the legacy inline-component pattern
-// (Material + optional Albedo + optional UseShader directly on the renderable entity), so
+// (Material + optional Albedo directly on the renderable entity), so
 // particles and other entities that mutate their material per-frame can continue to use either.
 struct RenderWith {};
 
@@ -265,7 +265,7 @@ struct Translucent {};
 
 // A sprite atlas (texture sheet with uniform or irregular tile layout).
 // Carries the atlas image path and its pixel dimensions. Entities that ARE a sprite atlas also
-// carry an Albedo texture, Material, and UseShader directly — the atlas entity is the material entity.
+// carry an Albedo texture and Material directly — the atlas entity is the material entity.
 //
 // JSON level loader key: "sprite_atlas" (registered by the module that uses it, e.g. tilemap).
 struct SpriteAtlas {
@@ -275,7 +275,7 @@ struct SpriteAtlas {
 };
 
 // Relationship: `consumer.add<UseSpriteAtlas>(atlas_entity)` pairs a consumer with a sprite-atlas
-// entity. The atlas entity carries SpriteAtlas + Albedo + Material + UseShader; an observer
+// entity. The atlas entity carries SpriteAtlas + Albedo + Material; an observer
 // wires consumer.add<RenderWith>(atlas_entity) so the render system uses it as the material source.
 // Not exclusive — multiple tilemaps/sprites can share one atlas.
 // JSON: "refs": { "use_sprite_atlas": "AtlasEntityName" }
