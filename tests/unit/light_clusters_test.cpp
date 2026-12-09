@@ -377,3 +377,9 @@ TEST(LightImportance, DirectionalLightsAndLightsThatGiveNoLightAreLeftOut) {
 	lights[3].kind = LightKind::Directional;
 	EXPECT_EQ(ImportanceOrder(lights, {0, 0, 0}), (std::vector<uint64_t>{1}));
 }
+
+TEST(LightImportance, ALightWithNoFinitePositionIsLeftOut) {
+	constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+	const std::vector lights{Light({kNaN, 0, -5}, 1.0F, 1), Light({0, 0, -5}, 1.0F, 2)};
+	EXPECT_EQ(ImportanceOrder(lights, {0, 0, 0}), (std::vector<uint64_t>{2}));
+}

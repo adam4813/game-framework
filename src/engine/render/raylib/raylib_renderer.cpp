@@ -18,8 +18,8 @@
 #include <rlgl.h>
 #include <spdlog/spdlog.h>
 
-#include "engine/assets/assets_components.hpp"
-#include "engine/font/font_components.hpp"
+#include "engine/assets/assets.hpp"
+#include "engine/font/font.hpp"
 #include "engine/platform/gltf_materials.hpp"
 #include "engine/platform/raylib/raylib_canvas.hpp"
 #include "engine/platform/raylib/rl_imgui.hpp"
@@ -1406,7 +1406,7 @@ void RaylibRenderer::ApplyLighting(const RenderFrame& frame, const View& view) {
 	}
 }
 
-void RaylibRenderer::DrawDirect(const RenderFrame& frame, const uint32_t index, const bool translucent) {
+void RaylibRenderer::DrawDirect(const RenderFrame& frame, const uint32_t index) {
 	if (!g_lit.ready) return;
 	const DrawItem& item = frame.draws[index];
 	const DrawMaterial material = MaterialOf(frame, item);
@@ -1620,7 +1620,7 @@ void RaylibRenderer::Draw3D(const RenderFrame& frame, const View& view) {
 	posedModel_ = -1;
 	posedSkin_ = kNoExtra;
 	for (const uint32_t index : passes_.direct) {
-		DrawDirect(frame, index, false);
+		DrawDirect(frame, index);
 	}
 	// Lines join rlgl's batch, flushed with depth test and depth write on, so a line is hidden wherever drawn geometry
 	// is nearer, and a translucent surface in front blends over it.
@@ -1630,7 +1630,7 @@ void RaylibRenderer::Draw3D(const RenderFrame& frame, const View& view) {
 	DrawBatch(frame);
 	// Translucent items last, farthest first, testing depth without writing it.
 	for (const uint32_t index : passes_.translucent) {
-		DrawDirect(frame, index, true);
+		DrawDirect(frame, index);
 	}
 	::EndMode3D();
 }

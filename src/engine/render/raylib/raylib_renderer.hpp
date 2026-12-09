@@ -45,7 +45,7 @@ private:
 	void SyncAssets(const RenderFrame& frame);
 	void Draw3D(const RenderFrame& frame, const View& view);
 	void ApplyLighting(const RenderFrame& frame, const View& view);
-	void DrawDirect(const RenderFrame& frame, uint32_t item, bool translucent);
+	void DrawDirect(const RenderFrame& frame, uint32_t item);
 	void DrawBatch(const RenderFrame& frame);
 	void DrawCanvas(const RenderFrame& frame) const;
 	[[nodiscard]] DrawMaterial MaterialOf(const RenderFrame& frame, const DrawItem& item) const;
