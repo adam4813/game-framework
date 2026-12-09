@@ -32,8 +32,6 @@ public:
 	// Slot names without the extension, sorted.
 	[[nodiscard]] std::vector<std::string> List() const override;
 
-	[[nodiscard]] const std::filesystem::path& Directory() const { return directory_; }
-
 private:
 	[[nodiscard]] std::filesystem::path SlotPath(std::string_view name) const;
 

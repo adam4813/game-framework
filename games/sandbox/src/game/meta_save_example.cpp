@@ -2,8 +2,6 @@
 
 #include <string>
 
-#include <spdlog/spdlog.h>
-
 #include "cube_scene.hpp"
 #include "engine/engine.hpp"
 
@@ -246,26 +244,26 @@ void RegisterMetaSaveExample(const flecs::world& world) {
 	// (4) Script-facing verbs so the whole flow is drivable from AngelScript (see save_demo.as).
 	RegisterScriptGlobals(world);
 
-	spdlog::info("[SaveDemo] Registered meta-progression save example");
+	ecs::Log(world).info("[SaveDemo] Registered meta-progression save example");
 }
 
 // ── Slot-based save API (shared by UI + scripts), backed by the save slot functions ──
 
 std::string SaveGameToSlot(const flecs::world& world, const std::string& name) {
 	save::Write(world, name, save::SaveToString(world));
-	spdlog::info("[SaveDemo] Saved slot '{}'", name);
+	ecs::Log(world).info("[SaveDemo] Saved slot '{}'", name);
 	return name;
 }
 
 bool LoadGameFromSlot(const flecs::world& world, const std::string& name) {
 	if (!save::Has(world, name)) {
-		spdlog::warn("[SaveDemo] LoadGame: slot '{}' not found", name);
+		ecs::Log(world).warn("[SaveDemo] LoadGame: slot '{}' not found", name);
 		return false;
 	}
 
 	// Read the raw JSON once; don't apply it yet.
 	const std::string json = save::Read(world, name);
-	spdlog::info("[SaveDemo] Loaded slot '{}'", name);
+	ecs::Log(world).info("[SaveDemo] Loaded slot '{}'", name);
 
 	if (const flecs::entity cubeScene = scene::FindScene<CubeSceneTag>(world);
 		cubeScene && cubeScene.has<scene::Active>()) {
@@ -287,7 +285,7 @@ bool LoadGameFromSlot(const flecs::world& world, const std::string& name) {
 
 void DeleteSaveSlot(const flecs::world& world, const std::string& name) {
 	save::Delete(world, name);
-	spdlog::info("[SaveDemo] Deleted slot '{}'", name);
+	ecs::Log(world).info("[SaveDemo] Deleted slot '{}'", name);
 }
 
 std::vector<std::string> ListSaveSlots(const flecs::world& world) { return save::List(world); }

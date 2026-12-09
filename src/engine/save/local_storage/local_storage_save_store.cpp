@@ -78,8 +78,9 @@ std::vector<std::string> LocalStorageSaveStore::List() const {
 		if (end == std::string::npos) {
 			end = joined.size();
 		}
-		if (end > start) {
-			names.push_back(joined.substr(start, end - start));
+		// A key some other script wrote can hold a name the save:: functions refuse; it isn't a slot.
+		if (std::string name = joined.substr(start, end - start); IsValidSaveName(name)) {
+			names.push_back(std::move(name));
 		}
 		start = end + 1;
 	}
