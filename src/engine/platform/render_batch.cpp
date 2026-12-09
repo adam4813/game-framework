@@ -13,11 +13,11 @@ auto BatchKey(const RenderCommand& c) {
 	return std::tuple{
 		c.mesh,
 		c.model,
-		c.material.shader,
 		c.material.texture,
 		c.material.wireframe,
 		c.material.cast_shadow,
 		c.material.unlit,
+		c.material.alpha_cutoff,
 		c.material.double_sided
 	};
 }

@@ -8,9 +8,9 @@ Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes
 ## Structure
 
 - **assets_components.hpp** — `AssetPath`, `AssetRole`, `AssetUsers`, the CPU data (`ImageData`, `MeshData`,
-  `MeshBounds`, `AnimationClips`, `ShaderSource`), the `AssetType` enum, and the `AssetRegistry` singleton.
+  `MeshBounds`, `AnimationClips`), the `AssetType` enum, and the `AssetRegistry` singleton.
 - **assets_module.hpp/cpp** — `AssetModule` (owns the registry and the `assets` root), the Asset API (`LoadTexture`,
-  `LoadMesh`, `LoadAnimationSet`, `LoadShader`, `LoadSound`, `LoadMusic`, `RegisterAssetRole`, `Use`, `UseTexture`,
+  `LoadMesh`, `LoadAnimationSet`, `LoadSurfaceShader`, `LoadSound`, `LoadMusic`, `RegisterAssetRole`, `Use`, `UseTexture`,
   `PathOf`), the runtime Asset API (`CreateImage`, `UpdateImage`, `CreateMesh`, `UpdateMeshUVs`,
   `UpdateMeshColors`) and the helpers a module that owns an Asset kind builds on (`LoadPathAsset`,
   `NewRuntimeAsset`).
@@ -91,16 +91,17 @@ const auto& bounds = mesh.get<engine::assets::MeshBounds>(); // min, max in the 
 // The same file's clips: a second Asset, with each clip's name and duration in seconds.
 entity.add<engine::animation::UseAnimationSet>(engine::assets::LoadAnimationSet(world, path));
 
-// A shader: one Asset per stage list, its AssetPath "vertex:tilemap.vs;fragment:tilemap.fs".
-material.add<engine::render::UseShader>(engine::assets::LoadShader(world, {{.type = "fragment", .path = "cutout.fs"}}));
+// A material's Surface Shader (ADR 0013): one Asset per file, holding only its AssetPath.
+material.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world, path));
 ```
 
 - **CPU data in this phase** — `MeshBounds` comes from the cgltf triangle reader (`platform::LoadGltfGeometry`), with
   the file's node transforms applied. `AnimationClips` comes from `platform::LoadGltfClips`: a clip lasts until its last
-  keyframe, which can differ by under a Frame from raylib's whole-frame count. `ShaderSource` is the stage list.
-- **The drawing side** still loads a model and its clips by the Asset's path, and compiles a shader from its stage
-  files (the render module's `SyncMeshCache`, `SyncAnimationSetCache` and `SyncShaderCache`), and frees them when the
-  Asset is gone. The full `MeshAsset` with vertex data is render phase 2's.
+  keyframe, which can differ by under a Frame from raylib's whole-frame count. A Surface Shader has no CPU data.
+- **The drawing side** still loads a model and its clips by the Asset's path (the render module's `SyncMeshCache` and
+  `SyncAnimationSetCache`), and frees them when the Asset is gone. It doesn't read a Surface Shader yet: the raylib
+  backend draws every material with its built-in shaders, picked by the `Material` fields. The full `MeshAsset` with
+  vertex data is render phase 2's.
 
 ## Sound and music Assets
 

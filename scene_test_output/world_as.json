@@ -449,6 +449,7 @@
     "TestMaterial": {
       "components": {
         "Material": {
+          "alpha_cutoff": 0.5,
           "cast_shadow": true,
           "color": {
             "a": 255,
@@ -836,6 +837,15 @@
       "name": "TestSteering",
       "parent": "SceneRoot"
     },
+    "TestSurfaceShader": {
+      "components": {
+        "UseShader": {
+          "path": "./shaders/water.wgsl"
+        }
+      },
+      "name": "TestSurfaceShader",
+      "parent": "SceneRoot"
+    },
     "TestTilemap": {
       "components": {
         "Tilemap": null,
@@ -890,6 +900,7 @@
     "TestTilemapAtlas": {
       "components": {
         "Material": {
+          "alpha_cutoff": 0,
           "cast_shadow": true,
           "color": {
             "a": 255,

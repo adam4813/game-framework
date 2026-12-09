@@ -153,6 +153,10 @@ _Avoid_: material reference, material link
 A material's own description of how its surface looks before any light reaches it: color, opacity, glow, bumps, roughness and metalness, and optionally how its vertices sway. It never sees lights, shadows, the camera or the screen, so the engine can light it, shadow it and capture its color for bounced light. A material without one uses the standard surface (ADR 0013).
 _Avoid_: custom shader, `ShaderMap`, material shader
 
+**Alpha Cutoff**:
+A `Material` field that cuts holes in a surface, like glTF's MASK mode: above 0, a texel whose texture alpha is below it isn't drawn, nor its shadow. 0 is off. It replaces naming a cutout shader, and with `unlit` covers sprite sheets and tilemaps.
+_Avoid_: cutout shader, alpha test threshold, mask
+
 **Translucent Pass**:
 The render pass that draws `Translucent`-tagged entities after all opaque geometry: alpha-blended by their `Material` alpha, depth test on and depth write off, sorted back to front.
 _Avoid_: transparent pass, alpha pass, blend pass

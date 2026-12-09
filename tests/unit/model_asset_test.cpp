@@ -1,5 +1,5 @@
-// Mesh, animation-set and shader Assets (ADR 0012): a model file becomes a mesh Asset holding its local bounds, its
-// clips an animation-set Asset holding their names and durations, and a list of shader stage files a shader Asset.
+// Mesh and animation-set Assets (ADR 0012): a model file becomes a mesh Asset holding its local bounds, and its clips
+// an animation-set Asset holding their names and durations.
 // Each is shared through its Asset Role pair and destroyed when the last pair goes, like a texture.
 
 #include <string>
@@ -16,11 +16,8 @@ using engine::assets::AnimationClips;
 using engine::assets::AssetPath;
 using engine::assets::LoadAnimationSet;
 using engine::assets::LoadMesh;
-using engine::assets::LoadShader;
 using engine::assets::MeshBounds;
-using engine::assets::ShaderSource;
 using engine::render::UseMesh;
-using engine::render::UseShader;
 
 namespace {
 
@@ -125,30 +122,6 @@ TEST(AnimationSetAsset, AnUnknownClipNamePlaysTheFirstClip) {
 	const auto& player = e.get<engine::animation::AnimationPlayer>();
 	EXPECT_EQ(player.clip_index, 0);
 	EXPECT_FLOAT_EQ(player.clip_duration, 1.5F);
-}
-
-TEST(ShaderAsset, OneStageListIsOneSharedAssetNamedByItsStages) {
-	const ModelWorld w;
-	const std::vector<engine::platform::ShaderStage> stages{
-		{.type = "vertex", .path = "tilemap.vs"},
-		{.type = "fragment", .path = "tilemap.fs"},
-	};
-	const auto a = w.World().entity().add<UseShader>(LoadShader(w.World(), stages));
-	const auto b = w.World().entity().add<UseShader>(LoadShader(w.World(), stages));
-	const flecs::entity shader = a.target<UseShader>();
-
-	EXPECT_EQ(b.target<UseShader>(), shader);
-	EXPECT_EQ(shader.get<AssetPath>().path, "vertex:tilemap.vs;fragment:tilemap.fs");
-	EXPECT_EQ(shader.get<ShaderSource>().stages.size(), 2U);
-
-	a.destruct();
-	b.destruct();
-	EXPECT_FALSE(shader.is_alive());
-}
-
-TEST(ShaderAsset, NoStagesIsNoAsset) {
-	const ModelWorld w;
-	EXPECT_FALSE(LoadShader(w.World(), {}));
 }
 
 // Where a test script writes the paths it read.

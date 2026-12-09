@@ -98,9 +98,6 @@ AssetModule::AssetModule(const flecs::world& world) {
 	world.component<AnimationClip>().member<std::string>("name").member<float>("duration");
 	ecs::RegisterVector<AnimationClip>(world);
 	world.component<AnimationClips>().member<std::vector<AnimationClip>>("clips");
-	world.component<platform::ShaderStage>().member<std::string>("type").member<std::string>("path");
-	ecs::RegisterVector<platform::ShaderStage>(world);
-	world.component<ShaderSource>().member<std::vector<platform::ShaderStage>>("stages");
 
 	// The root sits outside the module's scope, and outside every scene, so no scene's Unload destroys an Asset.
 	const flecs::entity previous = world.set_scope(0);
@@ -180,23 +177,8 @@ flecs::entity LoadAnimationSet(const flecs::world& world, const std::string_view
 	});
 }
 
-namespace {
-
-// The AssetPath of the shader Asset for `stages`: each stage as "type:path", joined by ';'.
-std::string ShaderKey(const std::vector<platform::ShaderStage>& stages) {
-	std::string key;
-	for (const auto& stage : stages) {
-		key += (key.empty() ? "" : ";") + stage.type + ":" + stage.path;
-	}
-	return key;
-}
-
-} // namespace
-
-flecs::entity LoadShader(const flecs::world& world, const std::vector<platform::ShaderStage>& stages) {
-	return LoadPathAsset(world, AssetType::Shader, ShaderKey(stages), [&](const flecs::entity shader) {
-		shader.set<ShaderSource>({.stages = stages});
-	});
+flecs::entity LoadSurfaceShader(const flecs::world& world, const std::string_view path) {
+	return LoadPathAsset(world, AssetType::Shader, path, [](flecs::entity) {});
 }
 
 flecs::entity LoadSound(const flecs::world& world, const std::string_view path) {

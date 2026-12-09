@@ -170,16 +170,21 @@ add_engine_test(texture_draw_test
     texture_draw_test.cpp
 )
 
-# Mesh, animation-set and shader Assets: shared through their Asset Roles, refcounted, with real bounds and clip
-# metadata headless
+# Mesh and animation-set Assets: shared through their Asset Roles, refcounted, with real bounds and clip metadata
+# headless
 add_engine_test(model_asset_test
     model_asset_test.cpp
 )
 
-# The drawing side of mesh, animation-set and shader Assets: loads by Asset, frees what is gone, draws with the
-# handle a pair's target maps to
+# The drawing side of mesh and animation-set Assets: loads by Asset, frees what is gone, draws with the handle a
+# pair's target maps to and the material's fields
 add_engine_test(model_draw_test
     model_draw_test.cpp
+)
+
+# Material data: alpha_cutoff and the surface shader load from level JSON; a sprite atlas keeps its authored material
+add_engine_test(material_data_test
+    material_data_test.cpp
 )
 
 # Runtime Assets: an image or mesh made in code has no path, lives until its maker destroys it, and changes by

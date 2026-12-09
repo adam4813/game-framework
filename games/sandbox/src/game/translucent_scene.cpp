@@ -32,7 +32,8 @@ void TranslucentScene::Load(flecs::world& world) {
 	BuildTranslucentWall(world);
 }
 
-// The wall is a Translucent runtime mesh drawn with the cutout shader, which reads the vertex alpha as plain opacity.
+// The wall is a Translucent, unlit runtime mesh with an alpha cutoff: the checker's transparent texels are cut out,
+// and its vertex alpha is plain opacity.
 // The scene made the mesh Asset, so Unload destroys it.
 void TranslucentScene::BuildTranslucentWall(const flecs::world& world) {
 	wallMesh_ = assets::CreateMesh(
@@ -55,14 +56,14 @@ void TranslucentScene::BuildTranslucentWall(const flecs::world& world) {
 			.child_of(sceneRoot_)
 			.set_name("TranslucentWall")
 			.set<spatial::Transform>({.position = kWallPosition})
-			.set<render::Material>(
-				{.color = {.r = 255, .g = 255, .b = 255, .a = 255}, .cast_shadow = false, .double_sided = true}
-			)
+			.set<render::Material>({
+				.color = {.r = 255, .g = 255, .b = 255, .a = 255},
+				.cast_shadow = false,
+				.unlit = true,
+				.double_sided = true,
+				.alpha_cutoff = 0.5F,
+			})
 			.add<render::Albedo>(assets::LoadTexture(world, assets::ResolveAsset(world, "textures/checker.png")))
-			.add<render::UseShader>(assets::LoadShader(
-				world,
-				{{.type = "vertex", .path = "tilemap.vs"}, {.type = "fragment", .path = "cutout.fs"}}
-			))
 			.add<render::UseMesh>(wallMesh_)
 			.add<render::Translucent>();
 }

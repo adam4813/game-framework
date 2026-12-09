@@ -261,7 +261,8 @@ inline constexpr std::string_view kTestSceneJson = R"json(
           "color": [200, 100, 50, 255],
           "wireframe": false,
           "cast_shadow": true,
-          "double_sided": true
+          "double_sided": true,
+          "alpha_cutoff": 0.5
         }
       }
     },
@@ -353,6 +354,14 @@ inline constexpr std::string_view kTestSceneJson = R"json(
       "components": {
         "albedo": {
           "path": "textures/checker.png"
+        }
+      }
+    },
+    {
+      "name": "TestSurfaceShader",
+      "components": {
+        "shader": {
+          "path": "shaders/water.wgsl"
         }
       }
     },
@@ -766,6 +775,7 @@ void OnInit(Entity self) {
     mat.wireframe = false;
     mat.cast_shadow = true;
     mat.double_sided = true;
+    mat.alpha_cutoff = 0.5f;
 
     Entity velocity = CreateNamedEntity("TestVelocity");
     Transform@ vt = velocity.AddTransform();
@@ -820,6 +830,9 @@ void OnInit(Entity self) {
 
     Entity albedo_ent = CreateNamedEntity("TestAlbedo");
     SetAlbedo(albedo_ent, "./textures/checker.png");
+
+    Entity surface_shader_ent = CreateNamedEntity("TestSurfaceShader");
+    SetSurfaceShader(surface_shader_ent, "./shaders/water.wgsl");
 
     Entity font_ent = CreateNamedEntity("TestFont");
     SetFont(font_ent, "./fonts/display.ttf");

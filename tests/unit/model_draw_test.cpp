@@ -1,6 +1,6 @@
-// The drawing side of mesh, animation-set and shader Assets: until the Renderer exists, the render module loads each
-// Asset through the platform once (models and clips by path, shaders from their stage files), draws with the handle
-// the UseMesh / UseAnimationSet / UseShader target maps to, and frees it when the Asset is gone.
+// The drawing side of mesh and animation-set Assets: until the Renderer exists, the render module loads each Asset
+// through the platform once by path, draws with the handle the UseMesh / UseAnimationSet target maps to and the
+// material's fields, and frees it when the Asset is gone.
 
 #include <memory>
 #include <span>
@@ -17,18 +17,15 @@ using engine::animation::UseAnimationSet;
 using engine::platform::BatchStats;
 using engine::platform::DrawMaterial;
 using engine::platform::RenderCommand;
-using engine::platform::ShaderStage;
 using engine::platform::SkeletalPose;
 using engine::render::Material;
 using engine::render::RenderWith;
 using engine::render::UseMesh;
-using engine::render::UseShader;
 
 namespace {
 
 constexpr int kModel = 10;
 constexpr int kClips = 20;
-constexpr int kShader = 30;
 
 // One skinned draw the platform saw.
 struct SkinnedDraw {
@@ -43,10 +40,8 @@ public:
 	std::vector<std::string> loadedModels;
 	std::vector<int> unloadedModels;
 	std::vector<std::string> loadedClipSets;
-	std::vector<std::vector<ShaderStage>> loadedShaders;
-	std::vector<int> unloadedShaders;
 	std::vector<int> drawnModels;
-	std::vector<int> drawnShaders;
+	std::vector<float> drawnCutoffs;
 	std::vector<SkinnedDraw> skinned;
 
 	int LoadMesh(const std::string_view path) override {
@@ -58,22 +53,16 @@ public:
 		loadedClipSets.emplace_back(path);
 		return kClips;
 	}
-	int LoadShader(const std::vector<ShaderStage>& stages) override {
-		loadedShaders.push_back(stages);
-		return kShader;
-	}
-	void UnloadShader(const int handle) override { unloadedShaders.push_back(handle); }
-	std::string ShaderDirectory() const override { return "shaders"; }
 	BatchStats SubmitBatch(const std::span<const RenderCommand> commands) override {
 		for (const auto& c : commands) {
 			drawnModels.push_back(c.model);
-			drawnShaders.push_back(c.material.shader);
+			drawnCutoffs.push_back(c.material.alpha_cutoff);
 		}
 		return {};
 	}
 	void DrawMesh(const int handle, const glm::mat4&, const DrawMaterial& m) override {
 		drawnModels.push_back(handle);
-		drawnShaders.push_back(m.shader);
+		drawnCutoffs.push_back(m.alpha_cutoff);
 	}
 	void DrawSkinnedMesh(
 		const int mesh,
@@ -114,7 +103,6 @@ struct ModelDrawWorld {
 		for (const auto* name :
 			 {"SyncMeshCache",
 			  "SyncAnimationSetCache",
-			  "SyncShaderCache",
 			  "Render3DBegin",
 			  "RenderCubes",
 			  "RenderMeshes",
@@ -176,24 +164,16 @@ TEST(ModelDraw, AModelWithAnAnimationSetDrawsSkinnedAtItsPlayersClip) {
 	EXPECT_TRUE(w.platform->drawnModels.empty()); // not drawn a second time unskinned
 }
 
-TEST(ModelDraw, AMaterialsShaderIsCompiledFromTheShaderDirectoryAndDrawnWith) {
+TEST(ModelDraw, AMaterialsAlphaCutoffReachesItsDraw) {
 	const ModelDrawWorld w;
-	const auto material = w.World().entity().set<Material>({}).add<UseShader>(
-		engine::assets::LoadShader(w.World(), {{.type = "fragment", .path = "cutout.fs"}})
-	);
+	const auto material = w.World().entity().set<Material>({.alpha_cutoff = 0.5F});
 	w.World().entity().set<engine::spatial::Transform>({}).set<engine::render::CubePrimitive>({}).add<RenderWith>(
 		material
 	);
 
 	w.Frame();
 
-	ASSERT_EQ(w.platform->loadedShaders.size(), 1U);
-	EXPECT_EQ(w.platform->loadedShaders[0][0].path, "shaders/cutout.fs");
-	EXPECT_EQ(w.platform->drawnShaders, std::vector{kShader});
-
-	material.remove<UseShader>(flecs::Wildcard);
-	w.Frame();
-	EXPECT_EQ(w.platform->unloadedShaders, std::vector{kShader});
+	EXPECT_EQ(w.platform->drawnCutoffs, std::vector{0.5F});
 }
 
 } // namespace

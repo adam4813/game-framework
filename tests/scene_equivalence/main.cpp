@@ -624,6 +624,7 @@ json BuildCppWorld() {
 			.wireframe = false,
 			.cast_shadow = true,
 			.double_sided = true,
+			.alpha_cutoff = 0.5F,
 		});
 
 	test_world.World()
@@ -719,6 +720,15 @@ json BuildCppWorld() {
 		.add<engine::render::Albedo>(engine::assets::LoadTexture(
 			test_world.World(),
 			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
+		));
+
+	test_world.World()
+		.entity()
+		.child_of(scene_root)
+		.set_name("TestSurfaceShader")
+		.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "shaders/water.wgsl")
 		));
 
 	test_world.World()

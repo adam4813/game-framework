@@ -83,10 +83,6 @@ public:
 	void UpdateDynamicMeshUVs(int handle, const std::vector<glm::vec2>& uvs) override;
 	void UpdateDynamicMeshColors(int handle, const std::vector<glm::vec4>& colors) override;
 
-	[[nodiscard]] std::string ShaderDirectory() const override;
-	int LoadShader(const std::vector<ShaderStage>& stages) override;
-	void UnloadShader(int handle) override;
-
 	int LoadMesh(std::string_view path) override;
 	int LoadTexture(std::string_view path) override;
 	int UploadTexture(int width, int height, const std::vector<uint8_t>& rgba, TextureSampler sampler) override;

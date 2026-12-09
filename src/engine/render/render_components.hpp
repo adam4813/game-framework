@@ -45,10 +45,11 @@ struct CapsulePrimitive {
 // way, `entity.add<UseMesh>(mesh)`, and never skinned.
 struct UseMesh {};
 
-// Asset Role (ADR 0012): `material.add<UseShader>(assets::LoadShader(world, stages))` draws with a shader Asset's
-// stage files (assets::ShaderSource, relative to the platform's shader directory) in place of the backend's default.
-// Sits on a material entity (or an entity with an inline Material) like the texture roles: exclusive, inherited by
-// prefab instances, and reached through RenderWith. Level JSON: "shader": {"stages": [{"type", "path"}, ...]}.
+// Asset Role (ADR 0012, 0013): `material.add<UseShader>(assets::LoadSurfaceShader(world, path))` gives a material its
+// Surface Shader, a shader Asset whose AssetPath is the surface shader file. Sits on a material entity (or an entity
+// with an inline Material) like the texture roles: exclusive, inherited by prefab instances, and reached through
+// RenderWith. Level JSON: "shader": {"path": "shaders/x.wgsl"}. Data only for now: the raylib backend draws every
+// material with its built-in shaders, picked by the Material fields, and ignores the surface shader.
 struct UseShader {};
 
 // Surface appearance shared by every primitive.
@@ -60,6 +61,10 @@ struct Material {
 	// Draw both faces (no back-face culling), lighting the back face with its flipped normal. A model's glTF
 	// `doubleSided` materials are double-sided whatever this says; true here makes the whole model double-sided.
 	bool double_sided{false};
+	// Alpha testing, like glTF's MASK mode: above 0, a texel whose texture alpha is below the cutoff is not drawn
+	// (sprite gaps, leaves). 0 is off. Only the texture's alpha is tested, so a Translucent cutout keeps its silhouette
+	// while the color and vertex alpha still fade it.
+	float alpha_cutoff{0.0F};
 };
 
 // Asset Roles for textures (ADR 0012): exclusive relationships from a material (or an entity with an inline Material)
@@ -118,10 +123,10 @@ struct DynamicMeshCache {
 	}
 };
 
-// Runtime singletons: the drawing side's copy of each mesh, animation-set and shader Asset, until the Renderer takes
-// them over. Each Frame, SyncMeshCache / SyncAnimationSetCache / SyncShaderCache load an Asset they haven't seen
-// through the platform, by its AssetPath (or ShaderSource), and free what belongs to Assets that are gone. The draw
-// systems only read them, to turn a UseMesh / UseAnimationSet / UseShader target into a platform handle.
+// Runtime singletons: the drawing side's copy of each mesh and animation-set Asset, until the Renderer takes them
+// over. Each Frame, SyncMeshCache / SyncAnimationSetCache load an Asset they haven't seen through the platform, by its
+// AssetPath, and free what belongs to Assets that are gone. The draw systems only read them, to turn a UseMesh /
+// UseAnimationSet target into a platform handle.
 struct LoadedAssetCache {
 	struct Entry {
 		int handle{-1};   // -1 when the platform failed to load it
@@ -138,7 +143,6 @@ struct LoadedAssetCache {
 };
 struct MeshCache : LoadedAssetCache {};
 struct AnimationSetCache : LoadedAssetCache {};
-struct ShaderCache : LoadedAssetCache {};
 // The platform font SyncFontCache loaded for each font Asset with a file (Platform::LoadFont), read by the UI flush. The
 // engine's own font has no file, so it has no handle and draws in the platform's built-in font until the Renderer.
 struct FontCache : LoadedAssetCache {};
@@ -186,7 +190,7 @@ struct PointLightOverflowLog {
 };
 
 // Relationship: links a renderable entity to a dedicated material entity that carries Material,
-// optionally an Albedo texture, and optionally a UseShader shader. Registered with flecs::Exclusive so each entity
+// optionally an Albedo texture, and optionally a UseShader surface shader. Registered with flecs::Exclusive so each entity
 // can target at most one material at a time. Usage:
 //
 //   auto mat = world.entity("Material::MyObject")

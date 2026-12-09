@@ -124,12 +124,7 @@ atlas, and the tilemap itself:
           "image_width_px": 128,
           "image_height_px": 256
         },
-        "shader": {
-          "stages": [
-            {"type": "vertex", "path": "tilemap.vs"},
-            {"type": "fragment", "path": "tilemap.fs"}
-          ]
-        }
+        "material": {"color": [255, 255, 255, 255], "unlit": true, "cast_shadow": false}
       }
     },
     {
@@ -179,7 +174,7 @@ auto atlas = world.entity("BasicSheet").child_of(sceneRoot);
 // 1. Load gameplay data into the registry entity.
 engine::tilemap::LoadTileSetIntoEntity(registry, assetDir + "/data/tilesets/basic.json");
 
-// 2. Load rendering data (SpriteAtlas, the Albedo texture pair, Material, UseShader pair) into the atlas entity.
+// 2. Load rendering data (SpriteAtlas, the Albedo texture pair, Material) into the atlas entity.
 atlas.set<engine::render::SpriteAtlas>({/* ... */})
     .add<engine::render::Albedo>(engine::assets::LoadTexture(world, atlasPath))
     .set<engine::render::Material>({/* ... */});
