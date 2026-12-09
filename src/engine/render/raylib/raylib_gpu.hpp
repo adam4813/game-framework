@@ -245,7 +245,7 @@ private:
 		const;
 
 	LitState lit_;
-	LitState skin_; // lit_skinned.vs + lit.fs; `ready` stays false when it fails to load, and skinned models draw posed
+	LitState skin_; // lit_skinned.vs + lit.fs; `ready` stays false when it fails to load, and skinned models draw in bind pose
 	InstancedState inst_;
 
 	std::array<Mesh, kUnitMeshCount> units_{}; // the direct path's unit primitives
