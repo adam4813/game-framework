@@ -428,9 +428,8 @@ TEST(RenderExtraction, AHiddenChildLeavesItsParentDrawn) {
 TEST(RenderExtraction, AHiddenModelAndAHiddenEmittersParticlesLeaveTheFrame) {
 	ExtractionWorld w;
 	const std::string path = test_support::WritePartsGlb("hidden_parts.glb", 2).string();
-	const auto model = w.World().entity().set<Transform>({}).set<Material>({}).add<UseMesh>(
-		engine::assets::LoadMesh(w.World(), path)
-	);
+	const auto model =
+		w.World().entity().set<Transform>({}).set<Material>({}).add<UseMesh>(engine::assets::LoadMesh(w.World(), path));
 	const auto emitter = w.World().entity().set<Transform>({});
 	const auto particle =
 		w.World().entity().child_of(emitter).set<Transform>({}).set<SpherePrimitive>({}).set<Material>({});
