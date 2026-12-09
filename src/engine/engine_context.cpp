@@ -70,7 +70,7 @@ EngineContext::EngineContext(std::unique_ptr<platform::Platform> platform) :
 	world_.import<ui::UIModule>();
 	world_.import<timer::TimerModule>();
 	world_.import<profiling::ProfilerModule>();
-	world_.import<debug::DebugUiModule>(); // after SceneManagementModule: OnDebugUI follows OnUI
+	world_.import<debug::DebugUiModule>(); // after SceneManagementModule: OnDebugUI follows OnUIFlush
 
 	// ── Optional modules ─────────────────────────────────────────────────────────────────────
 	// Register but do not import. Call GetModuleRegistry().Import(world, {...}) in GameModule

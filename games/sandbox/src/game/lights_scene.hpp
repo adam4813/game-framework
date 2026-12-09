@@ -31,7 +31,8 @@ public:
 	void Load(flecs::world& world) override;
 	void HandleInput(const flecs::world& world, const engine::input::InputState& input) override;
 	void Tick(const flecs::world& world, float deltaTime) override;
-	void DrawUI(const flecs::world& world, const engine::input::InputState& input) override;
+	void
+	DrawUI(const flecs::world& world, const engine::input::InputState& input, engine::ui::UIDrawList& list) override;
 	void Unload(flecs::world& world) override;
 
 private:

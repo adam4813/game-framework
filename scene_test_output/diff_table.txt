@@ -341,7 +341,6 @@
 | TestUIButton#Button.icon.source.w               | 0                       | 0                       | 0                       | [MATCH]     |
 | TestUIButton#Button.icon.source.x               | 0                       | 0                       | 0                       | [MATCH]     |
 | TestUIButton#Button.icon.source.y               | 0                       | 0                       | 0                       | [MATCH]     |
-| TestUIButton#Button.icon.texture                | -1                      | -1                      | -1                      | [MATCH]     |
 | TestUIButton#Button.icon.tint.a                 | 255                     | 255                     | 255                     | [MATCH]     |
 | TestUIButton#Button.icon.tint.b                 | 255                     | 255                     | 255                     | [MATCH]     |
 | TestUIButton#Button.icon.tint.g                 | 255                     | 255                     | 255                     | [MATCH]     |
@@ -440,11 +439,11 @@
 | TestUIImage#Image.source.w                      | 32                      | 32                      | 32                      | [MATCH]     |
 | TestUIImage#Image.source.x                      | 32                      | 32                      | 32                      | [MATCH]     |
 | TestUIImage#Image.source.y                      | 0                       | 0                       | 0                       | [MATCH]     |
-| TestUIImage#Image.texture                       | -1                      | -1                      | -1                      | [MATCH]     |
 | TestUIImage#Image.tint.a                        | 200                     | 200                     | 200                     | [MATCH]     |
 | TestUIImage#Image.tint.b                        | 64                      | 64                      | 64                      | [MATCH]     |
 | TestUIImage#Image.tint.g                        | 128                     | 128                     | 128                     | [MATCH]     |
 | TestUIImage#Image.tint.r                        | 255                     | 255                     | 255                     | [MATCH]     |
+| TestUIImage#ImageTexture.path                   | ./textures/checker.png  | ./textures/checker.png  | ./textures/checker.png  | [MATCH]     |
 | TestUIImage#UIRect.rect.h                       | 48                      | 48                      | 48                      | [MATCH]     |
 | TestUIImage#UIRect.rect.w                       | 48                      | 48                      | 48                      | [MATCH]     |
 | TestUIImage#UIRect.rect.x                       | 70                      | 70                      | 70                      | [MATCH]     |
@@ -485,7 +484,7 @@
 | TestUIPanel#Panel.color.g                       | 46                      | 46                      | 46                      | [MATCH]     |
 | TestUIPanel#Panel.color.r                       | 40                      | 40                      | 40                      | [MATCH]     |
 | TestUIPanel#Panel.nine_slice.bottom             | 0                       | 0                       | 0                       | [MATCH]     |
-| TestUIPanel#Panel.nine_slice.left               | NaN                     | NaN                     | NaN                     | [MATCH]     |
+| TestUIPanel#Panel.nine_slice.left               | 0                       | 0                       | 0                       | [MATCH]     |
 | TestUIPanel#Panel.nine_slice.right              | 0                       | 0                       | 0                       | [MATCH]     |
 | TestUIPanel#Panel.nine_slice.tile               | false                   | false                   | false                   | [MATCH]     |
 | TestUIPanel#Panel.nine_slice.top                | 0                       | 0                       | 0                       | [MATCH]     |

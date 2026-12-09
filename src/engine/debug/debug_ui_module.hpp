@@ -5,7 +5,7 @@
 namespace engine::debug {
 
 // Hosts the debug UI (platform::DebugUi) in the pipeline:
-//   - registers the ecs::OnDebugUI phase (after ecs::OnUI)
+//   - registers the ecs::OnDebugUI phase (after ecs::OnUIFlush, where the 2D list is drawn)
 //   - DebugUiDraw         (OnDebugUI) — renders this frame's debug UI on top of everything
 //   - EngineDebugPanel    (OnUpdate)  — built-in "Engine" panel: FPS, frame time, entity count
 //   - SystemStatsPanel    (OnUpdate)  — built-in "System Stats" panel: world totals, per-system timing

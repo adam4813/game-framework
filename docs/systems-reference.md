@@ -133,11 +133,12 @@ camera's `WorldTransform` and its optional `LookAt` target.
 | `UIModalInteraction`   | system          | `OnUpdate`  | all   | ✘       |
 | `UIButtonInteraction`  | system          | `OnUpdate`  | all   | ✘       |
 | `UIButtonClickRequest` | system          | `OnUpdate`  | all   | ✘       |
-| `UIBuildDrawList`      | system `.run()` | `OnUI`      | all   | ✘       |
-| `UIRenderDrawList`     | system `.run()` | `OnUI`      | all   | ✘       |
+| `UIBuildDrawList`      | system `.run()` | `PreStore`  | all   | ✘       |
+| `UIRenderDrawList`     | system `.run()` | `OnUIFlush` | all   | ✘       |
 
-UI is untagged and non-pausable so menus keep working while the game is paused. Layout → interaction → render spread
-across `PreUpdate`/`OnUpdate`/`OnUI`. See [ui.md](ui.md).
+UI is untagged and non-pausable so menus keep working while the game is paused. Layout → interaction → build → render
+spread across `PreUpdate`/`OnUpdate`/`PreStore`/`OnUIFlush`; overlays push onto the 2D list in `OnUI` between build and
+render. See [ui.md](ui.md).
 
 ## audio (`src/engine/audio/audio_module.cpp`)
 

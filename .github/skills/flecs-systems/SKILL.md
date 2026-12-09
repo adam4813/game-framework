@@ -107,8 +107,9 @@ registration order.
 | `flecs::OnUpdate` | gameplay, AI, physics, UI interaction, debug panels |
 | `flecs::PostUpdate` | per-frame cleanup |
 | `flecs::OnStore` | 3D rendering |
-| `ecs::OnUI` (`.kind<ecs::OnUI>()`) | 2D overlays and HUD; depends on `OnStore` |
-| `ecs::OnDebugUI` | the debug UI; depends on `OnUI` |
+| `ecs::OnUI` (`.kind<ecs::OnUI>()`) | push 2D overlays onto `ui::UIDrawList`; depends on `OnStore` |
+| `ecs::OnUIFlush` | the UI module draws the 2D list (nothing else draws in 2D); depends on `OnUI` |
+| `ecs::OnDebugUI` | the debug UI; depends on `OnUIFlush` |
 | `flecs::PostFrame` | end-of-frame bookkeeping (stats emitters, physics debug draw) |
 
 Tags on the system entity pick which pipelines run it (`engine/ecs/pipelines.hpp`):

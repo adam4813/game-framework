@@ -858,7 +858,11 @@ json BuildCppWorld() {
 			.fit = engine::ui::FitMode::Fill,
 			.source = {.x = 32.0F, .y = 0.0F, .w = 32.0F, .h = 32.0F},
 			.tint = {.r = 255, .g = 128, .b = 64, .a = 200},
-		});
+		})
+		.add<engine::ui::ImageTexture>(engine::assets::LoadTexture(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
+		));
 	test_world.World()
 		.entity()
 		.child_of(scene_root)

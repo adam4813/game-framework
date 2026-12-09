@@ -5,6 +5,10 @@
 #include "engine/ecs/ecs.hpp"
 #include "engine/input/input.hpp"
 
+namespace engine::ui {
+struct UIDrawList;
+} // namespace engine::ui
+
 namespace engine::scene {
 
 // Forward declarations
@@ -51,10 +55,14 @@ public:
 	// Called every frame to render debug UI.
 	virtual void DrawDebugUI() const {}
 
-	// Called every frame to draw 2D scene UI (overlays, buttons, HUD). Runs in the engine
-	// OnUI phase (after all OnStore systems) so 2D elements always composite on top of 3D
-	// geometry regardless of module registration order.
-	virtual void DrawUI([[maybe_unused]] const flecs::world& world, [[maybe_unused]] const input::InputState& input) {}
+	// Called every frame to draw a 2D scene overlay (frame stats, a status line) by pushing onto `list`, the Frame's one
+	// 2D list, already at ui::kSceneOverlayLayer: under every UI element, over the 3D scene. Runs in the OnUI phase;
+	// the list is drawn after it. Buttons and HUD are UI elements instead (engine/ui).
+	virtual void DrawUI(
+		[[maybe_unused]] const flecs::world& world,
+		[[maybe_unused]] const input::InputState& input,
+		[[maybe_unused]] ui::UIDrawList& list
+	) {}
 
 	// Gets the pipeline entity for this scene (set during InitializePipeline).
 	[[nodiscard]] flecs::entity GetPipeline() const { return pipeline_; }

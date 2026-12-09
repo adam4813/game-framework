@@ -30,7 +30,7 @@ field. Two panels are built in:
 2. `InputPoll` (OnLoad) — withholds input the UI captured (see below).
 3. Panel systems (any phase up to `OnUpdate`) — call widgets. Use `OnUpdate` for panels whose buttons
    change game state so the change lands this frame.
-4. `DebugUiDraw` (`OnDebugUI`, after `OnUI`) — `Platform::DrawDebugUi` renders on top of everything.
+4. `DebugUiDraw` (`OnDebugUI`, after `OnUIFlush`, where the 2D list is drawn) — `Platform::DrawDebugUi` renders on top of everything.
 
 ## Writing a panel
 

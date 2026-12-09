@@ -24,15 +24,14 @@ flecs::entity CreatePanel(const flecs::world& world, core::Rect rect, Panel pane
 flecs::entity CreateLabel(const flecs::world& world, core::Rect rect, std::string text, float font_size = 20.0F);
 
 /// Create a clickable button occupying `rect`. When clicked it invokes `on_click` (if set) and
-/// fires an audio::SoundEffect component, if one is attached to the returned entity. Pass a
-/// `texture` handle (from platform LoadTexture) to render a tiled textured background instead of a
-/// flat colour. Its style comes from UIConfig::button.
+/// fires an audio::SoundEffect component, if one is attached to the returned entity. Its style comes from
+/// UIConfig::button. For a textured background add the pair to the result:
+/// `.add<ButtonTexture>(assets::LoadTexture(world, path))`.
 flecs::entity CreateButton(
 	const flecs::world& world,
 	core::Rect rect,
 	std::string label,
-	std::function<void(flecs::entity)> on_click = {},
-	int texture = -1
+	std::function<void(flecs::entity)> on_click = {}
 );
 
 /// Create a determinate progress bar occupying `rect`. Drive it via `entity.get_mut<ProgressBar>()`.

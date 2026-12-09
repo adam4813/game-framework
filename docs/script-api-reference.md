@@ -331,6 +331,21 @@ it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small 
 | `FitMode_Fill`   | 2     |
 | `FitMode_Tile`   | 3     |
 
+### Texture globals
+
+A UI texture is an image Asset named by an Asset Role pair on the element. Each pair has a getter and a setter.
+
+| Global                                                    | Returns  | Description |
+|-----------------------------------------------------------|----------|-------------|
+| `GetPanelTexture(Entity entity)`                          | `string` | The asset path of `entity`'s `Panel` background texture (its `PanelTexture` image Asset); `""` for none or a runtime image. |
+| `SetPanelTexture(Entity entity, const string &in path)`   | `void`   | Points `entity`'s `Panel` background at the texture for `path` (an asset path as the level loader resolves it), or back to its solid fill for `""`. |
+| `GetImageTexture(Entity entity)`                          | `string` | The asset path of the texture `entity`'s `Image` draws (its `ImageTexture`); `""` for none or a runtime image. |
+| `SetImageTexture(Entity entity, const string &in path)`   | `void`   | Points `entity`'s `Image` at the texture for `path`, or removes it for `""` (the Image then draws nothing). |
+| `GetButtonTexture(Entity entity)`                         | `string` | The asset path of `entity`'s `Button` background texture (its `ButtonTexture`); `""` for none or a runtime image. |
+| `SetButtonTexture(Entity entity, const string &in path)`  | `void`   | Points `entity`'s `Button` background at the texture for `path`, or back to its solid fill for `""`. |
+| `GetButtonIcon(Entity entity)`                            | `string` | The asset path of `entity`'s `Button` icon (its `ButtonIcon`); `""` for none or a runtime image. |
+| `SetButtonIcon(Entity entity, const string &in path)`     | `void`   | Points `entity`'s `Button` icon at the texture for `path`, or removes the icon for `""`. |
+
 ### Callback globals
 
 | Global                        | Description                                             |

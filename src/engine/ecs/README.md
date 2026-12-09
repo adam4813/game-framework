@@ -5,7 +5,8 @@ its own.
 
 ## Structure
 
-- **ecs_types.hpp** — The engine's custom pipeline phases, `OnUI` (2D overlays) and `OnDebugUI` (the debug UI).
+- **ecs_types.hpp** — The engine's custom pipeline phases, `OnUI` (pushing 2D overlays), `OnUIFlush` (drawing the 2D
+  list) and `OnDebugUI` (the debug UI).
 - **pausable.hpp** — The `Pausable` system tag that paused pipelines filter out (ADR 0004).
 - **pipelines.hpp / .cpp** — The `FixedStep` and `FrameSample` system tags and the pipeline builders scenes start
   from: `FramePipeline` (every phased system but those two), `FixedStepPipeline` and `FrameSamplePipeline`. The fixed

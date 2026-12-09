@@ -498,7 +498,7 @@ inline constexpr std::string_view kTestSceneJson = R"json(
       "name": "TestUIImage",
       "components": {
         "ui_rect": [70.0, 240.0, 48.0, 48.0],
-        "image": {"fit": "fill", "source": [32.0, 0.0, 32.0, 32.0], "tint": [255, 128, 64, 200]}
+        "image": {"texture": "textures/checker.png", "fit": "fill", "source": [32.0, 0.0, 32.0, 32.0], "tint": [255, 128, 64, 200]}
       }
     },
     {
@@ -929,6 +929,7 @@ void OnInit(Entity self) {
     image.source.w = 32.0f;
     image.source.h = 32.0f;
     image.tint = MakeRgba(255, 128, 64, 200);
+    SetImageTexture(ui_image, "./textures/checker.png");
 
     Entity ui_stack = CreateNamedEntity("TestUIStack");
     UIRect@ stack_rect = ui_stack.AddUIRect();

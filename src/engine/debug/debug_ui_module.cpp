@@ -11,7 +11,7 @@
 namespace engine::debug {
 
 DebugUiModule::DebugUiModule(const flecs::world& world) {
-	world.component<ecs::OnDebugUI>().add(flecs::Phase).add(flecs::DependsOn, world.component<ecs::OnUI>());
+	world.component<ecs::OnDebugUI>().add(flecs::Phase).add(flecs::DependsOn, world.component<ecs::OnUIFlush>());
 
 	// Single-threaded (the default): ImGui and the GL calls must stay on the main thread.
 	world.system("DebugUiDraw").kind<ecs::OnDebugUI>().run([](const flecs::iter& it) {

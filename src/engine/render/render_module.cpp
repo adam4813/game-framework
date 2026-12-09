@@ -63,14 +63,6 @@ std::atomic<int64_t> g_render_threads_active{0};
 std::atomic<int64_t> g_render_frame_gen{0};
 thread_local int64_t tl_render_frame_gen = -1;
 
-// The platform texture SyncTextureCache uploaded for image Asset `texture`, or -1 when it has none (no Asset, not
-// synced yet, or a file that failed to load).
-int TextureHandleOf(const TextureCache& cache, const flecs::entity_t texture) {
-	if (texture == 0) return -1;
-	const auto it = cache.entries.find(texture);
-	return it == cache.entries.end() ? -1 : it->second.handle;
-}
-
 // Builds a DrawMaterial from a material entity already resolved via e.target<RenderWith>().
 // The Albedo and UseShader pairs are on the material entity itself (materials own their
 // texture/shader references, consistent with how AAA engines structure material assets). Either pair may be
@@ -85,7 +77,7 @@ platform::DrawMaterial MakeDrawMaterial(const flecs::entity mat_e) {
 	const flecs::entity albedo = mat_e.target<Albedo>();
 	const flecs::entity shader = mat_e.target<UseShader>();
 	return {
-		.texture = albedo ? TextureHandleOf(mat_e.world().get<TextureCache>(), albedo) : -1,
+		.texture = albedo ? mat_e.world().get<TextureCache>().HandleOf(albedo) : -1,
 		.shader = shader ? mat_e.world().get<ShaderCache>().HandleOf(shader) : -1,
 		.tint = mat->color,
 		.wireframe = mat->wireframe,
@@ -393,7 +385,7 @@ void RegisterPrimitiveEnqueuer(
 				// it.field<T>(N) is a stable pointer into iter->ptrs[] for the whole table; calling
 				// it inside the for loop (as it.field<T>(N)[i]) redundantly resolves it each time.
 				const Material* mat_ptr = has_inline ? &it.field<const Material>(2)[0] : nullptr;
-				const int albedo = has_albedo ? TextureHandleOf(textures, it.pair(3).second()) : -1;
+				const int albedo = has_albedo ? textures.HandleOf(it.pair(3).second()) : -1;
 				const int shader = has_shader ? shaders.HandleOf(it.pair(4).second()) : -1;
 
 				for (const auto i : it) {

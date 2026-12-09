@@ -12,6 +12,7 @@
 #include <glm/glm.hpp>
 #include <spdlog/spdlog.h>
 
+#include "engine/assets/assets.hpp"
 #include "engine/audio/audio.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/font/font.hpp"
@@ -198,23 +199,38 @@ std::vector<std::string> WrapText(
 	return lines;
 }
 
-// A Panel or Button background texture: a nine-slice when insets are set and the texture's size is known,
-// otherwise tiled 1:1 into `r`.
+// The image Asset `entity`'s `Role` points at (inherited pairs included), when it has pixels. An invalid entity for
+// none, and for a file that failed to load, so that element draws as if it had no texture.
+template<typename Role>
+flecs::entity TextureOf(const flecs::entity entity) {
+	const flecs::entity texture = entity.target<Role>();
+	if (!texture.is_valid()) {
+		return {};
+	}
+	const auto* image = texture.try_get<assets::ImageData>();
+	return image != nullptr && image->width > 0 && image->height > 0 ? texture : flecs::entity{};
+}
+
+// The size of image Asset `texture` in texels, from its CPU data, so a headless world knows it.
+glm::vec2 TextureSize(const flecs::entity texture) {
+	const auto& image = texture.get<assets::ImageData>();
+	return {static_cast<float>(image.width), static_cast<float>(image.height)};
+}
+
+// A Panel or Button background texture: a nine-slice when insets are set, otherwise tiled 1:1 into `r`.
 void PushTextureBackground(
 	UIDrawList& list,
-	const platform::Platform* platform,
-	const int texture,
+	const flecs::entity texture,
 	const NineSlice& nine,
 	const core::Rect r,
 	const core::Rgba tint
 ) {
-	const glm::vec2 size = nine.Active() ? platform->TextureSize(texture) : glm::vec2{0.0F};
-	if (size.x <= 0.0F || size.y <= 0.0F) {
-		list.PushTexturedRect(texture, r, tint);
+	if (!nine.Active()) {
+		list.PushTexturedRect(texture.id(), r, tint);
 		return;
 	}
-	ForEachNineSliceRect(nine, r, size, [&](const ImageRects& piece) {
-		list.PushTexturedRect(texture, piece.dest, piece.src, tint);
+	ForEachNineSliceRect(nine, r, TextureSize(texture), [&](const ImageRects& piece) {
+		list.PushTexturedRect(texture.id(), piece.dest, piece.src, tint);
 	});
 }
 
@@ -256,8 +272,8 @@ void EmitElement(
 	}
 
 	if (const auto* panel = entity.try_get<Panel>()) {
-		if (panel->texture >= 0) {
-			PushTextureBackground(list, platform, panel->texture, panel->nine_slice, r, panel->color);
+		if (const flecs::entity texture = TextureOf<PanelTexture>(entity)) {
+			PushTextureBackground(list, texture, panel->nine_slice, r, panel->color);
 			if (panel->border_thickness > 0.0F) {
 				if (panel->roundness > 0.0F) {
 					list.PushRoundedRectLines(r, panel->roundness, panel->border_thickness, panel->border_color);
@@ -281,9 +297,10 @@ void EmitElement(
 		}
 	}
 
-	if (const auto* image = entity.try_get<Image>(); image != nullptr && image->texture >= 0) {
-		const auto [src, dest] = ResolveImageRects(image->fit, r, image->source, platform->TextureSize(image->texture));
-		list.PushTexturedRect(image->texture, dest, src, image->tint);
+	const auto* image = entity.try_get<Image>();
+	if (const flecs::entity texture = image != nullptr ? TextureOf<ImageTexture>(entity) : flecs::entity{}) {
+		const auto [src, dest] = ResolveImageRects(image->fit, r, image->source, TextureSize(texture));
+		list.PushTexturedRect(texture.id(), dest, src, image->tint);
 		if (image->fill < 1.0F || std::isnan(image->fill)) {
 			const core::Rect overlay = FillOverlayRect(image->fill_mode, dest, image->fill);
 			if (overlay.w > 0.0F && overlay.h > 0.0F) {
@@ -352,20 +369,21 @@ void EmitElement(
 	if (const auto* button = entity.try_get<Button>()) {
 		const core::Rgba fill =
 			button->pressed ? button->pressed_color : (button->hovered ? button->hover : button->normal);
-		if (button->texture >= 0) {
+		if (const flecs::entity texture = TextureOf<ButtonTexture>(entity)) {
 			// Tint the texture by brightness for hover/press feedback, decoupled from the color fields
 			// so any button art reads consistently.
 			const core::Rgba tint = button->pressed
 										? core::Rgba{.r = 170, .g = 170, .b = 170, .a = 255}
 										: (button->hovered ? core::Rgba{.r = 255, .g = 255, .b = 255, .a = 255}
 														   : core::Rgba{.r = 225, .g = 225, .b = 225, .a = 255});
-			PushTextureBackground(list, platform, button->texture, button->nine_slice, r, tint);
+			PushTextureBackground(list, texture, button->nine_slice, r, tint);
 		}
 		else {
 			list.PushRoundedRect(r, button->roundness, fill);
 		}
 		list.PushRoundedRectLines(r, button->roundness, button->border_thickness, button->border_color);
-		const bool has_icon = button->icon.texture >= 0;
+		const flecs::entity icon = TextureOf<ButtonIcon>(entity);
+		const bool has_icon = icon.is_valid();
 		const bool icon_only = has_icon && button->icon_placement == IconPlacement::IconOnly;
 		const bool has_label = !button->label.empty() && !icon_only;
 		// Content area inside the border/padding; the icon and label are placed within it.
@@ -376,13 +394,8 @@ void EmitElement(
 			.h = std::max(0.0F, r.h - 2.0F * kButtonIconPadding)
 		};
 		const auto push_icon = [&](const core::Rect box) {
-			const auto [src, dest] = ResolveImageRects(
-				button->icon.fit,
-				box,
-				button->icon.source,
-				platform->TextureSize(button->icon.texture)
-			);
-			list.PushTexturedRect(button->icon.texture, dest, src, button->icon.tint);
+			const auto [src, dest] = ResolveImageRects(button->icon.fit, box, button->icon.source, TextureSize(icon));
+			list.PushTexturedRect(icon.id(), dest, src, button->icon.tint);
 		};
 		if (icon_only) {
 			push_icon(inner);
@@ -746,8 +759,8 @@ void RegisterUISystems(const flecs::world& world) {
 	//   OnUpdate   — interaction/logic (reads input polled in PreUpdate, before PostUpdate resets).
 	//   PreStore   — UIBuildDrawList: walk the resolved UI tree into the ordered draw list (the
 	//                "view"), after all OnUpdate mutation (interaction + scene Tick) has settled.
-	//   OnUI       — UIRenderDrawList: submit the draw list to the platform (after 3D in OnStore so
-	//                2D composites on top).
+	//   OnUIFlush  — UIRenderDrawList: draw the 2D list, after 3D (OnStore) and after the OnUI overlays (a scene's
+	//                DrawUI, the path debug draw) have pushed onto it.
 	// Registration order sets execution order within a phase. None are Pausable (UI runs while
 	// paused) and none are scene-scoped (UI works in every scene pipeline).
 
@@ -1255,11 +1268,11 @@ void RegisterUISystems(const flecs::world& world) {
 		});
 	});
 
-	// === SYSTEM: Flush the draw list (OnUI) ===
-	// The "presentation" pass: sorts by (layer, seq) — a total order fixed by the build walk, not by
-	// iteration order — then issues the platform 2D draw calls, maintaining a clip stack for
-	// ScrollRect regions. Runs in OnUI (after 3D in OnStore) so 2D composites on top.
-	world.system("UIRenderDrawList").kind<ecs::OnUI>().run([](const flecs::iter& it) {
+	// === SYSTEM: Flush the draw list (OnUIFlush) ===
+	// The "presentation" pass, and the only code that makes a 2D draw call: sorts by (layer, seq) — a total order
+	// fixed by the pushes, not by iteration order — then issues the platform 2D draw calls, maintaining a clip stack
+	// for ScrollRect regions. Runs in OnUIFlush, after 3D (OnStore) and after every OnUI system has pushed its overlay.
+	world.system("UIRenderDrawList").kind<ecs::OnUIFlush>().run([](const flecs::iter& it) {
 		const flecs::world ecs_world = it.world();
 		auto& list = ecs_world.get_mut<UIDrawList>();
 		auto* platform = ecs_world.get<platform::PlatformRef>().ptr;
@@ -1270,6 +1283,13 @@ void RegisterUISystems(const flecs::world& world) {
 			}
 			return a.seq < b.seq;
 		});
+
+		// The platform texture of each TexturedRect's image Asset (render::SyncTextureCache); -1 draws a solid tint.
+		const auto* textures =
+			ecs::HasSingleton<render::TextureCache>(ecs_world) ? &ecs_world.get<render::TextureCache>() : nullptr;
+		const auto texture_handle = [textures](const flecs::entity_t texture) {
+			return textures != nullptr ? textures->HandleOf(texture) : -1;
+		};
 
 		// The platform font of each Text command's font Asset (render::SyncFontCache); -1 draws the built-in font.
 		const auto* fonts =
@@ -1301,7 +1321,9 @@ void RegisterUISystems(const flecs::world& world) {
 				break;
 			case UIDrawKind::Line: platform->DrawLine(cmd.p0, cmd.p1, cmd.thickness, cmd.color); break;
 			case UIDrawKind::Circle: platform->DrawCircle(cmd.p0, cmd.radius, cmd.color); break;
-			case UIDrawKind::TexturedRect: platform->DrawTexturedRect(cmd.texture, cmd.src, cmd.rect, cmd.color); break;
+			case UIDrawKind::TexturedRect:
+				platform->DrawTexturedRect(texture_handle(cmd.texture), cmd.src, cmd.rect, cmd.color);
+				break;
 			case UIDrawKind::BeginClip:
 			{
 				const core::Rect region = clip_stack.empty() ? cmd.rect : intersect(clip_stack.back(), cmd.rect);

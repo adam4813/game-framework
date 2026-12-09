@@ -17,7 +17,7 @@ All lifecycle methods are virtual with empty defaults — override only what you
 | `Tick(world, dt)`           | Every frame while active (`ActiveSceneTick`, `OnUpdate`)                  | Per-frame scene logic; e.g. open the pause modal while paused.                                                                       |
 | `HandleInput(world, input)` | Every frame while active (`ActiveSceneInput`, `OnUpdate`)                 | React to `InputState` (keys/mouse) sampled in `PreUpdate`.                                                                           |
 | `DrawDebugUI() const`       | Every frame while active (`ActiveSceneDebugUI`, `OnUI`)                   | ImGui debug panels.                                                                                                                  |
-| `DrawUI(world, input)`      | Every frame while active (`ActiveSceneUI`, `OnUI`)                        | Immediate 2D overlays that must composite on top of 3D.                                                                              |
+| `DrawUI(world, input, list)` | Every frame while active (`ActiveSceneUI`, `OnUI`)                       | Push a 2D overlay onto `list`, the Frame's one 2D list (`ui::UIDrawList`), under every UI element. Never draws itself.|
 
 Accessors: `GetPipeline()` returns the running pipeline; `GetPausedPipeline()` returns
 `pausedPipeline_` if set, else falls back to `pipeline_` (i.e. a scene that never pauses needs no second pipeline);

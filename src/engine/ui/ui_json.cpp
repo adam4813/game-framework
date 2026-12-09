@@ -10,7 +10,6 @@
 #include "engine/assets/assets.hpp"
 #include "engine/core/core.hpp"
 #include "engine/level/level.hpp"
-#include "engine/platform/platform.hpp"
 #include "ui_binding.hpp"
 #include "ui_components.hpp"
 #include "ui_factories.hpp"
@@ -64,14 +63,11 @@ StackDirection ParseDirection(const std::string& s, const StackDirection def) {
 	return def;
 }
 
-// Optional "texture" path -> loaded texture handle (-1 when absent). Shared by Panel/Button loaders. 2D textures are
-// still platform handles, loaded (and deduplicated by path) by the platform, until the 2D list takes image Assets.
-int LoadTextureField(const flecs::world& w, const json& j) {
-	const std::string path = j.value("texture", std::string{});
-	if (path.empty()) {
-		return -1;
-	}
-	return w.get<platform::PlatformRef>().ptr->LoadTexture(assets::ResolveAsset(w, path));
+// Optional "texture" path -> `e`'s `Role` pair on the texture Asset for it; an absent or empty path removes the role.
+// Shared by the Panel, Image and Button loaders.
+template<typename Role>
+void LoadTextureField(const flecs::entity e, const json& j) {
+	assets::UseTexture<Role>(e, assets::ResolveAsset(e.world(), j.value("texture", std::string{})));
 }
 
 core::Rect ParseRect(const json& j) {
@@ -129,13 +125,13 @@ void RegisterUILevelLoaders(const flecs::world& world) {
 		p.border_color = JRgba(j, "border_color", p.border_color);
 		p.border_thickness = j.value("border_thickness", p.border_thickness);
 		p.roundness = j.value("roundness", p.roundness);
-		p.texture = LoadTextureField(e.world(), j);
+		LoadTextureField<PanelTexture>(e, j);
 		p.nine_slice = ParseNineSlice(j, "nine_slice", p.nine_slice);
 		e.set<Panel>(p);
 	});
 	level::RegisterComponentLoader(world, "image", [](const flecs::entity e, const json& j) {
 		Image image{};
-		image.texture = LoadTextureField(e.world(), j);
+		LoadTextureField<ImageTexture>(e, j);
 		image.fit = ParseFit(j.value("fit", std::string{}), image.fit);
 		if (j.contains("source")) {
 			image.source = ParseRect(j["source"]);
@@ -169,11 +165,11 @@ void RegisterUILevelLoaders(const flecs::world& world) {
 		b.text_color = JRgba(j, "text_color", b.text_color);
 		b.roundness = j.value("roundness", b.roundness);
 		b.border_thickness = j.value("border_thickness", b.border_thickness);
-		b.texture = LoadTextureField(e.world(), j);
+		LoadTextureField<ButtonTexture>(e, j);
 		b.nine_slice = ParseNineSlice(j, "nine_slice", b.nine_slice);
 		if (j.contains("icon")) {
 			const json& icon = j["icon"];
-			b.icon.texture = LoadTextureField(e.world(), icon);
+			LoadTextureField<ButtonIcon>(e, icon);
 			b.icon.fit = ParseFit(icon.value("fit", std::string{}), b.icon.fit);
 			if (icon.contains("source")) {
 				b.icon.source = ParseRect(icon["source"]);

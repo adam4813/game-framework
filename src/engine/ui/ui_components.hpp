@@ -55,22 +55,33 @@ struct NineSlice {
 	[[nodiscard]] bool Active() const { return left > 0.0F || top > 0.0F || right > 0.0F || bottom > 0.0F; }
 };
 
+// Asset Roles for UI textures (ADR 0012): exclusive relationships from a UI element to an image Asset, registered
+// with assets::RegisterAssetRole, so each pair counts as one user of its texture. The texture's size is its
+// assets::ImageData, known headless. Level JSON names each by path, as the "texture" field of its component.
+//
+//   assets::UseTexture<ui::ImageTexture>(icon, assets::ResolveAsset(world, "textures/x.png"));
+//   panel.add<ui::PanelTexture>(assets::CreateImage(world, w, h, rgba)); // a runtime image its maker destroys
+struct PanelTexture {};  // a Panel's background, in place of its solid fill
+struct ImageTexture {};  // what an Image draws
+struct ButtonTexture {}; // a Button's background, in place of its solid fill
+struct ButtonIcon {};    // the icon a Button draws, placed by Button::icon and icon_placement
+
 // Filled background box with an optional border. Used on its own for containers/backdrops or
-// combined with a Label to make a titled panel.
+// combined with a Label to make a titled panel. Its texture, if any, is the (PanelTexture, image) pair: tinted by
+// `color`, it replaces the solid fill.
 struct Panel {
 	core::Rgba color{core::colors::Panel};
 	core::Rgba border_color{core::colors::Border};
 	float border_thickness{2.0F};
 	float roundness{0.0F};  // 0 = square corners; >0 = rounded (fraction of the shorter side)
-	int texture{-1};        // optional texture handle (from platform LoadTexture); -1 = solid color fill
-	NineSlice nine_slice{}; // optional insets: draw `texture` as a nine-slice instead of tiling it
+	NineSlice nine_slice{}; // optional insets: draw the PanelTexture as a nine-slice instead of tiling it
 };
 
 // How an Image's source region maps into its UIRect.
 //   Stretch: fill the rect, distorting the aspect ratio.
 //   Fit:     scale uniformly to fit inside the rect (letterbox: the rect's spare space stays empty).
 //   Fill:    scale uniformly to cover the rect, cropping the source's overflow.
-//   Tile:    repeat the source at 1:1 texel-to-pixel (what Panel.texture and Button.texture do).
+//   Tile:    repeat the source at 1:1 texel-to-pixel (what a Panel's and a Button's background texture do).
 // Keeps the default `int` underlying type: reflected enums are serialized as 4 bytes.
 enum class FitMode { Stretch, Fit, Fill, Tile };
 
@@ -105,15 +116,15 @@ inline constexpr std::array<FillModeName, 2> kFillModeNames{{
 	{.json = "horizontal", .name = "Horizontal", .mode = FillMode::Horizontal},
 }};
 
-// A texture drawn into the element's UIRect: an icon, a crosshair, a portrait. `source` selects a
+// A texture drawn into the element's UIRect: an icon, a crosshair, a portrait. The texture is the entity's
+// (ImageTexture, image) pair; an Image with none, or one whose file failed to load, draws nothing. `source` selects a
 // sub-rectangle of the texture in texels (an atlas cell); a zero width or height means the whole
-// texture. `tint` multiplies the texels (white leaves them unchanged). An Image with no texture
-// (`texture` < 0) draws nothing. Combine with a Panel on the same entity for a backdrop.
+// texture. `tint` multiplies the texels (white leaves them unchanged). Combine with a Panel on the same entity for a
+// backdrop.
 // `fill` (0..1, clamped) is the visible portion for a cooldown or progress mask: `overlay_color` is drawn over the
 // unfilled remainder, growing from the bottom (Vertical) or left (Horizontal). The default 1 draws no overlay. Bind
 // `fill` to a data point (blackboard key or reflected field such as timer::Cooldown.progress) like a ProgressBar.
 struct Image {
-	int texture{-1}; // texture handle (from LoadTexture); -1 = nothing drawn
 	FitMode fit{FitMode::Stretch};
 	core::Rect source{};
 	core::Rgba tint{.r = 255, .g = 255, .b = 255, .a = 255};
@@ -160,7 +171,7 @@ inline constexpr std::array<IconPlacementName, 2> kIconPlacementNames{{
 // Clickable button. The stylable fields describe its look; the trailing fields are runtime state
 // written each frame by UIButtonInteraction (never set them by hand). When a click completes the
 // interaction system invokes the entity's OnClick handler and fires its audio::SoundEffect, if
-// present.
+// present. A (ButtonTexture, image) pair replaces the solid fill with a texture tinted by hover and press.
 struct Button {
 	std::string label;
 	float font_size{22.0F};
@@ -171,10 +182,9 @@ struct Button {
 	core::Rgba text_color{core::colors::Text};
 	float roundness{0.25F};
 	float border_thickness{2.0F};
-	int texture{-1};        // optional background texture handle (from LoadTexture); -1 = solid color fill
-	NineSlice nine_slice{}; // optional insets: draw `texture` as a nine-slice instead of tiling it
-	// Optional icon: an Image's texture, fit, source rect and tint, drawn by the same path as Image. A
-	// texture of -1 means no icon and the button draws exactly as before.
+	NineSlice nine_slice{}; // optional insets: draw the ButtonTexture as a nine-slice instead of tiling it
+	// The icon's fit, source rect and tint, drawn by the same path as Image. The icon itself is the (ButtonIcon, image)
+	// pair: with none the button draws no icon.
 	Image icon{};
 	IconPlacement icon_placement{IconPlacement::Beside};
 
@@ -186,7 +196,7 @@ struct Button {
 
 // Global UI configuration singleton. Set once at game startup via ui::SetDefaultClickSound or by
 // setting this singleton directly. It is the theme the Create* factories build from: CreateButton
-// auto-attaches the click sound and copies `button`'s style (its label, texture and runtime state are
+// auto-attaches the click sound and copies `button`'s style (its label, icon and runtime state are
 // ignored), CreateModal takes `modal_panel` and `modal_backdrop`, and CreateLabel takes `label_color`.
 // Changing it restyles widgets created afterwards, not existing ones.
 struct UIConfig {

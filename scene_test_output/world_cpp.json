@@ -1027,7 +1027,6 @@
               "x": 0,
               "y": 0
             },
-            "texture": -1,
             "tint": {
               "a": 255,
               "b": 255,
@@ -1195,13 +1194,15 @@
             "x": 32,
             "y": 0
           },
-          "texture": -1,
           "tint": {
             "a": 200,
             "b": 64,
             "g": 128,
             "r": 255
           }
+        },
+        "ImageTexture": {
+          "path": "./textures/checker.png"
         },
         "UIRect": {
           "rect": {
@@ -1289,7 +1290,7 @@
           },
           "nine_slice": {
             "bottom": 0,
-            "left": "NaN",
+            "left": 0,
             "right": 0,
             "tile": false,
             "top": 0

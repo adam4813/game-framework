@@ -98,6 +98,11 @@ add_engine_test(ui_image_test
     ui_image_test.cpp
 )
 
+# The one 2D list: scene overlays, UI and debug overlays reach the platform through one flush, in layer order
+add_engine_test(ui_draw_list_test
+    ui_draw_list_test.cpp
+)
+
 if (ENABLE_DEBUG_UI)
     add_engine_test(imgui_debug_ui_test
         imgui_debug_ui_test.cpp
