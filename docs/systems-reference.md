@@ -27,7 +27,7 @@ after everything (so a key "pressed" edge survives exactly one Frame, and every 
 | Name               | Kind            | Phase       | Scope | Pausable |
 |--------------------|-----------------|-------------|-------|----------|
 | `EngineDebugPanel` | system `.run()` | `OnUpdate`  | all   | ✘       |
-| `DebugUiDraw`      | system `.run()` | `OnDebugUI` | all   | ✘       |
+| `DebugUiFinish`    | system `.run()` | `OnDebugUI` | all   | ✘       |
 
 `InputPoll` withholds input the debug UI captured (`DebugUi::CapturesMouse`/`CapturesKeyboard`).
 
@@ -101,27 +101,21 @@ Jolt is kept in sync via `OnSet`/`OnRemove` observers.
 | Name                                                                                            | Kind             | Phase / Event      | Scope     | Pausable |
 |-------------------------------------------------------------------------------------------------|------------------|--------------------|-----------|----------|
 | `Count<Role>Users` / `Release<Role>Users` (Albedo, NormalMap, OrmMap, EmissiveMap, UseMesh, UseShader) | observer | `OnAdd`/`OnRemove` | —  | —        |
-| `SyncTextureCache`                                                                              | system `.run()`  | `PreStore`         | —         | ✘       |
-| `SyncMeshCache`, `SyncAnimationSetCache`                                                        | system `.run()`  | `PreStore`         | —         | ✘       |
-| `SyncDynamicMeshCache`                                                                          | system `.run()`  | `PreStore`         | —         | ✘       |
-| `Render3DBegin`                                                                                 | system `.run()`  | `OnStore`          | GameScene | ✘       |
-| `RenderLightingUpload`                                                                          | system           | `OnStore`          | GameScene | ✘       |
-| Draw systems (Cubes, Spheres, Quads, Capsules, Meshes, SkinnedMeshes, DynamicMeshes)            | system           | `OnStore`          | GameScene | ✘       |
-| `Render3DEnd`                                                                                   | system `.run()`  | `OnStore`          | GameScene | ✘       |
+| `ClearRenderFrame`                                                                              | system `.run()`  | `OnStore` (first)  | —         | ✘       |
+| `ExtractView`, `ExtractLights`                                                                  | system `.run()`  | `OnStore`          | GameScene | ✘       |
+| Extraction (Cubes, Spheres, Quads, Capsules, Meshes)                                            | system           | `OnStore`          | GameScene | ✘       |
+| `ExtractAssets`, `ExtractLines`                                                                 | system `.run()`  | `OnStore`          | —         | ✘       |
 
 **Texture Assets**: `assets::RegisterAssetRole<Role>` registers the `Count<Role>Users` / `Release<Role>Users` observers
-that refcount a texture Asset by the pairs targeting it; a path Asset is destroyed at zero. `SyncTextureCache` is the
-drawing side's pull: it uploads image Assets it hasn't seen, rewrites those whose `version` moved, and frees the GPU
-textures of Assets that are gone, before the OnStore draws. `SyncDynamicMeshCache` does the same for runtime mesh
-Assets (`assets::CreateMesh`), rewriting their colors and UVs in place when `version` moves.
+that refcount a texture Asset by the pairs targeting it; a path Asset is destroyed at zero. `ExtractAssets` lists every
+live Asset in the `RenderFrame`, and the Renderer pulls from that list (ADR 0012): it uploads Assets it hasn't seen,
+rewrites those whose `version` moved, and frees those that have left it.
 
-**Primitive rendering**: `RegisterPrimitiveEnqueuer<T>` registers the system that queues shape `T` into the instanced
-batch, culled, reading an inline `Material` and the `Albedo` pair per table, or a `RenderWith` material
-entity per entity. Models, skinned models and runtime meshes have their own systems (`RenderMeshes`,
-`RenderSkinnedMeshes`, `RenderDynamicMeshes`), which find the mesh through the `UseMesh` pair's target.
+**Extraction**: the systems fill the `RenderFrame` singleton with plain data (ADR 0010) and draw nothing; App hands the
+frame to `Renderer::Render` once per Frame. Every drawable entity is extracted, seen or not; the Renderer culls.
 
-**Camera**: Camera matrices (`view_matrix`, `projection_matrix`) are **computed on-demand** in `Render3DBegin` from the
-camera's `WorldTransform` and its optional `LookAt` target.
+**Camera**: Camera matrices are **computed on-demand** in `ExtractView` from the camera's `WorldTransform` and its
+optional `LookAt` target.
 
 ## ui (`src/engine/ui/ui_module.cpp`)
 
@@ -134,11 +128,11 @@ camera's `WorldTransform` and its optional `LookAt` target.
 | `UIButtonInteraction`  | system          | `OnUpdate`  | all   | ✘       |
 | `UIButtonClickRequest` | system          | `OnUpdate`  | all   | ✘       |
 | `UIBuildDrawList`      | system `.run()` | `PreStore`  | all   | ✘       |
-| `UIRenderDrawList`     | system `.run()` | `OnUIFlush` | all   | ✘       |
+| `UIExtractDrawList`    | system `.run()` | `OnUIFlush` | all   | ✘       |
 
-UI is untagged and non-pausable so menus keep working while the game is paused. Layout → interaction → build → render
+UI is untagged and non-pausable so menus keep working while the game is paused. Layout → interaction → build → extract
 spread across `PreUpdate`/`OnUpdate`/`PreStore`/`OnUIFlush`; overlays push onto the 2D list in `OnUI` between build and
-render. See [ui.md](ui.md).
+extraction, and the Renderer draws the list. See [ui.md](ui.md).
 
 ## audio (`src/engine/audio/audio_module.cpp`)
 

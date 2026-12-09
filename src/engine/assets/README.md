@@ -49,9 +49,9 @@ const auto& image = texture.get<engine::assets::ImageData>(); // width, height, 
   path resolves to one entity.
 - **The sampler is data.** `ImageData::sampler` is `{filter, wrap}` (`platform::TextureSampler`): a file image is
   `Mipmapped` and `Repeat`, a runtime image `Nearest` and `Repeat` unless its maker passes another.
-- **The drawing side** (the render module's `SyncTextureCache`, until the Renderer exists) uploads each image Asset
-  with its sampler, rewrites one whose `version` moved, uploads afresh one whose size or sampler changed, and frees the
-  GPU texture of an Asset that is gone.
+- **The drawing side** is the Renderer, which pulls each Frame's Asset list (`RenderFrame::assets`): it uploads each
+  image Asset with its sampler, rewrites one whose `version` moved, uploads afresh one whose size or sampler changed, and
+  frees the GPU texture of an Asset that has left the list.
 
 ## Runtime Assets
 
@@ -78,8 +78,8 @@ mesh.destruct(); // the maker's job, e.g. in its scene's Unload
 - **Under the `assets` root** like path Assets, so destroying a scene leaves them: a scene that made one destroys it
   in `Unload` (Sandbox's `TranslucentScene`), a component that made one destroys it when it goes (a tilemap's baked
   grid).
-- **The drawing side** of a runtime mesh is the render module's `SyncDynamicMeshCache`: it uploads the mesh once,
-  rewrites its colors and UVs when `version` moves, and frees it the Frame after the Asset goes. A new shape is a new
+- **The drawing side** of a runtime mesh is the Renderer: it uploads the mesh once, rewrites its colors and UVs when
+  `version` moves, and frees it once the Asset has left the Frame's Asset list. A new shape is a new
   mesh: destroy the old one.
 
 ## Mesh, animation-set and shader Assets
@@ -103,9 +103,8 @@ material.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world,
   the order raylib makes a model's meshes in, so a DrawItem's `part` names the same sub-mesh on both sides. A runtime
   mesh has one part. `AnimationClips` comes from `platform::LoadGltfClips`: a clip lasts until its last
   keyframe, which can differ by under a Frame from raylib's whole-frame count. A Surface Shader has no CPU data.
-- **The drawing side** still loads a model and its clips by the Asset's path (the render module's `SyncMeshCache` and
-  `SyncAnimationSetCache`), and frees them when the Asset is gone. It doesn't read a Surface Shader yet: the raylib
-  backend draws every material with its built-in shaders, picked by the `Material` fields. The full `MeshAsset` with
+- **The drawing side** (the Renderer) still loads a model and its clips by the Asset's path, and frees them when the
+  Asset is gone. It doesn't read a Surface Shader yet: the RaylibRenderer draws every material with its built-in shaders, picked by the `Material` fields. The full `MeshAsset` with
   vertex data is render phase 2's.
 
 ## Sound and music Assets

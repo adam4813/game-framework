@@ -71,11 +71,11 @@ orders it within the Tick's own pipeline; the table names the Tick's systems in 
 | `flecs::OnLoad`        | Sample inputs (before the Ticks) | `InputPoll` (FrameSample)                                                                                                                |
 | `flecs::PreUpdate`     | Lay out UI                     | `UILayout`, `ScriptPreTick`                                                                                                                |
 | `flecs::OnUpdate`      | Simulation + interaction/logic | physics step (on the Tick), `TimerAdvance`, `ParticleEmit/Update`, UI interaction, `SoundEffectPlayback`, `ActiveSceneTick/Input`, `ScriptOnTick` |
-| `flecs::OnStore`       | 3D rendering, debug draw       | `Render3DBegin` → lighting → primitives → `Render3DLines` (incl. `PhysicsDebugRender`'s, queued in `PreStore`) → `Render3DEnd`              |
+| `flecs::OnStore`       | Fill the RenderFrame           | `ClearRenderFrame` → `ExtractView` → `ExtractLights` → shapes and meshes → `ExtractAssets` → `ExtractLines` (incl. `PhysicsDebugRender`'s, queued in `PreStore`) |
 | `flecs::PreStore`      | Build the UI's 2D commands     | `UIBuildDrawList`                                                                                                                          |
 | `ecs::OnUI` *(custom)* | Push 2D overlays onto the 2D list | `ActiveSceneUI` (a scene's `DrawUI`), `PathDebugDrawSystem`, `ActiveSceneDebugUI`                                                       |
-| `ecs::OnUIFlush` *(custom)* | Draw the 2D list on top of 3D | `UIRenderDrawList`, the only system that makes a 2D draw call                                                                       |
-| `ecs::OnDebugUI` *(custom)* | ImGui debug UI on top of all | `DebugUiDraw` (panels themselves run in `OnUpdate`, e.g. `EngineDebugPanel`)                                                       |
+| `ecs::OnUIFlush` *(custom)* | Hand the 2D list to the frame | `UIExtractDrawList` moves it into `RenderFrame::canvas`, drawn on top of 3D                                                         |
+| `ecs::OnDebugUI` *(custom)* | ImGui debug UI on top of all | `DebugUiFinish` sets `RenderFrame::debug_ui` (panels themselves run in `OnUpdate`, e.g. `EngineDebugPanel`)                        |
 | `flecs::PostUpdate`    | Clear per-frame state          | `InputResetFrameState`, `ScriptPostTick`                                                                                                   |
 
 `ecs::OnUI` and `ecs::OnUIFlush` are registered in the scene module as real Flecs phases, `OnUI` **depending on**
@@ -88,7 +88,7 @@ world.component<ecs::OnUIFlush>().add(flecs::Phase).add(flecs::DependsOn, world.
 ```
 
 All 2D drawing goes through one list, `ui::UIDrawList`: the UI tree, a scene's overlay and debug overlays push
-commands at a layer, and `UIRenderDrawList` draws them in `(layer, seq)` order. See
+commands at a layer, and `UIExtractDrawList` hands them to the frame in `(layer, seq)` order. See
 [`src/engine/ui/README.md`](../src/engine/ui/README.md#the-2d-list).
 
 The deliberate split of UI across phases — **layout** in `PreUpdate`, **interaction** in `OnUpdate`

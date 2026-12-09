@@ -22,32 +22,7 @@ using engine::ui::UIDrawList;
 
 namespace {
 
-constexpr int kWideHandle = 7; // the platform texture the wide image uploads as
 constexpr Rgba kWhite{.r = 255, .g = 255, .b = 255, .a = 255};
-
-// One DrawTexturedRect the flush issued.
-struct TexturedDraw {
-	int texture{-1};
-	Rect src{};
-	Rect dest{};
-	Rgba tint{};
-};
-
-// A headless platform that uploads every texture as kWideHandle, recording the textured draws and scissors the UI flush
-// issues. It knows no texture sizes: those are the image Assets' CPU data.
-class ImagePlatform : public engine::platform::HeadlessPlatform {
-public:
-	std::vector<TexturedDraw> draws;
-	std::vector<Rect> scissors;
-
-	int UploadTexture(int, int, const std::vector<uint8_t>&, engine::platform::TextureSampler) override {
-		return kWideHandle;
-	}
-	void DrawTexturedRect(const int texture, const Rect src, const Rect dest, const Rgba tint) override {
-		draws.push_back({.texture = texture, .src = src, .dest = dest, .tint = tint});
-	}
-	void BeginScissor(const Rect r) override { scissors.push_back(r); }
-};
 
 void ExpectRect(const Rect actual, const Rect expected) {
 	EXPECT_FLOAT_EQ(actual.x, expected.x);
@@ -57,16 +32,10 @@ void ExpectRect(const Rect actual, const Rect expected) {
 }
 
 struct UiWorld {
-	std::unique_ptr<engine::EngineContext> ctx;
-	ImagePlatform* platform{nullptr};
+	std::unique_ptr<engine::EngineContext> ctx = std::make_unique<engine::EngineContext>();
 	flecs::entity wide; // a 64 x 32 image Asset
 
-	UiWorld() {
-		auto owned = std::make_unique<ImagePlatform>();
-		platform = owned.get();
-		ctx = std::make_unique<engine::EngineContext>(std::move(owned));
-		wide = engine::assets::CreateImage(World(), 64, 32, std::vector<uint8_t>(64 * 32 * 4, 255));
-	}
+	UiWorld() { wide = engine::assets::CreateImage(World(), 64, 32, std::vector<uint8_t>(64 * 32 * 4, 255)); }
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
 
@@ -264,19 +233,20 @@ TEST(UiImage, ExistingPanelTexturesStillTileAtOneTexelPerPixel) {
 	ExpectRect(cmds[0].src, {.x = 0, .y = 0, .w = 150, .h = 90});
 }
 
-TEST(UiImage, TheFlushHandsThePlatformTheResolvedSourceAndDestination) {
+TEST(UiImage, TheFrameHandsTheRendererTheResolvedSourceAndDestination) {
 	const UiWorld w;
 	w.Add("Icon", {.x = 10, .y = 20, .w = 100, .h = 100}, {.fit = FitMode::Fit});
 
-	w.RunSystem("SyncTextureCache");
 	w.RunSystem("UIBuildDrawList");
-	w.RunSystem("UIRenderDrawList");
+	w.RunSystem("UIExtractDrawList");
 
-	ASSERT_EQ(w.platform->draws.size(), 1U);
-	EXPECT_EQ(w.platform->draws[0].texture, kWideHandle);
-	ExpectRect(w.platform->draws[0].dest, {.x = 10, .y = 45, .w = 100, .h = 50});
-	ExpectRect(w.platform->draws[0].src, {.x = 0, .y = 0, .w = 64, .h = 32});
-	EXPECT_EQ(w.platform->draws[0].tint.r, kWhite.r);
+	const auto& canvas = w.World().get<engine::render::RenderFrame>().canvas;
+	ASSERT_EQ(canvas.size(), 1U);
+	EXPECT_EQ(canvas[0].kind, UIDrawKind::TexturedRect);
+	EXPECT_EQ(canvas[0].texture, w.wide.id());
+	ExpectRect(canvas[0].rect, {.x = 10, .y = 45, .w = 100, .h = 50});
+	ExpectRect(canvas[0].src, {.x = 0, .y = 0, .w = 64, .h = 32});
+	EXPECT_EQ(canvas[0].color.r, kWhite.r);
 }
 
 TEST(UiImage, AnImageAuthoredInLevelJsonLoadsItsFitSourceAndTint) {

@@ -10,10 +10,14 @@
 
 #include "engine/assets/assets_components.hpp"
 #include "engine/core/core.hpp"
+#include "engine/ui/ui.hpp"
+#include "line_queue.hpp"
 #include "render_components.hpp"
 
-// The 3D Frame as plain data (ADR 0010). Each Frame, the render module's extraction systems rebuild the RenderFrame
-// singleton from the world; the Renderer reads it. Extraction never culls: every drawable entity is in `draws`, seen
+struct ImDrawData; // Dear ImGui's draw lists for one frame; only the debug UI and the Renderer look inside
+
+// The whole Frame as plain data (ADR 0010). Each Frame, extraction rebuilds the RenderFrame singleton from the world, and
+// App hands it to Renderer::Render, the one call that crosses the seam. Extraction never culls: every drawable entity is in `draws`, seen
 // or not, so a pass with another view (a shadow) still finds an off-screen caster.
 namespace engine::render {
 
@@ -71,6 +75,11 @@ struct SkinPose {
 	float time{0.0F};
 };
 
+// The depths every Renderer draws a view between, for either projection, whatever planes the Camera component gives
+// (those bound only what the view's `proj` was built with).
+constexpr float kClipNear = 0.01F;
+constexpr float kClipFar = 1000.0F;
+
 // A camera's viewpoint. `id` is the camera entity, stable from Frame to Frame.
 struct View {
 	flecs::entity_t id{0};
@@ -119,15 +128,16 @@ struct FrameAsset {
 	const std::string* path{nullptr};
 };
 
-// What the Frame is drawn with beyond its items. Kept from Frame to Frame (Clear leaves it); App clears the Canvas to
-// `clear_color`.
+// What the Frame is drawn with beyond its items. Kept from Frame to Frame (Clear leaves it); the Renderer clears the
+// Canvas to `clear_color`.
 struct FrameSettings {
 	core::Rgba clear_color{core::colors::Background};
 };
 
-// Singleton: the 3D Frame. Reused from Frame to Frame (vectors cleared, capacity kept): the first OnStore system
-// clears it and the extraction systems fill it in query order. Lights are complete and unsorted; `views` holds the
-// first Camera's only. Not reflected: it is a per-Frame buffer of thousands of items, not state to inspect.
+// Singleton: the Frame. Reused from Frame to Frame (vectors cleared, capacity kept). The first OnStore system clears it,
+// and it fills in this order: the 3D extraction systems (OnStore) in query order, `lines` moved from LineQueue (OnStore),
+// `canvas` moved from the UIDrawList (OnUIFlush), and `debug_ui` (OnDebugUI). Lights are complete and unsorted; `views`
+// holds the first Camera's only. Not reflected: it is a per-Frame buffer of thousands of items, not state to inspect.
 struct RenderFrame {
 	std::vector<View> views;
 	std::vector<DrawItem> draws;
@@ -136,6 +146,9 @@ struct RenderFrame {
 	std::vector<RenderLight> lights;
 	RenderEnvironment environment{};
 	std::vector<FrameAsset> assets;
+	std::vector<Line3D> lines;             // world-space lines, depth-tested in the first view
+	std::vector<ui::UIDrawCommand> canvas; // the 2D list in paint order: (layer, seq) ascending
+	const ImDrawData* debug_ui{nullptr};   // the debug UI's frame, null while it is hidden or compiled out
 	FrameSettings settings{};
 
 	void Clear() {
@@ -146,6 +159,9 @@ struct RenderFrame {
 		lights.clear();
 		environment = {};
 		assets.clear();
+		lines.clear();
+		canvas.clear();
+		debug_ui = nullptr;
 	}
 };
 

@@ -279,9 +279,9 @@ Available factory globals: `CreatePanel`, `CreateLabel`, `CreateButton`, `Create
 
 ## The 2D list
 
-`UIDrawList` is the Frame's only 2D list: every 2D draw is a command pushed onto it, and nothing else calls the
-platform's 2D draws. The UI tree's commands are built in `PreStore`. Overlays drawn from outside the tree push in `OnUI`
-at a layer, and `UIRenderDrawList` draws the whole list in `OnUIFlush`:
+`UIDrawList` is the Frame's only 2D list: every 2D draw is a command pushed onto it, and nothing else draws in 2D. The
+UI tree's commands are built in `PreStore`. Overlays drawn from outside the tree push in `OnUI` at a layer, and
+`UIExtractDrawList` hands the whole list to the Renderer in `OnUIFlush`:
 
 | Pushed by                          | Layer                     | Paints                          |
 |------------------------------------|---------------------------|---------------------------------|
@@ -338,13 +338,13 @@ clears the per-frame flags)
   emitted command with `(layer, seq)`. Text is measured with `font::MeasureText` in the element's font
   (`font::FontOf`: its `UseFont`, else the world's default), and each `Text` command carries that font.
 
-**`OnUIFlush` — rendering** (the "presentation", after 3D in `OnStore` and the overlays pushed in `OnUI`)
+**`OnUIFlush` — extraction** (the "presentation", after the 3D extraction in `OnStore` and the overlays pushed in `OnUI`)
 
-- `UIRenderDrawList` — the only code that makes a 2D draw call: sorts by `(layer, seq)`, issues the platform 2D draw
-  calls, and maintains a clip stack for `ScrollRect` scissor regions, then clears the list. A `TexturedRect` draws the
-  platform texture the render module's `TextureCache` uploaded for its image Asset. A `Text` command draws in its font's platform font from the render module's `FontCache`;
-  the engine's own font has none and draws in raylib's built-in font until the render swap, so its drawn widths only
-  approximate the measured ones.
+- `UIExtractDrawList` — sorts by `(layer, seq)`, names the default font on a `Text` command with none, and moves the
+  list into `RenderFrame::canvas`, which empties it (a world with no Renderer doesn't grow it). The Renderer draws the
+  commands after the 3D pass, keeping a clip stack for `ScrollRect` scissor regions. A `TexturedRect` draws the GPU
+  copy of its image Asset; a `Text` command draws in its font Asset's GPU font. The engine's own font has no file and
+  draws in raylib's built-in font until the render swap, so its drawn widths only approximate the measured ones.
 
 Button state components (`hovered`/`pressed`/`clicked`) are written in `OnUpdate` and read by the `PreStore`
 build, so the draw list reflects the same-frame interaction with no lag.

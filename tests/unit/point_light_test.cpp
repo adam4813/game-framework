@@ -1,18 +1,17 @@
 #include <gtest/gtest.h>
 
-#include <memory>
-#include <span>
-#include <string>
+#include <algorithm>
+#include <cstdint>
 #include <vector>
 
 #include "engine/engine.hpp"
-#include "engine/platform/light_clusters.hpp"
+#include "engine/render/light_clusters.hpp"
+#include "engine_world.hpp"
 
-using engine::platform::LightingStats;
-using engine::platform::LightParams;
-using engine::platform::PointLightParams;
 using engine::render::EffectiveRange;
+using engine::render::LightKind;
 using engine::render::PointLight;
+using engine::render::RenderLight;
 
 // ── Range ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -41,38 +40,18 @@ TEST(PointLightRange, ALightTooDimToSeeHasNoRange) {
 	EXPECT_FLOAT_EQ(EffectiveRange({.intensity = 0.001F}), 0.0F);
 }
 
-// ── Upload ──────────────────────────────────────────────────────────────────────────────────────
+// ── Into the Frame ──────────────────────────────────────────────────────────────────────────────
 
 namespace {
 
-// A headless platform that records the point lights it is given and reports the stats a test sets.
-class LightPlatform : public engine::platform::HeadlessPlatform {
-public:
-	std::vector<PointLightParams> lights;
-	LightingStats stats;
-
-	LightingStats SetLighting(const LightParams&, const std::span<const PointLightParams> point_lights) override {
-		lights.assign(point_lights.begin(), point_lights.end());
-		return stats;
-	}
-};
-
-// A world on a LightPlatform with a camera, its 3D pass opened and lit by hand each frame.
-struct LightWorld {
-	std::unique_ptr<engine::EngineContext> ctx;
-	LightPlatform* platform{nullptr};
-
+// A headless world with a camera at z = 10.
+struct LightWorld : test_support::EngineWorld {
 	LightWorld() {
-		auto owned = std::make_unique<LightPlatform>();
-		platform = owned.get();
-		ctx = std::make_unique<engine::EngineContext>(std::move(owned));
 		World()
 			.entity("Camera")
 			.set<engine::spatial::Transform>({.position = {0, 0, 10}})
 			.set<engine::render::Camera>({});
 	}
-
-	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
 
 	void AddLights(const int count) const {
 		for (int i = 0; i < count; ++i) {
@@ -80,41 +59,22 @@ struct LightWorld {
 		}
 	}
 
-	void RunSystem(const std::string& name) const {
-		flecs::entity found;
-		World().query_builder<>().with(flecs::System).build().each([&](const flecs::entity e) {
-			if (e.name() && name == e.name().c_str()) found = e;
-		});
-		ASSERT_TRUE(found) << "no system named " << name;
-		World().system(found).run();
-	}
-
-	void Frame() const {
-		RunSystem("Render3DBegin");
-		RunSystem("RenderLightingUpload");
-		RunSystem("Render3DEnd");
-	}
-
-	[[nodiscard]] const engine::render::RenderStats& Stats() const {
-		return World().get<engine::render::RenderStats>();
-	}
-	[[nodiscard]] const engine::render::PointLightOverflowLog& Log() const {
-		return World().get<engine::render::PointLightOverflowLog>();
+	[[nodiscard]] const std::vector<RenderLight>& Lights() const {
+		return World().get<engine::render::RenderFrame>().lights;
 	}
 };
 
 } // namespace
 
-TEST(PointLightUpload, EveryLightInTheSceneReachesThePlatform) {
-	const LightWorld world;
+TEST(PointLightFrame, EveryLightInTheSceneReachesTheFrame) {
+	LightWorld world;
 	world.AddLights(1000);
-	world.Frame();
-	EXPECT_EQ(world.platform->lights.size(), 1000U);
-	EXPECT_EQ(world.Stats().lights, 1000);
+	world.Step();
+	EXPECT_EQ(std::ranges::count(world.Lights(), LightKind::Point, &RenderLight::kind), 1000);
 }
 
-TEST(PointLightUpload, ALightCarriesItsFieldsItsWorldPositionAndItsRange) {
-	const LightWorld world;
+TEST(PointLightFrame, ALightCarriesItsFieldsItsWorldPositionAndItsRange) {
+	LightWorld world;
 	const auto entity = world.World()
 							.entity("Lamp")
 							.set<engine::spatial::Transform>({.position = {1, 2, 3}})
@@ -126,47 +86,42 @@ TEST(PointLightUpload, ALightCarriesItsFieldsItsWorldPositionAndItsRange) {
 								 .quadratic = 0.25F,
 								 .range = 8.0F}
 							);
-	world.Frame();
-	ASSERT_EQ(world.platform->lights.size(), 1U);
-	const PointLightParams& light = world.platform->lights[0];
-	EXPECT_EQ(light.id, entity.id());
-	EXPECT_EQ(light.position, glm::vec3(1, 2, 3));
-	EXPECT_EQ(light.color.g, 20);
-	EXPECT_FLOAT_EQ(light.intensity, 2.0F);
-	EXPECT_FLOAT_EQ(light.linear, 0.5F);
-	EXPECT_FLOAT_EQ(light.quadratic, 0.25F);
-	EXPECT_FLOAT_EQ(light.range, 8.0F);
+	world.Step();
+	const auto lamp = std::ranges::find(world.Lights(), entity.id(), &RenderLight::id);
+	ASSERT_NE(lamp, world.Lights().end());
+	EXPECT_EQ(lamp->kind, LightKind::Point);
+	EXPECT_EQ(lamp->position, glm::vec3(1, 2, 3));
+	EXPECT_EQ(lamp->color.g, 20);
+	EXPECT_FLOAT_EQ(lamp->intensity, 2.0F);
+	EXPECT_EQ(lamp->attenuation, glm::vec3(1.0F, 0.5F, 0.25F));
+	EXPECT_FLOAT_EQ(lamp->range, 8.0F);
 }
 
-TEST(PointLightUpload, TheFramesLightCountsReachRenderStats) {
-	const LightWorld world;
-	world.AddLights(3);
-	world.platform->stats = {.visible = 2, .dropped = 5, .cluster_dropped = 7, .cluster_ms = 0.5};
-	world.Frame();
-	EXPECT_EQ(world.Stats().lights_visible, 2);
-	EXPECT_EQ(world.Stats().lights_dropped, 5);
-	EXPECT_EQ(world.Stats().lights_cluster_dropped, 7);
-	EXPECT_DOUBLE_EQ(world.Stats().light_cluster_ms, 0.5);
+TEST(PointLightFrame, AnUnsetRangeArrivesDerived) {
+	LightWorld world;
+	const auto entity = world.World().entity().set<engine::spatial::Transform>({}).set<PointLight>({});
+	world.Step();
+	const auto lamp = std::ranges::find(world.Lights(), entity.id(), &RenderLight::id);
+	ASSERT_NE(lamp, world.Lights().end());
+	EXPECT_FLOAT_EQ(lamp->range, EffectiveRange(PointLight{}));
 }
 
-// A budget stays logged while the number of dropped lights changes with the camera, and is armed again only when the
-// scene holds too few lights to exceed it.
-TEST(PointLightUpload, ABudgetIsLoggedOnceUntilTheSceneFitsItAgain) {
-	const LightWorld world;
-	world.AddLights(engine::platform::kMaxVisibleLights + 1);
-	EXPECT_FALSE(world.Log().warned_visible);
-
-	world.platform->stats = {.visible = engine::platform::kMaxVisibleLights, .dropped = 1};
-	world.Frame();
-	EXPECT_TRUE(world.Log().warned_visible);
-	EXPECT_FALSE(world.Log().warned_cluster);
-
-	world.platform->stats = {.visible = 10, .dropped = 0};
-	world.Frame();
-	EXPECT_TRUE(world.Log().warned_visible);
-
-	world.World().delete_with<PointLight>();
-	world.platform->stats = {};
-	world.Frame();
-	EXPECT_FALSE(world.Log().warned_visible);
+// The importance order the Renderer keeps lights in, over a real Frame's lights: a still view gives the same order
+// Frame after Frame.
+TEST(PointLightFrame, AStillViewKeepsItsLightsInOneOrder) {
+	LightWorld world;
+	world.AddLights(20); // all at the origin, so every one ties and the id decides
+	world.Step();
+	std::vector<uint32_t> first;
+	engine::render::SortLightsByImportance(world.Lights(), {0, 0, 10}, first);
+	world.Step();
+	std::vector<uint32_t> second;
+	engine::render::SortLightsByImportance(world.Lights(), {0, 0, 10}, second);
+	ASSERT_EQ(first.size(), 20U);
+	for (size_t i = 0; i < first.size(); ++i) {
+		EXPECT_EQ(world.Lights()[first[i]].id, world.Lights()[second[i]].id);
+	}
+	for (size_t i = 1; i < first.size(); ++i) {
+		EXPECT_LT(world.Lights()[first[i - 1]].id, world.Lights()[first[i]].id);
+	}
 }

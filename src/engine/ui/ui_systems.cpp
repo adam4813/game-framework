@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <flecs.h>
@@ -759,8 +760,8 @@ void RegisterUISystems(const flecs::world& world) {
 	//   OnUpdate   — interaction/logic (reads input polled in PreUpdate, before PostUpdate resets).
 	//   PreStore   — UIBuildDrawList: walk the resolved UI tree into the ordered draw list (the
 	//                "view"), after all OnUpdate mutation (interaction + scene Tick) has settled.
-	//   OnUIFlush  — UIRenderDrawList: draw the 2D list, after 3D (OnStore) and after the OnUI overlays (a scene's
-	//                DrawUI, the path debug draw) have pushed onto it.
+	//   OnUIFlush  — UIExtractDrawList: move the 2D list into the RenderFrame, after 3D (OnStore) and after the OnUI
+	//                overlays (a scene's DrawUI, the path debug draw) have pushed onto it.
 	// Registration order sets execution order within a phase. None are Pausable (UI runs while
 	// paused) and none are scene-scoped (UI works in every scene pipeline).
 
@@ -1270,83 +1271,28 @@ void RegisterUISystems(const flecs::world& world) {
 		list.SetLayer(0);
 	});
 
-	// === SYSTEM: Flush the draw list (OnUIFlush) ===
-	// The "presentation" pass, and the only code that makes a 2D draw call: sorts by (layer, seq) — a total order
-	// fixed by the pushes, not by iteration order — then issues the platform 2D draw calls, maintaining a clip stack
-	// for ScrollRect regions. Runs in OnUIFlush, after 3D (OnStore) and after every OnUI system has pushed its overlay.
-	world.system("UIRenderDrawList").kind<ecs::OnUIFlush>().run([](const flecs::iter& it) {
+	// === SYSTEM: Hand the draw list to the RenderFrame (OnUIFlush) ===
+	// The "presentation" pass: sorts by (layer, seq), a total order fixed by the pushes, not by iteration order, then
+	// moves the list into RenderFrame::canvas, which the Renderer draws. Runs in OnUIFlush, after 3D (OnStore) and after
+	// every OnUI system has pushed its overlay. The list is empty afterward, so it never grows, with or without a
+	// Renderer. Swapping keeps both vectors' capacity from Frame to Frame.
+	world.system("UIExtractDrawList").kind<ecs::OnUIFlush>().run([](const flecs::iter& it) {
 		const flecs::world ecs_world = it.world();
 		auto& list = ecs_world.get_mut<UIDrawList>();
-		auto* platform = ecs_world.get<platform::PlatformRef>().ptr;
-
 		std::ranges::stable_sort(list.commands, [](const UIDrawCommand& a, const UIDrawCommand& b) {
 			if (a.layer != b.layer) {
 				return a.layer < b.layer;
 			}
 			return a.seq < b.seq;
 		});
-
-		// The platform texture of each TexturedRect's image Asset (render::SyncTextureCache); -1 draws a solid tint.
-		const auto* textures =
-			ecs::HasSingleton<render::TextureCache>(ecs_world) ? &ecs_world.get<render::TextureCache>() : nullptr;
-		const auto texture_handle = [textures](const flecs::entity_t texture) {
-			return textures != nullptr ? textures->HandleOf(texture) : -1;
-		};
-
-		// The platform font of each Text command's font Asset (render::SyncFontCache); -1 draws the built-in font.
-		const auto* fonts =
-			ecs::HasSingleton<render::FontCache>(ecs_world) ? &ecs_world.get<render::FontCache>() : nullptr;
+		// Text with no font of its own names the world's default font, so the Renderer needs no world to find it.
 		const flecs::entity_t default_font = font::DefaultFontOf(ecs_world).id();
-		const auto font_handle = [fonts, default_font](const flecs::entity_t font) {
-			return fonts != nullptr ? fonts->HandleOf(font != 0 ? font : default_font) : -1;
-		};
-
-		std::vector<core::Rect> clip_stack;
-		const auto intersect = [](const core::Rect a, const core::Rect b) {
-			const float x0 = std::max(a.x, b.x);
-			const float y0 = std::max(a.y, b.y);
-			const float x1 = std::min(a.x + a.w, b.x + b.w);
-			const float y1 = std::min(a.y + a.h, b.y + b.h);
-			return core::Rect{.x = x0, .y = y0, .w = std::max(0.0F, x1 - x0), .h = std::max(0.0F, y1 - y0)};
-		};
-
-		for (const auto& cmd : list.commands) {
-			switch (cmd.kind) {
-			case UIDrawKind::Rect: platform->DrawRect(cmd.rect, cmd.color); break;
-			case UIDrawKind::RoundedRect: platform->DrawRoundedRect(cmd.rect, cmd.roundness, cmd.color); break;
-			case UIDrawKind::RectLines: platform->DrawRectLines(cmd.rect, cmd.thickness, cmd.color); break;
-			case UIDrawKind::RoundedRectLines:
-				platform->DrawRoundedRectLines(cmd.rect, cmd.roundness, cmd.thickness, cmd.color);
-				break;
-			case UIDrawKind::Text:
-				platform->DrawText(cmd.text, cmd.p0.x, cmd.p0.y, cmd.font_size, cmd.color, font_handle(cmd.font));
-				break;
-			case UIDrawKind::Line: platform->DrawLine(cmd.p0, cmd.p1, cmd.thickness, cmd.color); break;
-			case UIDrawKind::Circle: platform->DrawCircle(cmd.p0, cmd.radius, cmd.color); break;
-			case UIDrawKind::TexturedRect:
-				platform->DrawTexturedRect(texture_handle(cmd.texture), cmd.src, cmd.rect, cmd.color);
-				break;
-			case UIDrawKind::BeginClip:
-			{
-				const core::Rect region = clip_stack.empty() ? cmd.rect : intersect(clip_stack.back(), cmd.rect);
-				clip_stack.push_back(region);
-				platform->BeginScissor(region);
-				break;
-			}
-			case UIDrawKind::EndClip:
-				if (!clip_stack.empty()) {
-					clip_stack.pop_back();
-				}
-				if (clip_stack.empty()) {
-					platform->EndScissor();
-				}
-				else {
-					platform->BeginScissor(clip_stack.back());
-				}
-				break;
-			}
+		for (UIDrawCommand& cmd : list.commands) {
+			if (cmd.kind == UIDrawKind::Text && cmd.font == 0) cmd.font = default_font;
 		}
-
+		if (ecs::HasSingleton<render::RenderFrame>(ecs_world)) {
+			std::swap(ecs_world.get_mut<render::RenderFrame>().canvas, list.commands);
+		}
 		list.Clear();
 	});
 

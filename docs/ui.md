@@ -168,7 +168,8 @@ UI is treated like ordinary simulation, split across phases so there is no one-f
   `UIScrollRectUpdate`, `UISpinnerAnimate`, `UIModalInteraction`, `UIButtonInteraction`,
   `UIButtonClickRequest`, then `UIPointerCapture` (see below).
 - **Render** — `UIBuildDrawList` in `PreStore` builds the UI's commands, overlays push in `ecs::OnUI`, and
-  `UIRenderDrawList` draws the list in `ecs::OnUIFlush` (after 3D in `OnStore`), so 2D always composites on top.
+  `UIExtractDrawList` moves the list into `RenderFrame::canvas` in `ecs::OnUIFlush`, and the Renderer draws it after the
+  3D pass, so 2D always composites on top.
 
 ## Pointer capture
 

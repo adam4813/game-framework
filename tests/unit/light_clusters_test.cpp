@@ -6,28 +6,54 @@
 #include <vector>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 
-#include "engine/platform/light_clusters.hpp"
+#include "engine/render/light_clusters.hpp"
 
-using namespace engine::platform;
+using namespace engine::render;
 
 namespace {
 
-// At the origin looking down -Z with a square view: 90 degrees, so the view is 2 * depth across.
-const ClusterView kPerspective = MakeClusterView({.position = {0, 0, 0}, .target = {0, 0, -1}, .fov_y = 90.0F}, 1.0F);
-
-// Same place and direction, 20 units across at every depth.
-const ClusterView kOrthographic = MakeClusterView(
-	{.position = {0, 0, 0}, .target = {0, 0, -1}, .projection = CameraProjection::Orthographic, .ortho_size = 20.0F},
-	1.0F
-);
-
-PointLightParams
-Light(const glm::vec3 position, const float range, const uint64_t id = 0, const float intensity = 1.0F) {
-	return {.id = id, .position = position, .intensity = intensity, .range = range};
+// A view from `eye` toward `target`: a perspective one `fov` degrees high, or an orthographic one `ortho_height` units
+// high when that is above 0. The camera's own near and far planes don't reach the clusters, which use the clip planes.
+View MakeView(
+	const glm::vec3 eye,
+	const glm::vec3 target,
+	const float aspect,
+	const float fov = 60.0F,
+	const float ortho_height = 0.0F
+) {
+	const float half = ortho_height * 0.5F;
+	return {
+		.view = glm::lookAt(eye, target, {0.0F, 1.0F, 0.0F}),
+		.proj = ortho_height > 0.0F ? glm::ortho(-half * aspect, half * aspect, -half, half, 0.1F, 100.0F)
+									: glm::perspective(glm::radians(fov), aspect, 0.1F, 100.0F),
+		.projection = ortho_height > 0.0F ? Projection::Orthographic : Projection::Perspective,
+	};
 }
 
-LightClusters Build(const std::vector<PointLightParams>& lights, const ClusterView& view) {
+// At the origin looking down -Z with a square view: 90 degrees, so the view is 2 * depth across.
+const ClusterView kPerspective = MakeClusterView(MakeView({0, 0, 0}, {0, 0, -1}, 1.0F, 90.0F));
+
+// Same place and direction, 20 units across at every depth.
+const ClusterView kOrthographic = MakeClusterView(MakeView({0, 0, 0}, {0, 0, -1}, 1.0F, 60.0F, 20.0F));
+
+RenderLight Light(const glm::vec3 position, const float range, const uint64_t id = 0, const float intensity = 1.0F) {
+	return {.kind = LightKind::Point, .id = id, .position = position, .intensity = intensity, .range = range};
+}
+
+// The ids of `lights` in the order SortLightsByImportance gives them, seen from `eye`.
+std::vector<uint64_t> ImportanceOrder(const std::vector<RenderLight>& lights, const glm::vec3 eye) {
+	std::vector<uint32_t> order;
+	SortLightsByImportance(lights, eye, order);
+	std::vector<uint64_t> ids;
+	for (const uint32_t i : order) {
+		ids.push_back(lights[i].id);
+	}
+	return ids;
+}
+
+LightClusters Build(const std::vector<RenderLight>& lights, const ClusterView& view) {
 	LightClusters clusters;
 	BuildLightClusters(lights, view, clusters);
 	return clusters;
@@ -200,8 +226,8 @@ TEST_P(LightClustersBothViews, LightsThatGiveNoLightAreLeftOut) {
 // The view follows the camera: the same light is in view for one facing it and culled for one facing away.
 TEST(LightClusters, TheViewTurnsWithTheCamera) {
 	const std::vector lights{Light({30.0F, 0.0F, 0.0F}, 2.0F)};
-	const auto facing = MakeClusterView({.position = {0, 5, 0}, .target = {30, 0, 0}}, 16.0F / 9.0F);
-	const auto away = MakeClusterView({.position = {0, 5, 0}, .target = {-30, 0, 0}}, 16.0F / 9.0F);
+	const auto facing = MakeClusterView(MakeView({0, 5, 0}, {30, 0, 0}, 16.0F / 9.0F));
+	const auto away = MakeClusterView(MakeView({0, 5, 0}, {-30, 0, 0}, 16.0F / 9.0F));
 	EXPECT_EQ(Build(lights, facing).lights.size(), 1U);
 	EXPECT_TRUE(Build(lights, away).lights.empty());
 }
@@ -218,7 +244,7 @@ TEST(LightClusters, ABuildReplacesTheLastOne) {
 // ── Budgets ─────────────────────────────────────────────────────────────────────────────────────
 
 TEST(LightClusters, EveryLightWithinTheVisibleBudgetIsKept) {
-	std::vector<PointLightParams> lights;
+	std::vector<RenderLight> lights;
 	for (int i = 0; i < 256; ++i) {
 		const int row = i / 16;
 		const glm::vec3 position{static_cast<float>(i % 16) - 7.5F, static_cast<float>(row) - 7.5F, -20.0F};
@@ -236,7 +262,7 @@ TEST(LightClusters, EveryLightWithinTheVisibleBudgetIsKept) {
 
 TEST(LightClusters, OverTheVisibleBudgetTheMostImportantLightsAreKept) {
 	// Equal intensity, so nearer is more important: ids 0 to kMaxVisibleLights - 1 are the nearest.
-	std::vector<PointLightParams> lights;
+	std::vector<RenderLight> lights;
 	for (int i = 0; i < kMaxVisibleLights + 100; ++i) {
 		lights.push_back(Light({0.0F, 0.0F, -5.0F - 0.5F * static_cast<float>(i)}, 0.2F, static_cast<uint64_t>(i)));
 	}
@@ -262,7 +288,7 @@ TEST(LightClusters, AStrongFarLightOutranksAWeakNearOne) {
 }
 
 TEST(LightClusters, CulledLightsDontUseTheVisibleBudget) {
-	std::vector<PointLightParams> lights;
+	std::vector<RenderLight> lights;
 	for (int i = 0; i < kMaxVisibleLights * 4; ++i) {
 		lights.push_back(Light({0.0F, 0.0F, 5.0F}, 1.0F, static_cast<uint64_t>(i + 1)));
 	}
@@ -274,7 +300,7 @@ TEST(LightClusters, CulledLightsDontUseTheVisibleBudget) {
 }
 
 TEST(LightClusters, AFullClusterKeepsItsMostImportantLights) {
-	std::vector<PointLightParams> lights;
+	std::vector<RenderLight> lights;
 	for (int i = 0; i < kMaxLightsPerCluster + 10; ++i) {
 		// Brightness falls with id, so the first kMaxLightsPerCluster are the ones to keep.
 		lights.push_back(Light({0.1F, 0.1F, -10.0F}, 0.05F, static_cast<uint64_t>(i), 100.0F - static_cast<float>(i)));
@@ -292,7 +318,7 @@ TEST(LightClusters, AFullClusterKeepsItsMostImportantLights) {
 
 // Equally important lights are kept by id, whatever order the scene lists them in, so a still view never flickers.
 TEST(LightClusters, TiesAreKeptByIdWhateverTheOrder) {
-	std::vector<PointLightParams> lights;
+	std::vector<RenderLight> lights;
 	for (int i = 0; i < kMaxVisibleLights + 50; ++i) {
 		lights.push_back(Light({0.0F, 0.0F, -10.0F}, 1.0F, static_cast<uint64_t>(i)));
 	}
@@ -305,4 +331,55 @@ TEST(LightClusters, TiesAreKeptByIdWhateverTheOrder) {
 		EXPECT_EQ(backward.lights[i].id, i);
 	}
 	EXPECT_EQ(forward.indices, backward.indices);
+}
+
+// ── Importance ──────────────────────────────────────────────────────────────────────────────────
+
+TEST(LightImportance, BrighterOverSquaredDistanceComesFirst) {
+	// From the origin: 9 / 10^2 = 0.09, then 2 / 5^2 = 0.08, then 1 / 5^2 = 0.04.
+	const std::vector lights{
+		Light({0, 0, -5}, 1.0F, 1, 1.0F),
+		Light({0, 0, -10}, 1.0F, 2, 9.0F),
+		Light({0, 0, -5}, 1.0F, 3, 2.0F),
+	};
+	EXPECT_EQ(ImportanceOrder(lights, {0, 0, 0}), (std::vector<uint64_t>{2, 3, 1}));
+}
+
+TEST(LightImportance, OffScreenLightsAreRankedToo) {
+	// The sort sees the unculled list: a light behind the eye still has its place.
+	const std::vector lights{Light({0, 0, 20}, 1.0F, 1), Light({0, 0, -2}, 1.0F, 2)};
+	EXPECT_EQ(ImportanceOrder(lights, {0, 0, 0}), (std::vector<uint64_t>{2, 1}));
+}
+
+TEST(LightImportance, EquallyImportantLightsAreOrderedById) {
+	const std::vector lights{Light({3, 0, 0}, 1.0F, 30), Light({0, 3, 0}, 1.0F, 10), Light({0, 0, 3}, 1.0F, 20)};
+	EXPECT_EQ(ImportanceOrder(lights, {0, 0, 0}), (std::vector<uint64_t>{10, 20, 30}));
+}
+
+TEST(LightImportance, AStillViewGetsTheSameOrderWhateverTheListOrder) {
+	std::vector<RenderLight> lights;
+	for (int i = 0; i < 40; ++i) {
+		const auto f = static_cast<float>(i % 7);
+		lights.push_back(Light({f, 1.0F, -f}, 2.0F, static_cast<uint64_t>(100 - i), 1.0F + static_cast<float>(i % 3)));
+	}
+	const auto forward = ImportanceOrder(lights, {0, 2, 4});
+	std::ranges::reverse(lights);
+	EXPECT_EQ(ImportanceOrder(lights, {0, 2, 4}), forward);
+}
+
+TEST(LightImportance, DirectionalLightsAndLightsThatGiveNoLightAreLeftOut) {
+	std::vector lights{
+		Light({0, 0, -5}, 1.0F, 1),
+		Light({0, 0, -5}, 0.0F, 2),
+		Light({0, 0, -5}, 1.0F, 3, 0.0F),
+		Light({0, 0, -5}, 1.0F, 4),
+	};
+	lights[3].kind = LightKind::Directional;
+	EXPECT_EQ(ImportanceOrder(lights, {0, 0, 0}), (std::vector<uint64_t>{1}));
+}
+
+TEST(LightImportance, ALightWithNoFinitePositionIsLeftOut) {
+	constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+	const std::vector lights{Light({kNaN, 0, -5}, 1.0F, 1), Light({0, 0, -5}, 1.0F, 2)};
+	EXPECT_EQ(ImportanceOrder(lights, {0, 0, 0}), (std::vector<uint64_t>{2}));
 }

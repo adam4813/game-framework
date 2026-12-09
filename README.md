@@ -525,7 +525,7 @@ cmake --build --preset desktop-profile-relwithdebinfo
 What the profiling preset enables:
 
 - **`ENABLE_TRACY=ON`** — Flecs OS API hooks feed every system/observer into Tracy zones automatically; explicit
-  zones wrap `BeginFrame`, `EndFrame`, `BeginMode3D`, `EndMode3D`, and `SubmitBatch`; draw-call and instance counts
+  zones wrap `BeginFrame`, `EndFrame` and the Renderer's passes; draw-call and instance counts
   are emitted as live `TracyPlot` graphs.
 - **`ENABLE_PROFILE_LOGGING=ON`** — `stats-telemetry.jsonl` is created and written from frame 1 (no in-game
   toggle needed).
@@ -556,11 +556,13 @@ system and observer, plus the outer render calls, so you can spot hitches at fra
 | Zone                          | Description                                              |
 |-------------------------------|----------------------------------------------------------|
 | All Flecs systems + observers | Automatic via `perf_trace_push_`/`pop_` OS API hooks     |
-| `Platform::BeginFrame`        | Frame setup + clear (including any vsync stall)          |
+| `Platform::BeginFrame`        | Frame setup (input, the debug UI frame)                  |
 | `Platform::EndFrame`          | GPU present — the dominant frame-time contributor        |
-| `Platform::BeginMode3D`       | Camera + shader setup                                    |
-| `Platform::EndMode3D`         | Closing the 3D pass                                      |
-| `Platform::SubmitBatch`       | Batch grouping + instanced draw calls                    |
+| `Renderer::Render`            | The whole Frame's drawing                                |
+| `Renderer::SyncAssets`        | Uploading new and newer Assets, freeing gone ones        |
+| `Renderer::Lighting`          | The light clusters' build and upload                     |
+| `Renderer::Batch`             | Batch grouping + instanced draw calls                    |
+| `Renderer::Canvas`            | The 2D list                                              |
 | `draw_calls` plot             | Live draw-call count per frame (graph in Tracy timeline) |
 | `instances` plot              | Live instanced-primitive count per frame                 |
 

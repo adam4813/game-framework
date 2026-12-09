@@ -21,7 +21,7 @@ field. Two panels are built in:
 | `platform/debug_ui.hpp`                 | `DebugUi` interface. The base class is the no-op (compiled-out) version.  |
 | `platform/imgui/imgui_debug_ui.hpp/.cpp`| ImGui implementation: context, frame, widgets, input-capture flags.       |
 | `platform/raylib/rl_imgui.hpp/.cpp`     | Raylib bridge (vendored from rlImGui): font upload, input feed, rendering.|
-| `debug/debug_ui_module.hpp/.cpp`        | `OnDebugUI` phase, `DebugUiDraw` system, built-in `EngineDebugPanel`.     |
+| `debug/debug_ui_module.hpp/.cpp`        | `OnDebugUI` phase, `DebugUiFinish` system, built-in `EngineDebugPanel`.   |
 | `debug/system_stats_panel.hpp/.cpp`     | Built-in `SystemStatsPanel`, drawn from `profiling::SystemStats`.         |
 
 ## Frame
@@ -30,7 +30,8 @@ field. Two panels are built in:
 2. `InputPoll` (OnLoad) — withholds input the UI captured (see below).
 3. Panel systems (any phase up to `OnUpdate`) — call widgets. Use `OnUpdate` for panels whose buttons
    change game state so the change lands this frame.
-4. `DebugUiDraw` (`OnDebugUI`, after `OnUIFlush`, where the 2D list is drawn) — `Platform::DrawDebugUi` renders on top of everything.
+4. `DebugUiFinish` (`OnDebugUI`, after `OnUIFlush`) — `DebugUi::FinishFrame` ends the ImGui frame and the system sets
+   its draw data as `RenderFrame::debug_ui`, which the Renderer draws on top of everything.
 
 ## Writing a panel
 

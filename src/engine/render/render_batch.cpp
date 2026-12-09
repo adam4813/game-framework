@@ -4,7 +4,7 @@
 #include <numeric>
 #include <tuple>
 
-namespace engine::platform {
+namespace engine::render {
 
 namespace {
 // The batch key: everything that must be uniform across an instanced draw. tint is excluded so
@@ -13,6 +13,7 @@ auto BatchKey(const RenderCommand& c) {
 	return std::tuple{
 		c.mesh,
 		c.model,
+		c.part,
 		c.material.texture,
 		c.material.wireframe,
 		c.material.cast_shadow,
@@ -44,4 +45,4 @@ GroupRenderCommands(const std::span<const RenderCommand> commands, std::vector<u
 	return groups;
 }
 
-} // namespace engine::platform
+} // namespace engine::render

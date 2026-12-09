@@ -41,9 +41,9 @@ Level JSON: `"font": {"path": "fonts/x.ttf"}` on an entity points its text at th
 - **The default font** is the target of the `(UseFont, font)` pair on the `DefaultFont` entity, so a path font set as
   the default stays alive. Until a game sets one it is the engine's own font, a runtime Asset (`EngineFont`).
 - **A missing file** still gets its Asset, with empty metrics (its text measures 0), and logs once.
-- **The drawing side** is the render module's `SyncFontCache`: it loads each font Asset that has a file with
-  `Platform::LoadFont` and frees it when the Asset goes. The engine's own font has no file, so raylib draws its text
-  in raylib's built-in font: those drawn widths only approximate the measured ones until the render swap. A game's
+- **The drawing side** is the Renderer: it loads each font Asset that has a file and frees it when the Asset goes. The
+  2D list's text with no font names the default font (`UIExtractDrawList`). The engine's own font has no file, so the
+  RaylibRenderer draws its text in raylib's built-in font: those drawn widths only approximate the measured ones until the render swap. A game's
   TTF is loaded by both, so they agree.
 - **stb linkage.** raylib compiles its own stb_truetype with internal linkage; ours is `STBTT_STATIC` (and
   `STBRP_STATIC`), so the wasm link, where raylib's `stbrp_pack_rects` is global, has no duplicate symbols.

@@ -2,8 +2,10 @@
 
 #include <span>
 
+struct ImDrawData;
+
 // Minimal Raylib <-> Dear ImGui bridge (vendored from the blacksmith prototype's rlImGui, adapted).
-// Used only by RaylibBackend; requires a live ImGui context (ImGuiDebugUi) and an open window.
+// Used by the RaylibBackend (input, the font atlas) and the RaylibRenderer (drawing); requires a live ImGui context (ImGuiDebugUi) and an open window.
 // Neither raylib nor ImGui types appear here so the header stays backend-agnostic.
 namespace engine::platform::rlimgui {
 
@@ -15,7 +17,8 @@ void Shutdown();
 // are sent as levels (ImGui drops unchanged ones), so state resyncs after the UI was hidden.
 void QueueInput(std::span<const int> chars);
 
-// Draws the draw data from the last ImGui::Render with rlgl, on top of whatever is in the batch.
-void RenderDrawData();
+// Draws `draw_data` (one finished debug UI frame, RenderFrame::debug_ui) with rlgl, on top of whatever is in the
+// batch. Null draws nothing.
+void RenderDrawData(const ImDrawData* draw_data);
 
 } // namespace engine::platform::rlimgui

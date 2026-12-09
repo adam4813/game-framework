@@ -6,7 +6,7 @@ requirement go. Clustered forward shading, the light `range`, the budgets and th
 Point lights are drawn with clustered forward shading. Each Frame the view frustum is split into screen tiles and depth
 slices, the CPU lists the lights that reach each cluster, and each fragment evaluates only its own cluster's lights. A
 scene can author any number of lights; the ones in view are kept within a budget
-(`src/engine/platform/light_clusters.hpp`).
+(`src/engine/render/light_clusters.hpp`).
 
 It stays forward because the engine's draws already are: translucent and instanced draws, unlit materials and custom
 `ShaderMap` shaders keep working as they are, and a custom shader opts in to the lights with

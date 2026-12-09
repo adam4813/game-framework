@@ -13,29 +13,13 @@ namespace {
 
 constexpr Rgba kLinkColor{.r = 40, .g = 220, .b = 255, .a = 255};
 
-// Records every 3D line the render module draws.
-class LineRecordingPlatform final : public engine::platform::HeadlessPlatform {
-public:
-	void DrawLine3D(const glm::vec3 from, const glm::vec3 to, const Rgba color) override {
-		drawn->push_back({.from = from, .to = to, .color = color});
-	}
-
-	std::shared_ptr<std::vector<Line3D>> drawn = std::make_shared<std::vector<Line3D>>();
-};
-
+// An engine world; the lines a Frame hands the Renderer are RenderFrame::lines.
 struct LineWorld {
-	std::shared_ptr<std::vector<Line3D>> drawn;
-	std::unique_ptr<engine::EngineContext> ctx;
-
-	LineWorld() {
-		auto platform = std::make_unique<LineRecordingPlatform>();
-		drawn = platform->drawn;
-		ctx = std::make_unique<engine::EngineContext>(std::move(platform));
-	}
+	std::unique_ptr<engine::EngineContext> ctx = std::make_unique<engine::EngineContext>();
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
 
-	// A camera at (0, 5, 5) looking down the -Z axis, so the render module opens a 3D pass.
+	// A camera at (0, 5, 5) looking down the -Z axis, so the Frame has a view.
 	void AddCamera() const {
 		World()
 			.entity("Camera")
@@ -46,6 +30,8 @@ struct LineWorld {
 	void Push(const Line3D& line) const { World().get_mut<LineQueue>().lines.push_back(line); }
 
 	void RunFrame() const { engine::fixed_step::RunFrame(World(), 1.0F / 60.0F); }
+
+	[[nodiscard]] const std::vector<Line3D>& Drawn() const { return World().get<engine::render::RenderFrame>().lines; }
 };
 
 bool SameLine(const Line3D& a, const Line3D& b) {
@@ -57,7 +43,7 @@ bool SameLine(const Line3D& a, const Line3D& b) {
 		   && a.color.a == b.color.a;
 }
 
-TEST(LineQueue, AQueuedLineIsDrawnInTheFrameItWasPushed) {
+TEST(LineQueue, AQueuedLineIsInTheFrameItWasPushed) {
 	const LineWorld w;
 	w.AddCamera();
 	const Line3D link{.from = {-2.0F, 1.0F, 0.0F}, .to = {2.0F, 1.0F, 0.0F}, .color = kLinkColor};
@@ -65,11 +51,12 @@ TEST(LineQueue, AQueuedLineIsDrawnInTheFrameItWasPushed) {
 	w.Push(link);
 	w.RunFrame();
 
-	ASSERT_EQ(w.drawn->size(), 1U);
-	EXPECT_TRUE(SameLine(w.drawn->front(), link));
+	ASSERT_EQ(w.Drawn().size(), 1U);
+	EXPECT_TRUE(SameLine(w.Drawn().front(), link));
+	EXPECT_TRUE(w.World().get<LineQueue>().lines.empty());
 }
 
-TEST(LineQueue, ALineIsDrawnOnlyOncePerPush) {
+TEST(LineQueue, ALineIsInOnlyTheFrameItWasPushed) {
 	const LineWorld w;
 	w.AddCamera();
 	w.Push({.from = {0.0F, 0.0F, 0.0F}, .to = {1.0F, 0.0F, 0.0F}, .color = kLinkColor});
@@ -77,21 +64,22 @@ TEST(LineQueue, ALineIsDrawnOnlyOncePerPush) {
 	w.RunFrame();
 	w.RunFrame();
 
-	EXPECT_EQ(w.drawn->size(), 1U);
+	EXPECT_TRUE(w.Drawn().empty());
 	EXPECT_TRUE(w.World().get<LineQueue>().lines.empty());
 }
 
-TEST(LineQueue, WithNoCameraLinesAreDroppedUndrawn) {
+TEST(LineQueue, WithNoCameraTheQueueStillEmpties) {
+	// A menu pushes lines no view draws; with no Renderer at all, they must not pile up either.
 	const LineWorld w;
-	w.Push({.from = {0.0F, 0.0F, 0.0F}, .to = {1.0F, 0.0F, 0.0F}, .color = kLinkColor});
-
-	w.RunFrame();
-
-	EXPECT_TRUE(w.drawn->empty());
-	EXPECT_TRUE(w.World().get<LineQueue>().lines.empty());
+	for (int frame = 0; frame < 3; ++frame) {
+		w.Push({.from = {0.0F, 0.0F, 0.0F}, .to = {1.0F, 0.0F, 0.0F}, .color = kLinkColor});
+		w.RunFrame();
+		EXPECT_TRUE(w.World().get<LineQueue>().lines.empty());
+		EXPECT_LE(w.Drawn().size(), 1U);
+	}
 }
 
-TEST(LineQueue, AScriptsDrawLine3DIsDrawnThatFrame) {
+TEST(LineQueue, AScriptsDrawLine3DIsInThatFrame) {
 	const LineWorld w;
 	w.AddCamera();
 	// A script runs on a child of its host entity.
@@ -109,9 +97,9 @@ TEST(LineQueue, AScriptsDrawLine3DIsDrawnThatFrame) {
 
 	w.RunFrame();
 
-	ASSERT_EQ(w.drawn->size(), 1U);
+	ASSERT_EQ(w.Drawn().size(), 1U);
 	EXPECT_TRUE(
-		SameLine(w.drawn->front(), {.from = {-2.0F, 1.0F, 0.0F}, .to = {2.0F, 1.0F, 0.0F}, .color = kLinkColor})
+		SameLine(w.Drawn().front(), {.from = {-2.0F, 1.0F, 0.0F}, .to = {2.0F, 1.0F, 0.0F}, .color = kLinkColor})
 	);
 }
 

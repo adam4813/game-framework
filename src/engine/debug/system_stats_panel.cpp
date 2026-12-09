@@ -138,7 +138,7 @@ void DrawWorld(DebugUi& ui, const SystemStats& stats) {
 	ui.EndTable();
 }
 
-// The render module's counters for the last frame, when it is present.
+// What the Renderer did in the last Frame, when the render module is present.
 void DrawRenderStats(DebugUi& ui, const flecs::world& world) {
 	if (!ecs::HasSingleton<render::RenderStats>(world)) {
 		return;
@@ -147,22 +147,15 @@ void DrawRenderStats(DebugUi& ui, const flecs::world& world) {
 	const int fps = world.get<platform::PlatformRef>().ptr->Fps();
 	ui.Text(
 		std::format(
-			"FPS {}   enqueued {}  culled {}   draws {}  inst {}",
+			"FPS {}   batched {}  culled {}   draws {}  inst {}",
 			fps,
-			stats.queued,
+			stats.batched,
 			stats.culled,
 			stats.draw_calls,
 			stats.instances
 		)
 	);
-	ui.Text(
-		std::format(
-			"render CPU: enq {:.2f}  grp {:.2f}  draw {:.2f} ms",
-			stats.enqueue_ms,
-			stats.group_ms,
-			stats.draw_ms
-		)
-	);
+	ui.Text(std::format("render CPU: grp {:.2f}  draw {:.2f} ms", stats.group_ms, stats.draw_ms));
 	if (stats.lights > 0) {
 		ui.Text(
 			std::format(

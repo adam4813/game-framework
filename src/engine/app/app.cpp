@@ -18,8 +18,13 @@ void App::Tick() const {
 
 	const float dt = platform->DeltaTime();
 
-	platform->BeginFrame(world->get<render::RenderFrame>().settings.clear_color);
+	// The world fills the RenderFrame, the one call to the Renderer draws it onto the Canvas, then the window shows it.
+	platform->BeginFrame();
 	fixed_step::RunFrame(*world, dt);
+	if (auto* renderer = context_->GetRenderer()) {
+		renderer->Render(world->get<render::RenderFrame>());
+		world->get_mut<render::RenderStats>() = renderer->Stats();
+	}
 	platform->EndFrame();
 }
 

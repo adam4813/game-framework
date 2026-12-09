@@ -53,8 +53,8 @@ Deep field-level docs live in each module's README; this is the map of *which co
 Shapes: `CubePrimitive`, `SpherePrimitive`, `QuadPrimitive`, `CapsulePrimitive`, and the `UseMesh` Asset Role (an
 exclusive pair to a mesh Asset, see `src/engine/assets/README.md`). Material/appearance: `Material`, the `UseShader`
 Asset Role (a pair to a Surface Shader Asset), and the texture Asset Roles `Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap`
-(exclusive pairs to texture Assets); `TextureCache`, `MeshCache` and `AnimationSetCache` are the drawing
-side's copies of those Assets (a Surface Shader is data only for now). Sprite atlases: `SpriteAtlas` (texture path + pixel dimensions; an atlas entity also
+(exclusive pairs to texture Assets); the Renderer keeps the GPU copies of those Assets itself (a Surface Shader is data
+only for now). Sprite atlases: `SpriteAtlas` (texture path + pixel dimensions; an atlas entity also
 carries an `Albedo` pair and `Material` directly so it serves as a material source). Lights: `AmbientLight` (singleton), `DirectionalLight`,
 `PointLight` (any number; clustered).
 View: `Camera` (+ an `ecs::Transform` as the eye). `CameraFollow` + `(FollowTarget, entity)` moves the camera to track an entity.
@@ -70,7 +70,7 @@ View: `Camera` (+ an `ecs::Transform` as the eye). `CameraFollow` + `(FollowTarg
 - `UseSpriteAtlas` — relationship from a sprite consumer (e.g., a tilemap) to a `SpriteAtlas` entity. An observer
   automatically wires `RenderWith` from the consumer to the atlas entity, so the consumer's mesh render uses the
   atlas as its material source.
-- `LookAt` — relationship from a camera to a target entity. `Render3DBegin` reads the target's `WorldTransform` to aim
+- `LookAt` — relationship from a camera to a target entity. `ExtractView` reads the target's `WorldTransform` to aim
   the camera; if unset, falls back to the camera's forward vector.
 
 **ScriptTraversal**: Material-related components (`Material`) are tagged with

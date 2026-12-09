@@ -251,6 +251,54 @@ A Surface Shader is one file, and data only until the WebGPU renderer: drawing i
 `platform::ShaderStage`, `Platform::LoadShader` / `UnloadShader` / `ShaderDirectory`, `DrawMaterial::shader` and the
 render module's `ShaderCache` are gone, so a game can no longer draw with GLSL of its own.
 
+### `Platform` drawing and GPU resource calls → removed; the Renderer draws the `RenderFrame` (#222)
+
+Old: `Platform::BeginMode3D` / `EndMode3D`, `SetLighting`, `DrawCube` / `DrawSphere` / `DrawQuad` / `DrawCapsule` /
+`DrawMesh` / `DrawSkinnedMesh` / `DrawDynamicMesh` / `DrawLine3D`, `SubmitBatch`, `PrimitiveMesh`, the 2D draws
+(`DrawRect`, `DrawText`, `DrawTexturedRect`, `BeginScissor`, ...), and the GPU resource calls (`LoadMesh`,
+`MeshBounds`, `UnloadMesh`, `LoadTexture`, `UploadTexture`, `UpdateTexture`, `UnloadTexture`, `TextureSize`,
+`LoadFont`, `UnloadFont`, `LoadSkeletalAnimationSet`, `UnloadSkeletalAnimationSet`, `UploadDynamicMesh`,
+`UpdateDynamicMeshUVs`, `UpdateDynamicMeshColors`, `UnloadDynamicMesh`)
+New: nothing to call. Make the entity drawable (shape or `UseMesh`, `Material`, `Translucent`), push 3D lines onto
+`render::LineQueue` and 2D onto `ui::UIDrawList`; extraction fills `render::RenderFrame` and App hands it to
+`render::Renderer::Render` once per Frame. The Renderer loads, uploads and frees every Asset itself, from
+`RenderFrame::assets`.
+Used by: no game in the build. A test that faked these calls asserts on `RenderFrame` instead, or hands it to a
+recording Renderer (`tests/support/recording_renderer.hpp`).
+
+### `Platform::BeginFrame(clear_color)` → `BeginFrame()` (#222)
+
+Old: `platform->BeginFrame(world.get<render::RenderFrame>().settings.clear_color)`
+New: `platform->BeginFrame()`; the Renderer clears the Canvas to `RenderFrame::settings.clear_color`.
+Used by: App only.
+
+### `Platform::DrawDebugUi` → `DebugUi::FinishFrame` and `RenderFrame::debug_ui` (#222)
+
+Old: the `DebugUiDraw` system called `platform->DrawDebugUi()` in `OnDebugUI`
+New: `DebugUiFinish` sets `RenderFrame::debug_ui = platform->GetDebugUi().FinishFrame()`, and the Renderer draws it last.
+Used by: the debug module only.
+
+### `UIRenderDrawList` → `UIExtractDrawList`; `Render3DBegin` and the draw systems → extraction (#222)
+
+Old: systems a test ran by name: `UIRenderDrawList`, `Render3DBegin`, `RenderLightingUpload`, `RenderCubes`,
+`RenderSpheres`, `RenderQuads`, `RenderCapsules`, `RenderMeshes`, `RenderSkinnedMeshes`, `RenderDynamicMeshes`,
+`Render3DLines`, `Render3DFlush`, `Render3DTranslucent`, `Render3DEnd`, `SyncTextureCache`, `SyncMeshCache`,
+`SyncAnimationSetCache`, `SyncFontCache`, `SyncDynamicMeshCache`
+New: `UIExtractDrawList` moves the 2D list into `RenderFrame::canvas`; `ExtractLines` moves the `LineQueue` into
+`RenderFrame::lines`; the rest are gone. Run whole Frames and read the `RenderFrame`.
+Used by: no game in the build.
+
+### Render headers and namespaces (#222)
+
+Old: `engine/render/render_queue.hpp`, `engine/render/translucent_pass.hpp` (`SortBackToFront`, `TranslucentDraw`),
+`engine/platform/light_clusters.hpp`, `engine/platform/render_batch.hpp`, `platform::kClipNear` / `kClipFar`,
+`platform::DrawMaterial`, `platform::RenderCommand`
+New: `engine/render/line_queue.hpp` (`Line3D`, `LineQueue`) and `engine/render/frustum.hpp` (`Frustum`);
+`render::SplitDrawPasses` (`render_passes.hpp`) sorts the translucent items; `engine/render/light_clusters.hpp` and
+`engine/render/render_batch.hpp` in namespace `render`, as are `render::kClipNear` / `kClipFar` (`render_frame.hpp`),
+`render::DrawMaterial` and `render::RenderCommand`. `engine/render/render.hpp` includes the first two.
+Used by: no game in the build.
+
 ## Components
 
 Components, singletons and tags a game adds, sets or queries.
@@ -348,6 +396,38 @@ still gets an Asset, with no pixels, and the element draws as if it had none: wh
 `-1`, check `texture.get<assets::ImageData>().width > 0`. Scripts use `GetPanelTexture` / `SetPanelTexture`,
 `GetImageTexture` / `SetImageTexture`, `GetButtonTexture` / `SetButtonTexture` and `GetButtonIcon` / `SetButtonIcon`;
 `Image.texture` is no longer a script field. The level JSON `"texture"` fields are unchanged.
+
+### `FrustumCullRadius` → removed (#222)
+
+Old: `e.set<render::FrustumCullRadius>({.radius = r})` to cull an entity by its position
+New: nothing: the Renderer culls every item by its bounds (`DrawItem::bounds`), a shape's from its size and a model
+part's from its mesh Asset (`assets::MeshParts`).
+Used by: Farm (`creature_system.cpp`, `farm_world_scene.cpp`).
+
+Delete the `set` calls. A model whose parts' bounds are wrong for culling is fixed in the asset.
+
+### `TextureCache`, `MeshCache`, `DynamicMeshCache`, `AnimationSetCache`, `FontCache` and the 3D pass state → removed (#222)
+
+Old: the render module's singletons `TextureCache`, `MeshCache`, `DynamicMeshCache`, `AnimationSetCache`, `FontCache`,
+`Render3DState`, `RenderQueue`, `PointLightQueue`, `CameraFrustum` and `PointLightOverflowLog`
+New: the Renderer keeps its GPU copies of Assets itself (`render::AssetCache`), and the Frame's items, lights and view
+are in `RenderFrame`.
+Used by: no game in the build.
+
+### `RenderStats::enqueue_ms` → removed (#222)
+
+Old: `RenderStats::enqueue_ms`, and the `render.enqueue_ms` and `render.enqueue_threads` profiler plots
+New: nothing; extraction's cost shows in its systems' Tracy zones. `RenderStats` is what the Renderer did in the last
+Frame, copied by App after each Render, and stays zero in a world with no Renderer.
+Used by: no game in the build.
+
+### `RenderStats::queued` → `RenderStats::batched` (#222)
+
+Old: `RenderStats::queued` and `queued_quads`, `queued_cubes`, `queued_spheres`, `queued_capsules`, `queued_meshes`,
+and the `render.queued.*` profiler plots
+New: `RenderStats::batched` and `batched_quads` … `batched_meshes`, and the `render.batched.*` plots. They count the
+unit meshes and model parts the opaque batch drew after culling: a capsule counts three.
+Used by: no game in the build.
 
 ## JSON fields
 

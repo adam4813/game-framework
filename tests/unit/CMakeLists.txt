@@ -98,6 +98,16 @@ add_engine_test(render_extraction_test
     render_extraction_test.cpp
 )
 
+# The Renderer's GPU cache diff: upload what is new, update what moved, evict what is gone
+add_engine_test(asset_cache_test
+    asset_cache_test.cpp
+)
+
+# The Renderer's CPU half over a RenderFrame: draw projection, the directional light, and which pass draws each item
+add_engine_test(render_passes_test
+    render_passes_test.cpp
+)
+
 # UI Image: fit modes, atlas sub-rect, tint, fill overlay resolved into the draw list, under ScrollRect and Modal, and JSON
 add_engine_test(ui_image_test
     ui_image_test.cpp
