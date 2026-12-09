@@ -38,6 +38,11 @@ bool PlaySound(const flecs::world& world, int handle, const PlayOptions& options
 // Reseeds the pitch jitter stream, so a test (or a replay) hears the same pitches every run.
 void SeedPitchJitter(const flecs::world& world, std::uint64_t seed);
 
+// The playback handle of the sound / music Asset `user`'s (UseSound, sound) / (UseMusic, music) pair names, inherited
+// pairs included, loading the Asset's file the first time. -1 when it names none or the file failed to load.
+int SoundHandleOf(flecs::entity user);
+int MusicHandleOf(flecs::entity user);
+
 // The handle of the SoundEffect entity registered under `name` (its level JSON "name", else its entity name), or -1
 // when none is, or it has no loaded sound.
 int FindSound(const flecs::world& world, std::string_view name);

@@ -23,7 +23,7 @@ engine. Hand-authoring `WorldTransform` is error-prone and will be overwritten.
 | `EngineContextRef`                  | engine    | Non-owning `EngineContext*` for world-only module ctors.                                                      |
 | `input::InputState`                 | input     | Full keyboard/mouse state for the current frame.                                                              |
 | `render::AmbientLight`              | render    | Global ambient term for the lit shader.                                                                       |
-| `assets::AssetRegistry`             | assets    | Ref-counted asset ownership (textures/sounds/meshes).                                                         |
+| `assets::AssetRegistry`             | assets    | Path-to-Asset map and the `assets` root (ADR 0012).                                                           |
 | `save::SaveRegistry`                | save      | Schema of what persists and how.                                                                              |
 | `level::LevelRegistry`              | level     | Component/singleton JSON loader callbacks.                                                                    |
 | `scripting::ScriptBackendSingleton` | scripting | Owns the active scripting backend.                                                                            |
@@ -94,8 +94,9 @@ way.
 
 ### audio (`src/engine/audio/audio_components.hpp`)
 
-`SoundEffect` (`path`/`handle`/`playing`, `Fire()`), `Music` (`path`/`handle`/`loop`). Handles are resolved via `OnSet`
-observers through the asset registry. Singleton `AudioMix` (`music_gain`/`effects_gain`): each channel's master gain.
+`SoundEffect` (`playing`/`min_gap`/`pitch_spread`, `Fire()`), `Music` (`loop`/`volume`/`playing`), each naming its sound /
+music Asset through a `(UseSound, sound)` / `(UseMusic, music)` pair. The module keeps each Asset's platform handle on it
+(`SoundHandle` / `MusicHandle`). Singleton `AudioMix` (`music_gain`/`effects_gain`): each channel's master gain.
 
 ### timer (`src/engine/timer/timer_components.hpp`)
 

@@ -135,6 +135,29 @@ Old: `#include "engine/physics/gltf_geometry.hpp"`, `physics::LoadGltfGeometry(p
 New: `#include "engine/platform/gltf_geometry.hpp"`, `platform::LoadGltfGeometry(path)`
 Used by: no game.
 
+### `assets::LoadSound` / `LoadMusic` → return a sound / music Asset entity; the int-handle registry is gone (#217)
+
+Old: `const int handle = assets::LoadSound(world, path);` (and `LoadMusic`), `assets::Acquire` / `Get` / `Release` /
+`RegisterAlias` / `Find` / `ClearFailedAssets`, `assets::RegisterPathAsset<T>`, `assets::RefCountedAsset`, and
+`AssetRegistry::refCounts` / `failed` / `aliases`
+New: `const flecs::entity sound = assets::LoadSound(world, path);` (and `assets::LoadMusic`), held by a pair:
+`holder.add<audio::UseSound>(sound)`. The playback handle is `audio::SoundHandleOf(holder)` (`MusicHandleOf` for a
+track), loaded once per Asset and freed with it. A game that kept a table of handles keeps a table of holder entities,
+or of the handles read from them while the holders live. Nothing replaces the aliases: `audio::FindSound(world, name)`
+names a level's sound effects.
+Used by: Crabnado (`sfx.cpp`, out of the build).
+
+A path that fails to load is tried once per Asset, not once per world: when the Asset's last pair goes, the next load of
+the path tries the file again.
+
+### `SoundEffect.path` / `Music.path` in scripts → `GetSound(e)` / `SetSound(e, path)`, `GetMusic(e)` / `SetMusic(e, path)` (#217)
+
+Old: `self.GetSoundEffect().path`, `e.AddMusic().path = p`
+New: `GetSound(self)` returns the sound's asset path (`""` for none); `SetSound(e, p)` points it at `p`, and
+`SetSound(e, "")` removes it. `GetMusic` / `SetMusic` do the same for a track. `Fire()` and the play options stay on
+`SoundEffect`; `loop` and `volume` on `Music`.
+Used by: Sandbox (`cube_jump.as`, migrated in #217).
+
 ### `Platform::MeasureText` → `font::MeasureText` (#218)
 
 Old: `platform->MeasureText(text, size)`
@@ -234,6 +257,20 @@ Used by: Sandbox (`TranslucentScene`, migrated in #215); level JSON's `"shader":
 
 The pair sits on the material entity like the texture roles and is inherited through `IsA`; `ShaderMap` was read from
 the entity itself only. #220 replaces named GLSL shaders with `SurfaceShader`.
+
+### `SoundEffect::path` / `handle`, `Music::path` / `handle` → the `(audio::UseSound, sound)` / `(audio::UseMusic, music)` pairs (#217)
+
+Old: `e.set<audio::SoundEffect>({.path = path})`, `sfx.handle`; `e.set<audio::Music>({.path = path, .loop = true})`,
+`music.handle`
+New: `e.set<audio::SoundEffect>({}).add<audio::UseSound>(assets::LoadSound(world, path))`, `audio::SoundHandleOf(e)`;
+`e.set<audio::Music>({.loop = true}).add<audio::UseMusic>(assets::LoadMusic(world, path))`, `audio::MusicHandleOf(e)`
+Used by: Crabnado's `Music` (`title_scene.cpp`, `arena_scene.cpp`; out of the build). UI buttons were migrated in #217.
+Level JSON's `"sound_effect"` and `"music"` fields are unchanged.
+
+Pointing an entity's `UseMusic` at another track restarts playback from the start of the new track.
+
+A `SoundEffect` with no path and a handle of its own is gone: point the pair at a path Asset instead. Removing `Music`
+stops its track; the track is freed when the last pair on it goes.
 
 ## JSON fields
 

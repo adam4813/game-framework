@@ -1,6 +1,5 @@
 #include "assets_module.hpp"
 
-#include <algorithm>
 #include <functional>
 #include <string>
 #include <utility>
@@ -13,36 +12,19 @@ namespace engine::assets {
 
 namespace {
 
-// The kinds that are Asset entities rather than int handles.
-constexpr AssetType kEntityAssetTypes[] =
-	{AssetType::Texture, AssetType::Mesh, AssetType::Animation, AssetType::Shader, AssetType::Font};
-
-bool IsEntityAsset(const AssetType type) {
-	return std::ranges::find(kEntityAssetTypes, type) != std::end(kEntityAssetTypes);
-}
+constexpr AssetType kAssetTypes[] = {
+	AssetType::Texture,
+	AssetType::Sound,
+	AssetType::Mesh,
+	AssetType::Music,
+	AssetType::Animation,
+	AssetType::Shader,
+	AssetType::Font,
+};
 
 // Compose the cache key so a mesh and an animation set sharing a path never collide.
 std::string MakeKey(const AssetType type, const std::string_view path) {
 	return std::to_string(static_cast<int>(type)) + ":" + std::string{path};
-}
-
-// Route a load to the platform loader of an int-handle kind. Returns the handle, or -1 on failure (or for a kind
-// that is an Asset entity). The platform backend deduplicates by path.
-int PlatformLoad(platform::Platform* platform, const AssetType type, const std::string_view path) {
-	switch (type) {
-	case AssetType::Sound: return platform->LoadSound(path);
-	case AssetType::Music: return platform->LoadMusic(path);
-	default: return -1;
-	}
-}
-
-// Route an unload to the platform unloader of an int-handle kind.
-void PlatformUnload(platform::Platform* platform, const AssetType type, const int handle) {
-	switch (type) {
-	case AssetType::Sound: platform->UnloadSound(handle); break;
-	case AssetType::Music: platform->UnloadMusic(handle); break;
-	default: break;
-	}
 }
 
 // The box around `positions`; empty when there are none.
@@ -135,7 +117,7 @@ AssetModule::AssetModule(const flecs::world& world) {
 				return;
 			}
 			auto& entities = asset.world().get_mut<AssetRegistry>().entities;
-			for (const AssetType type : kEntityAssetTypes) {
+			for (const AssetType type : kAssetTypes) {
 				if (const auto it = entities.find(MakeKey(type, path.path));
 					it != entities.end() && it->second == asset.id()) {
 					entities.erase(it);
@@ -217,6 +199,14 @@ flecs::entity LoadShader(const flecs::world& world, const std::vector<platform::
 	});
 }
 
+flecs::entity LoadSound(const flecs::world& world, const std::string_view path) {
+	return LoadPathAsset(world, AssetType::Sound, path, [](flecs::entity) {});
+}
+
+flecs::entity LoadMusic(const flecs::world& world, const std::string_view path) {
+	return LoadPathAsset(world, AssetType::Music, path, [](flecs::entity) {});
+}
+
 flecs::entity CreateImage(
 	const flecs::world& world,
 	const int width,
@@ -281,123 +271,6 @@ void ReleaseAssetUser(const flecs::world& world, const flecs::entity_t asset) {
 	if (entity.has<AssetPath>()) {
 		entity.add<AssetUnused>(); // DestroyUnusedAsset destroys it unless a user returns first
 	}
-}
-
-// Acquire increments the reference count for a "<type>:<path>" key. On first acquire,
-// loads through the platform and remembers the handle; a failed load is remembered too, so later
-// Acquires of that key return -1 without retrying. Returns the platform handle.
-int Acquire(const flecs::world& world, const AssetType type, const std::string_view path) {
-	if (path.empty() || !ecs::HasSingleton<AssetRegistry>(world)) {
-		return -1;
-	}
-	if (IsEntityAsset(type)) {
-		ecs::Log(world).error("[AssetModule] '{}' is an Asset entity kind: use its Load function, not Acquire", path);
-		return -1;
-	}
-	auto& registry = world.get_mut<AssetRegistry>();
-	const std::string key = MakeKey(type, path);
-
-	if (const auto it = registry.refCounts.find(key); it != registry.refCounts.end()) {
-		++it->second.refCount;
-		return it->second.handle;
-	}
-	if (registry.failed.contains(key)) {
-		return -1; // Already failed once: no retry, no repeated warning
-	}
-
-	// First acquire: load through the platform and remember the handle (or the failure)
-	auto* platform = world.get<platform::PlatformRef>().ptr;
-	const int handle = PlatformLoad(platform, type, path);
-	if (handle < 0) {
-		ecs::Log(world).warn("[AssetModule] Failed to load asset '{}'", path);
-		registry.failed.insert(key);
-		return -1;
-	}
-	registry.refCounts[key] = {.refCount = 1, .handle = handle};
-	return handle;
-}
-
-void ClearFailedAssets(const flecs::world& world) {
-	if (world.has<AssetRegistry>()) {
-		world.get_mut<AssetRegistry>().failed.clear();
-	}
-}
-
-// Get the handle for an asset without affecting refcounts. Returns -1 if not loaded.
-int Get(const flecs::world& world, const AssetType type, const std::string_view path) {
-	if (path.empty() || !ecs::HasSingleton<AssetRegistry>(world)) {
-		return -1;
-	}
-	const auto& registry = world.get<AssetRegistry>();
-	const auto it = registry.refCounts.find(MakeKey(type, path));
-	return it == registry.refCounts.end() ? -1 : it->second.handle;
-}
-
-// Release decrements the reference count. When it reaches zero, unloads the platform resource.
-void Release(const flecs::world& world, const AssetType type, const std::string_view path) {
-	if (path.empty() || !ecs::HasSingleton<AssetRegistry>(world)) {
-		return;
-	}
-	auto& registry = world.get_mut<AssetRegistry>();
-	const std::string key = MakeKey(type, path);
-	const auto it = registry.refCounts.find(key);
-	if (it == registry.refCounts.end()) {
-		return; // Never acquired, nothing to release
-	}
-
-	if (--it->second.refCount > 0) {
-		return; // Still referenced elsewhere
-	}
-
-	// Last reference released; unload through platform
-	auto* platform = world.get<platform::PlatformRef>().ptr;
-	PlatformUnload(platform, type, it->second.handle);
-	registry.refCounts.erase(it);
-}
-
-int RegisterAlias(
-	const flecs::world& world,
-	const std::string_view id,
-	const AssetType type,
-	const std::string_view path
-) {
-	if (!ecs::HasSingleton<AssetRegistry>(world)) {
-		return -1;
-	}
-	const int handle = Acquire(world, type, path);
-	if (handle >= 0) {
-		auto& registry = world.get_mut<AssetRegistry>();
-		const std::string id_str{id};
-		const std::string key = MakeKey(type, path);
-		// Release the id's previous target if it had one
-		if (const auto existing = registry.aliases.find(id_str); existing != registry.aliases.end()) {
-			Release(world, type, existing->second.substr(existing->second.find(':') + 1));
-		}
-		registry.aliases[id_str] = key;
-	}
-	return handle;
-}
-
-int Find(const flecs::world& world, const std::string_view id) {
-	if (!ecs::HasSingleton<AssetRegistry>(world)) {
-		return -1;
-	}
-	const auto& registry = world.get<AssetRegistry>();
-	const auto alias = registry.aliases.find(std::string{id});
-	if (alias == registry.aliases.end()) {
-		return -1;
-	}
-	// Extract type and path from the key "<type>:<path>"
-	const auto& key = alias->second;
-	const size_t colon = key.find(':');
-	if (colon == std::string::npos) {
-		return -1;
-	}
-	const int type_int = std::stoi(key.substr(0, colon));
-	const auto type = static_cast<AssetType>(type_int);
-	const auto path = key.substr(colon + 1);
-	// Acquire ensures the asset is loaded and increments refcount
-	return Acquire(world, type, path);
 }
 
 } // namespace engine::assets

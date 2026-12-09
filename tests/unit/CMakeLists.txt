@@ -149,10 +149,9 @@ add_engine_test(body_gravity_test
     body_gravity_test.cpp
 )
 
-# Int-handle path assets (sounds, music): an empty path keeps a runtime handle, a path acquires, and removal frees only what
-# the registry loaded
-add_engine_test(path_asset_test
-    path_asset_test.cpp
+# Sound and music Assets: shared by path, loaded once by the audio module, and unloaded with the last pair naming them
+add_engine_test(sound_asset_test
+    sound_asset_test.cpp
 )
 
 # Texture Assets: one entity per path shared through Asset Role pairs, refcounted, with real sizes headless

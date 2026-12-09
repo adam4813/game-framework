@@ -111,10 +111,12 @@ Legend:
 
 ## audio
 
-| Component     | Meta fields                              | Status | Notes                                   |
-|---------------|------------------------------------------|--------|-----------------------------------------|
-| `SoundEffect` | path(string), handle(int), playing(bool) | ✅     | handle skipped (runtime); path compared |
-| `Music`       | path(string), handle(int), loop(bool)    | ✅     | handle skipped (runtime); path compared |
+| Component     | Meta fields                                 | Status | Notes                                                                        |
+|---------------|---------------------------------------------|--------|------------------------------------------------------------------------------|
+| `SoundEffect` | playing(bool), min_gap, pitch_spread        | ✅     |                                                                              |
+| `Music`       | loop(bool), volume, playing(bool)           | ✅     |                                                                              |
+| `UseSound`    | path (target AssetPath)                     | ✅     | pair to a sound Asset, serialized as its AssetPath; script uses `SetSound`   |
+| `UseMusic`    | path (target AssetPath)                     | ✅     | pair to a music Asset, serialized as its AssetPath; script uses `SetMusic`   |
 
 ---
 

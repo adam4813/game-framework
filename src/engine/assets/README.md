@@ -1,22 +1,19 @@
 # Asset System
 
-Asset ownership for the engine (ADR 0012). Textures, meshes, animation sets and shaders are **Assets**: entities that
-hold their data on the CPU, shared by path and refcounted by the **Asset Role** pairs that point at them. Fonts are
-Assets too, owned by the font module (`src/engine/font/`), which makes them with `LoadPathAsset` and `NewRuntimeAsset`.
-Sounds and music still go through the older reference-counted `int`-handle registry over the platform's loaders, until
-they become Assets too (#217).
+Asset ownership for the engine (ADR 0012). Textures, meshes, animation sets, shaders, sounds and music are **Assets**:
+entities that hold their data on the CPU, shared by path and refcounted by the **Asset Role** pairs that point at them.
+Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes them with `LoadPathAsset` and
+`NewRuntimeAsset`.
 
 ## Structure
 
 - **assets_components.hpp** — `AssetPath`, `AssetRole`, `AssetUsers`, the CPU data (`ImageData`, `MeshData`,
-  `MeshBounds`, `AnimationClips`, `ShaderSource`), the `AssetType` enum, `RefCountedAsset`, and the `AssetRegistry`
-  singleton.
+  `MeshBounds`, `AnimationClips`, `ShaderSource`), the `AssetType` enum, and the `AssetRegistry` singleton.
 - **assets_module.hpp/cpp** — `AssetModule` (owns the registry and the `assets` root), the Asset API (`LoadTexture`,
-  `LoadMesh`, `LoadAnimationSet`, `LoadShader`, `RegisterAssetRole`, `Use`, `UseTexture`, `PathOf`), the runtime Asset
-  API (`CreateImage`, `UpdateImage`, `CreateMesh`, `UpdateMeshUVs`, `UpdateMeshColors`), the helpers a module that
-  owns an Asset kind builds on (`LoadPathAsset`, `NewRuntimeAsset`) and
-  the `int`-handle API (`Acquire` / `Get` / `Release` / `RegisterAlias` / `Find`, `LoadSound` / `LoadMusic`,
-  `RegisterPathAsset`).
+  `LoadMesh`, `LoadAnimationSet`, `LoadShader`, `LoadSound`, `LoadMusic`, `RegisterAssetRole`, `Use`, `UseTexture`,
+  `PathOf`), the runtime Asset API (`CreateImage`, `UpdateImage`, `CreateMesh`, `UpdateMeshUVs`,
+  `UpdateMeshColors`) and the helpers a module that owns an Asset kind builds on (`LoadPathAsset`,
+  `NewRuntimeAsset`).
 - **assets.hpp** — Public umbrella header.
 
 ## Texture Assets
@@ -105,29 +102,20 @@ material.add<engine::render::UseShader>(engine::assets::LoadShader(world, {{.typ
   files (the render module's `SyncMeshCache`, `SyncAnimationSetCache` and `SyncShaderCache`), and frees them when the
   Asset is gone. The full `MeshAsset` with vertex data is render phase 2's.
 
-## Int-handle assets
+## Sound and music Assets
 
 ```cpp
-// Load (or reuse) a sound; the handle is cached and reference-counted.
-const int handle = engine::assets::LoadSound(world, assetDir + "/audio/click.wav");
-
-// Bind a stable id to a path for id-based lookup elsewhere.
-engine::assets::RegisterAlias(world, "ui_click", engine::assets::AssetType::Sound, clickPath);
-const int click = engine::assets::Find(world, "ui_click");
-
-// Drop a reference; the platform resource is freed when the last owner releases it.
-engine::assets::Release(world, engine::assets::AssetType::Sound, path);
+// A sound effect: the (UseSound, sound) pair names the sound Asset its SoundEffect plays.
+e.set<engine::audio::SoundEffect>({}).add<engine::audio::UseSound>(engine::assets::LoadSound(world, path));
+// A track: the (UseMusic, music) pair names the music Asset its Music streams.
+e.set<engine::audio::Music>({.loop = true}).add<engine::audio::UseMusic>(engine::assets::LoadMusic(world, path));
 ```
 
-- **Deduplication** — the same `"<type>:<path>"` always resolves to a single platform handle.
-- **Reference counting** — `Acquire` / `RegisterAlias` increment; `Release` decrements and unloads through the platform
-  when the count hits zero. Handles are never reused, so a freed slot stays a safe no-op.
-- **Failures are cached** — a path that fails to load is logged once and recorded in `AssetRegistry::failed`; later
-  `Acquire` calls return `-1` without calling the platform or logging. The record lasts for the registry's life unless
-  `ClearFailedAssets(world)` is called (hot reload, or a file added while running). `Get` and `Release` treat a failed
-  key as never loaded.
-- **One platform load per asset** — `Acquire` stores the handle from the first load; later `Acquire`/`Get` return it.
-- **Empty paths** return `-1` without touching the registry.
+- **The Asset holds only its `AssetPath`.** The audio module loads the file when a pair first names the Asset, keeps
+  the platform handle on it (`audio::SoundHandle` / `audio::MusicHandle`, -1 for a failed load, logged once), and
+  unloads it with the Asset. `audio::SoundHandleOf(user)` / `MusicHandleOf(user)` read it.
+- **A sound and a track of one file are two Assets**, keyed `Sound` and `Music`.
+- **A failure lasts as long as its Asset.** When the last pair on a failed path goes, the next load tries the file again.
 
 ## Registered observers
 

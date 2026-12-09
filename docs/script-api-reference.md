@@ -68,10 +68,13 @@ All keyboard codes are available as `Key_<Name>` int constants, e.g. `Key_Space`
 
 ### Components
 
-| Component     | Key fields                                    |
-|---------------|-----------------------------------------------|
-| `SoundEffect` | `string path`, `bool playing`, `float min_gap`, `float pitch_spread` |
-| `Music`       | `string path`, `bool playing`, `bool looping` |
+| Component     | Key fields                                                 |
+|---------------|------------------------------------------------------------|
+| `SoundEffect` | `bool playing`, `float min_gap`, `float pitch_spread`      |
+| `Music`       | `bool loop`, `float volume`, `bool playing`                |
+
+The file a `SoundEffect` or `Music` plays is not a field: it is the entity's `UseSound` or `UseMusic` Asset, read and
+set with `GetSound`/`SetSound` and `GetMusic`/`SetMusic` below.
 
 ### Methods on `SoundEffect`
 
@@ -86,6 +89,10 @@ All keyboard codes are available as `Key_<Name>` int constants, e.g. `Key_Space`
 | `PlaySoundHandle(int h)` | `void`  | Play a loaded sound by its asset handle directly. |
 | `PlaySoundOptions(int h, float min_gap, float pitch_spread)` | `void` | Play a handle with a minimum gap (seconds of world time since its last play; a play inside it is dropped) and a pitch drawn from 1 +/- `pitch_spread`. |
 | `FindSound(const string &in name)` | `int` | The handle of the `SoundEffect` entity registered under `name` (its level JSON `name`, else its entity name); -1 when none. |
+| `GetSound(Entity entity)` | `string` | The asset path of the sound `entity` plays (its `UseSound` Asset); `""` for none. |
+| `SetSound(Entity entity, const string &in path)` | `void` | Points `entity` at the sound Asset for `path` (an asset path as the level loader resolves it), or removes it for `""`. |
+| `GetMusic(Entity entity)` | `string` | The asset path of the track `entity` plays (its `UseMusic` Asset); `""` for none. |
+| `SetMusic(Entity entity, const string &in path)` | `void` | Points `entity` at the music Asset for `path`, or removes it for `""`. A new track starts from the beginning. |
 
 ---
 

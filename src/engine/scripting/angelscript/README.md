@@ -55,7 +55,6 @@ for adding components from within a system.
 
 `std::string` is registered as an opaque Flecs type named `"string"` (matching the AngelScript
 `scriptstdstring` registration). `ResolveMemberTypeName` maps the Flecs `std::string` entity to
-`"string"` via the generic name lookup, so string members on components (e.g. `SoundEffect.path`,
-`TextureMap.path`) are automatically exposed as `string` properties via `RegisterObjectProperty`.
+`"string"` via the generic name lookup, so string members on components (e.g. `AnimationPlayer.clip`) are automatically exposed as `string` properties via `RegisterObjectProperty`.
 
 Mutations through these properties go directly to the ECS storage. Use `MutT()` when you need observer notifications, or `GetT()` for silent mutations.

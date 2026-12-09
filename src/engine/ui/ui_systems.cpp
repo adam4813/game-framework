@@ -109,7 +109,11 @@ bool ElementInteractable(const flecs::entity entity, const glm::vec2 mouse, cons
 // audibly.
 void PlayElementSound(const flecs::entity entity) {
 	if (const auto* sfx = entity.try_get<audio::SoundEffect>(); sfx != nullptr) {
-		audio::PlaySound(entity.world(), sfx->handle, {.min_gap = sfx->min_gap, .pitch_spread = sfx->pitch_spread});
+		audio::PlaySound(
+			entity.world(),
+			audio::SoundHandleOf(entity),
+			{.min_gap = sfx->min_gap, .pitch_spread = sfx->pitch_spread}
+		);
 	}
 }
 

@@ -679,10 +679,11 @@ json BuildCppWorld() {
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestAudio")
-		.set<engine::audio::SoundEffect>({
-			.path = engine::assets::ResolveAsset(test_world.World(), "audio/sfx/jump.wav"),
-			.playing = false,
-		});
+		.set<engine::audio::SoundEffect>({.playing = false})
+		.add<engine::audio::UseSound>(engine::assets::LoadSound(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "audio/sfx/jump.wav")
+		));
 
 	test_world.World()
 		.entity()
@@ -733,10 +734,11 @@ json BuildCppWorld() {
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestMusic")
-		.set<engine::audio::Music>({
-			.path = engine::assets::ResolveAsset(test_world.World(), "audio/music/theme.ogg"),
-			.loop = true,
-		});
+		.set<engine::audio::Music>({.loop = true})
+		.add<engine::audio::UseMusic>(engine::assets::LoadMusic(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "audio/music/theme.ogg")
+		));
 
 	test_world.World().entity().child_of(scene_root).set_name("TestTilemapRegistry").set<engine::tilemap::TileSet>({});
 

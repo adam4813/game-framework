@@ -245,8 +245,11 @@ TEST_F(SettingsTest, MusicPlaysAtItsOwnVolumeTimesTheMusicSetting) {
 	const auto w = Make();
 	settings::LoadSettings(w.World(), kSlot);
 	w.World().set<settings::AudioSettings>({.music_volume = 0.5F});
-	const auto track = w.World().entity().set<engine::audio::Music>({.path = "theme.ogg", .volume = 0.5F});
-	const int handle = track.get<engine::audio::Music>().handle;
+	const auto track = w.World()
+						   .entity()
+						   .set<engine::audio::Music>({.volume = 0.5F})
+						   .add<engine::audio::UseMusic>(engine::assets::LoadMusic(w.World(), "theme.ogg"));
+	const int handle = engine::audio::MusicHandleOf(track);
 	ASSERT_GE(handle, 0);
 
 	engine::fixed_step::RunFrame(w.World(), kDt);
@@ -261,21 +264,25 @@ TEST_F(SettingsTest, MusicPlaysAtItsOwnVolumeTimesTheMusicSetting) {
 TEST_F(SettingsTest, MusicFollowsTheSettingWhilePaused) {
 	const auto w = Make();
 	settings::LoadSettings(w.World(), kSlot);
-	const auto track = w.World().entity().set<engine::audio::Music>({.path = "theme.ogg"});
+	const auto track = w.World().entity().set<engine::audio::Music>({}).add<engine::audio::UseMusic>(
+		engine::assets::LoadMusic(w.World(), "theme.ogg")
+	);
 	w.World().add<engine::scene::Paused>();
 
 	w.World().set<settings::AudioSettings>({.music_volume = 0.3F});
 	engine::fixed_step::RunFrame(w.World(), kDt);
 
-	EXPECT_FLOAT_EQ(w.musicVolumes->at(track.get<engine::audio::Music>().handle), 0.3F);
+	EXPECT_FLOAT_EQ(w.musicVolumes->at(engine::audio::MusicHandleOf(track)), 0.3F);
 }
 
 TEST_F(SettingsTest, SoundEffectsPlayAtTheEffectsSetting) {
 	const auto w = Make();
 	w.Platform().WriteSave(kSlot, R"({"audio": {"effects_volume": 0.6}})");
 	settings::LoadSettings(w.World(), kSlot);
-	const auto sfx = w.World().entity().set<engine::audio::SoundEffect>({.path = "hit.wav"});
-	const int handle = sfx.get<engine::audio::SoundEffect>().handle;
+	const auto sfx = w.World().entity().set<engine::audio::SoundEffect>({}).add<engine::audio::UseSound>(
+		engine::assets::LoadSound(w.World(), "hit.wav")
+	);
+	const int handle = engine::audio::SoundHandleOf(sfx);
 	ASSERT_GE(handle, 0);
 
 	sfx.get_mut<engine::audio::SoundEffect>().Fire();
