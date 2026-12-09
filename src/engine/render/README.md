@@ -360,8 +360,9 @@ Renderer (a server, the tests) still fills it.
   fonts too). The UI module's `UIExtractDrawList` (`OnUIFlush`) moves the 2D list into `canvas`, and the debug UI module
   (`OnDebugUI`) sets `debug_ui` to the debug UI's finished frame. None is `Pausable`, so a paused world still shows
   what a non-Pausable system moves. They run on one thread and append in query order.
-- **Never culled.** Every drawable entity that isn't `Hidden` is in `draws`, seen or not, so a pass with another view (a shadow) still finds
-  an off-screen caster. There is no Camera gate: a world with no Camera still extracts its draws, and `views` is empty.
+- **Never culled.** Every drawable entity that isn't `Hidden` is in `draws`, seen or not, so a pass with another view
+  (a shadow) still finds an off-screen caster. There is no Camera gate: a world with no Camera still extracts its
+  draws, and `views` is empty.
 - **`DrawItem`** — `{shape, shape_size, mesh, material, transform, bounds, flags, entity, part, extra}`. A cube,
   sphere, quad or capsule is one item with its own size in `shape_size`, out of the transform. A `UseMesh` model is one
   item per part (`assets::MeshParts`, raylib's mesh order), each bounded by its part; a skinned one has `extra` index
@@ -375,8 +376,8 @@ Renderer (a server, the tests) still fills it.
 - **Views** — the first `Camera` only, as `View {id, view, proj, projection, viewport, target}`: `id` is the camera
   entity, the projection uses the Canvas aspect, and `target` 0 is the Canvas. The Renderer draws a view between the
   fixed clip planes `kClipNear` and `kClipFar` (`DrawProjection`). With no camera, `ExtractView` logs once.
-- **Lights** — every `DirectionalLight` and `PointLight` that isn't `Hidden`, unsorted and in authored units (a point light's `range` is
-  `EffectiveRange`). `environment` is the `AmbientLight`.
+- **Lights** — every `DirectionalLight` and `PointLight` that isn't `Hidden`, unsorted and in authored units (a point
+  light's `range` is `EffectiveRange`). `environment` is the `AmbientLight`.
 - **Assets** — `{id, kind, version, data, path}` for every live Asset; `data` points at its CPU data until the next
   extraction.
 - **Settings** — `clear_color`, which the Renderer clears the Canvas to; kept from Frame to Frame.
