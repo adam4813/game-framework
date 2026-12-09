@@ -93,8 +93,8 @@ TEST(Font, TextIsUtf8AndUnmeasuredCodepointsMeasureAsAQuestionMark) {
 TEST(Font, EachFontMeasuresWithItsOwnMetrics) {
 	const test_support::EngineWorld w;
 	const flecs::world& world = w.World();
-	const flecs::entity narrow = engine::assets::NewRuntimeAsset(world).set<FontMetrics>(Monospace(0.25F));
-	const flecs::entity wide = engine::assets::NewRuntimeAsset(world).set<FontMetrics>(Monospace(1.0F));
+	const flecs::entity narrow = engine::assets::NewRuntimeAsset(world, engine::assets::AssetType::Font).set<FontMetrics>(Monospace(0.25F));
+	const flecs::entity wide = engine::assets::NewRuntimeAsset(world, engine::assets::AssetType::Font).set<FontMetrics>(Monospace(1.0F));
 
 	EXPECT_FLOAT_EQ(MeasureText(world, narrow, "ab", 10.0F), 5.0F + 0.2F);
 	EXPECT_FLOAT_EQ(MeasureText(world, wide, "ab", 10.0F), 20.0F + 0.2F);
@@ -170,8 +170,8 @@ TEST(Font, LevelJsonPointsAnEntityAtAFontByPath) {
 TEST(FontLayout, ACenteredLabelIsPlacedByItsFontsWidth) {
 	const test_support::EngineWorld w;
 	const flecs::world& world = w.World();
-	const flecs::entity narrow = engine::assets::NewRuntimeAsset(world).set<FontMetrics>(Monospace(0.5F));
-	const flecs::entity wide = engine::assets::NewRuntimeAsset(world).set<FontMetrics>(Monospace(1.0F));
+	const flecs::entity narrow = engine::assets::NewRuntimeAsset(world, engine::assets::AssetType::Font).set<FontMetrics>(Monospace(0.5F));
+	const flecs::entity wide = engine::assets::NewRuntimeAsset(world, engine::assets::AssetType::Font).set<FontMetrics>(Monospace(1.0F));
 	SetDefaultFont(world, narrow);
 	world.entity("Plain")
 		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 200, .h = 40}})

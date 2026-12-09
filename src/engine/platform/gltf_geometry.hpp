@@ -8,10 +8,19 @@
 
 namespace engine::platform {
 
+/// The vertices of one triangle primitive in GltfGeometry::positions: `count` of them from `first`.
+struct GltfPart {
+	uint32_t first{0};
+	uint32_t count{0};
+};
+
 /// Triangle soup read from a glTF/GLB file. `indices` has three entries per triangle and indexes `positions`.
+/// `parts` has one entry per triangle primitive, in the order raylib's loader makes them into a model's meshes (nodes in
+/// file order, then each node's primitives); a primitive with no positions is an empty part.
 struct GltfGeometry {
 	std::vector<glm::vec3> positions;
 	std::vector<uint32_t> indices;
+	std::vector<GltfPart> parts;
 
 	[[nodiscard]] bool Empty() const { return indices.empty(); }
 };

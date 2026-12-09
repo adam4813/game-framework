@@ -31,6 +31,7 @@
 #include "engine/spatial/spatial.hpp"
 #include "point_light_range.hpp"
 #include "render_components.hpp"
+#include "render_extraction.hpp"
 #include "render_queue.hpp"
 #include "translucent_pass.hpp"
 
@@ -958,6 +959,10 @@ RenderModule::RenderModule(const flecs::world& world) {
 			return true;
 		});
 	});
+
+	// The RenderFrame and its extraction, before the drawing systems below so its clear is the first OnStore system.
+	// Expand step (ADR 0010): the drawing systems still draw, the frame is only read by tests until the Renderer.
+	RegisterRenderExtraction(world);
 
 	// Sets the view and projection matrices for subsequent render calls
 	std::ignore =

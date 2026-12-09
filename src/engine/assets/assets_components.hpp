@@ -27,6 +27,11 @@ enum class AssetType : int {
 	Font, // a font file's metrics (the font module)
 };
 
+// What kind of Asset an entity is. Every Asset has one, path or runtime, so the drawing side can list them all.
+struct AssetKind {
+	AssetType type{AssetType::Texture};
+};
+
 // The file an Asset was loaded from. Only a path Asset has one; it is shared by everything that names that path and
 // destroyed when the last Asset Role pair targeting it goes. A runtime Asset (CreateImage, CreateMesh) has none and
 // belongs to whoever made it.
@@ -83,6 +88,13 @@ struct MeshBounds {
 	glm::vec3 max{0.0F};
 
 	[[nodiscard]] bool Empty() const { return min == max; }
+};
+
+// A mesh Asset's parts (sub-meshes), each with its local bounds like MeshBounds, in the order the drawing side makes
+// them: for a model file, one per triangle primitive, nodes in file order (raylib's mesh order); for a runtime mesh,
+// one. Empty when the model file failed to load.
+struct MeshParts {
+	std::vector<MeshBounds> parts;
 };
 
 // One clip of an animation set: its name and length in seconds.

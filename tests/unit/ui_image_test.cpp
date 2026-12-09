@@ -362,7 +362,7 @@ TEST(UiButtonIcon, AnIconBesideTheLabelDrawsBothWithTheIconLeftOfTheText) {
 	for (const char32_t c : engine::font::kMeasuredCodepoints) {
 		half.advances[c] = 0.5F;
 	}
-	const flecs::entity font = engine::assets::NewRuntimeAsset(w.World()).set<engine::font::FontMetrics>(half);
+	const flecs::entity font = engine::assets::NewRuntimeAsset(w.World(), engine::assets::AssetType::Font).set<engine::font::FontMetrics>(half);
 	w.World()
 		.entity("B")
 		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 120, .h = 40}})
