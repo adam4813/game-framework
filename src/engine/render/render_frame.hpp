@@ -119,14 +119,15 @@ struct FrameAsset {
 	const std::string* path{nullptr};
 };
 
-// What the Frame is drawn with beyond its items.
+// What the Frame is drawn with beyond its items. Kept from Frame to Frame (Clear leaves it); App clears the Canvas to
+// `clear_color`.
 struct FrameSettings {
 	core::Rgba clear_color{core::colors::Background};
 };
 
 // Singleton: the 3D Frame. Reused from Frame to Frame (vectors cleared, capacity kept): the first OnStore system
 // clears it and the extraction systems fill it in query order. Lights are complete and unsorted; `views` holds the
-// first Camera's only.
+// first Camera's only. Not reflected: it is a per-Frame buffer of thousands of items, not state to inspect.
 struct RenderFrame {
 	std::vector<View> views;
 	std::vector<DrawItem> draws;

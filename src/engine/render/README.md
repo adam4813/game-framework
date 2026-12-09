@@ -350,7 +350,8 @@ reads the frame but tests until the Renderer does.
   world-space sphere.
 - **Materials** are resolved once per Frame per material entity (a `RenderWith` target, or a parent's), shared by every
   item drawing with it, and once per entity for an inline `Material`. A material entity's textures and Surface Shader
-  are its Asset Role targets, inherited through `IsA`. An entity with no material source gets the default `Material`.
+  are its Asset Role targets, inherited through `IsA`. A shape with no material source gets the default `Material`;
+  a model with none isn't extracted, nor a skinned one whose animation set has no clips, as the draw systems skip them.
 - **Views** — the first `Camera` only, as `View {id, view, proj, projection, viewport, target}`: `id` is the camera
   entity, the projection uses the Canvas aspect, and `target` 0 is the Canvas.
 - **Lights** — every `DirectionalLight` and `PointLight`, unsorted and in authored units (a point light's `range` is

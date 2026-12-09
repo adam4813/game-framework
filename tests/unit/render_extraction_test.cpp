@@ -167,6 +167,24 @@ TEST(RenderExtraction, ASkinnedModelHasASkinsEntryWithItsSetClipAndTime) {
 	EXPECT_FLOAT_EQ(skin.time, 0.0F);
 }
 
+TEST(RenderExtraction, AModelWithNoMaterialOrAFailedAnimationSetIsNotDrawnAsToday) {
+	ExtractionWorld w;
+	const std::string path = test_support::WriteQuadGlb("bare.glb").string();
+	const auto bare = w.World().entity().set<Transform>({}).add<UseMesh>(engine::assets::LoadMesh(w.World(), path));
+	const auto broken =
+		w.World()
+			.entity()
+			.set<Transform>({})
+			.set<Material>({})
+			.add<UseMesh>(engine::assets::LoadMesh(w.World(), path))
+			.add<engine::animation::UseAnimationSet>(engine::assets::LoadAnimationSet(w.World(), "missing/clips.glb"));
+
+	w.Step();
+
+	EXPECT_TRUE(w.DrawsOf(bare).empty());
+	EXPECT_TRUE(w.DrawsOf(broken).empty());
+}
+
 TEST(RenderExtraction, ARuntimeMeshDrawsItsAssetWhoseVersionIsInTheAssetList) {
 	ExtractionWorld w;
 	const auto mesh =

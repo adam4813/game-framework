@@ -18,6 +18,7 @@
 #include "point_light_range.hpp"
 #include "render_components.hpp"
 #include "render_frame.hpp"
+#include "render_helpers.hpp"
 #include "render_module.hpp"
 
 namespace engine::render {
@@ -69,6 +70,7 @@ struct TableMaterial {
 	RenderMaterial roles{};          // an inline material's roles, the same for the whole table
 	uint32_t shared{0};              // the shared source's index
 	uint32_t shared_flags{0};
+	bool has_source{true}; // false when the table has neither an inline Material nor a material source
 
 	TableMaterial(const flecs::iter& it, const int8_t material_field, RenderFrame& frame, MaterialIndexCache& cache) {
 		const flecs::entity first = it.entity(0);
@@ -78,6 +80,7 @@ struct TableMaterial {
 			return;
 		}
 		const flecs::entity source = MaterialSourceOf(first);
+		has_source = source.is_valid();
 		const auto* fields = source.is_valid() ? source.try_get<Material>() : nullptr;
 		const Material resolved = fields != nullptr ? *fields : Material{};
 		shared_flags = MaterialFlags(resolved);
@@ -88,16 +91,17 @@ struct TableMaterial {
 		shared = entry->second;
 	}
 
-	// Row `i`'s material index, and its draw_flags into `flags`.
-	uint32_t IndexOf(const size_t i, RenderFrame& frame, uint32_t& flags) const {
-		if (column == nullptr) {
-			flags = shared_flags;
-			return shared;
-		}
+	struct Row {
+		uint32_t index{0}; // into RenderFrame::materials
+		uint32_t flags{0}; // the material's draw_flags
+	};
+
+	// Row `i`'s material, pushing an inline one onto the frame.
+	Row Of(const size_t i, RenderFrame& frame) const {
+		if (column == nullptr) return {.index = shared, .flags = shared_flags};
 		RenderMaterial material = roles;
 		material.fields = column[i];
-		flags = MaterialFlags(column[i]);
-		return PushMaterial(frame, material);
+		return {.index = PushMaterial(frame, material), .flags = MaterialFlags(column[i])};
 	}
 };
 
@@ -130,15 +134,14 @@ void RegisterShapeExtraction(const flecs::world& world, const char* name, const 
 				for (const auto i : it) {
 					const ShapeExtent e = extent(prim[i]);
 					const glm::mat4& transform = wt[i].matrix;
-					uint32_t flags = 0;
-					const uint32_t index = material.IndexOf(i, frame, flags);
+					const TableMaterial::Row row = material.Of(i, frame);
 					frame.draws.push_back({
 						.shape = shape,
 						.shape_size = e.size,
-						.material = index,
+						.material = row.index,
 						.transform = transform,
 						.bounds = {.center = glm::vec3(transform[3]), .radius = e.radius * MaxAxisScale(transform)},
-						.flags = flags | translucent,
+						.flags = row.flags | translucent,
 						.entity = it.entity(i).id(),
 					});
 				}
@@ -165,7 +168,8 @@ SkinPose PoseOf(const flecs::entity entity, const flecs::entity_t set) {
 }
 
 void RegisterMeshExtraction(const flecs::world& world) {
-	// One item per mesh part. A runtime mesh has one part, and its version is in the asset list.
+	// One item per mesh part. A runtime mesh has one part, and its version is in the asset list. Like today's draw
+	// systems, a model with no material source isn't drawn, nor a skinned one whose animation set has no clips.
 	world.system<const spatial::WorldTransform>("ExtractMeshes")
 		.with<UseMesh>(flecs::Wildcard) // field 1: self or inherited through IsA, one target per table
 		.with<animation::UseAnimationSet>(flecs::Wildcard)
@@ -184,15 +188,21 @@ void RegisterMeshExtraction(const flecs::world& world) {
 				const flecs::entity mesh = it.pair(1).second();
 				const auto* parts = mesh.try_get<assets::MeshParts>();
 				if (parts == nullptr || parts->parts.empty()) continue; // a model file that failed to load
-				const flecs::entity_t set = it.is_set(2) ? it.pair(2).second().id() : 0;
+				flecs::entity_t set = 0;
+				if (it.is_set(2)) {
+					const flecs::entity clips = it.pair(2).second();
+					const auto* data = clips.try_get<assets::AnimationClips>();
+					if (data == nullptr || data->clips.empty()) continue; // a set that failed to load
+					set = clips.id();
+				}
 				const auto wt = it.field<const spatial::WorldTransform>(0);
 				const TableMaterial material(it, 3, frame, cache);
+				if (!material.has_source) continue;
 				const uint32_t translucent = it.is_set(4) ? draw_flags::kTranslucent : 0U;
 				for (const auto i : it) {
 					const flecs::entity entity = it.entity(i);
 					const glm::mat4& transform = wt[i].matrix;
-					uint32_t flags = 0;
-					const uint32_t index = material.IndexOf(i, frame, flags);
+					const TableMaterial::Row row = material.Of(i, frame);
 					uint32_t extra = kNoExtra;
 					if (set != 0) {
 						extra = static_cast<uint32_t>(frame.skins.size());
@@ -202,10 +212,10 @@ void RegisterMeshExtraction(const flecs::world& world) {
 						frame.draws.push_back({
 							.shape = DrawShape::Mesh,
 							.mesh = mesh.id(),
-							.material = index,
+							.material = row.index,
 							.transform = transform,
 							.bounds = BoundsOf(parts->parts[part], transform),
-							.flags = flags | translucent,
+							.flags = row.flags | translucent,
 							.entity = entity.id(),
 							.part = part,
 							.extra = extra,
@@ -224,15 +234,12 @@ void RegisterViewExtraction(const flecs::world& world) {
 	world.system("ExtractView")
 		.kind(flecs::OnStore)
 		.run([camera_query](const flecs::iter& it) {
+			profiling::Zone _zone{"RenderExtract::View"};
 			const flecs::entity camera = camera_query.first();
 			if (!camera) return;
 			const auto& eye = camera.get<const spatial::WorldTransform>();
 			const auto& cam = camera.get<const Camera>();
-			const flecs::entity target = camera.target<LookAt>();
-			const auto* target_wt = target ? target.try_get<const spatial::WorldTransform>() : nullptr;
-			const glm::vec3 aim = target_wt != nullptr
-									  ? target_wt->position
-									  : eye.position + glm::vec3(eye.matrix * glm::vec4(0.0F, 0.0F, -1.0F, 0.0F));
+			const glm::vec3 aim = CameraAim(camera, eye);
 			const auto* platform = it.world().get<platform::PlatformRef>().ptr;
 			const int width = platform->Width();
 			const int height = platform->Height();
@@ -254,6 +261,7 @@ void RegisterLightExtraction(const flecs::world& world) {
 	world.system("ExtractLights")
 		.kind(flecs::OnStore)
 		.run([directional_query, point_query](const flecs::iter& it) {
+			profiling::Zone _zone{"RenderExtract::Lights"};
 			auto& frame = it.world().get_mut<RenderFrame>();
 			if (it.world().has<AmbientLight>()) {
 				const auto& ambient = it.world().get<AmbientLight>();
@@ -303,6 +311,7 @@ void RegisterAssetExtraction(const flecs::world& world) {
 		.optional() // field 5
 		.kind(flecs::OnStore)
 		.run([](flecs::iter& it) {
+			profiling::Zone _zone{"RenderExtract::Assets"};
 			auto& assets = it.world().get_mut<RenderFrame>().assets;
 			while (it.next()) {
 				const auto kinds = it.field<const assets::AssetKind>(0);
