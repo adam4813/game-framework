@@ -452,7 +452,7 @@ inline constexpr std::string_view kTestSceneJson = R"json(
       "components": {
         "ui_rect": [10.0, 20.0, 200.0, 100.0],
         "ui_element": {"z_index": 5, "visible": true},
-        "panel": {"color": [40, 46, 40, 255], "border_color": [90, 100, 90, 255], "border_thickness": 2.0, "roundness": 0.1}
+        "panel": {"color": [40, 46, 40, 255], "border_color": [90, 100, 90, 255], "border_thickness": 2.0, "roundness": 0.1, "texture": "textures/checker.png"}
       }
     },
     {
@@ -467,7 +467,9 @@ inline constexpr std::string_view kTestSceneJson = R"json(
           "pressed_color": [40, 46, 40, 255],
           "border_color": [90, 100, 90, 255],
           "text_color": [220, 225, 220, 255],
-          "roundness": 0.25
+          "roundness": 0.25,
+          "texture": "textures/checker.png",
+          "icon": {"texture": "textures/checker.png"}
         }
       }
     },
@@ -498,7 +500,7 @@ inline constexpr std::string_view kTestSceneJson = R"json(
       "name": "TestUIImage",
       "components": {
         "ui_rect": [70.0, 240.0, 48.0, 48.0],
-        "image": {"fit": "fill", "source": [32.0, 0.0, 32.0, 32.0], "tint": [255, 128, 64, 200]}
+        "image": {"texture": "textures/checker.png", "fit": "fill", "source": [32.0, 0.0, 32.0, 32.0], "tint": [255, 128, 64, 200]}
       }
     },
     {
@@ -870,6 +872,7 @@ void OnInit(Entity self) {
     panel.border_color = MakeRgba(90, 100, 90, 255);
     panel.border_thickness = 2.0f;
     panel.roundness = 0.1f;
+    SetPanelTexture(ui_panel, "./textures/checker.png");
 
     Entity ui_button = CreateNamedEntity("TestUIButton");
     UIRect@ button_rect = ui_button.AddUIRect();
@@ -886,6 +889,8 @@ void OnInit(Entity self) {
     button.border_color = MakeRgba(90, 100, 90, 255);
     button.text_color = MakeRgba(220, 225, 220, 255);
     button.roundness = 0.25f;
+    SetButtonTexture(ui_button, "./textures/checker.png");
+    SetButtonIcon(ui_button, "./textures/checker.png");
 
     Entity ui_progress = CreateNamedEntity("TestUIProgressBar");
     UIRect@ progress_rect = ui_progress.AddUIRect();
@@ -929,6 +934,7 @@ void OnInit(Entity self) {
     image.source.w = 32.0f;
     image.source.h = 32.0f;
     image.tint = MakeRgba(255, 128, 64, 200);
+    SetImageTexture(ui_image, "./textures/checker.png");
 
     Entity ui_stack = CreateNamedEntity("TestUIStack");
     UIRect@ stack_rect = ui_stack.AddUIRect();

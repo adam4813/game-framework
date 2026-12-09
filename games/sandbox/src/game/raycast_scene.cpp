@@ -141,8 +141,7 @@ void RaycastScene::Tick(const flecs::world& world, const float deltaTime) {
 	}
 }
 
-void RaycastScene::DrawUI(const flecs::world& world, const input::InputState&) {
-	auto* platform = world.get<platform::PlatformRef>().ptr;
+void RaycastScene::DrawUI(const flecs::world& world, const input::InputState&, ui::UIDrawList& list) {
 	const auto& demo = world.get<RaycastDemo>();
 	const std::string status = demo.hit ? std::format(
 											  "Hit {}   distance {:.2f}   point ({:.2f}, {:.2f}, {:.2f})",
@@ -153,8 +152,8 @@ void RaycastScene::DrawUI(const flecs::world& world, const input::InputState&) {
 											  demo.hit_point.z
 										  )
 										: std::string{"Miss"};
-	platform->DrawText(status, 16.0F, 14.0F, 20.0F, core::colors::Title, -1);
-	platform->DrawText(
+	list.PushText(status, 16.0F, 14.0F, 20.0F, core::colors::Title);
+	list.PushText(
 		std::format(
 			"{}   angle {:.1f}   sweep {}   characters {}",
 			demo.sphere_cast ? std::format("Sphere cast (radius {:.2f})", demo.sphere_radius) : std::string{"Ray"},
@@ -165,16 +164,14 @@ void RaycastScene::DrawUI(const flecs::world& world, const input::InputState&) {
 		16.0F,
 		40.0F,
 		20.0F,
-		core::colors::Title,
-		-1
+		core::colors::Title
 	);
-	platform->DrawText(
+	list.PushText(
 		"Space: pause the sweep   L: filter out characters (Player layer)   C: ray / sphere cast   Esc: back",
 		16.0F,
 		66.0F,
 		16.0F,
-		core::colors::Subtle,
-		-1
+		core::colors::Subtle
 	);
 }
 

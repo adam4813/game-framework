@@ -3,6 +3,7 @@
 #include <cmath>
 #include <format>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "engine/engine.hpp"
@@ -59,9 +60,9 @@ void NoiseScene::Unload(flecs::world& world) {
 	seedValueLabel_ = {};
 	imagePanel_ = {};
 
-	if (noiseTexture_ >= 0) {
-		world.get<platform::PlatformRef>().ptr->UnloadTexture(noiseTexture_);
-		noiseTexture_ = -1;
+	if (noiseTexture_) {
+		noiseTexture_.destruct();
+		noiseTexture_ = {};
 	}
 }
 
@@ -83,16 +84,16 @@ void NoiseScene::RebuildTexture(const flecs::world& world) {
 		rgba[static_cast<size_t>(i) * 4 + 3] = 255;
 	}
 
-	auto* platform = world.get<platform::PlatformRef>().ptr;
-	if (noiseTexture_ < 0) {
-		noiseTexture_ = platform->UploadTexture(kTexSize, kTexSize, rgba, {.wrap = platform::TextureWrap::Clamp});
+	if (!noiseTexture_) {
+		noiseTexture_ =
+			assets::CreateImage(world, kTexSize, kTexSize, std::move(rgba), {.wrap = platform::TextureWrap::Clamp});
 	}
 	else {
-		platform->UpdateTexture(noiseTexture_, rgba);
+		assets::UpdateImage(noiseTexture_, std::move(rgba));
 	}
 
 	if (imagePanel_) {
-		imagePanel_.get_mut<ui::Panel>().texture = noiseTexture_;
+		imagePanel_.add<ui::PanelTexture>(noiseTexture_);
 	}
 }
 

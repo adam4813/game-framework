@@ -77,7 +77,7 @@ struct EmissiveMap {}; // emitted color texture
 
 // Runtime singleton: the drawing side's GPU copy of each image Asset, until the Renderer takes it over. Each Frame,
 // SyncTextureCache uploads an image it hasn't seen, rewrites one whose version moved, and frees the textures of Assets
-// that are gone. The draw systems only read it, to turn an Albedo target into a platform texture handle.
+// that are gone. The draw systems and the UI flush only read it, to turn an image Asset into a platform texture handle.
 struct TextureCache {
 	struct Entry {
 		int handle{-1};
@@ -89,6 +89,13 @@ struct TextureCache {
 	};
 	std::unordered_map<flecs::entity_t, Entry> entries;
 	uint64_t pass{0};
+
+	// The platform texture uploaded for image Asset `texture`, or -1 when it has none (no Asset, not synced yet, or a
+	// file that failed to load).
+	[[nodiscard]] int HandleOf(const flecs::entity_t texture) const {
+		const auto it = entries.find(texture);
+		return it == entries.end() ? -1 : it->second.handle;
+	}
 };
 
 // Runtime singleton: the drawing side's GPU copy of each runtime mesh Asset (assets::MeshData), until the Renderer

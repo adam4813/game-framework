@@ -9,6 +9,7 @@
 #include "engine/ecs/ecs.hpp"
 #include "engine/input/input.hpp"
 #include "engine/scripting/scripting.hpp"
+#include "engine/ui/ui.hpp"
 #include "scene-base.hpp"
 #include "scene_components.hpp"
 
@@ -39,8 +40,10 @@ SceneManagementModule::SceneManagementModule(const flecs::world& world) {
 	world.component<GameScene>();
 	world.component<MenuScene>();
 
-	// OnUI runs after all flecs::OnStore systems — 2D overlays always composite on top of 3D.
+	// OnUI runs after all flecs::OnStore systems — 2D overlays always composite on top of 3D. OnUIFlush follows it, so
+	// the 2D list is drawn once everything in OnUI has pushed onto it.
 	world.component<ecs::OnUI>().add(flecs::Phase).add(flecs::DependsOn, flecs::OnStore);
+	world.component<ecs::OnUIFlush>().add(flecs::Phase).add(flecs::DependsOn, world.component<ecs::OnUI>());
 
 	RegisterSceneObservers(world);
 	RegisterSceneSystems(world);
@@ -145,17 +148,21 @@ void SceneManagementModule::RegisterSceneSystems(const flecs::world& world) {
 			}
 		});
 
-	// System to draw 2D scene UI (overlays, HUD, buttons) — runs in OnUI (after OnStore) so
-	// 2D elements always composite on top of 3D geometry regardless of module import order.
+	// System that lets the active scene push its 2D overlay onto the 2D list, at the scene overlay layer (under every
+	// UI element). Runs in OnUI, before the list is drawn in OnUIFlush. A world with no UI module has no list.
 	world.system<SceneComponent, const input::InputState>("ActiveSceneUI")
 		.term_at<input::InputState>()
 		.src<input::InputState>()
 		.with<Active>()
 		.kind<ecs::OnUI>()
 		.each([](const flecs::iter& it, size_t, const SceneComponent& scene_comp, const input::InputState& input) {
-			if (scene_comp.instance) {
-				scene_comp.instance->DrawUI(it.world(), input);
+			const flecs::world world = it.world();
+			if (!scene_comp.instance || !ecs::HasSingleton<ui::UIDrawList>(world)) {
+				return;
 			}
+			auto& list = world.get_mut<ui::UIDrawList>();
+			list.SetLayer(ui::kSceneOverlayLayer);
+			scene_comp.instance->DrawUI(world, input, list);
 		});
 }
 

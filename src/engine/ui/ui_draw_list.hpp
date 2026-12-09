@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -28,6 +29,11 @@
 // top of another purely because of creation/archetype order.
 namespace engine::ui {
 
+// The layers of 2D draws pushed from outside the UI tree, at the two ends of the order so no z_index passes them. A
+// scene's DrawUI overlay paints under every UI element; a debug overlay (the path debug draw) paints over all of it.
+inline constexpr int kSceneOverlayLayer = std::numeric_limits<int>::min();
+inline constexpr int kDebugOverlayLayer = std::numeric_limits<int>::max();
+
 // Kind of 2D primitive a queued UIDrawCommand represents.
 enum class UIDrawKind : std::uint8_t {
 	Rect,
@@ -37,7 +43,7 @@ enum class UIDrawKind : std::uint8_t {
 	Text,
 	Line,
 	Circle,
-	TexturedRect, // `src` texels of `texture` drawn into `rect`, modulated by `color` (tint)
+	TexturedRect, // `src` texels of image Asset `texture` drawn into `rect`, modulated by `color` (tint)
 	BeginClip,    // push a scissor rectangle (intersected with any active clip)
 	EndClip,      // pop the last scissor rectangle
 };
@@ -53,7 +59,7 @@ struct UIDrawCommand {
 	glm::vec2 p0{0.0F};     // Text position / Line start / Circle centre
 	glm::vec2 p1{0.0F};     // Line end
 	float radius{0.0F};     // Circle
-	int texture{-1};        // TexturedRect (handle from LoadTexture)
+	uint64_t texture{0};    // TexturedRect: the image Asset entity
 	core::Rect src{};       // TexturedRect: texel region drawn into `rect`; larger than the texture = repeats
 	std::string text;       // Text
 	float font_size{20.0F}; // Text
@@ -62,9 +68,10 @@ struct UIDrawCommand {
 	int seq{0};             // secondary sort key (tree pre-order paint sequence, stamped on push)
 };
 
-// Singleton frame buffer of queued UI draw commands. Cleared and refilled every frame by the build
-// system, then flushed to the platform by the render system. Push* stamps each command with the
-// current `layer` and the next `seq`, so game/scripting code may also enqueue custom overlay draws
+// Singleton: the Frame's one 2D list. Every 2D draw is a command pushed here; nothing else draws in 2D. The build
+// system clears and refills it in PreStore, scene overlays and debug overlays push in OnUI (SceneBase::DrawUI is
+// handed it at kSceneOverlayLayer), and the flush system draws and clears it in OnUIFlush. Push* stamps each command
+// with the current `layer` and the next `seq`, so game/scripting code may also enqueue custom overlay draws
 // through the same list (call SetLayer first to choose the compositing layer); anything pushed
 // after the build runs paints above it within the same layer.
 struct UIDrawList {
@@ -82,7 +89,8 @@ struct UIDrawList {
 		seq = 0;
 	}
 
-	// Set the active z-layer stamped onto subsequent pushes (e.g. a Modal subtree raises its layer).
+	// Set the active z-layer stamped onto subsequent pushes (e.g. a Modal subtree raises its layer). The build leaves it
+	// at 0 for the OnUI overlays; one that wants another layer sets it before pushing.
 	void SetLayer(const int value) { layer = value; }
 
 	void PushRect(const core::Rect r, const core::Rgba color) {
@@ -164,15 +172,16 @@ struct UIDrawList {
 		);
 	}
 
-	// Queue a textured rect: `texture` (a LoadTexture handle) tiled into `r` at 1:1 texel-to-pixel, modulated
-	// by `tint`.
-	void PushTexturedRect(const int texture, const core::Rect r, const core::Rgba tint) {
+	// Queue a textured rect: image Asset `texture` (its entity id) tiled into `r` at 1:1 texel-to-pixel, modulated by
+	// `tint`.
+	void PushTexturedRect(const uint64_t texture, const core::Rect r, const core::Rgba tint) {
 		PushTexturedRect(texture, r, {.x = 0.0F, .y = 0.0F, .w = r.w, .h = r.h}, tint);
 	}
 
-	// Queue a textured rect with an explicit texel region: `src` of `texture` is drawn into `r`, modulated by
-	// `tint`. Resolve a fit mode into `src` and `r` first with ResolveImageRects (ui_image.hpp).
-	void PushTexturedRect(const int texture, const core::Rect r, const core::Rect src, const core::Rgba tint) {
+	// Queue a textured rect with an explicit texel region: `src` of image Asset `texture` is drawn into `r`, modulated
+	// by `tint`. Resolve a fit mode into `src` and `r` first with ResolveImageRects (ui_image.hpp), with the texture's
+	// size from its assets::ImageData.
+	void PushTexturedRect(const uint64_t texture, const core::Rect r, const core::Rect src, const core::Rgba tint) {
 		commands.push_back(
 			{.kind = UIDrawKind::TexturedRect,
 			 .rect = r,

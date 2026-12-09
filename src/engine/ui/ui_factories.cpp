@@ -40,12 +40,10 @@ flecs::entity CreateButton(
 	const flecs::world& world,
 	const core::Rect rect,
 	std::string label,
-	std::function<void(flecs::entity)> on_click,
-	const int texture
+	std::function<void(flecs::entity)> on_click
 ) {
 	Button button = ecs::HasSingleton<UIConfig>(world) ? world.get<UIConfig>().button : Button{};
 	button.label = std::move(label);
-	button.texture = texture;
 	button.nine_slice = NineSlice{};
 	button.icon = Image{};
 	button.icon_placement = IconPlacement::Beside;

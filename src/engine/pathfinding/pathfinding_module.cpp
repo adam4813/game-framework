@@ -23,6 +23,7 @@
 #include "engine/render/render.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "engine/spatial/spatial.hpp"
+#include "engine/ui/ui.hpp"
 
 #include "algorithms/astar_algorithm.hpp"
 #include "algorithms/dijkstra_algorithm.hpp"
@@ -466,9 +467,10 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 		world.system<const PathAgent>("PathDebugDrawSystem")
 			.kind<ecs::OnUI>()
 			.run([debug_camera_query](flecs::iter& it) {
-				auto* platform = it.world().get<platform::PlatformRef>().ptr;
+				const flecs::world world = it.world();
+				auto* platform = world.get<platform::PlatformRef>().ptr;
 				const auto cam_e = debug_camera_query.first();
-				if (platform == nullptr || !cam_e) {
+				if (platform == nullptr || !cam_e || !ecs::HasSingleton<ui::UIDrawList>(world)) {
 					while (it.next()) {
 						// Drain the iterator so the system completes cleanly when there is nothing to draw.
 					}
@@ -481,6 +483,9 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 					static_cast<float>(platform->Height())
 				);
 
+				// Pushed onto the 2D list over everything else, like the overlay it is.
+				auto& list = world.get_mut<ui::UIDrawList>();
+				list.SetLayer(ui::kDebugOverlayLayer);
 				while (it.next()) {
 					const auto agents = it.field<const PathAgent>(0);
 					for (const auto i : it) {
@@ -495,7 +500,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 							const auto from = projector.ProjectPoint(agent.Waypoint(idx - 1));
 							const auto to = projector.ProjectPoint(agent.Waypoint(idx));
 							if (from.behind || to.behind) continue;
-							platform->DrawLine(from.position, to.position, 2.0f, kLineColor);
+							list.PushLine(from.position, to.position, 2.0f, kLineColor);
 						}
 
 						// Nodes: start = green, goal = red, intermediate = yellow
@@ -513,7 +518,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 							else {
 								color = {.r = 255, .g = 220, .b = 50, .a = 180};
 							}
-							platform->DrawCircle(node.position, kNodeRadius, color);
+							list.PushCircle(node.position, kNodeRadius, color);
 						}
 					}
 				}

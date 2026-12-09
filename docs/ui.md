@@ -4,7 +4,8 @@ Data-driven 2D UI for Flecs. A UI element is an entity pairing a `UIRect` (posit
 components (`Panel`/`Label`/`Button`/`ProgressBar`/`Slider`/`Spinner`), input widgets (`Checkbox`/`Radio`/`TextInput`/
 `TextArea`/`Dropdown`) and/or layout/behaviour components (`Stack`/`ScrollRect`/`Modal`/`OnClick`/`audio::SoundEffect`).
 The module splits **view** (building the UI tree into an ordered draw list in `PreStore`) from **presentation**
-(submitting it in `OnUI`); draw order is a total order over `(layer, seq)` — `UIElement.z_index` layer, then tree
+(submitting it in `OnUIFlush`). The list (`UIDrawList`) is the Frame's only 2D list: scene and debug overlays push onto
+it in `OnUI` at their own layers, and nothing else draws in 2D; draw order is a total order over `(layer, seq)` — `UIElement.z_index` layer, then tree
 pre-order — so children paint over parents independent of archetype/iteration order. UI can be bound to data points
 (`DataBinding`) and authored from C++, JSON, or scripts.
 
@@ -96,24 +97,28 @@ Hotbar centered at the bottom: `anchor {0.5, 1}, offset {0, 20}`. Top-left row: 
 
 ## Image
 
-`Image` draws a texture into its element's `UIRect`: an icon, a crosshair, a portrait. Fields:
+`Image` draws a texture into its element's `UIRect`: an icon, a crosshair, a portrait. The texture is an image Asset
+named by the entity's `(ImageTexture, image)` pair; with none, or one whose file failed to load, it draws nothing. A
+Panel's and a Button's background and a Button's icon are pairs too (`PanelTexture`, `ButtonTexture`, `ButtonIcon`):
+see [ui/README.md](../src/engine/ui/README.md#textures). Fields:
 
 | Field     | Meaning                                                                                                   |
 |-----------|-----------------------------------------------------------------------------------------------------------|
-| `texture` | Handle from `assets::LoadTexture` (deduped by path, so sharing one is cheap). `-1` draws nothing.        |
-| `fit`     | `Stretch` (fill, distorting), `Fit` (uniform scale, letterboxed), `Fill` (uniform scale, cropped), `Tile` (1:1 texel-to-pixel repeat, what `Panel.texture`/`Button.texture` do). Default `Stretch`. |
+| `fit`     | `Stretch` (fill, distorting), `Fit` (uniform scale, letterboxed), `Fill` (uniform scale, cropped), `Tile` (1:1 texel-to-pixel repeat, what a Panel's and a Button's texture do). Default `Stretch`. |
 | `source`  | Texel sub-rectangle, for an atlas cell. A zero width or height means the whole texture. `Fit` and `Fill` use its aspect ratio. |
 | `tint`    | Multiplies the texels; white (the default) leaves them unchanged.                                         |
 
 The fit mode is resolved into a source and destination rectangle when the draw list is built
-(`ResolveImageRects`, `ui_image.hpp`), so the `TexturedRect` draw command and `Platform::DrawTexturedRect(texture,
-src, dest, tint)` carry the final rects and tests can assert on them headlessly. An `Image` clips under a `ScrollRect`
-and paints on a `Modal`'s layer like any other element. `UIDrawList::PushTexturedRect(texture, dest, tint)` keeps its
+(`ResolveImageRects`, `ui_image.hpp`) from the texture's size in its `assets::ImageData`, so the `TexturedRect` draw
+command (which carries the image Asset) and `Platform::DrawTexturedRect(texture, src, dest, tint)` carry the final
+rects and tests can assert on them headlessly. An `Image` clips under a `ScrollRect`
+and paints on a `Modal`'s layer like any other element. `UIDrawList::PushTexturedRect(texture, dest, tint)`, with `texture` the image Asset's id, keeps its
 tiling behavior; an overload takes an explicit `src`.
 
 JSON: `"image": {"texture": "ui/icons.png", "fit": "fit", "source": [32, 0, 32, 32], "tint": [255, 255, 255, 255]}`
 (`fit` is `stretch`, `fit`, `fill` or `tile`; `texture` resolves like Panel and Button textures). Scripts read and write
-`Image` fields; `fit` is an int named by `FitMode_Stretch`, `FitMode_Fit`, `FitMode_Fill` and `FitMode_Tile`.
+`Image` fields; `fit` is an int named by `FitMode_Stretch`, `FitMode_Fit`, `FitMode_Fill` and `FitMode_Tile`. The
+texture is `GetImageTexture(e)` / `SetImageTexture(e, path)`.
 
 ### Fill overlay
 
@@ -162,8 +167,8 @@ UI is treated like ordinary simulation, split across phases so there is no one-f
 - **Interaction/logic** — `OnUpdate` reads input sampled in `PreUpdate` (before `PostUpdate` clears it):
   `UIScrollRectUpdate`, `UISpinnerAnimate`, `UIModalInteraction`, `UIButtonInteraction`,
   `UIButtonClickRequest`, then `UIPointerCapture` (see below).
-- **Render** — `UIBuildDrawList` then `UIRenderDrawList` in `ecs::OnUI` (after 3D in `OnStore`), so 2D always composites
-  on top.
+- **Render** — `UIBuildDrawList` in `PreStore` builds the UI's commands, overlays push in `ecs::OnUI`, and
+  `UIRenderDrawList` draws the list in `ecs::OnUIFlush` (after 3D in `OnStore`), so 2D always composites on top.
 
 ## Pointer capture
 
@@ -200,7 +205,7 @@ move a player controller:
   field also frees the keyboard.
 
 All UI systems are **untagged** (run in every scene pipeline) and **non-Pausable** (UI keeps working while the game is
-paused). Button state persists between phases, so `OnUI` rendering reflects the same-frame `OnUpdate` interaction.
+paused). Button state persists between phases, so `OnUIFlush` rendering reflects the same-frame `OnUpdate` interaction.
 
 ## Deferred context
 

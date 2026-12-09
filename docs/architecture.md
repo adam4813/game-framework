@@ -61,7 +61,8 @@ are separate levers. `PostTick()` drains the deferred task queue for actions tha
 
 ## Pipeline phases
 
-Systems are ordered by the Flecs built-in phases plus two engine-defined phases, `ecs::OnUI` and `ecs::OnDebugUI`.
+Systems are ordered by the Flecs built-in phases plus three engine-defined phases, `ecs::OnUI`, `ecs::OnUIFlush` and
+`ecs::OnDebugUI`.
 Within a phase, registration order and explicit dependencies decide ordering. A FixedStep system keeps its phase, which
 orders it within the Tick's own pipeline; the table names the Tick's systems in their phase too.
 
@@ -71,22 +72,30 @@ orders it within the Tick's own pipeline; the table names the Tick's systems in 
 | `flecs::PreUpdate`     | Lay out UI                     | `UILayout`, `ScriptPreTick`                                                                                                                |
 | `flecs::OnUpdate`      | Simulation + interaction/logic | physics step (on the Tick), `TimerAdvance`, `ParticleEmit/Update`, UI interaction, `SoundEffectPlayback`, `ActiveSceneTick/Input`, `ScriptOnTick` |
 | `flecs::OnStore`       | 3D rendering, debug draw       | `Render3DBegin` → lighting → primitives → `Render3DLines` (incl. `PhysicsDebugRender`'s, queued in `PreStore`) → `Render3DEnd`              |
-| `ecs::OnUI` *(custom)* | 2D overlays on top of 3D       | `UIBuildDrawList`, `UIRenderDrawList`, `ActiveSceneDebugUI`, `ActiveSceneUI`                                                               |
+| `flecs::PreStore`      | Build the UI's 2D commands     | `UIBuildDrawList`                                                                                                                          |
+| `ecs::OnUI` *(custom)* | Push 2D overlays onto the 2D list | `ActiveSceneUI` (a scene's `DrawUI`), `PathDebugDrawSystem`, `ActiveSceneDebugUI`                                                       |
+| `ecs::OnUIFlush` *(custom)* | Draw the 2D list on top of 3D | `UIRenderDrawList`, the only system that makes a 2D draw call                                                                       |
 | `ecs::OnDebugUI` *(custom)* | ImGui debug UI on top of all | `DebugUiDraw` (panels themselves run in `OnUpdate`, e.g. `EngineDebugPanel`)                                                       |
 | `flecs::PostUpdate`    | Clear per-frame state          | `InputResetFrameState`, `ScriptPostTick`                                                                                                   |
 
-`ecs::OnUI` is registered in the scene module as a real Flecs phase that **depends on**
-`flecs::OnStore`, guaranteeing 2D composites on top of 3D regardless of module import order:
+`ecs::OnUI` and `ecs::OnUIFlush` are registered in the scene module as real Flecs phases, `OnUI` **depending on**
+`flecs::OnStore` and `OnUIFlush` on `OnUI`, guaranteeing 2D composites on top of 3D and the 2D list is drawn after
+every overlay has pushed onto it, regardless of module import order:
 
 ```cpp
 world.component<ecs::OnUI>().add(flecs::Phase).add(flecs::DependsOn, flecs::OnStore);
+world.component<ecs::OnUIFlush>().add(flecs::Phase).add(flecs::DependsOn, world.component<ecs::OnUI>());
 ```
 
+All 2D drawing goes through one list, `ui::UIDrawList`: the UI tree, a scene's overlay and debug overlays push
+commands at a layer, and `UIRenderDrawList` draws them in `(layer, seq)` order. See
+[`src/engine/ui/README.md`](../src/engine/ui/README.md#the-2d-list).
+
 The deliberate split of UI across phases — **layout** in `PreUpdate`, **interaction** in `OnUpdate`
-(reading input sampled in `PreUpdate`, before `PostUpdate` clears it), **render** in `OnUI` — means UI behaves like
+(reading input sampled in `PreUpdate`, before `PostUpdate` clears it), **render** in `OnUIFlush` — means UI behaves like
 ordinary simulation with no one-frame input lag.
 
-`ecs::OnDebugUI` (registered by `debug::DebugUiModule`) depends on `ecs::OnUI`. The ImGui frame opens in
+`ecs::OnDebugUI` (registered by `debug::DebugUiModule`) depends on `ecs::OnUIFlush`. The ImGui frame opens in
 `Platform::BeginFrame`, before any phase, so debug panels call widgets from `OnUpdate`, and `InputPoll` can withhold
 input the debug UI captured. See [`src/engine/debug/README.md`](../src/engine/debug/README.md).
 

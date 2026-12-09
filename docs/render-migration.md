@@ -193,6 +193,53 @@ Sandbox (`lights_scene.cpp`, `raycast_scene.cpp`, migrated in #218 with `-1`).
 A font handle comes from `Platform::LoadFont`, which only the render module's `SyncFontCache` calls; `-1` was the only
 font a game could name. The 2D list (#219) replaces direct `DrawText` calls.
 
+### `Platform` 2D draws → push onto the 2D list, `ui::UIDrawList` (#219)
+
+Old: `platform->DrawText(text, x, y, size, color, -1)`, `DrawRect`, `DrawRectLines`, `DrawCircle`, `DrawLine` (and the
+rounded and textured draws) in an `ecs::OnUI` system
+New: in the same `ecs::OnUI` system, `auto& list = world.get_mut<ui::UIDrawList>(); list.SetLayer(layer);` then
+`list.PushText(text, x, y, size, color)` (in the world's default font; pass a font Asset's `.id()` for another),
+`PushRect`, `PushRectLines`, `PushCircle`, `PushLine`
+Used by: Farm (`world_interaction_system.cpp`'s hint HUD, `worldgen_preview_scene.cpp`), Signal Room
+(`radio_systems.cpp`), Sandbox (`PathDebugDrawSystem`, migrated in #219).
+
+The list is the Frame's only 2D list; the UI module draws it in the new `ecs::OnUIFlush` phase, after every `OnUI`
+system, in `(layer, seq)` order. Pick the layer for where the old draw landed: a draw that ran before the UI drew over
+3D and under the UI, so use `ui::kSceneOverlayLayer`; one that ran after it drew over the UI, so use
+`ui::kDebugOverlayLayer` or a `z_index` above the UI it must cover. `-1` (raylib's built-in font) has no counterpart:
+the default font is the engine's, drawn in raylib's built-in font until the render swap.
+
+### `SceneBase::DrawUI(world, input)` → `DrawUI(world, input, list)` (#219)
+
+Old: `void DrawUI(const flecs::world& world, const input::InputState& input) override`, calling `platform->Draw*`
+New: `void DrawUI(const flecs::world& world, const input::InputState& input, ui::UIDrawList& list) override`, pushing
+onto `list` (`list.PushText(...)`, `list.PushRect(...)`)
+Used by: Farm (`worldgen_preview_scene.cpp`), Sandbox (`LightsScene`, `RaycastScene`, migrated in #219).
+
+`list` arrives at `ui::kSceneOverlayLayer`, under every UI element, where the old direct draws landed.
+
+### `ui::CreateButton(world, rect, label, on_click, texture)` → no texture parameter (#219)
+
+Old: `ui::CreateButton(world, rect, label, on_click, texture)`
+New: `ui::CreateButton(world, rect, label, on_click).add<ui::ButtonTexture>(texture)`, with `texture` an image Asset
+(`assets::LoadTexture`)
+Used by: no game.
+
+### `UIDrawList::PushTexturedRect` takes an image Asset (#219)
+
+Old: `list.PushTexturedRect(handle, rect, src, tint)`, with `handle` a `Platform::LoadTexture` handle
+New: `list.PushTexturedRect(texture.id(), rect, src, tint)`, with `texture` an image Asset; its size is
+`texture.get<assets::ImageData>()`'s `width` and `height`, not `Platform::TextureSize`
+Used by: no game.
+
+### `Image.texture` in scripts → `GetImageTexture(e)` / `SetImageTexture(e, path)` (#219)
+
+Old: `self.GetImage().texture`, an `int` handle
+New: `GetImageTexture(e)` returns the texture's asset path (`""` for none); `SetImageTexture(e, path)` points the Image
+at the texture for `path`, or removes it for `""`. A Panel's and a Button's textures and a Button's icon have the same
+pair: `GetPanelTexture` / `SetPanelTexture`, `GetButtonTexture` / `SetButtonTexture`, `GetButtonIcon` / `SetButtonIcon`.
+Used by: no game script.
+
 ## Components
 
 Components, singletons and tags a game adds, sets or queries.
@@ -271,6 +318,24 @@ Pointing an entity's `UseMusic` at another track restarts playback from the star
 
 A `SoundEffect` with no path and a handle of its own is gone: point the pair at a path Asset instead. Removing `Music`
 stops its track; the track is freed when the last pair on it goes.
+
+### `Panel::texture`, `Image::texture`, `Button::texture`, `Button::icon.texture` → texture Asset Role pairs (#219)
+
+Old: `ui::Panel{.texture = handle}`, `ui::Image{.texture = handle}`, `ui::Button{.texture = handle}`,
+`button.icon.texture = handle`, with `handle` from `Platform::LoadTexture` or `UploadTexture`
+New: `e.add<ui::PanelTexture>(texture)`, `e.add<ui::ImageTexture>(texture)`, `e.add<ui::ButtonTexture>(texture)`,
+`e.add<ui::ButtonIcon>(texture)`, with `texture` an image Asset (`assets::LoadTexture(world, path)` or
+`assets::CreateImage`); or `assets::UseTexture<ui::PanelTexture>(e, path)`, which removes it for an empty path
+Used by: Crabnado (`arena_scene.cpp`, `story_comic.cpp`, `upgrades.cpp`'s `icon_texture`), Football
+(`football_scene.cpp`, `title_scene.cpp`), Farm (`farm_world_scene.cpp`'s HUD and map textures), Sandbox
+(`NoiseScene`, and the engine's dialog portrait, migrated in #219).
+
+The fields are gone: a texture is the pair, `-1` is no pair. A path texture is shared and freed with its last pair; a
+runtime image (`assets::CreateImage`, `UpdateImage` for new pixels) is destroyed by its maker. A file that fails to load
+still gets an Asset, with no pixels, and the element draws as if it had none: where a game checked the handle for
+`-1`, check `texture.get<assets::ImageData>().width > 0`. Scripts use `GetPanelTexture` / `SetPanelTexture`,
+`GetImageTexture` / `SetImageTexture`, `GetButtonTexture` / `SetButtonTexture` and `GetButtonIcon` / `SetButtonIcon`;
+`Image.texture` is no longer a script field. The level JSON `"texture"` fields are unchanged.
 
 ## JSON fields
 
