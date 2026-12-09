@@ -153,6 +153,12 @@ std::map<std::string, json> FlattenScene(const json& scene_json) {
 	}
 
 	for (const auto& [entity_name, entity_json] : scene_json.at("children").items()) {
+		// A tag has no values, so its presence is the value: "TestHidden#Hidden" = true in each path that adds it.
+		if (entity_json.contains("tags")) {
+			for (const auto& tag : entity_json.at("tags")) {
+				flattened[entity_name + "#" + tag.get<std::string>()] = true;
+			}
+		}
 		if (!entity_json.contains("components")) {
 			continue;
 		}
@@ -730,6 +736,8 @@ json BuildCppWorld() {
 			test_world.World(),
 			engine::assets::ResolveAsset(test_world.World(), "shaders/water.wgsl")
 		));
+
+	test_world.World().entity().child_of(scene_root).set_name("TestHidden").add<engine::render::Hidden>();
 
 	test_world.World()
 		.entity()

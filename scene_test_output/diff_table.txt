@@ -127,6 +127,7 @@
 | TestGraphNode#GraphNode.order                   | 1                       | 1                       | 1                       | [MATCH]     |
 | TestGrid#GridPosition.x                         | 2                       | 2                       | 2                       | [MATCH]     |
 | TestGrid#GridPosition.z                         | 3                       | 3                       | 3                       | [MATCH]     |
+| TestHidden#Hidden                               | true                    | true                    | true                    | [MATCH]     |
 | TestLight#DirectionalLight.casts_shadows        | true                    | true                    | true                    | [MATCH]     |
 | TestLight#DirectionalLight.color.a              | 255                     | 255                     | 255                     | [MATCH]     |
 | TestLight#DirectionalLight.color.b              | 220                     | 220                     | 220                     | [MATCH]     |

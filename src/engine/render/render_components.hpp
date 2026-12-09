@@ -178,6 +178,14 @@ struct CameraFollow {
 // Level JSON key: "translucent" (value ignored).
 struct Translucent {};
 
+// Tag: hide this entity and its whole ChildOf subtree. Extraction drops every DrawItem of a hidden entity or of one
+// under it (shapes, models, particles: every draw path) and every light, so hidden things cast no shadows and emit no
+// light. Rendering only: systems, physics, audio, UI widgets (which keep their own visibility) and the LineQueue are
+// untouched. Flecs's Disabled is the other way round: it skips systems, and rendering doesn't inherit it, so a disabled
+// parent's children still draw. Toggling it rematches extraction's cached queries once, on the next Frame.
+// Level JSON key: "hidden" (value ignored). Scripts: SetHidden(entity, bool).
+struct Hidden {};
+
 // A sprite atlas (texture sheet with uniform or irregular tile layout).
 // Carries the atlas image path and its pixel dimensions. Entities that ARE a sprite atlas also
 // carry an Albedo texture and Material directly — the atlas entity is the material entity.

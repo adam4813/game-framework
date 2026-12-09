@@ -366,6 +366,12 @@ inline constexpr std::string_view kTestSceneJson = R"json(
       }
     },
     {
+      "name": "TestHidden",
+      "components": {
+        "hidden": {}
+      }
+    },
+    {
       "name": "TestFont",
       "components": {
         "font": {
@@ -833,6 +839,9 @@ void OnInit(Entity self) {
 
     Entity surface_shader_ent = CreateNamedEntity("TestSurfaceShader");
     SetSurfaceShader(surface_shader_ent, "./shaders/water.wgsl");
+
+    Entity hidden_ent = CreateNamedEntity("TestHidden");
+    SetHidden(hidden_ent, true);
 
     Entity font_ent = CreateNamedEntity("TestFont");
     SetFont(font_ent, "./fonts/display.ttf");

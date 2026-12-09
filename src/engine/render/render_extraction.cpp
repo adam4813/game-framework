@@ -127,6 +127,9 @@ void RegisterShapeExtraction(const flecs::world& world, const char* name, const 
 		.optional() // field 2: an inline Material
 		.template with<Translucent>()
 		.optional() // field 3
+		.template without<Hidden>()
+		.self()
+		.up(flecs::ChildOf)
 		.kind(flecs::OnStore)
 		.run([shape, extent](flecs::iter& it) {
 			profiling::Zone _zone{"RenderExtract::Shapes"};
@@ -185,6 +188,9 @@ void RegisterMeshExtraction(const flecs::world& world) {
 		.optional() // field 3
 		.with<Translucent>()
 		.optional() // field 4
+		.without<Hidden>()
+		.self()
+		.up(flecs::ChildOf)
 		.kind(flecs::OnStore)
 		.run([](flecs::iter& it) {
 			profiling::Zone _zone{"RenderExtract::Meshes"};
@@ -277,8 +283,15 @@ void RegisterViewExtraction(const flecs::world& world) {
 }
 
 void RegisterLightExtraction(const flecs::world& world) {
-	const auto directional_query = world.query_builder<const DirectionalLight>().build();
-	const auto point_query = world.query_builder<const PointLight, const spatial::WorldTransform>().build();
+	// Cached, like the draw systems' queries, so their Hidden term costs nothing until a Hidden is added or removed.
+	const auto directional_query =
+		world.query_builder<const DirectionalLight>().without<Hidden>().self().up(flecs::ChildOf).cached().build();
+	const auto point_query = world.query_builder<const PointLight, const spatial::WorldTransform>()
+								 .without<Hidden>()
+								 .self()
+								 .up(flecs::ChildOf)
+								 .cached()
+								 .build();
 	world.system("ExtractLights")
 		.kind(flecs::OnStore)
 		.run([directional_query, point_query](const flecs::iter& it) {

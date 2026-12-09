@@ -22,6 +22,7 @@ using engine::render::CubePrimitive;
 using engine::render::DirectionalLight;
 using engine::render::DrawItem;
 using engine::render::DrawShape;
+using engine::render::Hidden;
 using engine::render::LightKind;
 using engine::render::Material;
 using engine::render::PointLight;
@@ -367,6 +368,132 @@ TEST(RenderExtraction, WhilePausedExtractionStillShowsANonPausableMover) {
 	w.Step(2);
 
 	EXPECT_FLOAT_EQ(w.DrawsOf(cube).at(0).transform[3].x, 2.0F);
+}
+
+// A parent cube with a child cube, a grandchild cube under that, a point light under the parent and a directional light
+// under the child: the subtree Hidden covers.
+struct Family {
+	flecs::entity parent;
+	flecs::entity child;
+	flecs::entity grandchild;
+	flecs::entity lamp;
+	flecs::entity sun;
+
+	explicit Family(const ExtractionWorld& w) :
+			parent(w.Cube()), child(w.Cube().child_of(parent)), grandchild(w.Cube().child_of(child)),
+			lamp(w.World().entity().child_of(parent).set<Transform>({}).set<PointLight>({})),
+			sun(w.World().entity().child_of(child).set<DirectionalLight>({})) {}
+
+	[[nodiscard]] size_t DrawnIn(const ExtractionWorld& w) const {
+		return w.DrawsOf(parent).size() + w.DrawsOf(child).size() + w.DrawsOf(grandchild).size();
+	}
+};
+
+TEST(RenderExtraction, AHiddenParentsSubtreeAndLightsLeaveTheFrameUntilUnhidden) {
+	ExtractionWorld w;
+	const Family family(w);
+	const auto bystander = w.Cube();
+	w.Step();
+	ASSERT_EQ(family.DrawnIn(w), 3U);
+	ASSERT_EQ(w.Frame().lights.size(), 2U);
+
+	family.parent.add<Hidden>();
+	w.Step();
+
+	EXPECT_EQ(family.DrawnIn(w), 0U);
+	EXPECT_TRUE(w.Frame().lights.empty());
+	EXPECT_EQ(w.DrawsOf(bystander).size(), 1U);
+
+	family.parent.remove<Hidden>();
+	w.Step();
+
+	EXPECT_EQ(family.DrawnIn(w), 3U);
+	EXPECT_EQ(w.Frame().lights.size(), 2U);
+}
+
+TEST(RenderExtraction, AHiddenChildLeavesItsParentDrawn) {
+	ExtractionWorld w;
+	const Family family(w);
+
+	family.child.add<Hidden>();
+	w.Step();
+
+	EXPECT_EQ(w.DrawsOf(family.parent).size(), 1U);
+	EXPECT_TRUE(w.DrawsOf(family.child).empty());
+	EXPECT_TRUE(w.DrawsOf(family.grandchild).empty());
+	ASSERT_EQ(w.Frame().lights.size(), 1U); // the sun under the child is gone, the lamp under the parent stays
+	EXPECT_EQ(w.Frame().lights[0].id, family.lamp.id());
+}
+
+TEST(RenderExtraction, AHiddenModelAndAHiddenEmittersParticlesLeaveTheFrame) {
+	ExtractionWorld w;
+	const std::string path = test_support::WritePartsGlb("hidden_parts.glb", 2).string();
+	const auto model = w.World().entity().set<Transform>({}).set<Material>({}).add<UseMesh>(
+		engine::assets::LoadMesh(w.World(), path)
+	);
+	const auto emitter = w.World().entity().set<Transform>({});
+	const auto particle =
+		w.World().entity().child_of(emitter).set<Transform>({}).set<SpherePrimitive>({}).set<Material>({});
+
+	model.add<Hidden>();
+	emitter.add<Hidden>();
+	w.Step();
+
+	EXPECT_TRUE(w.DrawsOf(model).empty());
+	EXPECT_TRUE(w.DrawsOf(particle).empty());
+}
+
+TEST(RenderExtraction, ADisabledParentsChildrenAreStillDrawn) {
+	ExtractionWorld w;
+	const auto parent = w.Cube();
+	const auto child = w.Cube().child_of(parent);
+
+	parent.disable();
+	w.Step();
+
+	EXPECT_EQ(w.DrawsOf(child).size(), 1U);
+}
+
+TEST(RenderExtraction, HiddenLoadsFromLevelJson) {
+	ExtractionWorld w;
+	engine::level::LoadLevelFromSource(w.World(), R"({"entities": [
+		{"name": "Shown", "components": {"transform": {}, "cube": {}, "material": {}}},
+		{"name": "Ghost", "components": {"transform": {}, "cube": {}, "material": {}, "hidden": {}}}
+	]})");
+	w.Step();
+
+	const auto shown = w.World().lookup("Shown");
+	const auto ghost = w.World().lookup("Ghost");
+	ASSERT_TRUE(shown.is_valid());
+	ASSERT_TRUE(ghost.is_valid());
+	EXPECT_TRUE(ghost.has<Hidden>());
+	EXPECT_EQ(w.DrawsOf(shown).size(), 1U);
+	EXPECT_TRUE(w.DrawsOf(ghost).empty());
+}
+
+// `cube` with a script child running SetHidden(self, `hidden`) each Tick, for a few Frames.
+void RunSetHidden(ExtractionWorld& w, const flecs::entity cube, const bool hidden) {
+	const std::string source =
+		std::string{"void Tick(Entity self, float dt) { SetHidden(self, "} + (hidden ? "true" : "false") + "); }";
+	const auto script =
+		w.World().entity().child_of(cube).set<engine::scripting::ScriptComponent>({.inline_source = source});
+	w.Step(3);
+	script.destruct();
+}
+
+TEST(RenderExtraction, SetHiddenFromAScriptHidesAndShows) {
+	ExtractionWorld w;
+	const auto cube = w.Cube();
+
+	RunSetHidden(w, cube, true);
+	EXPECT_TRUE(cube.has<Hidden>());
+	w.Step();
+	EXPECT_TRUE(w.DrawsOf(cube).empty());
+
+	RunSetHidden(w, cube, false);
+	EXPECT_FALSE(cube.has<Hidden>());
+	w.Step();
+	EXPECT_EQ(w.DrawsOf(cube).size(), 1U);
 }
 
 } // namespace
