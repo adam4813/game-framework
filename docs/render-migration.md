@@ -418,7 +418,15 @@ Used by: no game in the build.
 
 Old: `RenderStats::enqueue_ms`, and the `render.enqueue_ms` and `render.enqueue_threads` profiler plots
 New: nothing; extraction's cost shows in its systems' Tracy zones. `RenderStats` is what the Renderer did in the last
-Frame, copied by App after each Render, and stays zero in a world with no Renderer. `queued` counts the batch's draws.
+Frame, copied by App after each Render, and stays zero in a world with no Renderer.
+Used by: no game in the build.
+
+### `RenderStats::queued` → `RenderStats::batched` (#222)
+
+Old: `RenderStats::queued` and `queued_quads`, `queued_cubes`, `queued_spheres`, `queued_capsules`, `queued_meshes`,
+and the `render.queued.*` profiler plots
+New: `RenderStats::batched` and `batched_quads` … `batched_meshes`, and the `render.batched.*` plots. They count the
+unit meshes and model parts the opaque batch drew after culling: a capsule counts three.
 Used by: no game in the build.
 
 ## JSON fields

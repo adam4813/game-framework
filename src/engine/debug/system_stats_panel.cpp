@@ -149,7 +149,7 @@ void DrawRenderStats(DebugUi& ui, const flecs::world& world) {
 		std::format(
 			"FPS {}   batched {}  culled {}   draws {}  inst {}",
 			fps,
-			stats.queued,
+			stats.batched,
 			stats.culled,
 			stats.draw_calls,
 			stats.instances

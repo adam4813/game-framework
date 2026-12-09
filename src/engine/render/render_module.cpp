@@ -443,12 +443,12 @@ RenderModule::RenderModule(const flecs::world& world) {
 				);
 
 				// Per-type counts of what the opaque batch drew.
-				stats.Plot("RenderModule", "render.queued.total", static_cast<int64_t>(rs.queued));
-				stats.Plot("RenderModule", "render.queued.quads", static_cast<int64_t>(rs.queued_quads));
-				stats.Plot("RenderModule", "render.queued.cubes", static_cast<int64_t>(rs.queued_cubes));
-				stats.Plot("RenderModule", "render.queued.spheres", static_cast<int64_t>(rs.queued_spheres));
-				stats.Plot("RenderModule", "render.queued.capsules", static_cast<int64_t>(rs.queued_capsules));
-				stats.Plot("RenderModule", "render.queued.meshes", static_cast<int64_t>(rs.queued_meshes));
+				stats.Plot("RenderModule", "render.batched.total", static_cast<int64_t>(rs.batched));
+				stats.Plot("RenderModule", "render.batched.quads", static_cast<int64_t>(rs.batched_quads));
+				stats.Plot("RenderModule", "render.batched.cubes", static_cast<int64_t>(rs.batched_cubes));
+				stats.Plot("RenderModule", "render.batched.spheres", static_cast<int64_t>(rs.batched_spheres));
+				stats.Plot("RenderModule", "render.batched.capsules", static_cast<int64_t>(rs.batched_capsules));
+				stats.Plot("RenderModule", "render.batched.meshes", static_cast<int64_t>(rs.batched_meshes));
 				stats.Plot("RenderModule", "render.culled", static_cast<int64_t>(rs.culled));
 
 				// CPU timing breakdown of the batch: group, then draw.
