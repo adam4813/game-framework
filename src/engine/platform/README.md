@@ -1,6 +1,7 @@
 # Platform
 
-The one seam between the engine and the outside world: window, input, drawing, assets, audio and save data. Every
+The one seam between the engine and the outside world: window, input, audio and save data. Drawing is the Renderer's
+(`engine/render/README.md`, "The Renderer"); the Platform presents the Canvas it draws into. Every
 Raylib (and ImGui) call lives behind `platform::Platform` (ADR 0001), so game and engine logic use only its interface
 and POD types (`core::Rect`, `core::Rgba`, glm).
 
@@ -11,13 +12,11 @@ reaches it with `world.get<platform::PlatformRef>().ptr`.
 
 | File | Purpose |
 |---|---|
-| `platform.hpp` | The `Platform` interface, `PlatformRef`, and the POD types its calls take (cameras, materials, lights, render commands). |
-| `raylib/raylib_backend.hpp/.cpp` | `RaylibBackend`, the windowed Platform for desktop and the web. |
+| `platform.hpp` | The `Platform` interface, `PlatformRef`, and the POD types its calls take (texture samplers, mouse buttons, frame rate). |
+| `raylib/raylib_backend.hpp/.cpp` | `RaylibBackend`, the windowed Platform for desktop and the web. It owns the Canvas (`raylib_canvas.hpp`), which the RaylibRenderer draws into. |
 | `headless_platform.hpp` | `HeadlessPlatform`, the Platform with no window. |
 | `file_save_store.hpp/.cpp` | `FileSaveStore`, the file-per-slot save store desktop and headless share. |
 | `debug_ui.hpp`, `imgui/` | The debug UI interface and its ImGui implementation (see `engine/debug/README.md`). |
-| `render_batch.hpp/.cpp` | Groups `RenderCommand`s into instanced draws for `SubmitBatch`. |
-| `light_clusters.hpp/.cpp` | Culls the point lights and lists them per view cluster for `SetLighting` (ADR 0009). |
 | `shader_source.hpp/.cpp` | Turns a shader file into the target's GLSL: the prepended `#version`, and `#include`. |
 | `gltf_materials.hpp/.cpp`, `cgltf_prefixed.hpp` | Reads glTF material flags raylib drops; the engine's prefixed cgltf copy, with `ParseGltf` / `LoadGltf` to open a file. |
 | `gltf_geometry.hpp/.cpp` | Reads a glTF file's triangles on the CPU (mesh colliders, mesh Asset bounds); compiles the prefixed cgltf. |
@@ -25,17 +24,10 @@ reaches it with `world.get<platform::PlatformRef>().ptr`.
 
 A new pure virtual on `Platform` must be implemented by both `RaylibBackend` and `HeadlessPlatform`.
 
-## Lines
+## Frame
 
-| Call | Space | Depth | Thickness |
-|---|---|---|---|
-| `DrawLine(a, b, thickness, color)` | screen pixels (2D) | drawn over everything | yes |
-| `DrawLine3D(from, to, color)` | world, between `BeginMode3D` and `EndMode3D` | depth-tested: geometry in front hides it | none: one pixel on every target |
-
-`DrawLine3D` takes no thickness because no target honors one: desktop GL core profiles ignore `glLineWidth` above 1,
-and WebGL implementations cap it at 1. It's unlit and ignores the material and lighting state. Game code usually
-pushes onto the render module's `LineQueue` instead of calling it directly (`engine/render/README.md`, "3D lines"),
-since a game's own `OnStore` system runs after the 3D pass has closed.
+`App::Tick` brackets each Frame: `BeginFrame()` (typed characters, the debug UI's frame), the world's `RunFrame`, the
+Renderer's one `Render` into the Canvas, then `EndFrame()`, which scales the Canvas to the window and presents it.
 
 ## Two Platforms
 
@@ -44,10 +36,9 @@ since a game's own `OnStore` system runs after the 3D pass has closed.
 | Used by | games (`main.cpp` creates it) | servers, tools, tests; an `EngineContext` created with no Platform |
 | `HasWindow()` | `true` | `false` |
 | `AssetDirectory()` | `<exe dir>/assets` (desktop), `/assets` (web) | the directory given at construction (default `.`) |
-| Draws, audio, window calls | real | no-ops |
+| Audio and window calls | real | no-ops |
 | Input | the keyboard and mouse | nothing pressed, mouse at the origin |
-| Loads (`LoadMesh`, `LoadTexture`, `LoadSound`, ...) | handles | `-1` |
-| `MeshBounds()` | the loaded model's bounding sphere | none, so nothing is culled by it |
+| Loads (`LoadSound`, `LoadMusic`) | handles | `-1` |
 | `DeltaTime()` | the measured frame time | a fixed 1/60 s |
 | Saves | files in `<exe dir>/saves` (desktop), `localStorage` (web) | files in the directory given at construction (default `<exe dir>/saves`), or none |
 

@@ -13,7 +13,7 @@
 namespace engine::platform {
 
 // The Platform with no window, GPU, input or audio: a headless server world, a tool, the tests. What "no window"
-// means lives here. HasWindow() is false, every draw, audio and window call is a no-op, every query returns a neutral
+// means lives here. HasWindow() is false, every audio and window call is a no-op, every query returns a neutral
 // value (no keys down, mouse at the origin), and every load returns -1. Asset paths resolve against the directory
 // given at construction, as the desktop Platform resolves them against its own, so a headless world can load
 // colliders, ROMs and level files by asset path. An EngineContext created without a Platform gets one of these.
@@ -56,7 +56,7 @@ public:
 	// No window to pace: the headless loop decides how often to run a Frame.
 	void SetFrameRate(const FrameRate&) override {}
 
-	void BeginFrame(Rgba) override {}
+	void BeginFrame() override {}
 	void EndFrame() override {}
 
 	[[nodiscard]] glm::vec2 MousePosition() const override { return {}; }
@@ -76,58 +76,6 @@ public:
 	[[nodiscard]] std::string TextInput() const override { return {}; }
 
 	DebugUi& GetDebugUi() override { return debugUi_; }
-	void DrawDebugUi() override {}
-
-	void DrawRect(Rect, Rgba) override {}
-	void DrawRectLines(Rect, float, Rgba) override {}
-	void DrawRoundedRect(Rect, float, Rgba) override {}
-	void DrawRoundedRectLines(Rect, float, float, Rgba) override {}
-	void DrawText(std::string_view, float, float, float, Rgba, int) override {}
-	int LoadFont(std::string_view) override { return -1; }
-	void UnloadFont(int) override {}
-	void DrawLine(glm::vec2, glm::vec2, float, Rgba) override {}
-	void DrawCircle(glm::vec2, float, Rgba) override {}
-	void DrawTexturedRect(int, Rect, Rect, Rgba) override {}
-	[[nodiscard]] glm::vec2 TextureSize(int) const override { return {}; }
-	void BeginScissor(Rect) override {}
-	void EndScissor() override {}
-
-	void BeginMode3D(const Camera3DParams&) override {}
-	void EndMode3D() override {}
-	LightingStats SetLighting(const LightParams&, std::span<const PointLightParams>) override { return {}; }
-	void DrawCube(const glm::mat4&, glm::vec3, const DrawMaterial&) override {}
-	void DrawSphere(const glm::mat4&, float, const DrawMaterial&) override {}
-	void DrawQuad(const glm::mat4&, glm::vec2, const DrawMaterial&) override {}
-	void DrawCapsule(const glm::mat4&, float, float, const DrawMaterial&) override {}
-	void DrawMesh(int, const glm::mat4&, const DrawMaterial&) override {}
-	void DrawLine3D(glm::vec3, glm::vec3, Rgba) override {}
-
-	[[nodiscard]] int PrimitiveMesh(PrimitiveShape) const override { return -1; }
-	BatchStats SubmitBatch(std::span<const RenderCommand>) override { return {}; }
-
-	int UploadDynamicMesh(
-		const std::vector<glm::vec3>&,
-		const std::vector<uint32_t>&,
-		const std::vector<glm::vec4>&,
-		const std::vector<glm::vec2>&
-	) override {
-		return -1;
-	}
-	void UnloadDynamicMesh(int) override {}
-	void DrawDynamicMesh(int, const glm::mat4&, const DrawMaterial&) override {}
-	void UpdateDynamicMeshUVs(int, const std::vector<glm::vec2>&) override {}
-	void UpdateDynamicMeshColors(int, const std::vector<glm::vec4>&) override {}
-
-	int LoadMesh(std::string_view) override { return -1; }
-	[[nodiscard]] std::optional<BoundingSphere> MeshBounds(int) const override { return std::nullopt; }
-	int LoadTexture(std::string_view) override { return -1; }
-	int UploadTexture(int, int, const std::vector<uint8_t>&, TextureSampler) override { return -1; }
-	void UpdateTexture(int, const std::vector<uint8_t>&) override {}
-	void UnloadMesh(int) override {}
-	int LoadSkeletalAnimationSet(std::string_view) override { return -1; }
-	void UnloadSkeletalAnimationSet(int) override {}
-	void DrawSkinnedMesh(int, int, const SkeletalPose&, const glm::mat4&, const DrawMaterial&) override {}
-	void UnloadTexture(int) override {}
 
 	int LoadSound(std::string_view) override { return -1; }
 	void UnloadSound(int) override {}

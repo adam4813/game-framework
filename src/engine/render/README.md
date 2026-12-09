@@ -1,9 +1,9 @@
 # Render System
 
 Data-driven 3D rendering for Flecs ECS. An entity is drawn by combining an
-`ecs::WorldTransform` with a shape component and a `RenderWith` relationship pointing to a **material entity**; the
-render systems resolve the world matrix and material, then issue draw calls through the `platform::Platform` interface
-(never Raylib directly).
+`ecs::WorldTransform` with a shape component and a `RenderWith` relationship pointing to a **material entity**. The
+render module draws nothing itself: each Frame its extraction systems fill the `RenderFrame` with plain data, and App
+hands that to the `Renderer` (`renderer.hpp`; `RaylibRenderer` in `raylib/`), the one call that draws (ADR 0010).
 
 ## Relationships and Material Entities
 
@@ -68,10 +68,10 @@ through `GetAlbedo(entity)` / `SetAlbedo(entity, path)`, which resolve the mater
 A camera entity carries an `ecs::Transform` (for position/rotation) and an optional `(LookAt, target_entity)`
 relationship.
 
-- If `LookAt` is set, `Render3DBegin` aims the camera at the target entity's `WorldTransform.position`.
+- If `LookAt` is set, `ExtractView` aims the camera at the target entity's `WorldTransform.position`.
 - If not set, the camera looks forward along its own rotation.
 
-Matrices are computed **on-demand** each frame in `Render3DBegin` from the camera's `WorldTransform` and its `LookAt`
+Matrices are computed **on-demand** each frame in `ExtractView` from the camera's `WorldTransform` and its `LookAt`
 target. There is no `CameraTransformUpdate` observer caching old values — the physics debug renderer always reads fresh
 matrices.
 
@@ -98,7 +98,7 @@ all named entities are built.
 `CameraFollow` plus a `(FollowTarget, target)` relationship make a camera track any entity (no tag query). The
 `CameraFollowUpdate` system (PreStore, after `TransformPropagation`, `GameScene`, `Pausable`) sets the camera's
 `Transform.position` to the target's `WorldTransform.position + offset` and recomposes the camera's `WorldTransform`, so
-`Render3DBegin` sees this frame's target position (no one-frame lag).
+`ExtractView` sees this frame's target position (no one-frame lag).
 
 | Field | Meaning |
 |---|---|
@@ -133,25 +133,22 @@ the web (see "Shaders" below).
   optional in level JSON) lights primitives, models (skinned ones too), instanced batches and translucent draws from its
   `WorldTransform` position, on top of the ambient and directional terms. Any number; see "Many point lights" below.
   Point lights cast no shadows.
-- **Loaded models** — a `mesh` entity queues one `RenderCommand` holding its model handle, and `Render3DFlush` draws
-  all copies of a model that share a texture and material flags in one instanced draw per sub-mesh (plus one for
-  shadows). Tint is per instance, so differently colored copies still batch. Sub-meshes keep their authored texture,
-  color, vertex colors and double-sided flag. Models with `wireframe` draw directly, one call per
-  sub-mesh, before the batch.
-- **Model culling** — a static opaque model outside the camera frustum isn't drawn, and neither is its shadow (the
-  primitives' rule). `Platform::MeshBounds` gives its bounding sphere, computed at load; an entity's own
-  `FrustumCullRadius` replaces it, so a large one keeps an off-screen caster's shadow.
+- **Loaded models** — a `mesh` entity is one `DrawItem` per sub-mesh, and the Renderer draws all copies of a sub-mesh
+  that share a texture and material flags in one instanced draw (plus one for shadows). Tint is per instance, so
+  differently colored copies still batch. Sub-meshes keep their authored texture, color, vertex colors and double-sided
+  flag. Models with `wireframe` draw directly, one call per sub-mesh, before the batch.
+- **Culling** — the Renderer leaves out an item whose bounds (`DrawItem::bounds`, grown by `kCullMargin`) the view
+  can't see, and its shadow with it. A model sub-mesh's bounds are its part's (`assets::MeshParts`), read on the CPU.
+  A skinned item is never culled, since its pose can leave its bind-pose bounds.
 - **Models are Assets** — `"mesh": {"path": ...}` points the entity's `UseMesh` Asset Role at the mesh Asset for that
   file (`assets::LoadMesh`, ADR 0012), which holds the model's local bounds (`MeshBounds`) read on the CPU, so a
   headless world knows them. Every entity naming the path shares the Asset, which is destroyed with its last user, and
-  a prefab's pair is inherited by its instances. Until the Renderer exists, `SyncMeshCache` (PreStore) loads each mesh
-  Asset's model through `Platform::LoadMesh` by its path once and unloads it when the Asset is gone (`MeshCache`);
-  `SyncAnimationSetCache` does the same for animation-set Assets, and `SyncFontCache` for font Assets with a file
-  (`Platform::LoadFont`, `FontCache`), which the UI flush draws text with.
-- **Skinned models** — a `mesh` entity that also has a `skeletal_animation_set` (`UseAnimationSet`) is drawn by
-  `RenderSkinnedMeshes`
-  (and skipped by `RenderMeshes`) through `Platform::DrawSkinnedMesh`, at its `AnimationPlayer`'s clip and time (clip 0
-  at time 0 without a player). See `src/engine/animation/README.md`.
+  a prefab's pair is inherited by its instances. The Renderer pulls Assets (ADR 0012): each Frame it diffs
+  `RenderFrame::assets` against its GPU cache (`AssetCache`, `asset_cache.hpp`), so it loads a mesh Asset's model by
+  its path once, and frees it when the Asset leaves the list. Animation sets and font files load the same way.
+- **Skinned models** — a `mesh` entity that also has a `skeletal_animation_set` (`UseAnimationSet`) is drawn skinned,
+  item by item and never in the batch, at its `AnimationPlayer`'s clip and time (the item's `skins` entry; clip 0 at
+  time 0 without a player). See `src/engine/animation/README.md`.
 - **Shadows** — cheap **planar projected shadows** flattened onto `DirectionalLight.shadow_ground_y`. No render targets,
   so it works on desktop and WebGL alike.
 - **Unlit** — `Material.unlit` draws the colour exactly as given, skipping the scene light (flat white art, markers,
@@ -177,22 +174,20 @@ the web (see "Shaders" below).
   its instances, and a renderable reaches its material entity's through `RenderWith`. Only `Albedo` is drawn today.
   `UseShader` points a material at its Surface Shader (ADR 0013), a shader Asset for one file
   (`assets::LoadSurfaceShader(world, path)`; level JSON `"shader": {"path": "shaders/x.wgsl"}`). It is data only for
-  now: the raylib backend draws every material with its built-in lit shaders, picked by the `Material` fields, so a
+  now: the RaylibRenderer draws every material with its built-in lit shaders, picked by the `Material` fields, so a
   level never names an engine GLSL file.
-- **Texture upload** — until the Renderer exists, the `SyncTextureCache` system (PreStore) is the drawing side's GPU
-  copy (`TextureCache`): it uploads an image Asset it hasn't seen with its `ImageData::sampler`, rewrites one whose
-  `ImageData::version` moved (afresh when the size or sampler changed), and frees the GPU texture of an Asset that is
-  gone. A file texture's sampler is mipmapped and bilinear, a runtime image's nearest unless its maker says otherwise.
+- **Texture upload** — the Renderer uploads an image Asset it hasn't seen with its `ImageData::sampler`, rewrites one
+  whose `ImageData::version` moved (afresh when the size or sampler changed), and frees the GPU texture of an Asset that
+  has left `RenderFrame::assets`. A file texture's sampler is mipmapped and bilinear, a runtime image's nearest unless its maker says otherwise.
 - **Runtime textures** — `assets::CreateImage(world, w, h, rgba, sampler)` makes an image Asset with no path, so a lit
   mesh can show a texture the game makes (`e.add<Albedo>(image)`) and keeps changing with `assets::UpdateImage`. The
   game owns it: removing the pair frees nothing, so `destruct()` it yourself. Sandbox example: the
   `RuntimeAlbedoQuad` in `CubeScene` (`games/sandbox/src/game/cube_scene.cpp`).
 - **Runtime meshes** — `assets::CreateMesh(world, {positions, indices, colors, uvs})` makes a mesh Asset with no path;
-  `e.add<UseMesh>(mesh)` draws it (`RenderDynamicMeshes`, or the translucent pass), lit, textured by the material's
+  `e.add<UseMesh>(mesh)` draws it (item by item, or in the translucent pass), lit, textured by the material's
   albedo and tinted by its vertex colors. `assets::UpdateMeshUVs` / `UpdateMeshColors` change it; positions and indices
-  are fixed. Until the Renderer exists, `SyncDynamicMeshCache` (PreStore) uploads it through
-  `Platform::UploadDynamicMesh`, rewrites its colors and UVs when its version moves, and frees it the Frame after the
-  Asset goes (`DynamicMeshCache`). The maker destroys it. Examples: a tilemap's baked grid, `TranslucentScene`'s wall.
+  are fixed. The Renderer uploads it once, rewrites its colors and UVs when its version moves, and frees it once the
+  Asset has left the list. The maker destroys it. Examples: a tilemap's baked grid, `TranslucentScene`'s wall.
 
 ## Many point lights
 
@@ -214,13 +209,14 @@ the default terms, and never more than 1000 m (`EffectiveRange`, `point_light_ra
 }
 ```
 
-**Budgets** (`engine/platform/light_clusters.hpp`) apply to what is in view, not to what is authored: 512 visible lights
+**Budgets** (`engine/render/light_clusters.hpp`) apply to what is in view, not to what is authored: 512 visible lights
 per Frame (`kMaxVisibleLights`) and 64 per cluster (`kMaxLightsPerCluster`). Over either, the most important lights are
-kept, by intensity over squared distance to the camera, with ties broken by entity id so a still view doesn't flicker.
-Each budget logs a warning the first time it is exceeded. A cluster over its budget drops lights its neighbors may keep,
+kept, by intensity over squared distance to the camera, with ties broken by entity id so a still view doesn't flicker
+(`SortLightsByImportance`, a pure function every budget picks from). Each budget logs a warning the first time it is
+exceeded. A cluster over its budget drops lights its neighbors may keep,
 so a seam can show along a tile's edge: use smaller ranges there.
 
-**How it works.** Each Frame `RenderLightingUpload` hands every `PointLight` to `Platform::SetLighting`. The backend calls
+**How it works.** Each Frame `ExtractLights` puts every `PointLight` in `RenderFrame::lights`. The Renderer calls
 `BuildLightClusters`, which culls the lights to the camera and lists them per cluster: 16 x 9 screen tiles by 24 depth
 slices, exponential in depth from 2 m to 250 m, with the first and last slices covering everything nearer and farther.
 The lights, the cluster ranges and the light indices go up as three RGBA32F textures, on texture units 12 to 14 (raylib
@@ -280,10 +276,11 @@ world.get_mut<render::LineQueue>().lines.push_back(
     {.from = a.position, .to = b.position, .color = {40, 220, 255, 255}});
 ```
 
-`Render3DLines` draws the queue inside the 3D pass through `Platform::DrawLine3D`, depth-tested against the scene, so
-geometry in front of a line hides it. It runs before `Render3DFlush` and the lines write depth like opaque geometry,
-so a `Translucent` entity in front of a line blends over it. It then clears the queue: a line shows for one frame, so
-push it every frame you want it seen. With no camera there's no 3D pass and the queue is cleared undrawn. Lines are
+`ExtractLines` (`OnStore`, every scene) moves the queue into `RenderFrame::lines`, which empties it: a line shows for
+one frame, so push it every frame you want it seen. The Renderer draws them inside the first view's 3D pass,
+depth-tested against the scene, so geometry in front of a line hides it. They draw before the batch and write depth like
+opaque geometry, so a `Translucent` entity in front of a line blends over it. With no camera there's no 3D pass and the
+lines go undrawn. Lines are
 one pixel wide and unlit on desktop and WebGL alike; there's no thickness (`engine/platform/README.md`, "Lines"). Sandbox example: `CubeScene` draws a line behind the falling cube and one that
 slopes through the floor (`games/sandbox/src/game/cube_scene.cpp`).
 
@@ -305,11 +302,10 @@ runtime meshes. Use it for placement previews (a translucent copy of a model), g
 }
 ```
 
-A `Translucent` entity skips the opaque passes (the instanced batch, `RenderMeshes`, `RenderSkinnedMeshes`,
-`RenderDynamicMeshes`, `RenderCapsules`). `Render3DTranslucent` draws it after all opaque geometry,
-alpha-blended, with depth test on and depth write off, so it never hides what draws after it. The pass sorts its
-entities back to front by the distance from the camera to each entity's `WorldTransform` position, so overlapping
-translucent objects composite in the right order. `Material.unlit` gives the flat color a preview usually wants; a tint
+A `Translucent` entity's items are flagged `kTranslucent` and skip the opaque passes. The Renderer draws them after all
+opaque geometry, alpha-blended, with depth test on and depth write off, so they never hide what draws after them. It
+sorts them back to front by the distance from the camera to each item's `WorldTransform` position
+(`SplitDrawPasses`), so overlapping translucent objects composite in the right order. `Material.unlit` gives the flat color a preview usually wants; a tint
 and an albedo work as on the opaque path. Removing the tag returns the entity to the opaque passes.
 
 Limits:
@@ -319,7 +315,7 @@ Limits:
   through itself can show its far faces over its near ones; a capsule's body and caps blend over each other at the
   seams.
 - **No instancing.** Each translucent entity is its own draw call, so keep the count small (tens, not thousands).
-- **No frustum cull** except an entity's own `FrustumCullRadius`.
+- **Culled like opaque items**, by their bounds.
 - **Shadows** still draw for a translucent object with `cast_shadow`, as solid as an opaque one's; turn `cast_shadow`
   off for a ghostly preview.
 
@@ -331,15 +327,18 @@ A runtime mesh's vertex alpha is plain opacity in every engine shader.
 
 ## RenderFrame and extraction
 
-Each Frame, the `RenderFrame` singleton (`render_frame.hpp`) holds the whole 3D Frame as plain data (ADR 0010):
-`views`, `draws`, `materials`, `skins`, `lights`, `environment`, `assets` and `settings`. It is reused from Frame to
-Frame, vectors cleared and capacity kept. This is the expand step: the drawing systems below still draw, and nothing
-reads the frame but tests until the Renderer does.
+Each Frame, the `RenderFrame` singleton (`render_frame.hpp`) holds the whole Frame as plain data (ADR 0010): `views`,
+`draws`, `materials`, `skins`, `lights`, `environment`, `assets`, `lines`, `canvas`, `debug_ui` and `settings`. It is
+reused from Frame to Frame, vectors cleared and capacity kept. App hands it to `Renderer::Render` once per Frame, after
+the world has run and before the window presents; the Renderer keeps no pointer into it afterward. A world with no
+Renderer (a server, the tests) still fills it.
 
 - **Who fills it.** `ClearRenderFrame` is the first `OnStore` system and runs in every scene. Then, in `GameScene`s,
   `ExtractView`, `ExtractLights`, `ExtractCubes` / `Spheres` / `Quads` / `Capsules` and `ExtractMeshes` fill it, and
-  `ExtractAssets` lists every live Asset in every scene (menus draw textures and fonts too). None is `Pausable`, so a
-  paused world still shows what a non-Pausable system moves. They run on one thread and append in query order.
+  `ExtractAssets` lists every live Asset and `ExtractLines` moves the `LineQueue` in every scene (menus draw textures and
+  fonts too). The UI module's `UIExtractDrawList` (`OnUIFlush`) moves the 2D list into `canvas`, and the debug UI module
+  (`OnDebugUI`) sets `debug_ui` to the debug UI's finished frame. None is `Pausable`, so a paused world still shows
+  what a non-Pausable system moves. They run on one thread and append in query order.
 - **Never culled.** Every drawable entity is in `draws`, seen or not, so a pass with another view (a shadow) still finds
   an off-screen caster. There is no Camera gate: a world with no Camera still extracts its draws, and `views` is empty.
 - **`DrawItem`** — `{shape, shape_size, mesh, material, transform, bounds, flags, entity, part, extra}`. A cube,
@@ -350,14 +349,34 @@ reads the frame but tests until the Renderer does.
   world-space sphere.
 - **Materials** are resolved once per Frame per material entity (a `RenderWith` target, or a parent's), shared by every
   item drawing with it, and once per entity for an inline `Material`. A material entity's textures and Surface Shader
-  are its Asset Role targets, inherited through `IsA`. A shape with no material source gets the default `Material`;
-  a model with none isn't extracted, nor a skinned one whose animation set has no clips, as the draw systems skip them.
+  are its Asset Role targets, inherited through `IsA`. A shape with no material source draws plain white, lit; a model
+  with none isn't extracted, nor a skinned one whose animation set has no clips.
 - **Views** — the first `Camera` only, as `View {id, view, proj, projection, viewport, target}`: `id` is the camera
-  entity, the projection uses the Canvas aspect, and `target` 0 is the Canvas.
+  entity, the projection uses the Canvas aspect, and `target` 0 is the Canvas. The Renderer draws a view between the
+  fixed clip planes `kClipNear` and `kClipFar` (`DrawProjection`). With no camera, `ExtractView` logs once.
 - **Lights** — every `DirectionalLight` and `PointLight`, unsorted and in authored units (a point light's `range` is
   `EffectiveRange`). `environment` is the `AmbientLight`.
 - **Assets** — `{id, kind, version, data, path}` for every live Asset; `data` points at its CPU data until the next
   extraction.
+- **Settings** — `clear_color`, which the Renderer clears the Canvas to; kept from Frame to Frame.
+
+## The Renderer
+
+`Renderer` (`renderer.hpp`) has one call, `Render(const RenderFrame&)`, and `Stats()`, which App copies into the
+`RenderStats` singleton after each Render (zero in a world with no Renderer). `EngineContext::SetRenderer` installs it
+once the window is open; RunApp resets it before the window closes. The `RaylibRenderer` (`raylib/`) draws, in order:
+
+1. **Assets.** Each kind's `AssetCache` diffs `RenderFrame::assets` against the GPU copies: it uploads what is new,
+   rewrites what is newer, and frees what is gone.
+2. **The 3D pass** of `views[0]`, when there is one: lighting ("first `DirectionalLight` wins", `MainDirectionalLight`,
+   plus the clustered point lights), then the passes `SplitDrawPasses` sorts the items into: direct draws (wireframe
+   model parts, skinned parts, runtime meshes), the lines, the instanced batch (`GroupRenderCommands`), and the
+   translucent items, farthest first.
+3. **The Canvas list** (`canvas`), with a clip stack for ScrollRect regions.
+4. **The debug UI** (`debug_ui`) on top.
+
+The pure CPU half (`render_passes.hpp`, `asset_cache.hpp`, `light_clusters.hpp`, `render_batch.hpp`) is tested without a
+GPU.
 
 ## Structure
 
@@ -365,23 +384,21 @@ reads the frame but tests until the Renderer does.
   `View`, `RenderLight`, `FrameAsset`).
 - **render_extraction.hpp/cpp** — the systems that clear and fill the `RenderFrame`.
 - **render_components.hpp** — plain-data components: shape primitives, `Material`, the texture Asset Roles (`Albedo`,
-  `NormalMap`, `OrmMap`, `EmissiveMap`), the `UseMesh` and `UseShader` Asset Roles, the `TextureCache`, `MeshCache`,
-  `DynamicMeshCache`, `AnimationSetCache` and `FontCache` singletons,
+  `NormalMap`, `OrmMap`, `EmissiveMap`), the `UseMesh` and `UseShader` Asset Roles,
   `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`AmbientLight`, `DirectionalLight`, `PointLight`),
   `Camera`, and the `Translucent` tag.
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
-- **translucent_pass.hpp** — the translucent pass's draw record and its back-to-front sort.
+- **line_queue.hpp** — `Line3D` and the `LineQueue` singleton.
+- **renderer.hpp** — the `Renderer` interface; **raylib/** — the `RaylibRenderer`.
+- **render_passes.hpp/cpp** — the Renderer's pure CPU half: the draw projection, the main directional light, and the
+  split of the Frame's items into passes (culling, the translucent sort).
+- **asset_cache.hpp** — a Renderer's GPU copies of one kind of Asset, diffed against the Frame's list.
+- **light_clusters.hpp/cpp** — the light importance sort and the clustered-light build (ADR 0009).
+- **render_batch.hpp/cpp** — groups the batch's commands into instanced draws.
+- **frustum.hpp/cpp** — the view frustum's cull test.
+- **render_stats.hpp** — `RenderStats`, what the last Render did.
 - **render_module.hpp/cpp** — reflection, scripting registration (`ScriptTraversal` tagging), observers, systems.
 - **render.hpp** — public umbrella header.
-
-## Primitive Rendering Template
-
-`RegisterPrimitiveEnqueuer<TPrim>(world, name, zone, shape, unit_radius, to_model)` registers the system that queues
-shape `TPrim` into the instanced batch: it frustum-culls each entity, reads an inline `Material` and the `Albedo`
-pair once per table (a `RenderWith` material entity per entity), and appends a `RenderCommand` for the
-built-in mesh `shape`. `Render3DFlush` draws the batch. Models, skinned models and runtime meshes have their own systems
-(`RenderMeshes`, `RenderSkinnedMeshes`, `RenderDynamicMeshes`), which find the mesh through the `UseMesh` pair's
-target.
 
 ## Adding a renderable to an entity
 
@@ -413,9 +430,9 @@ The shape component describes the base primitive; the `WorldTransform` matrix is
 
 ### Many entities, each with its own colour (hordes, tile grids, hit flash)
 
-Put a plain `Material` on each entity instead of a `RenderWith` target. The cube, sphere and quad enqueuers read an
-inline `Material` as a table column (the fast path), and the platform still instances every command with the same mesh
-into one draw call, because colour is per instance. A unique material entity per renderable puts every entity in its own
+Put a plain `Material` on each entity instead of a `RenderWith` target. Extraction reads an inline `Material` as a
+table column (the fast path), and the Renderer still instances every item with the same mesh into one draw call,
+because colour is per instance. A unique material entity per renderable puts every entity in its own
 table and falls back to a per-entity relationship lookup. To tint one instance (a hit flash), change its `Material.color`
 in place.
 

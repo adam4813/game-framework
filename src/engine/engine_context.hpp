@@ -9,6 +9,10 @@
 #include "core/module_registry.hpp"
 #include "platform/platform.hpp"
 
+namespace engine::render {
+class Renderer;
+} // namespace engine::render
+
 namespace engine {
 
 // Non-owning handle to the EngineContext, published as a Flecs singleton so world-only code
@@ -33,6 +37,11 @@ public:
 	platform::Platform* GetPlatform() { return platform_.get(); }
 	[[nodiscard]] const platform::Platform* GetPlatform() const { return platform_.get(); }
 
+	// What draws the world's RenderFrame each Frame (App::Tick), or null for a world nothing draws (a server, the
+	// tests). Set after the window exists; reset it (null) before the window closes, since it holds GPU resources.
+	void SetRenderer(std::unique_ptr<render::Renderer> renderer);
+	render::Renderer* GetRenderer() { return renderer_.get(); }
+
 	DeferredTaskQueue& GetDeferredTaskQueue() { return deferredTasks_; }
 	[[nodiscard]] const DeferredTaskQueue& GetDeferredTaskQueue() const { return deferredTasks_; }
 
@@ -43,6 +52,7 @@ public:
 
 private:
 	std::unique_ptr<platform::Platform> platform_;
+	std::unique_ptr<render::Renderer> renderer_;
 	flecs::world world_;
 	DeferredTaskQueue deferredTasks_;
 	core::ModuleRegistry moduleRegistry_;

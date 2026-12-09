@@ -2,18 +2,16 @@
 
 #include <cstdint>
 #include <string>
-#include <unordered_map>
 
 #include <flecs.h>
 #include <glm/glm.hpp>
 
 #include "engine/core/core.hpp"
-#include "engine/platform/platform.hpp"
 
 // Rendering primitives. An entity becomes drawable by combining a spatial::WorldTransform (which
 // supplies world-space position/rotation/scale) with exactly one shape component below and a
-// Material. The render systems read the WorldTransform matrix and hand it to the platform's 3D
-// draw calls, so the shape components only describe the base dimensions of the primitive.
+// Material. Extraction reads the WorldTransform matrix into each DrawItem, so the shape components only describe the
+// base dimensions of the primitive.
 namespace engine::render {
 
 // Axis-aligned box of the given full extents (before the WorldTransform is applied).
@@ -48,7 +46,7 @@ struct UseMesh {};
 // Asset Role (ADR 0012, 0013): `material.add<UseShader>(assets::LoadSurfaceShader(world, path))` gives a material its
 // Surface Shader, a shader Asset whose AssetPath is the surface shader file. Sits on a material entity (or an entity
 // with an inline Material) like the texture roles: exclusive, inherited by prefab instances, and reached through
-// RenderWith. Level JSON: "shader": {"path": "shaders/x.wgsl"}. Data only for now: the raylib backend draws every
+// RenderWith. Level JSON: "shader": {"path": "shaders/x.wgsl"}. Data only for now: the RaylibRenderer draws every
 // material with its built-in shaders, picked by the Material fields, and ignores the surface shader.
 struct UseShader {};
 
@@ -80,73 +78,6 @@ struct NormalMap {};   // tangent-space normal texture
 struct OrmMap {};      // occlusion (R), roughness (G) and metalness (B) texture
 struct EmissiveMap {}; // emitted color texture
 
-// Runtime singleton: the drawing side's GPU copy of each image Asset, until the Renderer takes it over. Each Frame,
-// SyncTextureCache uploads an image it hasn't seen, rewrites one whose version moved, and frees the textures of Assets
-// that are gone. The draw systems and the UI flush only read it, to turn an image Asset into a platform texture handle.
-struct TextureCache {
-	struct Entry {
-		int handle{-1};
-		uint32_t version{0};
-		int width{0}; // the size uploaded: a version of another size uploads afresh
-		int height{0};
-		platform::TextureSampler sampler{}; // the sampler uploaded with: another one uploads afresh
-		uint64_t seen{0};                   // the sync pass that last found this Asset alive
-	};
-	std::unordered_map<flecs::entity_t, Entry> entries;
-	uint64_t pass{0};
-
-	// The platform texture uploaded for image Asset `texture`, or -1 when it has none (no Asset, not synced yet, or a
-	// file that failed to load).
-	[[nodiscard]] int HandleOf(const flecs::entity_t texture) const {
-		const auto it = entries.find(texture);
-		return it == entries.end() ? -1 : it->second.handle;
-	}
-};
-
-// Runtime singleton: the drawing side's GPU copy of each runtime mesh Asset (assets::MeshData), until the Renderer
-// takes it over. Each Frame, SyncDynamicMeshCache uploads a mesh it hasn't seen, rewrites the colors and UVs of one
-// whose version moved, and frees the GPU meshes of Assets that are gone. The draw systems only read it.
-struct DynamicMeshCache {
-	struct Entry {
-		int handle{-1}; // -1 when the platform refused the mesh (empty, or too many vertices)
-		uint32_t version{0};
-		uint64_t seen{0}; // the sync pass that last found this Asset alive
-	};
-	std::unordered_map<flecs::entity_t, Entry> entries;
-	uint64_t pass{0};
-
-	// The platform dynamic-mesh handle uploaded for `mesh`, or -1 when it has none (not a runtime mesh, not synced
-	// yet, or refused).
-	[[nodiscard]] int HandleOf(const flecs::entity_t mesh) const {
-		const auto it = entries.find(mesh);
-		return it == entries.end() ? -1 : it->second.handle;
-	}
-};
-
-// Runtime singletons: the drawing side's copy of each mesh and animation-set Asset, until the Renderer takes them
-// over. Each Frame, SyncMeshCache / SyncAnimationSetCache load an Asset they haven't seen through the platform, by its
-// AssetPath, and free what belongs to Assets that are gone. The draw systems only read them, to turn a UseMesh /
-// UseAnimationSet target into a platform handle.
-struct LoadedAssetCache {
-	struct Entry {
-		int handle{-1};   // -1 when the platform failed to load it
-		uint64_t seen{0}; // the sync pass that last found this Asset alive
-	};
-	std::unordered_map<flecs::entity_t, Entry> entries;
-	uint64_t pass{0};
-
-	// The platform handle loaded for `asset`, or -1 when it has none (no Asset, not synced yet, or a failed load).
-	[[nodiscard]] int HandleOf(const flecs::entity_t asset) const {
-		const auto it = entries.find(asset);
-		return it == entries.end() ? -1 : it->second.handle;
-	}
-};
-struct MeshCache : LoadedAssetCache {};
-struct AnimationSetCache : LoadedAssetCache {};
-// The platform font SyncFontCache loaded for each font Asset with a file (Platform::LoadFont), read by the UI flush. The
-// engine's own font has no file, so it has no handle and draws in the platform's built-in font until the Renderer.
-struct FontCache : LoadedAssetCache {};
-
 // Ambient light singleton: a uniform base illumination applied to every lit surface so shadowed
 // faces never go fully black. Set one on the world.
 struct AmbientLight {
@@ -172,7 +103,7 @@ struct DirectionalLight {
 // directional terms. Attenuation is 1 / (constant + linear*d + quadratic*d^2); the defaults fade out over about
 // 50 m. `range` is where the light ends: it falls off smoothly to zero there, and nothing farther is lit or pays for
 // the light. 0 derives it from the other terms (EffectiveRange). A scene can hold any number; the frame's budgets are
-// platform::kMaxVisibleLights and kMaxLightsPerCluster. No shadows.
+// kMaxVisibleLights and kMaxLightsPerCluster (light_clusters.hpp). No shadows.
 struct PointLight {
 	core::Rgba color{.r = 255, .g = 255, .b = 255, .a = 255};
 	float intensity{1.0F};
@@ -180,13 +111,6 @@ struct PointLight {
 	float linear{0.09F};
 	float quadratic{0.032F};
 	float range{0.0F};
-};
-
-// Singleton: which light budgets have been logged as exceeded, so RenderLightingUpload logs each once instead of every
-// frame. A budget is armed again when the scene holds too few lights to exceed it.
-struct PointLightOverflowLog {
-	bool warned_visible{false};
-	bool warned_cluster{false};
 };
 
 // Relationship: links a renderable entity to a dedicated material entity that carries Material,
@@ -198,19 +122,10 @@ struct PointLightOverflowLog {
 //       .add<Albedo>(assets::LoadTexture(world, "textures/foo.png"));
 //   object.add<RenderWith>(mat);
 //
-// Render systems accept both this relationship pattern and the legacy inline-component pattern
+// Extraction accepts both this relationship pattern and the legacy inline-component pattern
 // (Material + optional Albedo directly on the renderable entity), so
 // particles and other entities that mutate their material per-frame can continue to use either.
 struct RenderWith {};
-
-// Sphere frustum cull for positioned entities (e.g. individual upright sprites): the entity isn't drawn when a
-// sphere of this radius around its WorldTransform position is outside the camera frustum.
-// On a static opaque UseMesh model it replaces the bounds the model is culled by otherwise; set it larger than the
-// model to keep an off-screen caster's shadow. Dynamic, skinned and translucent entities without this component are
-// never position-culled (e.g. the tilemap ring-buffer mesh and the streaming world-object layer).
-struct FrustumCullRadius {
-	float radius{2.0F};
-};
 
 // Camera projection mode. Perspective uses a vertical field of view; Orthographic uses a fixed
 // world-space view height (Camera::ortho_size) for a foreshortened, scale-independent look.
@@ -232,7 +147,7 @@ struct Camera {
 };
 
 // Relationship: `camera.add<LookAt>(target)` aims the camera at `target`'s WorldTransform position.
-// Exclusive — a camera looks at exactly one entity. Consumed by Render3DBegin and the debug renderer.
+// Exclusive — a camera looks at exactly one entity. Consumed by ExtractView and ScreenProjector.
 struct LookAt {};
 
 // Relationship: `camera.add<FollowTarget>(target)` names the entity a CameraFollow camera tracks. Exclusive: a

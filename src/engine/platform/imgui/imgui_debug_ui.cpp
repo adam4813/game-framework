@@ -60,6 +60,8 @@ bool ImGuiDebugUi::EndFrame() {
 	return true;
 }
 
+const ImDrawData* ImGuiDebugUi::FinishFrame() { return EndFrame() ? ImGui::GetDrawData() : nullptr; }
+
 // ── Panels ──
 
 bool ImGuiDebugUi::BeginPanel(const std::string_view title) {

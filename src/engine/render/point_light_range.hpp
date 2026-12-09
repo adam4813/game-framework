@@ -3,9 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
-#include "engine/platform/platform.hpp"
-
 #include "render_components.hpp"
+#include "render_frame.hpp"
 
 namespace engine::render {
 
@@ -14,7 +13,7 @@ namespace engine::render {
 constexpr float kDerivedRangeCutoff = 1.0F / 256.0F;
 
 // The longest range a light derives, for one whose terms fade slowly or never: as far as anything is drawn.
-constexpr float kMaxDerivedRange = platform::kClipFar;
+constexpr float kMaxDerivedRange = kClipFar;
 
 // The distance at which `light` ends: its `range` when set, otherwise the one its attenuation terms give. 0 for a light
 // already below the cutoff at its own position.

@@ -7,8 +7,8 @@
 namespace engine::platform {
 
 // Dear ImGui implementation of DebugUi. Owns the ImGui context but knows nothing about the window
-// backend: the backend queues input on ImGui's IO, calls BeginFrame before the world progresses,
-// and EndFrame + renders the draw data during ecs::OnDebugUI.
+// backend: the backend queues input on ImGui's IO and calls BeginFrame before the world progresses; FinishFrame hands
+// the draw data to the RenderFrame during ecs::OnDebugUI, and the Renderer draws it.
 class ImGuiDebugUi final : public DebugUi {
 public:
 	ImGuiDebugUi();
@@ -25,6 +25,7 @@ public:
 	bool EndFrame();
 
 	// ── DebugUi ──
+	const ImDrawData* FinishFrame() override;
 	[[nodiscard]] bool IsVisible() const override { return visible_; }
 	void SetVisible(bool visible) override { visible_ = visible; }
 	// Valid after BeginFrame; always false while hidden.

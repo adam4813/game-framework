@@ -8,7 +8,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
-namespace engine::platform {
+namespace engine::render {
 
 namespace {
 
@@ -20,6 +20,10 @@ struct Candidate {
 	uint64_t id;
 	uint32_t index; // into the caller's lights
 };
+
+bool GivesLight(const RenderLight& light) {
+	return light.kind == LightKind::Point && light.intensity != 0.0f && light.range > 0.0f;
+}
 
 // An inclusive run of tiles or slices.
 struct CellRange {
@@ -178,14 +182,13 @@ void AssignLight(
 
 } // namespace
 
-ClusterView MakeClusterView(const Camera3DParams& camera, const float aspect) {
-	const bool orthographic = camera.projection == CameraProjection::Orthographic;
-	const float half_height = orthographic ? camera.ortho_size * 0.5f : std::tan(glm::radians(camera.fov_y) * 0.5f);
+ClusterView MakeClusterView(const View& view) {
+	// Both projections put 1 / half the view's extent (at depth 1, or at every depth) on their diagonal.
 	return {
-		.view = glm::lookAt(camera.position, camera.target, camera.up),
-		.position = camera.position,
-		.orthographic = orthographic,
-		.half_extent = {half_height * aspect, half_height},
+		.view = view.view,
+		.position = glm::vec3(glm::inverse(view.view)[3]),
+		.orthographic = view.projection == Projection::Orthographic,
+		.half_extent = {1.0f / view.proj[0][0], 1.0f / view.proj[1][1]},
 	};
 }
 
@@ -194,49 +197,60 @@ ClusterSliceMapping SliceMapping() {
 	return {.scale = scale, .bias = -std::log(kFirstSliceDepth) * scale};
 }
 
-void BuildLightClusters(const std::span<const PointLightParams> lights, const ClusterView& view, LightClusters& out) {
+void SortLightsByImportance(
+	const std::span<const RenderLight> lights,
+	const glm::vec3 eye,
+	std::vector<uint32_t>& order
+) {
+	std::vector<Candidate> ranked;
+	ranked.reserve(lights.size());
+	for (std::size_t i = 0; i < lights.size(); ++i) {
+		const RenderLight& light = lights[i];
+		if (!GivesLight(light)) continue;
+		const glm::vec3 offset = light.position - eye;
+		const float distance_squared = std::max(glm::dot(offset, offset), kMinDistanceSquared);
+		const float importance = std::abs(light.intensity) / distance_squared;
+		if (!std::isfinite(importance)) continue; // a NaN position: no place to light, and it would break the sort
+		ranked.push_back({.importance = importance, .id = light.id, .index = static_cast<uint32_t>(i)});
+	}
+	std::ranges::sort(ranked, [](const Candidate& a, const Candidate& b) {
+		if (a.importance != b.importance) return a.importance > b.importance;
+		return a.id < b.id;
+	});
+	order.clear();
+	for (const Candidate& candidate : ranked) {
+		order.push_back(candidate.index);
+	}
+}
+
+void BuildLightClusters(const std::span<const RenderLight> lights, const ClusterView& view, LightClusters& out) {
 	out.lights.clear();
 	out.indices.clear();
 	out.clusters.assign(kClusterCount, ClusterRange{});
 	out.dropped = 0;
 	out.cluster_dropped = 0;
 
-	std::vector<Candidate> visible;
-	for (std::size_t i = 0; i < lights.size(); ++i) {
-		const PointLightParams& light = lights[i];
-		if (light.intensity == 0.0f || !(light.range > 0.0f)) continue;
+	SortLightsByImportance(lights, view.position, out.order);
+	// In importance order, so the budget keeps the most important lights in view and a full cluster has already taken
+	// its most important ones.
+	int visible = 0;
+	bool slots_ready = false;
+	for (const uint32_t index : out.order) {
+		const RenderLight& light = lights[index];
 		const auto center = glm::vec3(view.view * glm::vec4(light.position, 1.0f));
-		if (!BoundsOf(center, light.range, view)) continue;
-		const glm::vec3 offset = light.position - view.position;
-		const float distance_squared = std::max(glm::dot(offset, offset), kMinDistanceSquared);
-		visible.push_back({
-			.importance = std::abs(light.intensity) / distance_squared,
-			.id = light.id,
-			.index = static_cast<uint32_t>(i),
-		});
-	}
-
-	std::ranges::sort(visible, [](const Candidate& a, const Candidate& b) {
-		if (a.importance != b.importance) return a.importance > b.importance;
-		return a.id < b.id;
-	});
-	if (visible.size() > static_cast<std::size_t>(kMaxVisibleLights)) {
-		out.dropped = static_cast<int>(visible.size()) - kMaxVisibleLights;
-		visible.resize(kMaxVisibleLights);
-	}
-	if (visible.empty()) return;
-
-	out.slots.resize(static_cast<std::size_t>(kClusterCount) * kMaxLightsPerCluster);
-	// In importance order, so a full cluster has already taken its most important lights.
-	for (const Candidate& candidate : visible) {
-		const PointLightParams& light = lights[candidate.index];
-		const auto center = glm::vec3(view.view * glm::vec4(light.position, 1.0f));
-		const auto index = static_cast<uint16_t>(out.lights.size());
-		out.lights.push_back(light);
-		if (const auto bounds = BoundsOf(center, light.range, view)) {
-			AssignLight(index, center, light.range, *bounds, view, out);
+		const auto bounds = BoundsOf(center, light.range, view);
+		if (!bounds) continue;
+		if (++visible > kMaxVisibleLights) continue;
+		if (!slots_ready) {
+			out.slots.resize(static_cast<std::size_t>(kClusterCount) * kMaxLightsPerCluster);
+			slots_ready = true;
 		}
+		const auto kept = static_cast<uint16_t>(out.lights.size());
+		out.lights.push_back(light);
+		AssignLight(kept, center, light.range, *bounds, view, out);
 	}
+	out.dropped = std::max(visible - kMaxVisibleLights, 0);
+	if (out.lights.empty()) return;
 
 	for (std::size_t cluster = 0; cluster < out.clusters.size(); ++cluster) {
 		ClusterRange& range = out.clusters[cluster];
@@ -246,4 +260,4 @@ void BuildLightClusters(const std::span<const PointLightParams> lights, const Cl
 	}
 }
 
-} // namespace engine::platform
+} // namespace engine::render

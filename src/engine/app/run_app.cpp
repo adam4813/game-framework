@@ -12,6 +12,7 @@
 #include "engine/platform/platform.hpp"
 #include "engine/platform/raylib/raylib_backend.hpp"
 #include "engine/profiling/profiling_trace.hpp"
+#include "engine/render/raylib/raylib_renderer.hpp"
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
@@ -66,6 +67,7 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 	// Static so the WASM main loop, which never returns here, still sees live objects.
 	static std::unique_ptr<EngineContext> context;
 	context = std::make_unique<EngineContext>(std::move(platform));
+	context->SetRenderer(std::make_unique<render::RaylibRenderer>()); // after Init: it needs the window's GL context
 	auto& world = *context->GetWorld();
 
 #if !defined(__EMSCRIPTEN__)
@@ -96,6 +98,7 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 		app->PostTick();
 		profiling::MarkFrame();
 	}
+	context->SetRenderer(nullptr); // its GPU resources go before the window does
 	context->GetPlatform()->Shutdown();
 	// Destroy in reverse order here, not at static teardown after the window is gone.
 	app.reset();

@@ -6,6 +6,7 @@
 
 #include "engine/ecs/ecs_types.hpp"
 #include "engine/platform/platform.hpp"
+#include "engine/render/render.hpp"
 #include "system_stats_panel.hpp"
 
 namespace engine::debug {
@@ -13,9 +14,11 @@ namespace engine::debug {
 DebugUiModule::DebugUiModule(const flecs::world& world) {
 	world.component<ecs::OnDebugUI>().add(flecs::Phase).add(flecs::DependsOn, world.component<ecs::OnUIFlush>());
 
-	// Single-threaded (the default): ImGui and the GL calls must stay on the main thread.
-	world.system("DebugUiDraw").kind<ecs::OnDebugUI>().run([](const flecs::iter& it) {
-		it.world().get<platform::PlatformRef>().ptr->DrawDebugUi();
+	// Ends the debug UI's frame and attaches what it draws to the RenderFrame, for the Renderer to draw on top of
+	// everything. Single-threaded (the default): ImGui's context is global and lives on the main thread.
+	world.system("DebugUiFinish").kind<ecs::OnDebugUI>().run([](const flecs::iter& it) {
+		it.world().get_mut<render::RenderFrame>().debug_ui =
+			it.world().get<platform::PlatformRef>().ptr->GetDebugUi().FinishFrame();
 	});
 
 	world.system("EngineDebugPanel").kind(flecs::OnUpdate).run([](const flecs::iter& it) {

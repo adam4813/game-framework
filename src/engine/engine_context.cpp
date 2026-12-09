@@ -108,4 +108,6 @@ EngineContext::EngineContext(std::unique_ptr<platform::Platform> platform) :
 
 EngineContext::~EngineContext() = default;
 
+void EngineContext::SetRenderer(std::unique_ptr<render::Renderer> renderer) { renderer_ = std::move(renderer); }
+
 } // namespace engine

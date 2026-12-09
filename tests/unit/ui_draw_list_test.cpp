@@ -12,7 +12,7 @@
 #include "engine_world.hpp"
 
 // The one 2D list: everything a Frame draws in 2D (a scene's overlay, the UI, debug overlays) is pushed onto the
-// UIDrawList and reaches the platform through its one flush, in layer order.
+// UIDrawList and reaches the Renderer as RenderFrame::canvas, in layer order.
 namespace {
 
 using engine::core::Rect;
@@ -24,23 +24,25 @@ using engine::spatial::Transform;
 
 constexpr Rgba kWhite{.r = 255, .g = 255, .b = 255, .a = 255};
 
-// A headless platform that records each 2D draw as a short line: "text:<text>", "line", "circle", "rect".
-class RecordingPlatform final : public engine::platform::HeadlessPlatform {
-public:
+// Each 2D command of the Frame's Canvas as a short line: "text:<text>", "line", "circle", "rect".
+std::vector<std::string> CanvasOf(const flecs::world& world) {
 	std::vector<std::string> draws;
-
-	void DrawText(const std::string_view text, float, float, float, Rgba, int) override {
-		draws.push_back("text:" + std::string{text});
+	for (const engine::ui::UIDrawCommand& cmd : world.get<engine::render::RenderFrame>().canvas) {
+		switch (cmd.kind) {
+		case engine::ui::UIDrawKind::Text: draws.push_back("text:" + cmd.text); break;
+		case engine::ui::UIDrawKind::Line: draws.emplace_back("line"); break;
+		case engine::ui::UIDrawKind::Circle: draws.emplace_back("circle"); break;
+		case engine::ui::UIDrawKind::Rect: draws.emplace_back("rect"); break;
+		default: break;
+		}
 	}
-	void DrawLine(glm::vec2, glm::vec2, float, Rgba) override { draws.emplace_back("line"); }
-	void DrawCircle(glm::vec2, float, Rgba) override { draws.emplace_back("circle"); }
-	void DrawRect(Rect, Rgba) override { draws.emplace_back("rect"); }
+	return draws;
+}
 
-	// Where `draw` was first recorded; draws.size() when never.
-	[[nodiscard]] size_t IndexOf(const std::string_view draw) const {
-		return static_cast<size_t>(std::ranges::find(draws, draw) - draws.begin());
-	}
-};
+// Where `draw` first is in `draws`; draws.size() when never.
+size_t IndexOf(const std::vector<std::string>& draws, const std::string_view draw) {
+	return static_cast<size_t>(std::ranges::find(draws, draw) - draws.begin());
+}
 
 struct OverlaySceneTag {};
 
@@ -52,16 +54,12 @@ public:
 	}
 };
 
-// The full engine on a recording platform, with the pathfinding module, a camera at the origin looking down -Z, the
+// The full engine, with the pathfinding module, a camera at the origin looking down -Z, the
 // path debug draw switched on, and OverlayScene active.
 struct ListWorld {
-	RecordingPlatform* platform{nullptr};
-	std::unique_ptr<engine::EngineContext> ctx;
+	std::unique_ptr<engine::EngineContext> ctx = std::make_unique<engine::EngineContext>();
 
 	ListWorld() {
-		auto recording = std::make_unique<RecordingPlatform>();
-		platform = recording.get();
-		ctx = std::make_unique<engine::EngineContext>(std::move(recording));
 		ctx->GetModuleRegistry().Import(World(), {"pathfinding"});
 		engine::scene::RegisterScene<OverlaySceneTag>(World(), std::make_shared<OverlayScene>());
 		engine::scene::ActivateScene<OverlaySceneTag>(World());
@@ -79,7 +77,7 @@ struct ListWorld {
 
 // The old order, from when each drew straight to the platform: the scene overlay under every UI element (even one on
 // a high layer), and the path debug overlay over all of it.
-TEST(UiDrawList, SceneOverlayUiAndDebugOverlayReachThePlatformInLayerOrder) {
+TEST(UiDrawList, SceneOverlayUiAndDebugOverlayReachTheFrameInLayerOrder) {
 	const ListWorld w;
 	w.World()
 		.entity("Label")
@@ -94,26 +92,37 @@ TEST(UiDrawList, SceneOverlayUiAndDebugOverlayReachThePlatformInLayerOrder) {
 
 	w.Step();
 
-	const size_t overlay = w.platform->IndexOf("text:overlay");
-	const size_t label = w.platform->IndexOf("text:label");
-	const size_t line = w.platform->IndexOf("line");
-	ASSERT_LT(overlay, w.platform->draws.size());
-	ASSERT_LT(label, w.platform->draws.size());
-	ASSERT_LT(line, w.platform->draws.size());
+	const std::vector<std::string> draws = CanvasOf(w.World());
+	const size_t overlay = IndexOf(draws, "text:overlay");
+	const size_t label = IndexOf(draws, "text:label");
+	const size_t line = IndexOf(draws, "line");
+	ASSERT_LT(overlay, draws.size());
+	ASSERT_LT(label, draws.size());
+	ASSERT_LT(line, draws.size());
 	EXPECT_LT(overlay, label);
 	EXPECT_LT(label, line);
 }
 
-// The flush empties the list, so nothing pushed this Frame is drawn again the next.
+// Extraction empties the list, so nothing pushed this Frame is drawn again the next, and a world with no Renderer
+// doesn't grow it.
 TEST(UiDrawList, TheListIsEmptyAfterAFrame) {
 	const ListWorld w;
 	w.Step();
-	w.platform->draws.clear();
-
 	w.Step();
 
-	EXPECT_EQ(std::ranges::count(w.platform->draws, "text:overlay"), 1);
+	EXPECT_EQ(std::ranges::count(CanvasOf(w.World()), "text:overlay"), 1);
 	EXPECT_TRUE(w.World().get<engine::ui::UIDrawList>().commands.empty());
+}
+
+// A Text command with no font of its own names the world's default font, so the Renderer needs no world to find it.
+TEST(UiDrawList, TextWithNoFontNamesTheDefaultFont) {
+	const ListWorld w;
+	w.Step();
+
+	const auto& canvas = w.World().get<engine::render::RenderFrame>().canvas;
+	const auto overlay = std::ranges::find(canvas, std::string{"overlay"}, &engine::ui::UIDrawCommand::text);
+	ASSERT_NE(overlay, canvas.end());
+	EXPECT_EQ(overlay->font, engine::font::DefaultFontOf(w.World()).id());
 }
 
 // An overlay that pushes without choosing a layer lands on layer 0, whatever z_index the UI build ended on.

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <unordered_map>
+#include <utility>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -10,11 +11,13 @@
 #include "camera_projection.hpp"
 #include "engine/animation/animation.hpp"
 #include "engine/assets/assets.hpp"
+#include "engine/ecs/ecs.hpp"
 #include "engine/font/font.hpp"
 #include "engine/platform/platform.hpp"
 #include "engine/profiling/profiling.hpp"
 #include "engine/scene/scene.hpp"
 #include "engine/spatial/spatial.hpp"
+#include "line_queue.hpp"
 #include "point_light_range.hpp"
 #include "render_components.hpp"
 #include "render_frame.hpp"
@@ -57,6 +60,9 @@ RenderMaterial MaterialOf(const flecs::entity source, const Material& fields) {
 	};
 }
 
+// What an item with no material source draws with: plain white, lit, as such a shape has always drawn.
+const RenderMaterial kNoMaterial{.fields = {.color = {.r = 255, .g = 255, .b = 255, .a = 255}}};
+
 uint32_t PushMaterial(RenderFrame& frame, const RenderMaterial& material) {
 	frame.materials.push_back(material);
 	return static_cast<uint32_t>(frame.materials.size() - 1);
@@ -86,7 +92,7 @@ struct TableMaterial {
 		shared_flags = MaterialFlags(resolved);
 		const auto [entry, added] = cache.indices.try_emplace(source.is_valid() ? source.id() : 0);
 		if (added) {
-			entry->second = PushMaterial(frame, fields != nullptr ? MaterialOf(source, resolved) : RenderMaterial{});
+			entry->second = PushMaterial(frame, fields != nullptr ? MaterialOf(source, resolved) : kNoMaterial);
 		}
 		shared = entry->second;
 	}
@@ -227,7 +233,14 @@ void RegisterMeshExtraction(const flecs::world& world) {
 		.add<scene::GameScene>();
 }
 
+// Singleton: whether a gameplay scene with no Camera has been logged, so it is logged once until a Camera returns.
+struct MissingCameraLog {
+	bool warned{false};
+};
+
 void RegisterViewExtraction(const flecs::world& world) {
+	world.component<MissingCameraLog>();
+	world.set<MissingCameraLog>({});
 	// Cached, so finding the first camera each Frame doesn't evaluate the query afresh; the LookAt target is read from
 	// the camera found.
 	const auto camera_query = world.query_builder<const spatial::WorldTransform, const Camera>().cached().build();
@@ -236,7 +249,15 @@ void RegisterViewExtraction(const flecs::world& world) {
 		.run([camera_query](const flecs::iter& it) {
 			profiling::Zone _zone{"RenderExtract::View"};
 			const flecs::entity camera = camera_query.first();
-			if (!camera) return;
+			auto& log = it.world().get_mut<MissingCameraLog>();
+			if (!camera) {
+				if (!log.warned) {
+					log.warned = true;
+					ecs::Log(it.world()).warn("[ExtractView] No camera found; the Frame has no 3D view");
+				}
+				return;
+			}
+			log.warned = false;
 			const auto& eye = camera.get<const spatial::WorldTransform>();
 			const auto& cam = camera.get<const Camera>();
 			const glm::vec3 aim = CameraAim(camera, eye);
@@ -354,6 +375,14 @@ void RegisterRenderExtraction(const flecs::world& world) {
 	world.system("ClearRenderFrame").kind(flecs::OnStore).run([](const flecs::iter& it) {
 		it.world().get_mut<RenderFrame>().Clear();
 		it.world().get_mut<MaterialIndexCache>().indices.clear();
+	});
+
+	// Every scene, so lines pushed where no view opens (a menu) don't pile up: the queue is empty after the move, with or
+	// without a Renderer. Swapping keeps both vectors' capacity from Frame to Frame.
+	world.system("ExtractLines").kind(flecs::OnStore).run([](const flecs::iter& it) {
+		auto& queue = it.world().get_mut<LineQueue>().lines;
+		std::swap(it.world().get_mut<RenderFrame>().lines, queue);
+		queue.clear();
 	});
 
 	RegisterViewExtraction(world);

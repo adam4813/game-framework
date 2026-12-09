@@ -139,8 +139,7 @@ void QueueInput(const std::span<const int> chars) {
 	}
 }
 
-void RenderDrawData() {
-	const ImDrawData* draw_data = ImGui::GetDrawData();
+void RenderDrawData(const ImDrawData* draw_data) {
 	if (!draw_data) {
 		return;
 	}

@@ -7,6 +7,8 @@
 
 #include "engine/core/core.hpp"
 
+struct ImDrawData; // Dear ImGui's draw lists for one frame; the Renderer draws them (RenderFrame::debug_ui)
+
 namespace engine::platform {
 
 // Immediate-mode debug UI (tuning panels, debug buttons, editors). Game code draws through this
@@ -15,7 +17,8 @@ namespace engine::platform {
 // Frame model: the platform opens the debug UI frame in BeginFrame (before any phase), so panel
 // systems may call widgets from any phase up to and including OnUpdate — run panels whose buttons
 // change game state in OnUpdate so the change lands this frame. The engine renders the result in
-// the ecs::OnDebugUI phase, on top of the scene and the 2D UI.
+// the ecs::OnDebugUI phase: FinishFrame hands what the widgets draw to the RenderFrame, and the Renderer draws it on
+// top of the scene and the 2D UI.
 //
 // Main thread only: ImGui's context is global and not thread-safe, so never mark a panel system
 // .multi_threaded() (Flecs runs ordinary systems on the main thread even with set_threads > 1).
@@ -36,6 +39,11 @@ public:
 	// ── Visibility (toggled by input::kDebugUiToggleKey, which the game never sees) ──
 	[[nodiscard]] virtual bool IsVisible() const { return false; }
 	virtual void SetVisible(bool) {}
+
+	// ── Frame ──
+	// Ends this frame's widgets and returns what they draw, valid until the next frame opens. Null while hidden,
+	// compiled out, or when the frame was already finished. The engine calls it once per frame, in ecs::OnDebugUI.
+	virtual const ImDrawData* FinishFrame() { return nullptr; }
 
 	// ── Input capture ──
 	// True while the debug UI wants this frame's mouse (pointer over / dragging from a panel) or

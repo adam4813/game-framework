@@ -66,8 +66,8 @@ void InstallDebugRenderer(const flecs::world& world, JoltBackend& physics) {
 
 	// === SYSTEM: Queue the physics debug lines ===
 	// Body wireframes and recorded raycasts go onto the LineQueue as depth-tested lines. PreStore: once per Frame and
-	// single-threaded, before Render3DLines draws the queue in OnStore. Not scoped to GameScene: it must also drain
-	// the rays a menu scene casts while debug drawing is on.
+	// single-threaded, before ExtractLines moves the queue into the RenderFrame in OnStore. Not scoped to GameScene: it
+	// must also drain the rays a menu scene casts while debug drawing is on.
 	std::ignore = world.system<const JoltBackend>("PhysicsDebugRender")
 					  .kind(flecs::PreStore)
 					  .term_at<JoltBackend>()

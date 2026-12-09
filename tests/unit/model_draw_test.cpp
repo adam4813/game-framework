@@ -1,171 +1,87 @@
-// The drawing side of mesh and animation-set Assets: until the Renderer exists, the render module loads each Asset
-// through the platform once by path, draws with the handle the UseMesh / UseAnimationSet target maps to and the
-// material's fields, and frees it when the Asset is gone.
+// The drawing side of mesh and animation-set Assets (ADR 0012): the Renderer loads each model file and animation set
+// once, draws every user of it, and frees it when the Asset is gone.
 
-#include <memory>
-#include <span>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "engine/engine.hpp"
-#include "engine_world.hpp"
+#include "gltf_writer.hpp"
+#include "recording_renderer.hpp"
 
 using engine::animation::UseAnimationSet;
-using engine::platform::BatchStats;
-using engine::platform::DrawMaterial;
-using engine::platform::RenderCommand;
-using engine::platform::SkeletalPose;
 using engine::render::Material;
 using engine::render::RenderWith;
 using engine::render::UseMesh;
 
 namespace {
 
-constexpr int kModel = 10;
-constexpr int kClips = 20;
+struct ModelDrawWorld : test_support::RenderedWorld {
+	ModelDrawWorld() { AddCamera(); }
 
-// One skinned draw the platform saw.
-struct SkinnedDraw {
-	int mesh{-1};
-	int set{-1};
-	int clip{-1};
-};
-
-// Hands out one handle per kind, and records every load, unload and draw.
-class ModelPlatform : public engine::platform::HeadlessPlatform {
-public:
-	std::vector<std::string> loadedModels;
-	std::vector<int> unloadedModels;
-	std::vector<std::string> loadedClipSets;
-	std::vector<int> drawnModels;
-	std::vector<float> drawnCutoffs;
-	std::vector<SkinnedDraw> skinned;
-
-	int LoadMesh(const std::string_view path) override {
-		loadedModels.emplace_back(path);
-		return kModel;
-	}
-	void UnloadMesh(const int handle) override { unloadedModels.push_back(handle); }
-	int LoadSkeletalAnimationSet(const std::string_view path) override {
-		loadedClipSets.emplace_back(path);
-		return kClips;
-	}
-	BatchStats SubmitBatch(const std::span<const RenderCommand> commands) override {
-		for (const auto& c : commands) {
-			drawnModels.push_back(c.model);
-			drawnCutoffs.push_back(c.material.alpha_cutoff);
-		}
-		return {};
-	}
-	void DrawMesh(const int handle, const glm::mat4&, const DrawMaterial& m) override {
-		drawnModels.push_back(handle);
-		drawnCutoffs.push_back(m.alpha_cutoff);
-	}
-	void DrawSkinnedMesh(
-		const int mesh,
-		const int set,
-		const SkeletalPose& pose,
-		const glm::mat4&,
-		const DrawMaterial&
-	) override {
-		skinned.push_back({.mesh = mesh, .set = set, .clip = pose.clip});
+	flecs::entity Model(const flecs::entity mesh) const {
+		return World().entity().set<engine::spatial::Transform>({}).set<Material>({}).add<UseMesh>(mesh);
 	}
 };
 
-// A world on the ModelPlatform with a camera at z = 10 looking down -Z. Frame() runs the render systems by hand in
-// their registration order.
-struct ModelDrawWorld {
-	std::unique_ptr<engine::EngineContext> ctx;
-	ModelPlatform* platform{nullptr};
+TEST(ModelDraw, AModelLoadsOnceAndDrawsForEachUser) {
+	ModelDrawWorld w;
+	const auto mesh = engine::assets::LoadMesh(w.World(), test_support::WriteQuadGlb("robot.glb").string());
+	w.Model(mesh);
+	w.Model(mesh);
 
-	ModelDrawWorld() {
-		auto recording = std::make_unique<ModelPlatform>();
-		platform = recording.get();
-		ctx = std::make_unique<engine::EngineContext>(std::move(recording));
-		World()
-			.entity("Camera")
-			.set<engine::spatial::Transform>({.position = {0, 0, 10}})
-			.set<engine::render::Camera>({});
-	}
+	w.Frame(2);
 
-	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
-
-	flecs::entity Model(const std::string& path) const {
-		return World().entity().set<engine::spatial::Transform>({}).set<Material>({}).add<UseMesh>(
-			engine::assets::LoadMesh(World(), path)
-		);
-	}
-
-	void Frame() const {
-		for (const auto* name :
-			 {"SyncMeshCache",
-			  "SyncAnimationSetCache",
-			  "Render3DBegin",
-			  "RenderCubes",
-			  "RenderMeshes",
-			  "RenderSkinnedMeshes",
-			  "Render3DFlush",
-			  "Render3DEnd"}) {
-			test_support::RunSystem(World(), name);
-		}
-	}
-};
-
-TEST(ModelDraw, AModelLoadsOnceByItsPathAndDraws) {
-	const ModelDrawWorld w;
-	w.Model("models/robot.glb");
-	w.Model("models/robot.glb");
-
-	w.Frame();
-	w.Frame();
-
-	EXPECT_EQ(w.platform->loadedModels, std::vector<std::string>{"models/robot.glb"});
-	EXPECT_EQ(w.platform->drawnModels, (std::vector{kModel, kModel, kModel, kModel}));
+	EXPECT_EQ(w.renderer.meshes.uploaded, std::vector{mesh.id()});
+	ASSERT_EQ(w.renderer.batched.size(), 2U);
+	EXPECT_EQ(w.renderer.batched[0].item.mesh, mesh.id());
+	EXPECT_EQ(w.renderer.batched[1].item.mesh, mesh.id());
 }
 
 TEST(ModelDraw, TheModelIsFreedWhenItsLastUserGoes) {
-	const ModelDrawWorld w;
-	const auto e = w.Model("models/robot.glb");
+	ModelDrawWorld w;
+	const auto mesh = engine::assets::LoadMesh(w.World(), test_support::WriteQuadGlb("robot.glb").string());
+	const flecs::entity_t id = mesh.id();
+	const auto e = w.Model(mesh);
 	w.Frame();
 
 	e.destruct();
-	w.Frame();
+	w.Frame(2); // the Asset goes in the Frame after its last user
 
-	EXPECT_EQ(w.platform->unloadedModels, std::vector{kModel});
+	EXPECT_EQ(w.renderer.meshes.unloaded, std::vector{id});
 }
 
 TEST(ModelDraw, AnInstanceOfAModelPrefabDrawsItsModel) {
-	const ModelDrawWorld w;
-	const auto prefab =
-		w.World().prefab().set<Material>({}).add<UseMesh>(engine::assets::LoadMesh(w.World(), "models/robot.glb"));
+	ModelDrawWorld w;
+	const auto mesh = engine::assets::LoadMesh(w.World(), test_support::WriteQuadGlb("robot.glb").string());
+	const auto prefab = w.World().prefab().set<Material>({}).add<UseMesh>(mesh);
 	w.World().entity().is_a(prefab).set<engine::spatial::Transform>({});
 
 	w.Frame();
 
-	EXPECT_EQ(w.platform->drawnModels, std::vector{kModel});
+	ASSERT_EQ(w.renderer.batched.size(), 1U);
+	EXPECT_EQ(w.renderer.batched[0].item.mesh, mesh.id());
 }
 
-TEST(ModelDraw, AModelWithAnAnimationSetDrawsSkinnedAtItsPlayersClip) {
-	const ModelDrawWorld w;
-	w.Model("models/robot.glb")
-		.add<UseAnimationSet>(engine::assets::LoadAnimationSet(w.World(), "models/robot.glb"))
-		.set<engine::animation::AnimationPlayer>({.clip_index = 2});
+TEST(ModelDraw, AModelWithAnAnimationSetDrawsSkinnedAndNeverInTheBatch) {
+	ModelDrawWorld w;
+	const std::string path = test_support::WriteQuadGlb("walker.glb", {{.name = "A"}, {.name = "B"}}).string();
+	const auto set = engine::assets::LoadAnimationSet(w.World(), path);
+	w.Model(engine::assets::LoadMesh(w.World(), path))
+		.add<UseAnimationSet>(set)
+		.set<engine::animation::AnimationPlayer>({.clip = "B", .playing = false});
 
 	w.Frame();
 
-	EXPECT_EQ(w.platform->loadedClipSets, std::vector<std::string>{"models/robot.glb"});
-	ASSERT_EQ(w.platform->skinned.size(), 1U);
-	EXPECT_EQ(w.platform->skinned[0].mesh, kModel);
-	EXPECT_EQ(w.platform->skinned[0].set, kClips);
-	EXPECT_EQ(w.platform->skinned[0].clip, 2);
-	EXPECT_TRUE(w.platform->drawnModels.empty()); // not drawn a second time unskinned
+	EXPECT_EQ(w.renderer.animationSets.uploaded, std::vector{set.id()});
+	ASSERT_EQ(w.renderer.direct.size(), 1U);
+	EXPECT_NE(w.renderer.direct[0].item.extra, engine::render::kNoExtra);
+	EXPECT_TRUE(w.renderer.batched.empty()); // not drawn a second time unskinned
 }
 
 TEST(ModelDraw, AMaterialsAlphaCutoffReachesItsDraw) {
-	const ModelDrawWorld w;
+	ModelDrawWorld w;
 	const auto material = w.World().entity().set<Material>({.alpha_cutoff = 0.5F});
 	w.World().entity().set<engine::spatial::Transform>({}).set<engine::render::CubePrimitive>({}).add<RenderWith>(
 		material
@@ -173,7 +89,8 @@ TEST(ModelDraw, AMaterialsAlphaCutoffReachesItsDraw) {
 
 	w.Frame();
 
-	EXPECT_EQ(w.platform->drawnCutoffs, std::vector{0.5F});
+	ASSERT_EQ(w.renderer.batched.size(), 1U);
+	EXPECT_FLOAT_EQ(w.renderer.batched[0].material.fields.alpha_cutoff, 0.5F);
 }
 
 } // namespace
