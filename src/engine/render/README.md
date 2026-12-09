@@ -329,8 +329,41 @@ Sandbox example: `TranslucentScene` (`games/sandbox/src/game/translucent_scene.c
 A runtime mesh's vertex alpha is plain opacity in every engine shader.
 `TranslucentScene`'s wall is a half-opaque, unlit runtime mesh with an `alpha_cutoff` of 0.5.
 
+## RenderFrame and extraction
+
+Each Frame, the `RenderFrame` singleton (`render_frame.hpp`) holds the whole 3D Frame as plain data (ADR 0010):
+`views`, `draws`, `materials`, `skins`, `lights`, `environment`, `assets` and `settings`. It is reused from Frame to
+Frame, vectors cleared and capacity kept. This is the expand step: the drawing systems below still draw, and nothing
+reads the frame but tests until the Renderer does.
+
+- **Who fills it.** `ClearRenderFrame` is the first `OnStore` system and runs in every scene. Then, in `GameScene`s,
+  `ExtractView`, `ExtractLights`, `ExtractCubes` / `Spheres` / `Quads` / `Capsules` and `ExtractMeshes` fill it, and
+  `ExtractAssets` lists every live Asset in every scene (menus draw textures and fonts too). None is `Pausable`, so a
+  paused world still shows what a non-Pausable system moves. They run on one thread and append in query order.
+- **Never culled.** Every drawable entity is in `draws`, seen or not, so a pass with another view (a shadow) still finds
+  an off-screen caster. There is no Camera gate: a world with no Camera still extracts its draws, and `views` is empty.
+- **`DrawItem`** — `{shape, shape_size, mesh, material, transform, bounds, flags, entity, part, extra}`. A cube,
+  sphere, quad or capsule is one item with its own size in `shape_size`, out of the transform. A `UseMesh` model is one
+  item per part (`assets::MeshParts`, raylib's mesh order), each bounded by its part; a skinned one has `extra` index
+  its `skins` entry (`{animation_set, clip, time}`); a runtime mesh is one item whose version is its `assets` entry's.
+  `Translucent` is a flag, as are the Material's `cast_shadow`, `double_sided`, `unlit` and `wireframe`. `bounds` is a
+  world-space sphere.
+- **Materials** are resolved once per Frame per material entity (a `RenderWith` target, or a parent's), shared by every
+  item drawing with it, and once per entity for an inline `Material`. A material entity's textures and Surface Shader
+  are its Asset Role targets, inherited through `IsA`. A shape with no material source gets the default `Material`;
+  a model with none isn't extracted, nor a skinned one whose animation set has no clips, as the draw systems skip them.
+- **Views** — the first `Camera` only, as `View {id, view, proj, projection, viewport, target}`: `id` is the camera
+  entity, the projection uses the Canvas aspect, and `target` 0 is the Canvas.
+- **Lights** — every `DirectionalLight` and `PointLight`, unsorted and in authored units (a point light's `range` is
+  `EffectiveRange`). `environment` is the `AmbientLight`.
+- **Assets** — `{id, kind, version, data, path}` for every live Asset; `data` points at its CPU data until the next
+  extraction.
+
 ## Structure
 
+- **render_frame.hpp** — the `RenderFrame` singleton and the types it holds (`DrawItem`, `RenderMaterial`, `SkinPose`,
+  `View`, `RenderLight`, `FrameAsset`).
+- **render_extraction.hpp/cpp** — the systems that clear and fill the `RenderFrame`.
 - **render_components.hpp** — plain-data components: shape primitives, `Material`, the texture Asset Roles (`Albedo`,
   `NormalMap`, `OrmMap`, `EmissiveMap`), the `UseMesh` and `UseShader` Asset Roles, the `TextureCache`, `MeshCache`,
   `DynamicMeshCache`, `AnimationSetCache` and `FontCache` singletons,

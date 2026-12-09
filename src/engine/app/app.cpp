@@ -4,6 +4,7 @@
 #include "engine/engine_context.hpp"
 #include "engine/fixed_step/fixed_step.hpp"
 #include "engine/platform/platform.hpp"
+#include "engine/render/render.hpp"
 
 namespace engine {
 
@@ -17,7 +18,7 @@ void App::Tick() const {
 
 	const float dt = platform->DeltaTime();
 
-	platform->BeginFrame(core::colors::Background);
+	platform->BeginFrame(world->get<render::RenderFrame>().settings.clear_color);
 	fixed_step::RunFrame(*world, dt);
 	platform->EndFrame();
 }

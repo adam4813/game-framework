@@ -20,6 +20,17 @@
 
 namespace engine::render {
 
+/// The point camera `camera` (whose WorldTransform is `eye`) aims at: its LookAt target's position, or one unit along
+/// its own forward (-Z) when it has no target or the target has no WorldTransform.
+[[nodiscard]] inline glm::vec3 CameraAim(const flecs::entity camera, const spatial::WorldTransform& eye) {
+	if (const flecs::entity target = camera.target<LookAt>(); target) {
+		if (const auto* target_wt = target.try_get<spatial::WorldTransform>(); target_wt != nullptr) {
+			return target_wt->position;
+		}
+	}
+	return eye.position + glm::vec3(eye.matrix * glm::vec4(0.0F, 0.0F, -1.0F, 0.0F));
+}
+
 /// Where a world-space point lands on screen, as ScreenProjector::ProjectPoint gives it.
 struct ScreenPoint {
 	/// Pixels from the viewport's top-left corner. For a point behind the camera the position is not a projection:
@@ -90,12 +101,7 @@ struct ScreenProjector {
 	[[nodiscard]] static ScreenProjector
 	FromCamera(const flecs::entity cam_e, const float viewport_w, const float viewport_h) {
 		const auto& wt = cam_e.get<const spatial::WorldTransform>();
-		const auto& cam = cam_e.get<const Camera>();
-		glm::vec3 look_target = wt.position + glm::vec3(wt.matrix * glm::vec4(0.0F, 0.0F, -1.0F, 0.0F));
-		if (const auto look = cam_e.target<LookAt>(); look && look.has<spatial::WorldTransform>()) {
-			look_target = look.get<const spatial::WorldTransform>().position;
-		}
-		return Build(cam, wt, look_target, viewport_w, viewport_h);
+		return Build(cam_e.get<const Camera>(), wt, CameraAim(cam_e, wt), viewport_w, viewport_h);
 	}
 
 	glm::mat4 view_proj{1.0F};

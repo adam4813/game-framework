@@ -56,15 +56,18 @@ flecs::entity LoadPathAsset(
 	if (const auto it = registry.entities.find(key); it != registry.entities.end() && world.is_alive(it->second)) {
 		return world.entity(it->second);
 	}
-	const flecs::entity asset =
-		world.entity().child_of(registry.root).set<AssetPath>({std::string{path}}).set<AssetUsers>({});
+	const flecs::entity asset = world.entity()
+									.child_of(registry.root)
+									.set<AssetKind>({type})
+									.set<AssetPath>({std::string{path}})
+									.set<AssetUsers>({});
 	fill(asset);
 	world.get_mut<AssetRegistry>().entities[key] = asset.id();
 	return asset;
 }
 
-flecs::entity NewRuntimeAsset(const flecs::world& world) {
-	const flecs::entity asset = world.entity();
+flecs::entity NewRuntimeAsset(const flecs::world& world, const AssetType type) {
+	const flecs::entity asset = world.entity().set<AssetKind>({type});
 	if (ecs::HasSingleton<AssetRegistry>(world)) {
 		asset.child_of(world.get<AssetRegistry>().root);
 	}
@@ -74,6 +77,15 @@ flecs::entity NewRuntimeAsset(const flecs::world& world) {
 AssetModule::AssetModule(const flecs::world& world) {
 	world.component<AssetRegistry>();
 	world.component<AssetRole>();
+	world.component<AssetType>()
+		.constant("Texture", AssetType::Texture)
+		.constant("Sound", AssetType::Sound)
+		.constant("Mesh", AssetType::Mesh)
+		.constant("Music", AssetType::Music)
+		.constant("Animation", AssetType::Animation)
+		.constant("Shader", AssetType::Shader)
+		.constant("Font", AssetType::Font);
+	world.component<AssetKind>().member<AssetType>("type");
 	world.component<AssetPath>().member<std::string>("path");
 	world.component<AssetUsers>().member<int>("count");
 	world.component<AssetUnused>();
@@ -95,6 +107,8 @@ AssetModule::AssetModule(const flecs::world& world) {
 		.member("sampler", &ImageData::sampler);
 	world.component<MeshData>().member("version", &MeshData::version);
 	world.component<MeshBounds>().member<glm::vec3>("min").member<glm::vec3>("max");
+	ecs::RegisterVector<MeshBounds>(world);
+	world.component<MeshParts>().member<std::vector<MeshBounds>>("parts");
 	world.component<AnimationClip>().member<std::string>("name").member<float>("duration");
 	ecs::RegisterVector<AnimationClip>(world);
 	world.component<AnimationClips>().member<std::vector<AnimationClip>>("clips");
@@ -156,11 +170,17 @@ flecs::entity LoadTexture(const flecs::world& world, const std::string_view path
 
 flecs::entity LoadMesh(const flecs::world& world, const std::string_view path) {
 	return LoadPathAsset(world, AssetType::Mesh, path, [&](const flecs::entity mesh) {
-		const MeshBounds bounds = BoundsOf(platform::LoadGltfGeometry(std::string{path}).positions);
+		const platform::GltfGeometry geometry = platform::LoadGltfGeometry(std::string{path});
+		const MeshBounds bounds = BoundsOf(geometry.positions);
 		if (bounds.Empty()) {
 			ecs::Log(world).warn("[AssetModule] No triangles read from model '{}'", path);
 		}
-		mesh.set<MeshBounds>(bounds);
+		MeshParts parts;
+		for (const platform::GltfPart& part : geometry.parts) {
+			const auto first = geometry.positions.begin() + part.first;
+			parts.parts.push_back(BoundsOf({first, first + part.count}));
+		}
+		mesh.set<MeshBounds>(bounds).set<MeshParts>(std::move(parts));
 	});
 }
 
@@ -196,9 +216,8 @@ flecs::entity CreateImage(
 	std::vector<uint8_t> rgba,
 	const platform::TextureSampler sampler
 ) {
-	return NewRuntimeAsset(world).set<ImageData>(
-		{.width = width, .height = height, .version = 0, .rgba = std::move(rgba), .sampler = sampler}
-	);
+	return NewRuntimeAsset(world, AssetType::Texture)
+		.set<ImageData>({.width = width, .height = height, .version = 0, .rgba = std::move(rgba), .sampler = sampler});
 }
 
 void UpdateImage(const flecs::entity image, std::vector<uint8_t> rgba) {
@@ -219,7 +238,10 @@ flecs::entity CreateMesh(const flecs::world& world, MeshData data) {
 	}
 	const MeshBounds bounds = BoundsOf(data.positions);
 	data.version = 0;
-	return NewRuntimeAsset(world).set<MeshBounds>(bounds).set<MeshData>(std::move(data));
+	return NewRuntimeAsset(world, AssetType::Mesh)
+		.set<MeshBounds>(bounds)
+		.set<MeshParts>({{bounds}})
+		.set<MeshData>(std::move(data));
 }
 
 void UpdateMeshUVs(const flecs::entity mesh, std::vector<glm::vec2> uvs) {

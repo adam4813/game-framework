@@ -31,6 +31,8 @@
 #include "engine/spatial/spatial.hpp"
 #include "point_light_range.hpp"
 #include "render_components.hpp"
+#include "render_extraction.hpp"
+#include "render_helpers.hpp"
 #include "render_queue.hpp"
 #include "translucent_pass.hpp"
 
@@ -959,6 +961,10 @@ RenderModule::RenderModule(const flecs::world& world) {
 		});
 	});
 
+	// The RenderFrame and its extraction, before the drawing systems below so its clear is the first OnStore system.
+	// Expand step (ADR 0010): the drawing systems still draw, the frame is only read by tests until the Renderer.
+	RegisterRenderExtraction(world);
+
 	// Sets the view and projection matrices for subsequent render calls
 	std::ignore =
 		world.system("Render3DBegin")
@@ -996,12 +1002,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 				const auto camera = camera_query.first();
 				const auto eye = camera.get<const spatial::WorldTransform>();
 				const auto cam = camera.get<const Camera>();
-				const flecs::entity target_ent = camera.target<const LookAt>();
-				const auto* target = target_ent ? target_ent.try_get<const spatial::WorldTransform>() : nullptr;
-
-				const glm::vec3 aim = target
-										  ? target->position
-										  : eye.position + glm::vec3(eye.matrix * glm::vec4(0.0F, 0.0F, -1.0F, 0.0F));
+				const glm::vec3 aim = CameraAim(camera, eye);
 				const float width = static_cast<float>(platform_ref.ptr->Width());
 				const float height = static_cast<float>(platform_ref.ptr->Height());
 				const float aspect = height > 0.0F ? width / height : cam.aspect_ratio;

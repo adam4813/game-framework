@@ -28,9 +28,9 @@ public:
 // destroyed when the last pair goes; one no pair ever targets stays until the world ends.
 [[nodiscard]] flecs::entity LoadTexture(const flecs::world& world, std::string_view path);
 
-// The mesh Asset for the model file at `path`, made on first use like LoadTexture: its MeshBounds read from the file
-// on the CPU. The drawing side loads the model itself, by this Asset's AssetPath. A file that fails to load still gets
-// its Asset, with empty bounds, and logs once. An empty path returns an invalid entity.
+// The mesh Asset for the model file at `path`, made on first use like LoadTexture: its MeshBounds and MeshParts read
+// from the file on the CPU. The drawing side loads the model itself, by this Asset's AssetPath. A file that fails to
+// load still gets its Asset, with empty bounds and no parts, and logs once. An empty path returns an invalid entity.
 // `user.add<render::UseMesh>(LoadMesh(world, path))`.
 [[nodiscard]] flecs::entity LoadMesh(const flecs::world& world, std::string_view path);
 
@@ -54,8 +54,9 @@ public:
 [[nodiscard]] flecs::entity LoadMusic(const flecs::world& world, std::string_view path);
 
 // The path Asset of `type` for `path`, for a module that owns an Asset kind (the font module's LoadFont): the live
-// one already made for that path, or a new one under the `assets` root, with AssetPath and AssetUsers, that `fill`
-// gives its CPU data. An empty path, or a world with no AssetModule, makes none. The Load functions above use it.
+// one already made for that path, or a new one under the `assets` root, with AssetKind, AssetPath and AssetUsers,
+// that `fill` gives its CPU data. An empty path, or a world with no AssetModule, makes none. The Load functions above
+// use it.
 [[nodiscard]] flecs::entity LoadPathAsset(
 	const flecs::world& world,
 	AssetType type,
@@ -63,9 +64,9 @@ public:
 	const std::function<void(flecs::entity)>& fill
 );
 
-// A new runtime Asset with no data yet: under the `assets` root when the world has one, with no AssetPath or
-// AssetUsers. Its maker gives it its data and destroys it. CreateImage and CreateMesh use it.
-[[nodiscard]] flecs::entity NewRuntimeAsset(const flecs::world& world);
+// A new runtime Asset of `type` with no data yet: under the `assets` root when the world has one, with its AssetKind but
+// no AssetPath or AssetUsers. Its maker gives it its data and destroys it. CreateImage and CreateMesh use it.
+[[nodiscard]] flecs::entity NewRuntimeAsset(const flecs::world& world, AssetType type);
 
 // A runtime image Asset holding `rgba` (width * height * 4 bytes, RGBA8), read through `sampler`: no path, not
 // shared, and not destroyed when pairs to it go. Its maker destroys it (`image.destruct()`), which removes the pairs.
@@ -81,9 +82,10 @@ public:
 // Replace the pixels of image Asset `image` (same size, RGBA8) and bump its version, so the drawing side uploads them.
 void UpdateImage(flecs::entity image, std::vector<uint8_t> rgba);
 
-// A runtime mesh Asset holding `data` (its version restarts at 0) and the MeshBounds around its positions: no path, not
-// shared, and not destroyed when pairs to it go. Its maker destroys it, which removes the pairs. Draw it with
-// `user.add<render::UseMesh>(mesh)`; change its colors and UVs with UpdateMeshColors / UpdateMeshUVs.
+// A runtime mesh Asset holding `data` (its version restarts at 0), the MeshBounds around its positions and one MeshParts
+// part with the same bounds: no path, not shared, and not destroyed when pairs to it go. Its maker destroys it, which
+// removes the pairs. Draw it with `user.add<render::UseMesh>(mesh)`; change its colors and UVs with UpdateMeshColors /
+// UpdateMeshUVs.
 [[nodiscard]] flecs::entity CreateMesh(const flecs::world& world, MeshData data);
 
 // Replace the per-vertex texture coordinates / colors of mesh Asset `mesh` and bump its version, so the drawing side

@@ -75,4 +75,29 @@ TEST(RenderNoCamera, FramesWithoutACameraLeakNoIteratorAndLogTheMissingCameraOnc
 	EXPECT_EQ(log.Count("No camera found"), 1);
 }
 
+// The same through whole Frames: extraction has no Camera gate, so the cube is still extracted every Frame, and the
+// Frames log at most one line between them.
+TEST(RenderNoCamera, WholeFramesWithoutACameraStillExtractTheDrawsAndLogAtMostOneLine) {
+	auto ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+	auto& world = *ctx->GetWorld();
+	const auto floor = world.entity("Floor")
+						   .set<engine::spatial::Transform>({})
+						   .set<engine::render::CubePrimitive>({})
+						   .set<engine::render::Material>({});
+	int lines = 0;
+	{
+		const CapturedLog log;
+		for (int frame = 0; frame < 30; ++frame) {
+			engine::fixed_step::RunFrame(world, 1.0F / 60.0F);
+			const auto& frame_data = world.get<engine::render::RenderFrame>();
+			ASSERT_EQ(frame_data.draws.size(), 1U) << "frame " << frame;
+			EXPECT_EQ(frame_data.draws[0].entity, floor.id());
+			EXPECT_TRUE(frame_data.views.empty());
+		}
+		lines = log.Count("\n");
+	}
+	EXPECT_LE(lines, 1);
+	ctx.reset(); // a leaked iterator asserts LEAK_DETECTED here in a Debug build
+}
+
 } // namespace

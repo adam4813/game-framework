@@ -12,6 +12,7 @@ namespace {
 
 void AppendPrimitive(const cgltf_primitive& prim, const glm::mat4& world, GltfGeometry& out) {
 	if (prim.type != cgltf_primitive_type_triangles) return;
+	GltfPart& part = out.parts.emplace_back(GltfPart{.first = static_cast<uint32_t>(out.positions.size())});
 
 	const cgltf_accessor* position_accessor = nullptr;
 	for (cgltf_size a = 0; a < prim.attributes_count; ++a) {
@@ -29,6 +30,7 @@ void AppendPrimitive(const cgltf_primitive& prim, const glm::mat4& world, GltfGe
 	for (cgltf_size v = 0; v < position_accessor->count; ++v) {
 		out.positions.emplace_back(world * glm::vec4(raw[v * 3], raw[v * 3 + 1], raw[v * 3 + 2], 1.0F));
 	}
+	part.count = static_cast<uint32_t>(position_accessor->count);
 
 	// Non-indexed primitives list triangles in vertex order.
 	const cgltf_size index_count = prim.indices ? prim.indices->count : position_accessor->count;
