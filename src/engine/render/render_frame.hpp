@@ -44,14 +44,14 @@ struct DrawItem {
 	// The shape's own size, applied before `transform`: a Cube's full extents; a Sphere's radius on every axis; a
 	// Quad's width and depth as (x, 0, z); a Capsule's (radius, height, radius). Zero for a Mesh.
 	glm::vec3 shape_size{0.0F};
-	flecs::entity_t mesh{0};    // the UseMesh target (a mesh Asset, with generation) when shape is Mesh, else 0
-	uint32_t material{0};       // index into RenderFrame::materials
-	glm::mat4 transform{1.0F};  // the entity's WorldTransform matrix; mirroring is read from it
-	DrawBounds bounds{};        // around the shape or the mesh part, in world space
-	uint32_t flags{0};          // draw_flags bits
-	flecs::entity_t entity{0};  // the drawn entity, with generation
-	uint32_t part{0};           // the mesh part (sub-mesh) in raylib's mesh order; 0 for a shape
-	uint32_t extra{kNoExtra};   // index into RenderFrame::skins for a skinned model, else kNoExtra
+	flecs::entity_t mesh{0};   // the UseMesh target (a mesh Asset, with generation) when shape is Mesh, else 0
+	uint32_t material{0};      // index into RenderFrame::materials
+	glm::mat4 transform{1.0F}; // the entity's WorldTransform matrix; mirroring is read from it
+	DrawBounds bounds{};       // around the shape or the mesh part, in world space
+	uint32_t flags{0};         // draw_flags bits
+	flecs::entity_t entity{0}; // the drawn entity, with generation
+	uint32_t part{0};          // the mesh part (sub-mesh) in raylib's mesh order; 0 for a shape
+	uint32_t extra{kNoExtra};  // index into RenderFrame::skins for a skinned model, else kNoExtra
 };
 
 // A material as the Renderer reads it: the Material fields and the Asset ids of its roles (0 for none).
@@ -77,7 +77,7 @@ struct View {
 	glm::mat4 view{1.0F};
 	glm::mat4 proj{1.0F};
 	Projection projection{Projection::Perspective};
-	glm::ivec4 viewport{0}; // x, y, width, height in pixels of the target
+	glm::ivec4 viewport{0};    // x, y, width, height in pixels of the target
 	flecs::entity_t target{0}; // what the view draws into; 0 is the Canvas
 };
 
@@ -92,13 +92,13 @@ struct RenderLight {
 	glm::vec3 direction{0.0F}; // directional lights: the direction the light travels
 	core::Rgba color{};
 	float intensity{1.0F};
-	float range{0.0F};              // point lights
-	glm::vec3 attenuation{0.0F};    // point lights: constant, linear, quadratic
+	float range{0.0F};           // point lights
+	glm::vec3 attenuation{0.0F}; // point lights: constant, linear, quadratic
 	bool casts_shadows{false};
-	float specular_strength{0.0F};  // directional
-	float shininess{0.0F};          // directional
-	float shadow_ground_y{0.0F};    // directional
-	core::Rgba shadow_color{};      // directional
+	float specular_strength{0.0F}; // directional
+	float shininess{0.0F};         // directional
+	float shadow_ground_y{0.0F};   // directional
+	core::Rgba shadow_color{};     // directional
 };
 
 // The light every surface gets: the world's AmbientLight, or its defaults when the world sets none.

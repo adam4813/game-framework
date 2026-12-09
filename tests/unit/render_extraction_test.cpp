@@ -38,10 +38,8 @@ namespace {
 
 // A headless world with a camera at z = 10 looking down -Z.
 struct ExtractionWorld : test_support::EngineWorld {
-	flecs::entity camera = World()
-							   .entity("Camera")
-							   .set<Transform>({.position = {0, 0, 10}})
-							   .set<engine::render::Camera>({});
+	flecs::entity camera =
+		World().entity("Camera").set<Transform>({.position = {0, 0, 10}}).set<engine::render::Camera>({});
 
 	[[nodiscard]] const RenderFrame& Frame() const { return World().get<RenderFrame>(); }
 
@@ -171,10 +169,8 @@ TEST(RenderExtraction, ASkinnedModelHasASkinsEntryWithItsSetClipAndTime) {
 
 TEST(RenderExtraction, ARuntimeMeshDrawsItsAssetWhoseVersionIsInTheAssetList) {
 	ExtractionWorld w;
-	const auto mesh = engine::assets::CreateMesh(
-		w.World(),
-		{.positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}}, .indices = {0, 1, 2}}
-	);
+	const auto mesh =
+		engine::assets::CreateMesh(w.World(), {.positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}}, .indices = {0, 1, 2}});
 	const auto e = w.World().entity().set<Transform>({}).set<Material>({}).add<UseMesh>(mesh);
 	engine::assets::UpdateMeshUVs(mesh, {{0, 0}, {1, 0}, {0, 1}});
 	engine::assets::UpdateMeshUVs(mesh, {{0, 0}, {1, 0}, {1, 1}});
@@ -204,18 +200,14 @@ TEST(RenderExtraction, TranslucentAndMaterialFieldsBecomeFlags) {
 
 	EXPECT_EQ(w.DrawsOf(plain).at(0).flags, draw_flags::kCastsShadow);
 	EXPECT_EQ(w.DrawsOf(glass).at(0).flags, draw_flags::kCastsShadow | draw_flags::kTranslucent);
-	EXPECT_EQ(
-		w.DrawsOf(flat).at(0).flags,
-		draw_flags::kUnlit | draw_flags::kDoubleSided | draw_flags::kWireframe
-	);
+	EXPECT_EQ(w.DrawsOf(flat).at(0).flags, draw_flags::kUnlit | draw_flags::kDoubleSided | draw_flags::kWireframe);
 }
 
 TEST(RenderExtraction, EntitiesRenderingWithOneMaterialEntityShareOneMaterial) {
 	ExtractionWorld w;
 	const auto texture = engine::assets::CreateImage(w.World(), 1, 1, {255, 0, 0, 255});
-	const auto material = w.World().entity().set<Material>({.color = {.r = 9, .g = 8, .b = 7, .a = 255}}).add<Albedo>(
-		texture
-	);
+	const auto material =
+		w.World().entity().set<Material>({.color = {.r = 9, .g = 8, .b = 7, .a = 255}}).add<Albedo>(texture);
 	const auto a = w.World().entity().set<Transform>({}).set<CubePrimitive>({}).add<RenderWith>(material);
 	const auto b = w.World().entity().set<Transform>({}).set<SpherePrimitive>({}).add<RenderWith>(material);
 
@@ -263,9 +255,10 @@ TEST(RenderExtraction, LightsAreCompleteAndUnsortedInAuthoredUnits) {
 	ExtractionWorld w;
 	const auto sun = w.World().entity().set<DirectionalLight>({.direction = {0, -1, 0}, .intensity = 2.0F});
 	const auto near = w.World().entity().set<Transform>({.position = {0, 0, 0}}).set<PointLight>({.intensity = 0.5F});
-	const auto far = w.World().entity().set<Transform>({.position = {5000, 0, 0}}).set<PointLight>(
-		{.intensity = 9.0F, .range = 12.0F}
-	);
+	const auto far = w.World()
+						 .entity()
+						 .set<Transform>({.position = {5000, 0, 0}})
+						 .set<PointLight>({.intensity = 9.0F, .range = 12.0F});
 
 	w.Step();
 

@@ -86,7 +86,8 @@ FontModule::FontModule(const flecs::world& world) {
 
 	// The engine's own font: a runtime Asset, alive for the world's life.
 	FontMetrics metrics = ReadFontMetrics(EngineFontFile()).value_or(FontMetrics{});
-	const flecs::entity engine_font = assets::NewRuntimeAsset(world, assets::AssetType::Font).set<FontMetrics>(std::move(metrics));
+	const flecs::entity engine_font =
+		assets::NewRuntimeAsset(world, assets::AssetType::Font).set<FontMetrics>(std::move(metrics));
 	world.set<EngineFont>({.font = engine_font.id()});
 	DefaultFontHolder(world).add<UseFont>(engine_font);
 

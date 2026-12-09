@@ -56,10 +56,11 @@ flecs::entity LoadPathAsset(
 	if (const auto it = registry.entities.find(key); it != registry.entities.end() && world.is_alive(it->second)) {
 		return world.entity(it->second);
 	}
-	const flecs::entity asset =
-		world.entity().child_of(registry.root).set<AssetKind>({type}).set<AssetPath>({std::string{path}}).set<AssetUsers>(
-			{}
-		);
+	const flecs::entity asset = world.entity()
+									.child_of(registry.root)
+									.set<AssetKind>({type})
+									.set<AssetPath>({std::string{path}})
+									.set<AssetUsers>({});
 	fill(asset);
 	world.get_mut<AssetRegistry>().entities[key] = asset.id();
 	return asset;
@@ -215,9 +216,8 @@ flecs::entity CreateImage(
 	std::vector<uint8_t> rgba,
 	const platform::TextureSampler sampler
 ) {
-	return NewRuntimeAsset(world, AssetType::Texture).set<ImageData>(
-		{.width = width, .height = height, .version = 0, .rgba = std::move(rgba), .sampler = sampler}
-	);
+	return NewRuntimeAsset(world, AssetType::Texture)
+		.set<ImageData>({.width = width, .height = height, .version = 0, .rgba = std::move(rgba), .sampler = sampler});
 }
 
 void UpdateImage(const flecs::entity image, std::vector<uint8_t> rgba) {

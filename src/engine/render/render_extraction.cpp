@@ -358,9 +358,14 @@ void RegisterRenderExtraction(const flecs::world& world) {
 	RegisterShapeExtraction<QuadPrimitive>(world, "ExtractQuads", DrawShape::Quad, [](const QuadPrimitive& q) {
 		return ShapeExtent{.size = {q.size.x, 0.0F, q.size.y}, .radius = glm::length(q.size) * 0.5F};
 	});
-	RegisterShapeExtraction<CapsulePrimitive>(world, "ExtractCapsules", DrawShape::Capsule, [](const CapsulePrimitive& c) {
-		return ShapeExtent{.size = {c.radius, c.height, c.radius}, .radius = c.height * 0.5F + c.radius};
-	});
+	RegisterShapeExtraction<CapsulePrimitive>(
+		world,
+		"ExtractCapsules",
+		DrawShape::Capsule,
+		[](const CapsulePrimitive& c) {
+			return ShapeExtent{.size = {c.radius, c.height, c.radius}, .radius = c.height * 0.5F + c.radius};
+		}
+	);
 	RegisterMeshExtraction(world);
 	RegisterAssetExtraction(world);
 }

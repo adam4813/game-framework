@@ -123,7 +123,7 @@ inline std::filesystem::path WritePartsGlb(const std::string& name, const int pa
 		const auto y = static_cast<float>(2 * k);
 		const auto offset = bin.size();
 		detail::AppendValues<float>(bin, {0, y, 0, 1, y, 0, 1, y + 1, 0, 0, y + 1, 0}); // 48 bytes of positions
-		detail::AppendValues<uint16_t>(bin, {0, 1, 2, 0, 2, 3});                       // 12 bytes of indices
+		detail::AppendValues<uint16_t>(bin, {0, 1, 2, 0, 2, 3});                        // 12 bytes of indices
 		const std::string sep = k == 0 ? "" : ",";
 		const std::string positions = std::to_string(2 * k);
 		const std::string indices = std::to_string(2 * k + 1);
@@ -140,6 +140,5 @@ inline std::filesystem::path WritePartsGlb(const std::string& name, const int pa
 	json += R"("bufferViews":[)" + views + R"(],"accessors":[)" + accessors + "]}";
 	return detail::WriteGlb(name, std::move(json), bin);
 }
-
 
 } // namespace test_support
