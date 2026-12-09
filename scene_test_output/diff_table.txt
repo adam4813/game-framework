@@ -10,9 +10,9 @@
 | TestAnimated#AnimationPlayer.time               | 0                       | 0                       | 0                       | [MATCH]     |
 | TestAnimated#UseAnimationSet.path               | ./models/character.glb  | ./models/character.glb  | ./models/character.glb  | [MATCH]     |
 | TestAudio#SoundEffect.min_gap                   | 0                       | 0                       | 0                       | [MATCH]     |
-| TestAudio#SoundEffect.path                      | ./audio/sfx/jump.wav    | ./audio/sfx/jump.wav    | ./audio/sfx/jump.wav    | [MATCH]     |
 | TestAudio#SoundEffect.pitch_spread              | 0                       | 0                       | 0                       | [MATCH]     |
 | TestAudio#SoundEffect.playing                   | false                   | false                   | false                   | [MATCH]     |
+| TestAudio#UseSound.path                         | ./audio/sfx/jump.wav    | ./audio/sfx/jump.wav    | ./audio/sfx/jump.wav    | [MATCH]     |
 | TestBTree#BehaviorTree.tick_interval            | 0.100000                | 0.100000                | 0.100000                | [MATCH]     |
 | TestBTree#BehaviorTree.tick_timer               | 0                       | 0                       | 0                       | [MATCH]     |
 | TestBox#CollisionShape.mesh_path                |                         |                         |                         | [MATCH]     |
@@ -161,9 +161,9 @@
 | TestMaterial#Material.wireframe                 | false                   | false                   | false                   | [MATCH]     |
 | TestMesh#UseMesh.path                           | ./models/cube.glb       | ./models/cube.glb       | ./models/cube.glb       | [MATCH]     |
 | TestMusic#Music.loop                            | true                    | true                    | true                    | [MATCH]     |
-| TestMusic#Music.path                            | ./audio/music/theme.ogg | ./audio/music/theme.ogg | ./audio/music/theme.ogg | [MATCH]     |
 | TestMusic#Music.playing                         | false                   | false                   | false                   | [MATCH]     |
 | TestMusic#Music.volume                          | 1                       | 1                       | 1                       | [MATCH]     |
+| TestMusic#UseMusic.path                         | ./audio/music/theme.ogg | ./audio/music/theme.ogg | ./audio/music/theme.ogg | [MATCH]     |
 | TestParticles#ParticleEmitter.accumulator       | 0                       | 0                       | 0                       | [MATCH]     |
 | TestParticles#ParticleEmitter.colorEnd.a        | 0                       | 0                       | 0                       | [MATCH]     |
 | TestParticles#ParticleEmitter.colorEnd.b        | 30                      | 30                      | 30                      | [MATCH]     |

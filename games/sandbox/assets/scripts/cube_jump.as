@@ -6,6 +6,7 @@
 //   - input.WasKeyPressed(key)       native method on the singleton value
 //   - self.AddPhysicsImpulse()       ensures the component exists, returns a PhysicsImpulse@
 //   - self.GetSoundEffect().Fire()   read-only access without marking modified
+//   - GetSound(self)                 the entity's sound effect, by asset path
 //   - GetAlbedo(self) / SetAlbedo()  the albedo texture of the entity's material, by asset path
 
 const float JUMP_FORCE = 5.0f;
@@ -15,8 +16,8 @@ const float MAX_Y_TO_JUMP = 1.2f; // only jump when near the ground
 string g_texturePath = "";
 
 void OnInit(Entity self) {
-    // Prove that the string member of SoundEffect is accessible from script.
-    Print("[OnInit] SoundEffect.path = '" + self.GetSoundEffect().path + "'");
+    // The sound the jump plays, by asset path.
+    Print("[OnInit] Sound path      = '" + GetSound(self) + "'");
     // Cache the cube's initial texture path for the T-key toggle.
     g_texturePath = GetAlbedo(self);
     Print("[OnInit] Albedo path     = '" + g_texturePath + "'");
