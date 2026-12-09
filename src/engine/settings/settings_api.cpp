@@ -7,7 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include "engine/ecs/ecs.hpp"
-#include "engine/platform/platform.hpp"
+#include "engine/save/save.hpp"
 #include "settings_fields.hpp"
 
 namespace engine::settings {
@@ -51,7 +51,7 @@ void LoadSettings(const flecs::world& world, const std::string_view slot) {
 	registry.slot = std::string{slot};
 	registry.document = nlohmann::json::object();
 
-	if (const std::string text = world.get<platform::PlatformRef>().ptr->ReadSave(slot); !text.empty()) {
+	if (const std::string text = save::Read(world, slot); !text.empty()) {
 		if (nlohmann::json parsed = nlohmann::json::parse(text, nullptr, false); parsed.is_object()) {
 			registry.document = std::move(parsed);
 		}
@@ -70,7 +70,7 @@ void SaveSettings(const flecs::world& world) {
 	for (const SettingsSection& section : registry.sections) {
 		registry.document[section.key] = ReadFields(world, section.component);
 	}
-	world.get<platform::PlatformRef>().ptr->WriteSave(registry.slot, registry.document.dump());
+	save::Write(world, registry.slot, registry.document.dump());
 }
 
 } // namespace engine::settings

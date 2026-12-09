@@ -4,11 +4,14 @@
 
 #include "audio_settings.hpp"
 #include "engine/ecs/ecs.hpp"
+#include "engine/save/save.hpp"
 #include "settings_registry.hpp"
 
 namespace engine::settings {
 
-SettingsModule::SettingsModule(const flecs::world& world) {
+SettingsModule::SettingsModule(flecs::world& world) {
+	world.import<save::SaveModule>(); // the settings slot is a save slot
+
 	world.component<SettingsRegistry>().member<std::string>("slot");
 	world.set<SettingsRegistry>({});
 

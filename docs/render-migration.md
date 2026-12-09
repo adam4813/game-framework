@@ -299,6 +299,37 @@ New: `engine/render/line_queue.hpp` (`Line3D`, `LineQueue`) and `engine/render/f
 `render::DrawMaterial` and `render::RenderCommand`. `engine/render/render.hpp` includes the first two.
 Used by: no game in the build.
 
+### `Platform::WriteSave` / `ReadSave` / `HasSave` / `DeleteSave` / `ListSaves` → `save::Write` / `Read` / `Has` / `Delete` / `List` (#224)
+
+Old: `world.get<platform::PlatformRef>().ptr->WriteSave(name, data)` (and `ReadSave(name)`, `HasSave(name)`,
+`DeleteSave(name)`, `ListSaves()`)
+New: `engine::save::Write(world, name, data)`, `save::Read(world, name)`, `save::Has(world, name)`,
+`save::Delete(world, name)`, `save::List(world)`, from `engine/save/save.hpp`
+Used by: Crabnado (settings), Farm (slots), Football (high score).
+
+Same slots, same files, same `localStorage` keys, so existing saves still load. The world needs the save module
+(`GetModuleRegistry().Import(world, {"save"})`, or `"settings"`, which imports it); without it every call saves
+nowhere.
+
+### `HeadlessPlatform(assetDirectory, saveDirectory)`, `kNoSaves`, `SaveDirectory()` → `save::SetBackend` (#224)
+
+Old: `HeadlessPlatform(".", dir)` for saves in `dir`; `HeadlessPlatform(".", HeadlessPlatform::kNoSaves)` for none;
+the one-argument form saved to `<exe dir>/saves`
+New: `HeadlessPlatform(assetDirectory)` saves nowhere. For files in `dir`:
+`save::SetBackend(world, std::make_unique<save::FileSaveStore>(dir))` (`engine/save/file/file_save_store.hpp`)
+Used by: no game; a game's headless test that reads back a save sets a backend now.
+
+A headless world now saves nowhere by default; a server that shared the desktop game's slots sets
+`FileSaveStore(save::DefaultSaveDirectory())` itself.
+
+### `platform::FileSaveStore`, `IsValidSaveName`, `DefaultSaveDirectory` → `engine::save::` (#224)
+
+Old: `engine/platform/file_save_store.hpp`, namespace `engine::platform`
+New: `engine/save/file/file_save_store.hpp` (`FileSaveStore`, `DefaultSaveDirectory`) and `engine/save/save.hpp`
+(`IsValidSaveName`), namespace `engine::save`. `FileSaveStore` is an `ISaveBackend`; it no longer checks slot names,
+which the `save::` functions do.
+Used by: no game in the build.
+
 ## Components
 
 Components, singletons and tags a game adds, sets or queries.

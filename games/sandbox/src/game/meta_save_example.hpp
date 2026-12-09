@@ -6,7 +6,7 @@
 #include <flecs.h>
 
 // Worked example of the JSON save system (engine::save) wired into game state, persisted through the
-// Platform save API (desktop files / browser localStorage). Shows both binding styles end-to-end and
+// save slot functions (desktop files / browser localStorage). Shows both binding styles end-to-end and
 // exposes the flow to AngelScript (see assets/scripts/save_demo.as) and a small UI (save_ui.*).
 namespace game {
 
@@ -34,8 +34,8 @@ struct PersistTag {};
 // during game initialisation, after the engine modules (SaveModule + ScriptingModule) are up.
 void RegisterMetaSaveExample(const flecs::world& world);
 
-// Slot-based save API shared by the UI and the script verbs. Storage goes through the Platform save
-// API, so a slot is a file on desktop and a localStorage entry on the web.
+// Slot-based save API shared by the UI and the script verbs. Storage goes through the save slot
+// functions (save::Write and friends), so a slot is a file on desktop and a localStorage entry on the web.
 std::string SaveGameToSlot(const flecs::world& world, const std::string& name); // serialize -> slot; returns name
 bool LoadGameFromSlot(const flecs::world& world, const std::string& name);      // false if the slot is missing
 void DeleteSaveSlot(const flecs::world& world, const std::string& name);

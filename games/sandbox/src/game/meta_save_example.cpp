@@ -71,7 +71,7 @@ void RegisterScriptGlobals(const flecs::world& world) {
 			.params = {{.type = ScriptValueType::MakeString(), .by_reference = false, .name = "name"}},
 		},
 		[](ScriptCallContext& ctx, const flecs::world& w) {
-			ctx.SetReturnBool(w.get<platform::PlatformRef>().ptr->HasSave(ctx.GetArgString(0)));
+			ctx.SetReturnBool(save::Has(w, ctx.GetArgString(0)));
 		}
 	);
 
@@ -251,24 +251,22 @@ void RegisterMetaSaveExample(const flecs::world& world) {
 	spdlog::info("[SaveDemo] Registered meta-progression save example");
 }
 
-// ── Slot-based save API (shared by UI + scripts), backed by Platform persistence ──
+// ── Slot-based save API (shared by UI + scripts), backed by the save slot functions ──
 
 std::string SaveGameToSlot(const flecs::world& world, const std::string& name) {
-	auto* platform = world.get<platform::PlatformRef>().ptr;
-	platform->WriteSave(name, save::SaveToString(world));
+	save::Write(world, name, save::SaveToString(world));
 	spdlog::info("[SaveDemo] Saved slot '{}'", name);
 	return name;
 }
 
 bool LoadGameFromSlot(const flecs::world& world, const std::string& name) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	if (!platform->HasSave(name)) {
+	if (!save::Has(world, name)) {
 		spdlog::warn("[SaveDemo] LoadGame: slot '{}' not found", name);
 		return false;
 	}
 
 	// Read the raw JSON once; don't apply it yet.
-	const std::string json = platform->ReadSave(name);
+	const std::string json = save::Read(world, name);
 	spdlog::info("[SaveDemo] Loaded slot '{}'", name);
 
 	if (const flecs::entity cubeScene = scene::FindScene<CubeSceneTag>(world);
@@ -290,12 +288,12 @@ bool LoadGameFromSlot(const flecs::world& world, const std::string& name) {
 }
 
 void DeleteSaveSlot(const flecs::world& world, const std::string& name) {
-	world.get<platform::PlatformRef>().ptr->DeleteSave(name);
+	save::Delete(world, name);
 	spdlog::info("[SaveDemo] Deleted slot '{}'", name);
 }
 
 std::vector<std::string> ListSaveSlots(const flecs::world& world) {
-	return world.get<platform::PlatformRef>().ptr->ListSaves();
+	return save::List(world);
 }
 
 } // namespace game

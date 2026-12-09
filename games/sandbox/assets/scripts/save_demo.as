@@ -7,7 +7,7 @@
 //   scene.sun.color       — current hue from the sun_cycle.as animation
 //
 // Controls (while the Game scene is active):
-//   F5  -> SaveGame("quicksave")  — snapshot to Platform storage (file / localStorage)
+//   F5  -> SaveGame("quicksave")  — snapshot to a save slot (file / localStorage)
 //   F9  -> LoadGame("quicksave")  — restore: scene reloads, then saved state applied
 //   1   -> AddParlorTokens(5) + AddScorePoints(100)
 //   2   -> UnlockUpgrade("magnet")

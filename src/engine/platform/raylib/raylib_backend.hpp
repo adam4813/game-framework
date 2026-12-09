@@ -1,6 +1,5 @@
 #pragma once
 
-#include "engine/platform/file_save_store.hpp"
 #include "engine/platform/platform.hpp"
 
 namespace engine::platform {
@@ -57,17 +56,6 @@ public:
 
 	void StartSynth(audio::SynthSource* source) override;
 	void StopSynth() override;
-
-	void WriteSave(std::string_view name, std::string_view data) override;
-	[[nodiscard]] std::string ReadSave(std::string_view name) const override;
-	[[nodiscard]] bool HasSave(std::string_view name) const override;
-	void DeleteSave(std::string_view name) override;
-	[[nodiscard]] std::vector<std::string> ListSaves() const override;
-
-private:
-#if !defined(__EMSCRIPTEN__)
-	FileSaveStore saves_{DefaultSaveDirectory()}; // the web build saves to localStorage instead
-#endif
 };
 
 } // namespace engine::platform

@@ -13,9 +13,14 @@
 #include "engine/platform/raylib/raylib_backend.hpp"
 #include "engine/profiling/profiling_trace.hpp"
 #include "engine/render/raylib/raylib_renderer.hpp"
+#include "engine/save/save.hpp"
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
+
+#include "engine/save/local_storage/local_storage_save_store.hpp"
+#else
+#include "engine/save/file/file_save_store.hpp"
 #endif
 
 namespace engine {
@@ -69,6 +74,13 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 	context = std::make_unique<EngineContext>(std::move(platform));
 	context->SetRenderer(std::make_unique<render::RaylibRenderer>()); // after Init: it needs the window's GL context
 	auto& world = *context->GetWorld();
+
+	// Before the game's setup imports the save module, so the module keeps this backend.
+#if defined(__EMSCRIPTEN__)
+	save::SetBackend(world, std::make_unique<save::LocalStorageSaveStore>());
+#else
+	save::SetBackend(world, std::make_unique<save::FileSaveStore>(save::DefaultSaveDirectory()));
+#endif
 
 #if !defined(__EMSCRIPTEN__)
 	// REST API requires TCP sockets, which browsers don't offer.

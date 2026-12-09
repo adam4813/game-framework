@@ -5,7 +5,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include <glm/glm.hpp>
 
@@ -156,17 +155,6 @@ public:
 	// Render() is guaranteed not to be running. No-op when the audio device is unavailable.
 	virtual void StartSynth(audio::SynthSource* source) = 0;
 	virtual void StopSynth() = 0;
-
-	// ── Persistence (save data) ──
-	// A minimal key-value blob store for save data, keyed by slot name. Desktop and headless store each
-	// slot as a file under a saves directory (FileSaveStore, written atomically); web uses browser
-	// localStorage. `name` should be a simple identifier (letters/digits/-/_) with no path separators.
-	// ReadSave returns "" for a missing slot; ListSaves returns the slot names (without extension), sorted.
-	virtual void WriteSave(std::string_view name, std::string_view data) = 0;
-	[[nodiscard]] virtual std::string ReadSave(std::string_view name) const = 0;
-	[[nodiscard]] virtual bool HasSave(std::string_view name) const = 0;
-	virtual void DeleteSave(std::string_view name) = 0;
-	[[nodiscard]] virtual std::vector<std::string> ListSaves() const = 0;
 };
 
 } // namespace engine::platform
