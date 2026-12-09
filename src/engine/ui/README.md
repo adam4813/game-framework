@@ -96,15 +96,16 @@ for (int i = 0; i < 10; ++i)
 
 The `UIConfig` singleton is the theme the factories build from. `CreateButton` copies `UIConfig::button`'s style,
 `CreateModal` takes `modal_panel` and `modal_backdrop`, and `CreateLabel` takes `label_color`. Set it once at startup,
-before any UI is built (it doesn't restyle existing widgets). Pair it with `Platform::SetTextFont` to swap the font
-every UI label and button draws with.
+before any UI is built (it doesn't restyle existing widgets). Pair it with `font::SetDefaultFont` to swap the font
+every UI label and button draws with, or give one widget its own font with a `(font::UseFont, font)` pair (see
+`src/engine/font/README.md`).
 
 ```cpp
 auto& theme = world.get_mut<ui::UIConfig>();
 theme.button = {.font_size = 26.0F, .normal = coral, .border_color = navy, .roundness = 0.4F, .border_thickness = 4.0F};
 theme.modal_panel = {.color = sand, .border_color = navy, .border_thickness = 5.0F, .roundness = 0.08F};
 theme.label_color = navy;
-platform->SetTextFont(assets::ResolveAsset(world, "fonts/my_game/Display.ttf"));
+font::SetDefaultFont(world, font::LoadFont(world, assets::ResolveAsset(world, "fonts/my_game/Display.ttf")));
 ```
 
 > **Deferred context:** a scene's `Load()` runs inside the scene-activation observer, so component
@@ -286,12 +287,15 @@ clears the per-frame flags)
 
 - `UIBuildDrawList` — walks UI roots and recurses through children in `children()` order (tree pre-order
   determines layering, plus scroll offset, `z_index` inheritance into `layer`, and clip regions), stamping each
-  emitted command with `(layer, seq)`.
+  emitted command with `(layer, seq)`. Text is measured with `font::MeasureText` in the element's font
+  (`font::FontOf`: its `UseFont`, else the world's default), and each `Text` command carries that font.
 
 **`OnUI` — rendering** (the "presentation", after 3D in `OnStore`)
 
 - `UIRenderDrawList` — sorts by `(layer, seq)`, issues the platform 2D draw calls, and maintains a clip stack for
-  `ScrollRect` scissor regions.
+  `ScrollRect` scissor regions. A `Text` command draws in its font's platform font from the render module's `FontCache`;
+  the engine's own font has none and draws in raylib's built-in font until the render swap, so its drawn widths only
+  approximate the measured ones.
 
 Button state components (`hovered`/`pressed`/`clicked`) are written in `OnUpdate` and read by the `PreStore`
 build, so the draw list reflects the same-frame interaction with no lag.

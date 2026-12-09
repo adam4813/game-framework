@@ -134,7 +134,7 @@ void NoiseScene::BuildUI(const flecs::world& world) {
 	};
 	float ax = kPad;
 	for (const auto& [key, label, available] : algos) {
-		const float bw = platform->MeasureText(label, 18.0F) + 24.0F;
+		const float bw = font::MeasureText(world, {}, label, 18.0F) + 24.0F;
 		const bool active = (key == algorithm_);
 		const std::string btn_name = "NoiseAlgo_" + key;
 

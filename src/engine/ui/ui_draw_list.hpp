@@ -57,6 +57,7 @@ struct UIDrawCommand {
 	core::Rect src{};       // TexturedRect: texel region drawn into `rect`; larger than the texture = repeats
 	std::string text;       // Text
 	float font_size{20.0F}; // Text
+	uint64_t font{0};       // Text: the font Asset entity (font::UseFont); 0 for the world's default font
 	int layer{0};           // primary sort key (z_index)
 	int seq{0};             // secondary sort key (tree pre-order paint sequence, stamped on push)
 };
@@ -123,13 +124,23 @@ struct UIDrawList {
 		);
 	}
 
-	void PushText(std::string text, const float x, const float y, const float font_size, const core::Rgba color) {
+	// Queue `text` (UTF-8) at (x, y) in font Asset `font` (its entity id), or the world's default font when 0. Measure
+	// it with font::MeasureText in the same font.
+	void PushText(
+		std::string text,
+		const float x,
+		const float y,
+		const float font_size,
+		const core::Rgba color,
+		const uint64_t font = 0
+	) {
 		commands.push_back(
 			{.kind = UIDrawKind::Text,
 			 .color = color,
 			 .p0 = {x, y},
 			 .text = std::move(text),
 			 .font_size = font_size,
+			 .font = font,
 			 .layer = layer,
 			 .seq = seq++}
 		);

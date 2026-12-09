@@ -332,6 +332,15 @@
       "name": "TestFSMAgent",
       "parent": "SceneRoot"
     },
+    "TestFont": {
+      "components": {
+        "UseFont": {
+          "path": "./fonts/display.ttf"
+        }
+      },
+      "name": "TestFont",
+      "parent": "SceneRoot"
+    },
     "TestGOAPAgent": {
       "components": {
         "GOAPAgent": {

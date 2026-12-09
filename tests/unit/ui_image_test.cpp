@@ -43,7 +43,6 @@ public:
 		draws.push_back({.texture = texture, .src = src, .dest = dest, .tint = tint});
 	}
 	void BeginScissor(const Rect r) override { scissors.push_back(r); }
-	[[nodiscard]] float MeasureText(std::string_view, float) const override { return 40.0F; }
 };
 
 void ExpectRect(const Rect actual, const Rect expected) {
@@ -303,20 +302,28 @@ TEST(UiButtonIcon, AButtonWithoutAnIconDrawsOnlyItsLabel) {
 
 TEST(UiButtonIcon, AnIconBesideTheLabelDrawsBothWithTheIconLeftOfTheText) {
 	const UiWorld w;
+	// A font whose every glyph advances half the size: "Go" at the button's 22 is 2 x 11 + 0.02 x 22 = 22.44 wide.
+	engine::font::FontMetrics half;
+	half.advances.assign(engine::font::kLastCodepoint + 1, 0.0F);
+	for (const char32_t c : engine::font::kMeasuredCodepoints) {
+		half.advances[c] = 0.5F;
+	}
+	const flecs::entity font = engine::assets::NewRuntimeAsset(w.World()).set<engine::font::FontMetrics>(half);
 	w.World()
 		.entity("B")
 		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 120, .h = 40}})
-		.set<Button>({.label = "Go", .icon = {.texture = kWideTexture, .fit = FitMode::Fit}});
+		.set<Button>({.label = "Go", .icon = {.texture = kWideTexture, .fit = FitMode::Fit}})
+		.add<engine::font::UseFont>(font);
 
 	const auto icons = w.Build();
 	const auto texts = w.Build(UIDrawKind::Text);
 
 	ASSERT_EQ(icons.size(), 1U);
 	ASSERT_EQ(texts.size(), 1U);
-	// Content is 28 high (40 less 6 padding a side); icon 28 + gap 6 + text 40 = 74 wide, centered in 120.
+	// Content is 28 high (40 less 6 padding a side); icon 28 + gap 6 + text 22.44 = 56.44 wide, centered in 120.
 	// Fit letterboxes the 2:1 texture into the 28 square: 28 x 14, centered vertically.
-	ExpectRect(icons[0].rect, {.x = 23, .y = 13, .w = 28, .h = 14});
-	EXPECT_FLOAT_EQ(texts[0].p0.x, 23.0F + 28.0F + 6.0F);
+	ExpectRect(icons[0].rect, {.x = 31.78F, .y = 13, .w = 28, .h = 14});
+	EXPECT_FLOAT_EQ(texts[0].p0.x, 31.78F + 28.0F + 6.0F);
 }
 
 TEST(UiButtonIcon, AnIconOnlyButtonDrawsNoLabel) {

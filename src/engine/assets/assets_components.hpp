@@ -24,6 +24,7 @@ enum class AssetType : int {
 	Music,
 	Animation, // the skeletal animation clips of a model file
 	Shader,
+	Font, // a font file's metrics (the font module)
 };
 
 // The file an Asset was loaded from. Only a path Asset has one; it is shared by everything that names that path and

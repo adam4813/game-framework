@@ -82,9 +82,9 @@ public:
 	void DrawRectLines(Rect, float, Rgba) override {}
 	void DrawRoundedRect(Rect, float, Rgba) override {}
 	void DrawRoundedRectLines(Rect, float, float, Rgba) override {}
-	void DrawText(std::string_view, float, float, float, Rgba) override {}
-	[[nodiscard]] float MeasureText(std::string_view, float) const override { return 0.0F; }
-	bool SetTextFont(std::string_view) override { return false; }
+	void DrawText(std::string_view, float, float, float, Rgba, int) override {}
+	int LoadFont(std::string_view) override { return -1; }
+	void UnloadFont(int) override {}
 	void DrawLine(glm::vec2, glm::vec2, float, Rgba) override {}
 	void DrawCircle(glm::vec2, float, Rgba) override {}
 	void DrawTexturedRect(int, Rect, Rect, Rgba) override {}

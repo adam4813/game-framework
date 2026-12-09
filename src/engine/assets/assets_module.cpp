@@ -1,5 +1,6 @@
 #include "assets_module.hpp"
 
+#include <functional>
 #include <string>
 #include <utility>
 
@@ -18,30 +19,12 @@ constexpr AssetType kAssetTypes[] = {
 	AssetType::Music,
 	AssetType::Animation,
 	AssetType::Shader,
+	AssetType::Font,
 };
 
 // Compose the cache key so a mesh and an animation set sharing a path never collide.
 std::string MakeKey(const AssetType type, const std::string_view path) {
 	return std::to_string(static_cast<int>(type)) + ":" + std::string{path};
-}
-
-// The path Asset of `type` for `path`: the live one already made for it, or a new one under the `assets` root, with
-// AssetPath and AssetUsers, that `fill` gives its CPU data. An empty path, or a world with no AssetModule, makes none.
-template<typename Fill>
-flecs::entity LoadPathAsset(const flecs::world& world, const AssetType type, const std::string_view path, Fill fill) {
-	if (path.empty() || !ecs::HasSingleton<AssetRegistry>(world)) {
-		return {};
-	}
-	const std::string key = MakeKey(type, path);
-	const auto& registry = world.get<AssetRegistry>();
-	if (const auto it = registry.entities.find(key); it != registry.entities.end() && world.is_alive(it->second)) {
-		return world.entity(it->second);
-	}
-	const flecs::entity asset =
-		world.entity().child_of(registry.root).set<AssetPath>({std::string{path}}).set<AssetUsers>({});
-	fill(asset);
-	world.get_mut<AssetRegistry>().entities[key] = asset.id();
-	return asset;
 }
 
 // The box around `positions`; empty when there are none.
@@ -58,6 +41,35 @@ MeshBounds BoundsOf(const std::vector<glm::vec3>& positions) {
 }
 
 } // namespace
+
+flecs::entity LoadPathAsset(
+	const flecs::world& world,
+	const AssetType type,
+	const std::string_view path,
+	const std::function<void(flecs::entity)>& fill
+) {
+	if (path.empty() || !ecs::HasSingleton<AssetRegistry>(world)) {
+		return {};
+	}
+	const std::string key = MakeKey(type, path);
+	const auto& registry = world.get<AssetRegistry>();
+	if (const auto it = registry.entities.find(key); it != registry.entities.end() && world.is_alive(it->second)) {
+		return world.entity(it->second);
+	}
+	const flecs::entity asset =
+		world.entity().child_of(registry.root).set<AssetPath>({std::string{path}}).set<AssetUsers>({});
+	fill(asset);
+	world.get_mut<AssetRegistry>().entities[key] = asset.id();
+	return asset;
+}
+
+flecs::entity NewRuntimeAsset(const flecs::world& world) {
+	const flecs::entity asset = world.entity();
+	if (ecs::HasSingleton<AssetRegistry>(world)) {
+		asset.child_of(world.get<AssetRegistry>().root);
+	}
+	return asset;
+}
 
 AssetModule::AssetModule(const flecs::world& world) {
 	world.component<AssetRegistry>();
@@ -194,19 +206,6 @@ flecs::entity LoadSound(const flecs::world& world, const std::string_view path) 
 flecs::entity LoadMusic(const flecs::world& world, const std::string_view path) {
 	return LoadPathAsset(world, AssetType::Music, path, [](flecs::entity) {});
 }
-
-namespace {
-
-// A new runtime Asset: under the `assets` root when the world has one, with no AssetPath or AssetUsers.
-flecs::entity NewRuntimeAsset(const flecs::world& world) {
-	const flecs::entity asset = world.entity();
-	if (ecs::HasSingleton<AssetRegistry>(world)) {
-		asset.child_of(world.get<AssetRegistry>().root);
-	}
-	return asset;
-}
-
-} // namespace
 
 flecs::entity CreateImage(
 	const flecs::world& world,

@@ -118,6 +118,7 @@
 | TestFSMAgent#FSMAgent.previous_state            |                         |                         |                         | [MATCH]     |
 | TestFSMAgent#FSMAgent.state_changed             | false                   | false                   | false                   | [MATCH]     |
 | TestFSMAgent#FSMAgent.state_elapsed             | 0                       | 0                       | 0                       | [MATCH]     |
+| TestFont#UseFont.path                           | ./fonts/display.ttf     | ./fonts/display.ttf     | ./fonts/display.ttf     | [MATCH]     |
 | TestGOAPAgent#GOAPAgent.needs_replan            | true                    | true                    | true                    | [MATCH]     |
 | TestGOAPAgent#GOAPAgent.plan_failed             | false                   | false                   | false                   | [MATCH]     |
 | TestGraphEdge#GraphEdgeWeight.tag               | strong                  | strong                  | strong                  | [MATCH]     |

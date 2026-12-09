@@ -2,6 +2,8 @@
 
 Asset ownership for the engine (ADR 0012). Textures, meshes, animation sets, shaders, sounds and music are **Assets**:
 entities that hold their data on the CPU, shared by path and refcounted by the **Asset Role** pairs that point at them.
+Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes them with `LoadPathAsset` and
+`NewRuntimeAsset`.
 
 ## Structure
 
@@ -9,8 +11,9 @@ entities that hold their data on the CPU, shared by path and refcounted by the *
   `MeshBounds`, `AnimationClips`, `ShaderSource`), the `AssetType` enum, and the `AssetRegistry` singleton.
 - **assets_module.hpp/cpp** — `AssetModule` (owns the registry and the `assets` root), the Asset API (`LoadTexture`,
   `LoadMesh`, `LoadAnimationSet`, `LoadShader`, `LoadSound`, `LoadMusic`, `RegisterAssetRole`, `Use`, `UseTexture`,
-  `PathOf`) and the runtime Asset API (`CreateImage`, `UpdateImage`, `CreateMesh`, `UpdateMeshUVs`,
-  `UpdateMeshColors`).
+  `PathOf`), the runtime Asset API (`CreateImage`, `UpdateImage`, `CreateMesh`, `UpdateMeshUVs`,
+  `UpdateMeshColors`) and the helpers a module that owns an Asset kind builds on (`LoadPathAsset`,
+  `NewRuntimeAsset`).
 - **assets.hpp** — Public umbrella header.
 
 ## Texture Assets

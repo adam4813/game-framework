@@ -25,6 +25,7 @@
 
 #include "engine/audio/synth_source.hpp"
 #include "engine/core/core.hpp"
+#include "engine/font/font_components.hpp"
 #include "engine/input/input.hpp"
 #include "engine/platform/file_save_store.hpp"
 #include "engine/platform/gltf_materials.hpp"
@@ -139,12 +140,16 @@ std::unordered_map<std::string, int> g_skeletal_set_paths;
 // Dynamic meshes uploaded programmatically (for tilemaps, etc), indexed by handle
 std::vector<Mesh> g_dynamic_meshes;
 
-// The font DrawText/MeasureText use once SetTextFont succeeds; texture id 0 means raylib's built-in font.
-Font g_text_font{};
-// Pixel size the font atlas is rasterised at; text at other sizes is scaled from it.
-constexpr int kTextFontBaseSize = 96;
-// Extra space between glyphs, as a fraction of the font size.
-constexpr float kTextFontSpacing = 0.02F;
+// Fonts loaded by LoadFont, indexed by handle; a freed slot keeps texture id 0.
+std::vector<Font> g_fonts;
+
+// The font LoadFont gave `handle`, or nullptr for -1, an unknown handle or a freed one.
+const Font* LoadedFont(const int handle) {
+	if (handle < 0 || static_cast<size_t>(handle) >= g_fonts.size() || g_fonts[handle].texture.id == 0) {
+		return nullptr;
+	}
+	return &g_fonts[handle];
+}
 
 // Loaded textures, indexed by the handle returned from LoadTexture.
 std::vector<Texture2D> g_textures;
@@ -1254,10 +1259,12 @@ void RaylibBackend::Shutdown() {
 	}
 	g_textures.clear();
 	g_texture_paths.clear();
-	if (g_text_font.texture.id != 0) {
-		UnloadFont(g_text_font);
-		g_text_font = {};
+	for (const Font& f : g_fonts) {
+		if (f.texture.id != 0) {
+			::UnloadFont(f);
+		}
 	}
+	g_fonts.clear();
 	for (const Sound& s : g_sounds) {
 		if (s.frameCount != 0) {
 			::UnloadSound(s);
@@ -1549,9 +1556,11 @@ void RaylibBackend::DrawText(
 	const float x,
 	const float y,
 	const float size,
-	const Rgba c
+	const Rgba c,
+	const int font
 ) {
-	if (g_text_font.texture.id == 0) {
+	const Font* loaded = LoadedFont(font);
+	if (loaded == nullptr) {
 		::DrawText(
 			std::string(text).c_str(),
 			static_cast<int>(x),
@@ -1561,50 +1570,35 @@ void RaylibBackend::DrawText(
 		);
 		return;
 	}
-	DrawTextEx(
-		g_text_font,
-		std::string(text).c_str(),
-		Vector2{.x = x, .y = y},
-		size,
-		size * kTextFontSpacing,
-		ToRay(c)
-	);
+	DrawTextEx(*loaded, std::string(text).c_str(), Vector2{.x = x, .y = y}, size, size * font::kGlyphSpacing, ToRay(c));
 }
 
-float RaylibBackend::MeasureText(const std::string_view text, const float size) const {
-	if (g_text_font.texture.id == 0) {
-		return static_cast<float>(::MeasureText(std::string(text).c_str(), static_cast<int>(size)));
-	}
-	return MeasureTextEx(g_text_font, std::string(text).c_str(), size, size * kTextFontSpacing).x;
-}
-
-bool RaylibBackend::SetTextFont(const std::string_view path) {
-	// Printable ASCII and Latin-1 (accented letters, « », ×, ·), so text isn't limited to plain ASCII.
-	std::vector<int> codepoints;
-	for (int c = 32; c <= 255; ++c) {
-		if (c < 127 || c >= 160) {
-			codepoints.push_back(c);
-		}
-	}
-	const Font font = LoadFontEx(
+int RaylibBackend::LoadFont(const std::string_view path) {
+	std::vector<int> codepoints(font::kMeasuredCodepoints.begin(), font::kMeasuredCodepoints.end());
+	Font loaded = LoadFontEx(
 		std::string(path).c_str(),
-		kTextFontBaseSize,
+		font::kRasterSize,
 		codepoints.data(),
 		static_cast<int>(codepoints.size())
 	);
 	// LoadFontEx falls back to raylib's default font (not a failure it reports) when the file is missing.
-	if (font.texture.id == 0 || font.texture.id == GetFontDefault().texture.id) {
-		spdlog::warn("[Platform] Could not load font '{}'; keeping the current one", path);
-		return false;
+	if (loaded.texture.id == 0 || loaded.texture.id == GetFontDefault().texture.id) {
+		spdlog::warn("[Platform] Could not load font '{}'; its text draws in the built-in font", path);
+		return -1;
 	}
-	if (g_text_font.texture.id != 0) {
-		UnloadFont(g_text_font);
-	}
-	g_text_font = font;
 	// Rasterised once at a large size, so mipmaps keep small UI text from shimmering when scaled down.
-	GenTextureMipmaps(&g_text_font.texture);
-	::SetTextureFilter(g_text_font.texture, TEXTURE_FILTER_TRILINEAR);
-	return true;
+	GenTextureMipmaps(&loaded.texture);
+	::SetTextureFilter(loaded.texture, TEXTURE_FILTER_TRILINEAR);
+	g_fonts.push_back(loaded);
+	return static_cast<int>(g_fonts.size() - 1);
+}
+
+void RaylibBackend::UnloadFont(const int font) {
+	if (LoadedFont(font) == nullptr) {
+		return;
+	}
+	::UnloadFont(g_fonts[font]);
+	g_fonts[font] = Font{};
 }
 
 void RaylibBackend::DrawLine(const glm::vec2 a, const glm::vec2 b, const float thickness, const Rgba c) {

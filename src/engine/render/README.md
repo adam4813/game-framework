@@ -146,7 +146,8 @@ the web (see "Shaders" below).
   headless world knows them. Every entity naming the path shares the Asset, which is destroyed with its last user, and
   a prefab's pair is inherited by its instances. Until the Renderer exists, `SyncMeshCache` (PreStore) loads each mesh
   Asset's model through `Platform::LoadMesh` by its path once and unloads it when the Asset is gone (`MeshCache`);
-  `SyncAnimationSetCache` and `SyncShaderCache` do the same for animation-set and shader Assets.
+  `SyncAnimationSetCache` and `SyncShaderCache` do the same for animation-set and shader Assets, and `SyncFontCache`
+  for font Assets with a file (`Platform::LoadFont`, `FontCache`), which the UI flush draws text with.
 - **Skinned models** — a `mesh` entity that also has a `skeletal_animation_set` (`UseAnimationSet`) is drawn by
   `RenderSkinnedMeshes`
   (and skipped by `RenderMeshes`) through `Platform::DrawSkinnedMesh`, at its `AnimationPlayer`'s clip and time (clip 0
@@ -325,7 +326,7 @@ A runtime mesh's vertex alpha is plain opacity in every engine shader.
 
 - **render_components.hpp** — plain-data components: shape primitives, `Material`, the texture Asset Roles (`Albedo`,
   `NormalMap`, `OrmMap`, `EmissiveMap`), the `UseMesh` and `UseShader` Asset Roles, the `TextureCache`, `MeshCache`,
-  `DynamicMeshCache`, `AnimationSetCache` and `ShaderCache` singletons,
+  `DynamicMeshCache`, `AnimationSetCache`, `ShaderCache` and `FontCache` singletons,
   `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`AmbientLight`, `DirectionalLight`, `PointLight`),
   `Camera`, and the `Translucent` tag.
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
