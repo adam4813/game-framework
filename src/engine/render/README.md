@@ -389,7 +389,9 @@ GPU.
   `Camera`, and the `Translucent` tag.
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
 - **line_queue.hpp** — `Line3D` and the `LineQueue` singleton.
-- **renderer.hpp** — the `Renderer` interface; **raylib/** — the `RaylibRenderer`.
+- **renderer.hpp** — the `Renderer` interface; **raylib/** — the `RaylibRenderer` (`raylib_renderer.cpp`: the Frame's
+  passes and batch) over its `RaylibGpu` (`raylib_gpu.cpp`: programs, light textures and the Asset tables;
+  `raylib_gpu_draw.cpp`: lit, instanced and 2D draws).
 - **render_passes.hpp/cpp** — the Renderer's pure CPU half: the draw projection, the main directional light, and the
   split of the Frame's items into passes (culling, the translucent sort).
 - **asset_cache.hpp** — a Renderer's GPU copies of one kind of Asset, diffed against the Frame's list.
@@ -444,6 +446,6 @@ world.entity().child_of(crab)
     .set<render::Material>({.color = {216, 69, 43, 255}});
 ```
 
-Working example: `games/crabnado/src/horde.cpp`. `RenderStats` (`queued`, `draw_calls`, `instances`) confirms the
+Working example: `games/crabnado/src/horde.cpp`. `RenderStats` (`batched`, `draw_calls`, `instances`) confirms the
 batching at runtime.
 

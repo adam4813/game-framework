@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <unordered_set>
 #include <vector>
 
@@ -15,10 +16,12 @@
 
 namespace engine::render {
 
+class RaylibGpu;
+
 // The Renderer on raylib (ADR 0010): draws each RenderFrame into the RaylibBackend's Canvas with raylib's rlgl, and
-// keeps the GPU copies of the frame's Assets. raylib headers stay in the .cpp. Construct it once the window is open (it
-// needs the GL context) and destroy it before the window closes. One per process: raylib has one GL context, and the
-// GPU resources it shares between draws (shaders, unit meshes, the clustered-light textures) are file-scope.
+// keeps the GPU copies of the frame's Assets. Its RaylibGpu holds the raylib resources, so raylib headers stay out of
+// this one. Construct it once the window is open (it needs the GL context) and destroy it before the window closes. One
+// per process: raylib has one GL context.
 class RaylibRenderer final : public Renderer {
 public:
 	RaylibRenderer();
@@ -30,7 +33,7 @@ public:
 	[[nodiscard]] const RenderStats& Stats() const override { return stats_; }
 
 private:
-	// What the Renderer keeps per Asset. Handles index the .cpp's raylib resource tables; -1 is none.
+	// What the Renderer keeps per Asset. Handles index the RaylibGpu's resource tables; -1 is none.
 	struct TextureEntry {
 		int handle{-1}; // -1 for an image whose file failed to load: drawn untextured
 		int width{0};
@@ -50,6 +53,7 @@ private:
 	void DrawCanvas(const RenderFrame& frame) const;
 	[[nodiscard]] DrawMaterial MaterialOf(const RenderFrame& frame, const DrawItem& item) const;
 
+	std::unique_ptr<RaylibGpu> gpu_; // first, so it outlives the caches that unload into it
 	AssetCache<TextureEntry> textures_;
 	AssetCache<MeshEntry> meshes_;
 	AssetCache<int> animationSets_;
@@ -59,7 +63,7 @@ private:
 	std::vector<RenderCommand> commands_; // the batch, rebuilt each Frame
 	std::vector<uint32_t> order_;         // scratch for GroupRenderCommands
 	std::vector<glm::mat4> transforms_;   // scratch: one instanced group's transforms
-	std::vector<glm::vec4> colors_;       // scratch: one instanced group's colors
+	std::vector<core::Rgba> tints_;       // scratch: one instanced group's tints
 	RenderStats stats_;
 	// The model whose bones were last posed, and for which skins entry, so one entity's parts pose it once.
 	int posedModel_{-1};
