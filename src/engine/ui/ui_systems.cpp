@@ -1266,6 +1266,8 @@ void RegisterUISystems(const flecs::world& world) {
 			}
 			EmitTree(entity, list, platform, glm::vec2{0.0F}, 0);
 		});
+		// The OnUI overlays push next: each starts from layer 0, not the last element's z_index.
+		list.SetLayer(0);
 	});
 
 	// === SYSTEM: Flush the draw list (OnUIFlush) ===

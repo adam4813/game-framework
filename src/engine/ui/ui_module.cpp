@@ -337,7 +337,7 @@ UIModule::UIModule(const flecs::world& world) {
 		}
 	);
 
-	// (3) Systems — split across phases (PreUpdate layout, OnUpdate interaction, OnUI render).
+	// (3) Systems — split across phases (PreUpdate layout, OnUpdate interaction, PreStore build, OnUIFlush render).
 	RegisterUISystems(world);
 	RegisterUIBindings(world);
 	RegisterUILevelLoaders(world);

@@ -112,7 +112,7 @@ The fit mode is resolved into a source and destination rectangle when the draw l
 (`ResolveImageRects`, `ui_image.hpp`) from the texture's size in its `assets::ImageData`, so the `TexturedRect` draw
 command (which carries the image Asset) and `Platform::DrawTexturedRect(texture, src, dest, tint)` carry the final
 rects and tests can assert on them headlessly. An `Image` clips under a `ScrollRect`
-and paints on a `Modal`'s layer like any other element. `UIDrawList::PushTexturedRect(texture, dest, tint)` keeps its
+and paints on a `Modal`'s layer like any other element. `UIDrawList::PushTexturedRect(texture, dest, tint)`, with `texture` the image Asset's id, keeps its
 tiling behavior; an overload takes an explicit `src`.
 
 JSON: `"image": {"texture": "ui/icons.png", "fit": "fit", "source": [32, 0, 32, 32], "tint": [255, 255, 255, 255]}`
@@ -205,7 +205,7 @@ move a player controller:
   field also frees the keyboard.
 
 All UI systems are **untagged** (run in every scene pipeline) and **non-Pausable** (UI keeps working while the game is
-paused). Button state persists between phases, so `OnUI` rendering reflects the same-frame `OnUpdate` interaction.
+paused). Button state persists between phases, so `OnUIFlush` rendering reflects the same-frame `OnUpdate` interaction.
 
 ## Deferred context
 

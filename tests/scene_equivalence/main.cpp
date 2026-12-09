@@ -806,7 +806,11 @@ json BuildCppWorld() {
 			.border_color = {.r = 90, .g = 100, .b = 90, .a = 255},
 			.border_thickness = 2.0F,
 			.roundness = 0.1F,
-		});
+		})
+		.add<engine::ui::PanelTexture>(engine::assets::LoadTexture(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
+		));
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
@@ -821,7 +825,15 @@ json BuildCppWorld() {
 			.border_color = {.r = 90, .g = 100, .b = 90, .a = 255},
 			.text_color = {.r = 220, .g = 225, .b = 220, .a = 255},
 			.roundness = 0.25F,
-		});
+		})
+		.add<engine::ui::ButtonTexture>(engine::assets::LoadTexture(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
+		))
+		.add<engine::ui::ButtonIcon>(engine::assets::LoadTexture(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
+		));
 	test_world.World()
 		.entity()
 		.child_of(scene_root)

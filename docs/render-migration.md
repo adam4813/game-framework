@@ -232,6 +232,14 @@ New: `list.PushTexturedRect(texture.id(), rect, src, tint)`, with `texture` an i
 `texture.get<assets::ImageData>()`'s `width` and `height`, not `Platform::TextureSize`
 Used by: no game.
 
+### `Image.texture` in scripts → `GetImageTexture(e)` / `SetImageTexture(e, path)` (#219)
+
+Old: `self.GetImage().texture`, an `int` handle
+New: `GetImageTexture(e)` returns the texture's asset path (`""` for none); `SetImageTexture(e, path)` points the Image
+at the texture for `path`, or removes it for `""`. A Panel's and a Button's textures and a Button's icon have the same
+pair: `GetPanelTexture` / `SetPanelTexture`, `GetButtonTexture` / `SetButtonTexture`, `GetButtonIcon` / `SetButtonIcon`.
+Used by: no game script.
+
 ## Components
 
 Components, singletons and tags a game adds, sets or queries.

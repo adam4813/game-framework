@@ -1064,6 +1064,12 @@
             "r": 220
           }
         },
+        "ButtonIcon": {
+          "path": "./textures/checker.png"
+        },
+        "ButtonTexture": {
+          "path": "./textures/checker.png"
+        },
         "UIRect": {
           "rect": {
             "h": 48,
@@ -1296,6 +1302,9 @@
             "top": 0
           },
           "roundness": 0.1000000015
+        },
+        "PanelTexture": {
+          "path": "./textures/checker.png"
         },
         "UIElement": {
           "visible": true,

@@ -9,6 +9,7 @@
 #include <glm/glm.hpp>
 
 #include "engine/engine.hpp"
+#include "engine_world.hpp"
 
 // The one 2D list: everything a Frame draws in 2D (a scene's overlay, the UI, debug overlays) is pushed onto the
 // UIDrawList and reaches the platform through its one flush, in layer order.
@@ -113,4 +114,21 @@ TEST(UiDrawList, TheListIsEmptyAfterAFrame) {
 
 	EXPECT_EQ(std::ranges::count(w.platform->draws, "text:overlay"), 1);
 	EXPECT_TRUE(w.World().get<engine::ui::UIDrawList>().commands.empty());
+}
+
+// An overlay that pushes without choosing a layer lands on layer 0, whatever z_index the UI build ended on.
+TEST(UiDrawList, AnOverlayPushedWithoutALayerIsOnLayerZero) {
+	const test_support::EngineWorld w;
+	w.World()
+		.entity("Raised")
+		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 100, .h = 40}})
+		.set<engine::ui::UIElement>({.z_index = 50})
+		.set<engine::ui::Panel>({});
+	test_support::RunSystem(w.World(), "UIBuildDrawList");
+
+	auto& list = w.World().get_mut<engine::ui::UIDrawList>();
+	list.PushRect({.x = 0, .y = 0, .w = 10, .h = 10}, kWhite);
+
+	EXPECT_EQ(list.commands.front().layer, 50);
+	EXPECT_EQ(list.commands.back().layer, 0);
 }

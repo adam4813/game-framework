@@ -89,7 +89,8 @@ struct UIDrawList {
 		seq = 0;
 	}
 
-	// Set the active z-layer stamped onto subsequent pushes (e.g. a Modal subtree raises its layer).
+	// Set the active z-layer stamped onto subsequent pushes (e.g. a Modal subtree raises its layer). The build leaves it
+	// at 0 for the OnUI overlays; one that wants another layer sets it before pushing.
 	void SetLayer(const int value) { layer = value; }
 
 	void PushRect(const core::Rect r, const core::Rgba color) {

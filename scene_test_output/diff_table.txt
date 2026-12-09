@@ -366,6 +366,8 @@
 | TestUIButton#Button.text_color.b                | 220                     | 220                     | 220                     | [MATCH]     |
 | TestUIButton#Button.text_color.g                | 225                     | 225                     | 225                     | [MATCH]     |
 | TestUIButton#Button.text_color.r                | 220                     | 220                     | 220                     | [MATCH]     |
+| TestUIButton#ButtonIcon.path                    | ./textures/checker.png  | ./textures/checker.png  | ./textures/checker.png  | [MATCH]     |
+| TestUIButton#ButtonTexture.path                 | ./textures/checker.png  | ./textures/checker.png  | ./textures/checker.png  | [MATCH]     |
 | TestUIButton#UIRect.rect.h                      | 48                      | 48                      | 48                      | [MATCH]     |
 | TestUIButton#UIRect.rect.w                      | 160                     | 160                     | 160                     | [MATCH]     |
 | TestUIButton#UIRect.rect.x                      | 10                      | 10                      | 10                      | [MATCH]     |
@@ -489,6 +491,7 @@
 | TestUIPanel#Panel.nine_slice.tile               | false                   | false                   | false                   | [MATCH]     |
 | TestUIPanel#Panel.nine_slice.top                | 0                       | 0                       | 0                       | [MATCH]     |
 | TestUIPanel#Panel.roundness                     | 0.100000                | 0.100000                | 0.100000                | [MATCH]     |
+| TestUIPanel#PanelTexture.path                   | ./textures/checker.png  | ./textures/checker.png  | ./textures/checker.png  | [MATCH]     |
 | TestUIPanel#UIElement.visible                   | true                    | true                    | true                    | [MATCH]     |
 | TestUIPanel#UIElement.z_index                   | 5                       | 5                       | 5                       | [MATCH]     |
 | TestUIPanel#UIRect.rect.h                       | 100                     | 100                     | 100                     | [MATCH]     |
