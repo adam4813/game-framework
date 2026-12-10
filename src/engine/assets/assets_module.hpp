@@ -71,13 +71,8 @@ public:
 // A runtime image Asset holding `rgba` (width * height * 4 bytes, RGBA8), read through `sampler`: no path, not
 // shared, and not destroyed when pairs to it go. Its maker destroys it (`image.destruct()`), which removes the pairs.
 // Change its pixels with UpdateImage, its sampler by writing ImageData::sampler.
-[[nodiscard]] flecs::entity CreateImage(
-	const flecs::world& world,
-	int width,
-	int height,
-	std::vector<uint8_t> rgba,
-	TextureSampler sampler = {}
-);
+[[nodiscard]] flecs::entity
+CreateImage(const flecs::world& world, int width, int height, std::vector<uint8_t> rgba, TextureSampler sampler = {});
 
 // Replace the pixels of image Asset `image` (same size, RGBA8) and bump its version, so the drawing side uploads them.
 void UpdateImage(flecs::entity image, std::vector<uint8_t> rgba);

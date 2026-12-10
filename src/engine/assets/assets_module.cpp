@@ -95,12 +95,8 @@ AssetModule::AssetModule(const flecs::world& world) {
 		.constant("Nearest", TextureFilter::Nearest)
 		.constant("Linear", TextureFilter::Linear)
 		.constant("Mipmapped", TextureFilter::Mipmapped);
-	world.component<TextureWrap>()
-		.constant("Repeat", TextureWrap::Repeat)
-		.constant("Clamp", TextureWrap::Clamp);
-	world.component<TextureSampler>().member<TextureFilter>("filter").member<TextureWrap>(
-		"wrap"
-	);
+	world.component<TextureWrap>().constant("Repeat", TextureWrap::Repeat).constant("Clamp", TextureWrap::Clamp);
+	world.component<TextureSampler>().member<TextureFilter>("filter").member<TextureWrap>("wrap");
 	// The pixels and vertices stay out of reflection: the Explorer and REST API would otherwise list every byte.
 	world.component<ImageData>()
 		.member("width", &ImageData::width)
