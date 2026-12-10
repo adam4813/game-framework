@@ -184,10 +184,7 @@ flecs::entity LoadMesh(const flecs::world& world, const std::string_view path) {
 
 flecs::entity LoadAnimationSet(const flecs::world& world, const std::string_view path) {
 	return LoadPathAsset(world, AssetType::Animation, path, [&](const flecs::entity set) {
-		AnimationClips clips;
-		for (auto& clip : LoadGltfClips(std::string{path})) {
-			clips.clips.push_back({.name = std::move(clip.name), .duration = clip.duration});
-		}
+		AnimationClips clips{.clips = LoadGltfClips(std::string{path})};
 		if (clips.clips.empty()) {
 			ecs::Log(world).warn("[AssetModule] No animation clips read from '{}'", path);
 		}

@@ -2,7 +2,7 @@
 
 The engine is a small, data-driven C++23 game engine built on **Flecs 4.x** (ECS), **Raylib**
 (window, input, audio and rendering), **Jolt** (physics), **AngelScript** (scripting) and **nlohmann_json**
-(data). Everything is a module that a single `EngineContext` imports into one Flecs world; game behaviour is expressed
+(data). Everything is a module that a single `EngineContext` imports into one Flecs world; game behavior is expressed
 as **components + systems + data**, not hardcoded branches.
 
 This folder is the framework-level reference. It consolidates and cross-links the per-module

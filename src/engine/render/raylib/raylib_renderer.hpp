@@ -9,6 +9,7 @@
 #include <glm/glm.hpp>
 
 #include "engine/assets/assets.hpp"
+#include "engine/core/core.hpp"
 #include "engine/render/asset_cache.hpp"
 #include "engine/render/render_batch.hpp"
 #include "engine/render/render_passes.hpp"

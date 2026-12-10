@@ -14,7 +14,7 @@ It stays forward because the engine's draws already are: translucent and instanc
 
 The lists are built on the CPU and reach the GPU as RGBA32F textures read with `texelFetch`, because desktop raylib 5.5
 is built for OpenGL 3.3, macOS stops at 4.1 and WebGL 2 has no compute: none of them has both compute shaders and
-storage buffers. The assignment is plain C++ in the platform layer, so it is unit tested without a GPU and a future
+storage buffers. The assignment is plain C++ in the render module, so it is unit tested without a GPU and a future
 backend reuses it.
 
 The web build therefore needs WebGL 2 (`texelFetch`, float textures). There is no WebGL 1 fallback: the page shows a

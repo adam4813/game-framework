@@ -1,6 +1,6 @@
 ﻿# Game Engine Framework
 
-A small, data-driven C++23 game engine built on Flecs 4.x (ECS), Raylib (window, input, audio and rendering), Jolt (physics), and AngelScript (scripting). Everything is a Module; game behaviour is expressed as components + systems + data, not hardcoded branches.
+A small, data-driven C++23 game engine built on Flecs 4.x (ECS), Raylib (window, input, audio and rendering), Jolt (physics), and AngelScript (scripting). Everything is a Module; game behavior is expressed as components + systems + data, not hardcoded branches.
 
 ## Language
 

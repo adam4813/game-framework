@@ -23,15 +23,15 @@ float LastKeyframeTime(const cgltf_animation_sampler& sampler) {
 
 } // namespace
 
-std::vector<GltfClip> LoadGltfClips(const std::string& path) {
+std::vector<AnimationClip> LoadGltfClips(const std::string& path) {
 	const GltfData data = LoadGltf(path);
 	if (data == nullptr) return {};
 
-	std::vector<GltfClip> clips;
+	std::vector<AnimationClip> clips;
 	clips.reserve(data->animations_count);
 	for (cgltf_size a = 0; a < data->animations_count; ++a) {
 		const cgltf_animation& animation = data->animations[a];
-		GltfClip clip;
+		AnimationClip clip;
 		if (animation.name != nullptr) {
 			clip.name = std::string{animation.name}.substr(0, kMaxClipNameLength);
 		}
