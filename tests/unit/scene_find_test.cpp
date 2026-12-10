@@ -31,7 +31,7 @@ struct FindSceneWorld {
 	// Declared before ctx so it outlives the world: world teardown removes Active, which runs Unload into this log.
 	std::vector<std::string> log;
 	std::unique_ptr<engine::EngineContext> ctx =
-		std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		std::make_unique<engine::EngineContext>();
 	flecs::world& world = *ctx->GetWorld();
 	flecs::entity decoy;
 	flecs::entity scene;
@@ -52,12 +52,12 @@ TEST(FindScene, ReturnsTheSceneEntityNotASystemCarryingItsTag) {
 }
 
 TEST(FindScene, IsInvalidWhenNoSceneIsRegistered) {
-	const engine::EngineContext ctx(std::make_unique<engine::platform::HeadlessPlatform>());
+	const engine::EngineContext ctx;
 	EXPECT_FALSE(engine::scene::FindScene<FindTestScene>(*ctx.GetWorld()));
 }
 
 TEST(FindScene, IsInvalidWhenOnlyANonSceneEntityCarriesTheTag) {
-	const engine::EngineContext ctx(std::make_unique<engine::platform::HeadlessPlatform>());
+	const engine::EngineContext ctx;
 	ctx.GetWorld()->component<FindTestScene>();
 	ctx.GetWorld()->entity().add<FindTestScene>();
 	EXPECT_FALSE(engine::scene::FindScene<FindTestScene>(*ctx.GetWorld()));

@@ -62,7 +62,7 @@ struct ScriptWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	explicit ScriptWorld(const char* source) {
-		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		ctx = std::make_unique<engine::EngineContext>();
 		flecs::world& world = World();
 		ctx->GetModuleRegistry().Import(world, {"physics"});
 		world.component<RayProbe>()

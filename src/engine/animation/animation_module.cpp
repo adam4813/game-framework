@@ -11,7 +11,6 @@
 #include "engine/assets/assets.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/scene/scene.hpp"
 #include "engine/scripting/scripting.hpp"
 

@@ -33,7 +33,7 @@ void OnBoom() { int[] none; none[3] = 1; }
 
 struct CallWorld {
 	std::unique_ptr<engine::EngineContext> ctx =
-		std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		std::make_unique<engine::EngineContext>();
 	engine::scripting::IScriptInstance* instance{nullptr};
 
 	CallWorld() {

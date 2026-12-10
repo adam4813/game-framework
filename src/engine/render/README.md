@@ -386,7 +386,7 @@ Renderer (a server, the tests) still fills it.
 
 `Renderer` (`renderer.hpp`) has one call, `Render(const RenderFrame&)`, and `Stats()`, which App copies into the
 `RenderStats` singleton after each Render (zero in a world with no Renderer). `EngineContext::SetRenderer` installs it
-once the window is open; RunApp resets it before the window closes. The `RaylibRenderer` (`raylib/`) draws, in order:
+once the window is open, and the context destroys it before the window closes. The `RaylibRenderer` (`raylib/`) draws, in order:
 
 1. **Assets.** Each kind's `AssetCache` diffs `RenderFrame::assets` against the GPU copies: it uploads what is new,
    rewrites what is newer, and frees what is gone.

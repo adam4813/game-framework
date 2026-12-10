@@ -13,10 +13,10 @@
 #include "engine/assets/assets.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/font/font.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/profiling/profiling.hpp"
 #include "engine/scene/scene.hpp"
 #include "engine/spatial/spatial.hpp"
+#include "engine/window/window.hpp"
 #include "line_queue.hpp"
 #include "point_light_range.hpp"
 #include "render_components.hpp"
@@ -267,9 +267,7 @@ void RegisterViewExtraction(const flecs::world& world) {
 			const auto& eye = camera.get<const spatial::WorldTransform>();
 			const auto& cam = camera.get<const Camera>();
 			const glm::vec3 aim = CameraAim(camera, eye);
-			const auto* platform = it.world().get<platform::PlatformRef>().ptr;
-			const int width = platform->Width();
-			const int height = platform->Height();
+			const auto [width, height] = it.world().get<window::Canvas>();
 			const float aspect = height > 0 ? static_cast<float>(width) / static_cast<float>(height) : cam.aspect_ratio;
 			it.world().get_mut<RenderFrame>().views.push_back({
 				.id = camera.id(),

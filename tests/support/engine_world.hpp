@@ -30,7 +30,7 @@ inline void RunSystem(const flecs::world& world, const std::string_view name) {
 	world.system(found).run();
 }
 
-// The full engine stack on a HeadlessPlatform (no window or GPU), as a Game's tests or the Framework's drive it. The
+// The full engine stack, headless (no window or GPU), as a Game's tests or the Framework's drive it. The
 // setup callback runs once the EngineContext is built: a Game imports its module there
 // (`ctx.GetWorld()->import<MyModule>()`), the Framework imports optional modules through `ctx.GetModuleRegistry()`, a
 // test registers its scenes. The fixture imports nothing itself, so the order modules and scene types are registered
@@ -44,12 +44,12 @@ class EngineWorld {
 public:
 	using Setup = std::function<void(engine::EngineContext&)>;
 
-	// `assetDirectory` is what the platform's AssetDirectory() reports; relative paths are against the working
+	// `assetDirectory` is the world's AssetRoot; relative paths are against the working
 	// directory. `setup`, when given, runs once with the new context.
 	explicit EngineWorld(std::string assetDirectory = ".", const Setup& setup = {}) :
 			ctx_(
 				std::make_unique<engine::EngineContext>(
-					std::make_unique<engine::platform::HeadlessPlatform>(std::move(assetDirectory))
+					std::make_unique<engine::window::Window>(std::move(assetDirectory))
 				)
 			) {
 		if (setup) {

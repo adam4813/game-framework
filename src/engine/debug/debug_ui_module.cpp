@@ -7,6 +7,7 @@
 #include "engine/ecs/ecs_types.hpp"
 #include "engine/platform/platform.hpp"
 #include "engine/render/render.hpp"
+#include "engine/window/window.hpp"
 #include "system_stats_panel.hpp"
 
 namespace engine::debug {
@@ -22,10 +23,9 @@ DebugUiModule::DebugUiModule(const flecs::world& world) {
 	});
 
 	world.system("EngineDebugPanel").kind(flecs::OnUpdate).run([](const flecs::iter& it) {
-		auto* platform = it.world().get<platform::PlatformRef>().ptr;
-		auto& ui = platform->GetDebugUi();
+		auto& ui = it.world().get<platform::PlatformRef>().ptr->GetDebugUi();
 		if (ui.BeginPanel("Engine")) {
-			ui.Text(std::format("FPS: {}  ({:.2f} ms)", platform->Fps(), it.delta_time() * 1000.0f));
+			ui.Text(std::format("FPS: {}  ({:.2f} ms)", it.world().get<window::FrameClock>().fps, it.delta_time() * 1000.0f));
 			// it.world() is a stage inside a system; ecs_get_entities needs the real world.
 			const ecs_world_t* world = ecs_get_world(it.world().c_ptr());
 			ui.Text(std::format("Entities: {}", ecs_get_entities(world).alive_count));

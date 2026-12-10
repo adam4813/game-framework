@@ -9,7 +9,6 @@
 #include <glm/glm.hpp>
 
 #include "engine/core/core.hpp"
-#include "engine/input/input.hpp"
 #include "engine/platform/debug_ui.hpp"
 #include "engine/platform/gltf_clips.hpp"
 #include "engine/platform/gltf_geometry.hpp"
@@ -19,10 +18,9 @@ namespace engine::audio {
 class SynthSource;
 } // namespace engine::audio
 
-// Platform abstraction: the window, audio and the debug UI's widgets, so game logic stays engine-agnostic.
-// Drawing isn't here: the Renderer draws the whole Frame (render/renderer.hpp, ADR 0010). Implementations: RaylibBackend
-// (platform/raylib/) and HeadlessPlatform (platform/headless_platform.hpp, no window: servers, tools, tests); a new pure
-// virtual here must be added to both. The rest leaves for the modules that use it (render phase 1's Platform split).
+// What is left of the old Platform: audio and the debug UI, which leave for the modules that use them (render phase 1's
+// Platform split, ADR 0001). The window is engine/window/. Implementations: RaylibBackend (platform/raylib/) and
+// HeadlessPlatform (platform/headless_platform.hpp); a new pure virtual here must be added to both.
 namespace engine::platform {
 
 class Platform;
@@ -49,56 +47,9 @@ struct TextureSampler {
 	bool operator==(const TextureSampler&) const = default;
 };
 
-// How a windowed Platform paces Frames, set apart from the simulation's Tick rate (fixed_step::FixedStepConfig): the
-// Frame rate is how often the game renders, never how fast it simulates.
-enum class FrameRateMode {
-	Capped,   // at most `cap` Frames per second
-	VSync,    // one Frame per display refresh
-	Uncapped, // as fast as the machine allows
-};
-
-struct FrameRate {
-	FrameRateMode mode{FrameRateMode::Capped};
-	// Frames per second; read only when mode is Capped.
-	int cap{60};
-};
-
 class Platform {
 public:
-	using Rect = core::Rect;
-	using Rgba = core::Rgba;
 	virtual ~Platform() = default;
-
-	// ── Lifecycle ──
-	virtual void Init(int width, int height, std::string_view title) = 0;
-	[[nodiscard]] virtual bool ShouldClose() const = 0;
-	virtual void Shutdown() = 0;
-	// True when this Platform has a window. A headless Platform (a server world, the tests) returns false, so code
-	// that sets up rendering-only state can skip it.
-	[[nodiscard]] virtual bool HasWindow() const = 0;
-	// The logical canvas size the game draws on, fixed at Init. The window can be resized, maximized or made
-	// fullscreen; the backend scales the canvas to fit it (letterboxed) and maps the mouse back to canvas pixels.
-	[[nodiscard]] virtual int Width() const = 0;
-	[[nodiscard]] virtual int Height() const = 0;
-	// Fullscreen on or off. Desktop uses a borderless window over the whole monitor.
-	virtual void SetFullscreen(bool fullscreen) = 0;
-	[[nodiscard]] virtual bool IsFullscreen() const = 0;
-	[[nodiscard]] virtual float DeltaTime() const = 0;
-	[[nodiscard]] virtual double Time() const = 0;
-	[[nodiscard]] virtual std::string AssetDirectory() const = 0;
-	// Frames-per-second over a recent window, for render-stat overlays.
-	[[nodiscard]] virtual int Fps() const = 0;
-	// Sets how Frames are paced. Init starts at FrameRate{} (capped at 60). In a browser the page's animation frame
-	// always paces Frames, so VSync and Uncapped are the same there and a cap can only lower the rate.
-	virtual void SetFrameRate(const FrameRate& rate) = 0;
-
-	// ── Frame ──
-	// Opens the Frame, before the world runs: polls the window's events, applies the cursor lock the game asked for,
-	// opens the debug UI's frame, and returns this Frame's input with the lock the window actually holds. App::Tick
-	// stores it as the InputSample singleton. A headless Platform returns an empty sample.
-	[[nodiscard]] virtual input::InputSample BeginFrame(const input::CursorLock& cursor_lock) = 0;
-	// Shows the Frame: presents the Canvas the Renderer drew, scaled to the window. Called after Renderer::Render.
-	virtual void EndFrame() = 0;
 
 	// ── Debug UI ──
 	// The immediate-mode debug overlay. Always valid: a no-op DebugUi when compiled out.
@@ -127,7 +78,7 @@ public:
 	// ── Procedural audio ──
 	// Starts the single procedural output stream (mono f32 at audio::kSynthSampleRate), pulled by
 	// the audio device straight from `source`->Render() on the audio thread. Replaces any running
-	// source. `source` must outlive the matching StopSynth() (or Shutdown); once StopSynth returns,
+	// source. `source` must outlive the matching StopSynth() (or the Platform's destruction); once StopSynth returns,
 	// Render() is guaranteed not to be running. No-op when the audio device is unavailable.
 	virtual void StartSynth(audio::SynthSource* source) = 0;
 	virtual void StopSynth() = 0;

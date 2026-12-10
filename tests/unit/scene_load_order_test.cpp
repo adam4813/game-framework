@@ -35,7 +35,7 @@ struct LoadWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	LoadWorld() {
-		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		ctx = std::make_unique<engine::EngineContext>();
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
 	}
 

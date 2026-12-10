@@ -362,11 +362,72 @@ New: `world.get_mut<input::InputSample>()` before each `fixed_step::RunFrame`: `
 `.keys_down.set(KeyCode::W)`, `.key_presses`, `.text`, `.cursor_locked`
 Used by: no game. `KeyOverride` (and `test_support::EngineWorld::Hold` / `Tap`) still hold keys by name.
 
-### `Platform::BeginFrame()` → returns the `InputSample` (#225)
+### `Platform::BeginFrame()` → returns the `InputSample` (#225; gone in #226, below)
 
 Old: `void BeginFrame()`
 New: `input::InputSample BeginFrame(const input::CursorLock&)`; App stores the result as the `InputSample` singleton.
 Used by: App only. A `Platform` subclass that overrides `BeginFrame` returns `{}` for no input.
+
+### `Platform::Width` / `Height` → `window::Canvas` (#226)
+
+Old: `world.get<platform::PlatformRef>().ptr->Width()`, `Height()`
+New: `world.get<window::Canvas>().width`, `.height`; in a script `GetCanvas().width`
+Used by: Crabnado, Farm, Football, Signal Room.
+
+### `Platform::DeltaTime` / `Time` / `Fps` → `window::FrameClock` (#226)
+
+Old: `platform->DeltaTime()`, `platform->Time()`, `platform->Fps()`
+New: `world.get<window::FrameClock>()`: `.dt`, `.time`, `.fps`; in a script `GetFrameClock()`
+Used by: Crabnado.
+
+A system still times itself with `it.delta_time()`. A headless world's `time` now advances 1/60 s for each `App::Tick`;
+it used to stay 0. Its `fps` reads 60, not 0.
+
+### `Platform::AssetDirectory` → `assets::ResolveAsset`, or `window::AssetRoot` (#226)
+
+Old: `platform->AssetDirectory() + "/levels/x.json"`
+New: `assets::ResolveAsset(world, "levels/x.json")`, or `world.get<window::AssetRoot>().path` for the directory itself
+Used by: Crabnado, Farm, Football.
+
+### `Platform::SetFullscreen` / `IsFullscreen` → `window::WindowSettings::fullscreen` (#226)
+
+Old: `platform->SetFullscreen(on)`, `platform->IsFullscreen()`
+New: `world.get_mut<window::WindowSettings>().fullscreen = on`; in a script `SetFullscreen(on)`
+Used by: Crabnado.
+
+The window applies it at its next poll. The field holds what was asked for, so it stays true after a browser's Esc
+leaves fullscreen. Fullscreen now works in a browser, where the old call threw; a saved setting takes effect at the
+first click or key press.
+
+### `Platform::SetFrameRate`, `platform::FrameRate`, `FrameRateMode` → `window::WindowSettings::frame_rate` (#226)
+
+Old: `platform->SetFrameRate({.mode = platform::FrameRateMode::Uncapped})`
+New: `world.get_mut<window::WindowSettings>().frame_rate = {.mode = window::FrameRateMode::Uncapped}`
+Used by: no game.
+
+### `Platform::HasWindow` → `render::RendererRef` (#226)
+
+Old: `platform->HasWindow()`
+New: `world.get<render::RendererRef>().ptr != nullptr`, true when something draws the world
+Used by: no game.
+
+`EngineContext::SetRenderer` must come before the import of a module that asks. `RunApp` does it in that order.
+
+### `Platform::Init` / `ShouldClose` / `Shutdown` / `BeginFrame` / `EndFrame` → the Window, through `RunApp` (#226)
+
+Old: a hand-written `main` that called them
+New: `engine::RunApp`. To quit, `world.set<window::QuitRequest>({.wanted = true})`; in a script `SetQuit(true)`. To save
+or confirm when the player closes the window, observe `window::CloseRequested` (`src/engine/window/README.md`).
+Used by: no game; all start through `RunApp`.
+
+### `EngineContext(platform)` → `EngineContext(window, platform)`; `HeadlessPlatform(assetDirectory)` → `window::Window(assetDirectory)` (#226)
+
+Old: `EngineContext{std::make_unique<platform::HeadlessPlatform>(assets)}`
+New: `EngineContext{std::make_unique<window::Window>(assets)}`, or `EngineContext{}` for the asset directory `.`
+Used by: Crabnado, Farm and Signal Room (tests).
+
+A test's recording `HeadlessPlatform` (audio) goes second: `EngineContext{nullptr, std::move(platform)}`. A subclass that
+overrode `Width`, `SetFullscreen` or `BeginFrame` becomes a `window::Window` subclass overriding `Poll`.
 
 ## Components
 

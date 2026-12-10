@@ -20,4 +20,10 @@ public:
 	[[nodiscard]] virtual const RenderStats& Stats() const = 0;
 };
 
+// Singleton: the world's Renderer, owned by the EngineContext, or null in a world nothing draws (a server, the tests).
+// For engine code that sets up drawing-only state; nothing draws through it.
+struct RendererRef {
+	Renderer* ptr{nullptr};
+};
+
 } // namespace engine::render

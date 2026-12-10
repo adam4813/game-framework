@@ -90,20 +90,20 @@ TEST(InputSample, MouseAndTextAreCopied) {
 }
 
 // A window that grants or refuses the lock, as a browser may, and records what it was asked for.
-class LockingPlatform final : public engine::platform::HeadlessPlatform {
+class LockingWindow final : public engine::window::Window {
 public:
 	bool grants{true};
 	bool asked{false};
 
-	engine::input::InputSample BeginFrame(const CursorLock& cursor_lock) override {
+	engine::window::WindowPoll Poll(const CursorLock& cursor_lock, engine::platform::DebugUi&) override {
 		asked = cursor_lock.wanted;
-		return {.cursor_locked = grants && asked};
+		return {.state = {}, .clock = {}, .input = {.cursor_locked = grants && asked}};
 	}
 };
 
 struct LockWorld {
-	engine::EngineContext ctx{std::make_unique<LockingPlatform>()};
-	LockingPlatform& platform = static_cast<LockingPlatform&>(*ctx.GetPlatform());
+	engine::EngineContext ctx{std::make_unique<LockingWindow>()};
+	LockingWindow& window = static_cast<LockingWindow&>(*ctx.GetWindow());
 	flecs::world& world = *ctx.GetWorld();
 	engine::App app{&ctx};
 
@@ -116,11 +116,11 @@ struct LockWorld {
 TEST(CursorLock, TheWindowIsAskedForTheLockAndReportsIt) {
 	LockWorld w;
 	EXPECT_FALSE(w.LockedAfterFrame());
-	EXPECT_FALSE(w.platform.asked);
+	EXPECT_FALSE(w.window.asked);
 
 	w.world.set<CursorLock>({.wanted = true});
 	EXPECT_TRUE(w.LockedAfterFrame());
-	EXPECT_TRUE(w.platform.asked);
+	EXPECT_TRUE(w.window.asked);
 
 	w.world.set<CursorLock>({.wanted = false});
 	EXPECT_FALSE(w.LockedAfterFrame());
@@ -131,7 +131,7 @@ TEST(CursorLock, ALockTheWindowRefusesOrDropsIsReportedUnlocked) {
 	w.world.set<CursorLock>({.wanted = true});
 	ASSERT_TRUE(w.LockedAfterFrame());
 
-	w.platform.grants = false; // the browser's Esc
+	w.window.grants = false; // the browser's Esc
 	EXPECT_FALSE(w.LockedAfterFrame());
 	EXPECT_TRUE(w.world.get<CursorLock>().wanted) << "the request is the game's to change";
 }

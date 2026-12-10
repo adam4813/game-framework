@@ -13,8 +13,8 @@
 
 #include "engine/font/font.hpp"
 #include "engine/platform/gltf_materials.hpp"
-#include "engine/platform/raylib/raylib_canvas.hpp"
 #include "engine/platform/shader_source.hpp"
+#include "engine/window/raylib/raylib_canvas.hpp"
 
 // The RaylibGpu's resources: its programs, unit meshes and light textures, and the Asset tables.
 namespace engine::render {
@@ -199,8 +199,8 @@ void LightingLocs::Upload(
 
 	const int grid[3] = {kClusterTilesX, kClusterTilesY, kClusterSlices};
 	const float tile[2] = {
-		static_cast<float>(kClusterTilesX) / static_cast<float>(platform::RaylibCanvas().texture.width),
-		static_cast<float>(kClusterTilesY) / static_cast<float>(platform::RaylibCanvas().texture.height),
+		static_cast<float>(kClusterTilesX) / static_cast<float>(window::RaylibCanvas().texture.width),
+		static_cast<float>(kClusterTilesY) / static_cast<float>(window::RaylibCanvas().texture.height),
 	};
 	const auto [scale, bias] = SliceMapping();
 	const float slice[2] = {scale, bias};

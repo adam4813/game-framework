@@ -149,8 +149,8 @@ void LightsScene::Tick(const flecs::world& world, const float deltaTime) {
 	auto& demo = world.get_mut<LightsDemo>();
 	if (demo.lights != applied_.lights || demo.outside_lights != applied_.outside_lights) SpawnLights(world, demo);
 	if (demo.uncapped != applied_.uncapped) {
-		const auto mode = demo.uncapped ? platform::FrameRateMode::Uncapped : platform::FrameRateMode::Capped;
-		world.get<platform::PlatformRef>().ptr->SetFrameRate({.mode = mode});
+		world.get_mut<window::WindowSettings>().frame_rate.mode =
+			demo.uncapped ? window::FrameRateMode::Uncapped : window::FrameRateMode::Capped;
 	}
 	applied_ = demo;
 	Mouselook(world);
@@ -189,7 +189,7 @@ void LightsScene::DrawUI(const flecs::world& world, const input::InputState&, ui
 }
 
 void LightsScene::Unload(flecs::world& world) {
-	if (applied_.uncapped) world.get<platform::PlatformRef>().ptr->SetFrameRate({});
+	if (applied_.uncapped) world.get_mut<window::WindowSettings>().frame_rate = {};
 	world.set<input::CursorLock>({.wanted = false});
 	if (sceneRoot_) {
 		sceneRoot_.destruct();

@@ -69,6 +69,7 @@ task queue.
 | `spatial`     | simulation   | `Transform`/`WorldTransform`, transform propagation system                                             | [spatial](../src/engine/spatial/README.md)                                                                    |
 | `tilemap`     | simulation   | `TileMap`/`Tile`, tilemap update system                                                                | [tilemap](../src/engine/tilemap/README.md)                                                                    |
 | `timer`       | simulation   | `Timer`/`Cooldown`/`Tween`, three advance systems                                                      | [timer](../src/engine/timer/README.md)                                                                        |
+| `window`      | runtime      | `FrameClock`/`Canvas`/`WindowSettings` singletons, window events, the event poll      | [window](../src/engine/window/README.md) |
 | `render`      | simulation   | primitives, lights, camera, draw systems, resolve observers                                            | [render](../src/engine/render/README.md)                                                                      |
 | `ui`          | simulation   | UI components, layout/interaction/render systems                                                       | [ui](../src/engine/ui/README.md)                                                                              |
 

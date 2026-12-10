@@ -21,6 +21,7 @@
 #include "engine/profiling/profiling.hpp"
 #include "engine/spatial/spatial.hpp"
 #include "engine/tilemap/tilemap.hpp"
+#include "engine/window/window.hpp"
 #include "physics/physics.hpp"
 #include "render/render.hpp"
 #include "save/save.hpp"
@@ -34,11 +35,14 @@
 
 namespace engine {
 
-EngineContext::EngineContext(std::unique_ptr<platform::Platform> platform) :
+EngineContext::EngineContext(std::unique_ptr<window::Window> window, std::unique_ptr<platform::Platform> platform) :
+		window_(window ? std::move(window) : std::make_unique<window::Window>()),
 		platform_(platform ? std::move(platform) : std::make_unique<platform::HeadlessPlatform>()) {
+	world_.component<window::WindowRef>();
 	world_.component<platform::PlatformRef>();
 	world_.component<EngineContextRef>();
 	world_.component<ecs::RngState>();
+	world_.set<window::WindowRef>({window_.get()});
 	world_.set<platform::PlatformRef>({platform_.get()});
 	world_.set<EngineContextRef>({this});
 	world_.set<ecs::RngState>({});
@@ -58,6 +62,7 @@ EngineContext::EngineContext(std::unique_ptr<platform::Platform> platform) :
 	world_.import<level::LevelModule>();
 	scripting::ScriptingModule::Import<scripting::angelscript::AngelScriptBackend>(world_);
 	world_.import<core::CoreModule>();
+	world_.import<window::WindowModule>(); // before assets: AssetRoot comes from it
 	world_.import<spatial::SpatialModule>();
 	world_.import<scene::SceneManagementModule>();
 	world_.import<assets::AssetModule>();
@@ -102,12 +107,18 @@ EngineContext::EngineContext(std::unique_ptr<platform::Platform> platform) :
 	moduleRegistry_.Register("particles", [](flecs::world& w) { w.import<particles::ParticlesModule>(); });
 	moduleRegistry_.Register("settings", [](flecs::world& w) { w.import<settings::SettingsModule>(); });
 
-	// Load the per-module profiling filter — runs after platform is ready so AssetDirectory() is valid.
-	profiling::LoadModuleFilter(platform_->AssetDirectory() + "/config/profiling.json");
+	// Load the per-module profiling filter.
+	profiling::LoadModuleFilter(window_->AssetDirectory() + "/config/profiling.json");
 }
 
-EngineContext::~EngineContext() = default;
+EngineContext::~EngineContext() {
+	// The audio thread reads a SynthSource the world's scenes own, and the world goes before the Platform does.
+	platform_->StopSynth();
+}
 
-void EngineContext::SetRenderer(std::unique_ptr<render::Renderer> renderer) { renderer_ = std::move(renderer); }
+void EngineContext::SetRenderer(std::unique_ptr<render::Renderer> renderer) {
+	renderer_ = std::move(renderer);
+	world_.set<render::RendererRef>({renderer_.get()});
+}
 
 } // namespace engine

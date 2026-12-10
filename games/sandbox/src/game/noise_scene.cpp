@@ -98,10 +98,10 @@ void NoiseScene::RebuildTexture(const flecs::world& world) {
 }
 
 void NoiseScene::BuildUI(const flecs::world& world) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto sw = static_cast<float>(platform->Width());
-	const auto sh = static_cast<float>(platform->Height());
-	const std::string assetDir = platform->AssetDirectory();
+	const auto& canvas = world.get<window::Canvas>();
+	const auto sw = static_cast<float>(canvas.width);
+	const auto sh = static_cast<float>(canvas.height);
+	const std::string assetDir = world.get<window::AssetRoot>().path;
 
 	uiRoot_ = world.entity("NoiseSceneUI");
 	uiRoot_.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = sw, .h = sh}});

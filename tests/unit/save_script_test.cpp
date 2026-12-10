@@ -62,7 +62,7 @@ struct ScriptWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	ScriptWorld(std::map<std::string, std::string, std::less<>>& slots, const char* source) {
-		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		ctx = std::make_unique<engine::EngineContext>();
 		flecs::world& world = World();
 		engine::save::SetBackend(world, std::make_unique<MemorySaveBackend>(slots));
 		world.import<engine::save::SaveModule>();

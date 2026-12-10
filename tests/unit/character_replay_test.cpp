@@ -48,7 +48,7 @@ struct ReplayWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	ReplayWorld() {
-		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		ctx = std::make_unique<engine::EngineContext>();
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
 		engine::level::LoadLevelFromSource(World(), kLevel);
 		// Two seconds: the walker lands; Other and the crate are still falling.

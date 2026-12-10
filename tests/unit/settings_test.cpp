@@ -35,12 +35,10 @@ public:
 	void SetSoundVolume(const int handle, const float volume) override { (*soundVolumes)[handle] = volume; }
 	void SetMusicVolume(const int handle, const float volume) override { (*musicVolumes)[handle] = volume; }
 	void PlaySound(const int handle) override { plays->push_back(handle); }
-	void SetFullscreen(const bool fullscreen) override { *fullscreenState = fullscreen; }
 
 	std::shared_ptr<std::map<int, float>> soundVolumes = std::make_shared<std::map<int, float>>();
 	std::shared_ptr<std::map<int, float>> musicVolumes = std::make_shared<std::map<int, float>>();
 	std::shared_ptr<std::vector<int>> plays = std::make_shared<std::vector<int>>();
-	std::shared_ptr<bool> fullscreenState = std::make_shared<bool>(false);
 
 private:
 	int Handle(const std::string_view path) {
@@ -75,7 +73,6 @@ struct SettingsWorld {
 	std::shared_ptr<std::map<int, float>> soundVolumes;
 	std::shared_ptr<std::map<int, float>> musicVolumes;
 	std::shared_ptr<std::vector<int>> plays;
-	std::shared_ptr<bool> fullscreenState;
 	std::shared_ptr<int> writes;
 	std::unique_ptr<engine::EngineContext> ctx;
 
@@ -84,8 +81,7 @@ struct SettingsWorld {
 		soundVolumes = platform->soundVolumes;
 		musicVolumes = platform->musicVolumes;
 		plays = platform->plays;
-		fullscreenState = platform->fullscreenState;
-		ctx = std::make_unique<engine::EngineContext>(std::move(platform));
+		ctx = std::make_unique<engine::EngineContext>(nullptr, std::move(platform));
 		auto saves = std::make_unique<CountingSaveStore>(saveDir);
 		writes = saves->writes;
 		engine::save::SetBackend(World(), std::move(saves));
@@ -93,6 +89,7 @@ struct SettingsWorld {
 	}
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
+	[[nodiscard]] bool Fullscreen() const { return World().get<engine::window::WindowSettings>().fullscreen; }
 	[[nodiscard]] nlohmann::json Slot() const { return nlohmann::json::parse(engine::save::Read(World(), kSlot)); }
 	void WriteSlot(const std::string_view text) const { engine::save::Write(World(), kSlot, text); }
 
@@ -107,7 +104,7 @@ struct SettingsWorld {
 			.range(30.0, 240.0)
 			.member<std::string>("preset");
 		settings::RegisterSettings<VideoSettings>(World(), "video", [](const flecs::world& w, const VideoSettings& v) {
-			w.get<engine::platform::PlatformRef>().ptr->SetFullscreen(v.fullscreen);
+			w.get_mut<engine::window::WindowSettings>().fullscreen = v.fullscreen;
 		});
 	}
 };
@@ -150,7 +147,7 @@ TEST_F(SettingsTest, EverySectionRoundTripsThroughASaveSlot) {
 	EXPECT_TRUE(video.fullscreen);
 	EXPECT_FLOAT_EQ(video.brightness, 0.9F);
 	EXPECT_EQ(video.fps_cap, 144);
-	EXPECT_TRUE(*second.fullscreenState) << "loading applies each section";
+	EXPECT_TRUE(second.Fullscreen()) << "loading applies each section";
 }
 
 TEST_F(SettingsTest, ASectionRegisteredAfterLoadingStillGetsItsSavedValues) {
@@ -162,7 +159,7 @@ TEST_F(SettingsTest, ASectionRegisteredAfterLoadingStillGetsItsSavedValues) {
 
 	EXPECT_TRUE(w.World().get<VideoSettings>().fullscreen);
 	EXPECT_EQ(w.World().get<VideoSettings>().fps_cap, 90);
-	EXPECT_TRUE(*w.fullscreenState) << "registering applies the section";
+	EXPECT_TRUE(w.Fullscreen()) << "registering applies the section";
 }
 
 TEST_F(SettingsTest, SavingKeepsTheSectionsNothingRegistered) {
@@ -250,7 +247,7 @@ TEST_F(SettingsTest, EachChangeIsAppliedAndSaved) {
 	EXPECT_EQ(*w.writes - before, 2);
 	EXPECT_FLOAT_EQ(w.World().get<engine::audio::AudioMix>().music_gain, 0.1F);
 	EXPECT_FLOAT_EQ(w.World().get<engine::audio::AudioMix>().effects_gain, 0.0F) << "a muted channel's gain is 0";
-	EXPECT_TRUE(*w.fullscreenState);
+	EXPECT_TRUE(w.Fullscreen());
 	EXPECT_TRUE(w.Slot().at("video").at("fullscreen").get<bool>());
 }
 
@@ -333,7 +330,7 @@ TEST_F(SettingsTest, TheSettingsModalListsEverySectionAndDrivesIt) {
 	ASSERT_TRUE(fullscreen.is_valid());
 	fullscreen.get<engine::ui::Checkbox>().on_change(true);
 	EXPECT_TRUE(w.World().get<VideoSettings>().fullscreen);
-	EXPECT_TRUE(*w.fullscreenState);
+	EXPECT_TRUE(w.Fullscreen());
 
 	EXPECT_FALSE(modal.lookup("video_fps_cap").is_valid()) << "int fields are saved but not shown";
 	EXPECT_FALSE(modal.lookup("video_preset").is_valid());

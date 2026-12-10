@@ -28,6 +28,7 @@
 #include "algorithms/astar_algorithm.hpp"
 #include "algorithms/dijkstra_algorithm.hpp"
 #include "engine/scene/scene_components.hpp"
+#include "engine/window/window.hpp"
 #include "pathfinding_components.hpp"
 
 namespace engine::pathfinding {
@@ -459,7 +460,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 			.add<ecs::Pausable>();
 
 	// Build the camera query once and capture it, rather than constructing a query per agent per
-	// frame (the previous shape). Converted to .run so the platform, camera and screen projector are
+	// frame (the previous shape). Converted to .run so the Canvas, camera and screen projector are
 	// resolved once per frame instead of once per agent.
 	const auto debug_camera_query = world.query_builder<const spatial::WorldTransform, const render::Camera>().build();
 
@@ -468,19 +469,19 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 			.kind<ecs::OnUI>()
 			.run([debug_camera_query](flecs::iter& it) {
 				const flecs::world world = it.world();
-				auto* platform = world.get<platform::PlatformRef>().ptr;
 				const auto cam_e = debug_camera_query.first();
-				if (platform == nullptr || !cam_e || !ecs::HasSingleton<ui::UIDrawList>(world)) {
+				if (!cam_e || !ecs::HasSingleton<ui::UIDrawList>(world)) {
 					while (it.next()) {
 						// Drain the iterator so the system completes cleanly when there is nothing to draw.
 					}
 					return;
 				}
 
+				const auto& canvas = world.get<window::Canvas>();
 				const auto projector = render::ScreenProjector::FromCamera(
 					cam_e,
-					static_cast<float>(platform->Width()),
-					static_cast<float>(platform->Height())
+					static_cast<float>(canvas.width),
+					static_cast<float>(canvas.height)
 				);
 
 				// Pushed onto the 2D list over everything else, like the overlay it is.

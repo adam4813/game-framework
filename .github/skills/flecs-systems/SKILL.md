@@ -83,7 +83,8 @@ world.system<BehaviorTree, Blackboard>("BTExecution")
   the template list and give that term `.src<T>()`. In 4.1.0 there is no `.singleton()` term method and no
   `flecs::Singleton` trait; `EcsSingleton` is `#define`d to `EcsVariable`, so `.add(EcsSingleton)` compiles and does
   nothing useful.
-- **The platform comes from the world**: `it.world().get<platform::PlatformRef>().ptr`, never a captured raw pointer
+- **Window data comes from singletons**: `window::Canvas`, `window::FrameClock`, `window::AssetRoot`. The platform
+  (audio, the debug UI) comes from the world: `it.world().get<platform::PlatformRef>().ptr`, never a captured raw pointer
   that outlives the context.
 - **State lives in components or singletons**, not `static` locals or captures. Systems are stateless
   (`CODING_STANDARDS.md`); a static is shared across every world in the process, so two test worlds or a client and
@@ -162,7 +163,7 @@ world.observer<const KeyOverride>("KeyOverrideNameCheck")
   (`world.import<core::CoreModule>()` registers `std::string`, which reflected string members need), calls the game's
   `RegisterXComponents`, and registers the stray engine types the code touches (`world.component<tilemap::GridPosition>()`)
   when importing their module would drag in too much.
-- **A full engine world** is `EngineContext` with a `HeadlessPlatform`, plus
+- **A full engine world** is an `EngineContext` with no arguments (headless), plus
   `ctx->GetModuleRegistry().Import(world, {"physics", "tilemap", ...})` for optional modules (`HeadlessWorld` in
   `games/farm/tests/`, `test_support::EngineWorld` in `tests/support/engine_world.hpp`).
 - **Release tests catch registration misses** (`FLECS_KEEP_ASSERT`), so the `desktop-test-release` suite is enough; a

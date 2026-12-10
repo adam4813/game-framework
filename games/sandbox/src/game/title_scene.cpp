@@ -20,10 +20,10 @@ void TitleScene::InitializePipeline(const flecs::world& world) {
 }
 
 void TitleScene::Load(flecs::world& world) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
-	const auto h = static_cast<float>(platform->Height());
-	const std::string assetDir = platform->AssetDirectory();
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
+	const auto h = static_cast<float>(canvas.height);
+	const std::string assetDir = world.get<window::AssetRoot>().path;
 
 	// Root container spanning the screen; children are positioned in absolute screen coordinates.
 	uiRoot_ = world.entity("TitleUI");

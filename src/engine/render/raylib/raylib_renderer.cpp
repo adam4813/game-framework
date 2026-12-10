@@ -12,8 +12,8 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/assets/assets.hpp"
-#include "engine/platform/raylib/raylib_canvas.hpp"
 #include "engine/platform/raylib/rl_imgui.hpp"
+#include "engine/window/raylib/raylib_canvas.hpp"
 #include "engine/profiling/profiling.hpp"
 #include "engine/render/frustum.hpp"
 #include "engine/render/light_clusters.hpp"
@@ -406,7 +406,7 @@ void RaylibRenderer::Render(const RenderFrame& frame) {
 	stats_ = {};
 	SyncAssets(frame);
 
-	BeginTextureMode(platform::RaylibCanvas());
+	BeginTextureMode(window::RaylibCanvas());
 	ClearBackground(ToRay(frame.settings.clear_color));
 	if (!frame.views.empty()) {
 		Draw3D(frame, frame.views.front());

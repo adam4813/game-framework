@@ -37,7 +37,7 @@ struct AudioWorld {
 	AudioWorld() {
 		auto platform = std::make_unique<RecordingPlatform>();
 		log = platform->log;
-		ctx = std::make_unique<engine::EngineContext>(std::move(platform));
+		ctx = std::make_unique<engine::EngineContext>(nullptr, std::move(platform));
 	}
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }

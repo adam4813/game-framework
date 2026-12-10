@@ -9,6 +9,7 @@
 #include "engine/app/app.hpp"
 #include "engine/engine.hpp"
 #include "engine/platform/raylib/raylib_backend.hpp"
+#include "engine/window/raylib/raylib_window.hpp"
 
 namespace {
 
@@ -22,10 +23,13 @@ void TickWrapper() {
 } // namespace
 
 int main() {
-	auto platform = std::make_unique<engine::platform::RaylibBackend>();
-	platform->Init(640, 360, "engine_wasm_link");
+	auto window = std::make_unique<engine::window::RaylibWindow>();
+	window->Init(640, 360, "engine_wasm_link");
 
-	const auto context = std::make_unique<engine::EngineContext>(std::move(platform));
+	const auto context = std::make_unique<engine::EngineContext>(
+		std::move(window),
+		std::make_unique<engine::platform::RaylibBackend>()
+	);
 	engine::App app(context.get());
 
 	g_app = &app;

@@ -30,6 +30,17 @@ See [scripting-api.md](scripting-api.md) for the registration conventions and li
 
 ---
 
+## Window (`window_module.cpp`)
+
+| Global                       | Returns      | Description                                                                     |
+|------------------------------|--------------|---------------------------------------------------------------------------------|
+| `GetFrameClock()`            | `FrameClock` | `float dt`, `double time`, `int fps` as the window measured them.               |
+| `GetCanvas()`                | `Canvas`     | `int width, height`: the Canvas size, which a resized window doesn't change.    |
+| `SetFullscreen(bool wanted)` | `void`       | Asks for fullscreen or a window, from the next frame.                           |
+| `SetQuit(bool wanted)`       | `void`       | Quits after this frame, or takes back a quit not yet acted on. No-op in a browser. |
+
+---
+
 ## Input (`input_module.cpp`)
 
 ### Singleton getter

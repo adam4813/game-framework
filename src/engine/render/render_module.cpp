@@ -18,16 +18,17 @@
 #include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/profiling/profiling.hpp"
 #include "engine/scene/scene.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "engine/spatial/spatial.hpp"
+#include "engine/window/window.hpp"
 #include "line_queue.hpp"
 #include "point_light_range.hpp"
 #include "render_components.hpp"
 #include "render_extraction.hpp"
 #include "render_stats.hpp"
+#include "renderer.hpp"
 
 namespace engine::render {
 
@@ -212,6 +213,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.set<LineQueue>({});
 	world.component<RenderStats>();
 	world.set<RenderStats>({});
+	world.component<RendererRef>();
+	world.set<RendererRef>({});
 
 	// === Asset Roles ===
 	assets::RegisterAssetRole<Albedo>(world);
@@ -450,7 +453,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 
 	// === Emit render pipeline metrics ===
 	// Runs PostFrame. The values are the RenderStats App copied from the Renderer after the last Frame's Render, and
-	// the platform FPS/DeltaTime API, so this adds zero compute cost to the hot path. RegisterStatsEmitter owns
+	// the window's FrameClock, so this adds zero compute cost to the hot path. RegisterStatsEmitter owns
 	// the ProfileStats entity + plumbing; ProfilerModule flushes it each frame.
 	std::ignore =
 		profiling::RegisterStatsEmitter(
@@ -458,15 +461,11 @@ RenderModule::RenderModule(const flecs::world& world) {
 			"RenderStatsPlot",
 			[](const flecs::world& w, profiling::ProfileStats& stats) {
 				const auto& rs = w.get<RenderStats>();
-				const auto* platform = w.get<platform::PlatformRef>().ptr;
+				const auto& clock = w.get<window::FrameClock>();
 
 				// FPS and frame time — the top-level frame budget indicators.
-				stats.Plot("RenderModule", "render.fps", static_cast<int64_t>(platform ? platform->Fps() : 0));
-				stats.Plot(
-					"RenderModule",
-					"render.frame_ms",
-					static_cast<double>(platform ? platform->DeltaTime() * 1000.0f : 0.0f)
-				);
+				stats.Plot("RenderModule", "render.fps", static_cast<int64_t>(clock.fps));
+				stats.Plot("RenderModule", "render.frame_ms", static_cast<double>(clock.dt * 1000.0f));
 
 				// Per-type counts of what the opaque batch drew.
 				stats.Plot("RenderModule", "render.batched.total", static_cast<int64_t>(rs.batched));

@@ -47,7 +47,7 @@ struct PushWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	PushWorld(const float push_strength, const float crate_mass) {
-		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		ctx = std::make_unique<engine::EngineContext>();
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
 		engine::level::LoadLevelFromSource(World(), Level(push_strength, crate_mass));
 		Step(30); // settle

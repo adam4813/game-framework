@@ -15,7 +15,7 @@ namespace {
 // A headless world (1280 x 720 canvas) with UILayout run by hand.
 struct UiWorld {
 	std::unique_ptr<engine::EngineContext> ctx{
-		std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>())
+		std::make_unique<engine::EngineContext>()
 	};
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }

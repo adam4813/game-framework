@@ -14,6 +14,7 @@ the working reference for a few engine features. Find the feature you need below
 | Translucent models and primitives (`"translucent": {}`), and a translucent cutout runtime mesh (`assets::CreateMesh`) | `translucent_scene.cpp` + `assets/levels/translucent_demo.level.json` |
 | Many point lights with a `range`, and reading their cost from `RenderStats` | `lights_scene.cpp` + `assets/levels/lights_demo.level.json` |
 | Mouselook: asking for the cursor lock (`input::CursorLock`) and turning the camera while the window holds it | `lights_scene.cpp` (`Mouselook`, M toggles it), `src/engine/input/README.md` ("Cursor lock") |
+| Fullscreen as a saved setting, and the Frame rate changed at runtime (`window::WindowSettings`) | `display_settings.cpp`, `lights_scene.cpp` (U uncaps), `src/engine/window/README.md` |
 | Physics raycasts (hit-scan) and sphere casts (C toggles) against rigid bodies and a character, with the hit marked and read back | `raycast_scene.cpp` + `assets/levels/raycast_demo.level.json`, `src/engine/physics/README.md` ("Queries") |
 | A continuous particle emitter (`particle_emitter` in JSON) | `assets/levels/demo.level.json`, `src/engine/particles/README.md` |
 | Timers, cooldowns and tweens (a pulse, a fade) | `assets/scripts/timer_tween_demo.as`, `src/engine/timer/README.md` |

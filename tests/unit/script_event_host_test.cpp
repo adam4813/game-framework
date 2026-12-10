@@ -47,7 +47,7 @@ struct HostState {
 
 struct HostWorld {
 	std::unique_ptr<engine::EngineContext> ctx =
-		std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		std::make_unique<engine::EngineContext>();
 
 	HostWorld() {
 		using namespace engine::scripting;

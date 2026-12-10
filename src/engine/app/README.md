@@ -40,15 +40,15 @@ The loop `RunApp` runs, for reference:
 ```cpp
 engine::App app(context.get());
 
-while (!context->GetPlatform()->ShouldClose()) {
-    app.Tick();      // BeginFrame (fills the InputSample) -> fixed_step::RunFrame(world, dt) -> Render -> EndFrame
+while (!app.QuitRequested()) { // window::QuitRequest
+    app.Tick();      // PollWindow (fills the InputSample) -> fixed_step::RunFrame(world, dt) -> Render -> Present
     app.PostTick();  // runs the queued deferred tasks
 }
 ```
 
 The WASM build calls the same two methods from the `emscripten_set_main_loop` callback.
 
-`Tick()` takes `dt` from `Platform::DeltaTime()` and hands the frame to `fixed_step::RunFrame`
+`Tick()` takes `dt` from `window::FrameClock` and hands the frame to `fixed_step::RunFrame`
 (see `engine/fixed_step/README.md`); it does no simulation of its own.
 
 ### Deferring work past the frame
@@ -60,7 +60,7 @@ changes the active scene or destroys the entity running the callback:
 world.get<EngineContextRef>().ptr->GetDeferredTaskQueue().Enqueue([this]() { SetupPathfindingAgent(); });
 ```
 
-- Tasks run in enqueue order during the next `PostTick()`, after `EndFrame`.
+- Tasks run in enqueue order during the next `PostTick()`, after the Frame is presented.
 - `ProcessTasks()` drains until the queue is empty, so a task that enqueues another runs it in the same `PostTick()`.
 - The queue is not thread-safe. Enqueue from the main thread, not from a multithreaded system.
 

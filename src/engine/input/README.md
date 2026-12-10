@@ -218,7 +218,7 @@ float scroll_y = input.mouse.scroll.y;
 
 ## What a window adapter does
 
-Its poll (`Platform::BeginFrame`, called by `App::Tick`) is handed the `CursorLock` and returns an `InputSample`: map the
+Its poll (`Window::Poll`, see `engine/window/README.md`) is handed the `CursorLock` and returns an `InputSample`: map the
 library's key codes to `KeyCode`, report the mouse in Canvas pixels (`position`, `delta`) and its movement in window
 pixels too (`raw_delta`), leave out the keys the engine reserves (the debug UI toggle), and report the lock the OS or
 browser actually holds.

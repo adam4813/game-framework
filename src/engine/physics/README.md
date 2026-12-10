@@ -439,7 +439,7 @@ Scripts call the same queries (`Raycast`, `RaycastAll`, `SphereCast`, `CapsuleCa
 
 ## Debug drawing
 
-The debug render key (`input::kDebugRenderKey`) toggles physics debug drawing in a world with a window. While it's on,
+The debug render key (`input::kDebugRenderKey`) toggles physics debug drawing in a world with a Renderer. While it's on,
 every body draws as a wireframe, and every query (C++ or script) draws:
 
 - **`Raycast` / `RaycastAll`:** the ray from its origin to the nearest hit in green, and on past it to `max_distance`
@@ -467,9 +467,9 @@ so a client can run a server world beside its own. Worlds can be created and des
   them out from under another, and a world created after every other is gone reuses them. That's how Jolt expects
   them used, and registering again after `UnregisterTypes` crashes on WASM.
 - **Only a world that draws installs the debug renderer.** Jolt has one global `DebugRenderer` (`sInstance`), so the
-  module creates the adapter and the `PhysicsDebugRender` / `PhysicsDebugRenderSync` systems only when the world's
-  Platform reports `HasWindow()`. A headless world (a server, the tests) never creates or clears it. Two worlds with
-  windows in one process aren't supported.
+  module creates the adapter and the `PhysicsDebugRender` / `PhysicsDebugRenderSync` systems only when the world has a
+  Renderer (`render::RendererRef`). A headless world (a server, the tests) never creates or clears it. Two worlds that
+  draw in one process aren't supported.
 - **`ENABLE_PHYSICS_DEBUG_RENDERER`** (CMake option, default ON) compiles the engine's debug renderer out when OFF, so a
   headless program carries no physics rendering code. It strips the engine side only (gated by
   `ENGINE_PHYSICS_DEBUG_RENDERER` in `jolt/jolt_debug_config.hpp`). Jolt's own `JPH_DEBUG_RENDERER` comes from how vcpkg
