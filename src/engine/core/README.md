@@ -55,11 +55,11 @@ glm::vec2 pos{10.0F, 20.0F};
 glm::vec3 up = engine::core::GetVec3_Up();  // Global constant (via scripting)
 
 // Use geometric types
-auto rect = engine::platform::Rect{0.0F, 0.0F, 100.0F, 50.0F};
+auto rect = engine::core::Rect{0.0F, 0.0F, 100.0F, 50.0F};
 if (rect.Contains({50.0F, 25.0F})) { /* inside */ }
 
 // Use color types
-auto panel_color = engine::platform::colors::Panel;  // Predefined palette
+auto panel_color = engine::core::colors::Panel;  // Predefined palette
 auto custom = engine::core::Rgba{255, 128, 64, 255};  // RGBA color
 ```
 

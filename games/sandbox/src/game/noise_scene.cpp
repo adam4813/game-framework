@@ -86,7 +86,7 @@ void NoiseScene::RebuildTexture(const flecs::world& world) {
 
 	if (!noiseTexture_) {
 		noiseTexture_ =
-			assets::CreateImage(world, kTexSize, kTexSize, std::move(rgba), {.wrap = platform::TextureWrap::Clamp});
+			assets::CreateImage(world, kTexSize, kTexSize, std::move(rgba), {.wrap = assets::TextureWrap::Clamp});
 	}
 	else {
 		assets::UpdateImage(noiseTexture_, std::move(rgba));

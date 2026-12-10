@@ -6,7 +6,7 @@
 
 #include <glm/glm.hpp>
 
-namespace engine::platform {
+namespace engine::assets {
 
 /// The vertices of one triangle primitive in GltfGeometry::positions: `count` of them from `first`.
 struct GltfPart {
@@ -27,8 +27,8 @@ struct GltfGeometry {
 
 /// Reads every triangle primitive of every mesh in a .glb/.gltf file, with each node's world transform applied so a
 /// multi-node file comes out assembled in the model's own frame (world units, no scaling beyond the file's own).
-/// Needs no raylib or platform, so a headless server can build the same collision world.
+/// Needs no raylib or window, so a headless server can build the same collision world.
 /// Returns an empty result when the file is missing, fails to parse, or holds no triangles; the caller logs.
 [[nodiscard]] GltfGeometry LoadGltfGeometry(const std::string& path);
 
-} // namespace engine::platform
+} // namespace engine::assets

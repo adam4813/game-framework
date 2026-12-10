@@ -16,9 +16,9 @@
 // a "button" is simply the composition UIRect + Button + OnClick + SoundEffect — no bespoke widget
 // classes.
 //
-// Rendering is deferred (see ui_draw_list.hpp): the visual systems never call the platform
-// directly. They append draw commands to the UIDrawList singleton, then a single flush system
-// issues the platform draw calls in order. Draw order is FIFO, refined by the entity hierarchy (a
+// Rendering is deferred (see ui_draw_list.hpp): the visual systems draw nothing
+// themselves. They append draw commands to the UIDrawList singleton, then a single flush system
+// moves them into the RenderFrame in order. Draw order is FIFO, refined by the entity hierarchy (a
 // child composites on top of its parent) and an optional UIElement.z_index layer.
 //
 // This header holds only plain-data components (and pure-data singletons/tags). The deferred-render
@@ -27,7 +27,7 @@
 namespace engine::ui {
 
 // Position + size of a UI element in screen-space pixels. Every UI entity carries exactly one.
-// Wraps platform::Rect so hit-testing and the 2D draw calls share the same primitive.
+// Wraps core::Rect so hit-testing and the 2D draw calls share the same primitive.
 struct UIRect {
 	core::Rect rect{};
 

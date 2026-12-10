@@ -12,8 +12,7 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/font/font.hpp"
-#include "engine/platform/gltf_materials.hpp"
-#include "engine/platform/shader_source.hpp"
+#include "engine/render/shader_source.hpp"
 #include "engine/window/raylib/raylib_canvas.hpp"
 
 // The RaylibGpu's resources: its programs, unit meshes and light textures, and the Asset tables.
@@ -45,7 +44,7 @@ std::optional<Shader> LoadProgram(const std::string& vs_path, const std::string&
 	const std::string* paths[2] = {&vs_path, &fs_path};
 	for (int i = 0; i < 2; ++i) {
 		if (paths[i]->empty()) continue;
-		auto source = platform::LoadShaderSource(*paths[i], kGlslHeader);
+		auto source = render::LoadShaderSource(*paths[i], kGlslHeader);
 		if (!source) {
 			spdlog::warn("[RaylibRenderer] {}", source.error());
 			return std::nullopt;
@@ -415,13 +414,13 @@ int RaylibGpu::UploadImage(const assets::ImageData& image) {
 	if (tex.id == 0) return -1;
 	// A new texture samples nearest and repeats; set only what the sampler changes. SetTextureFilter reads
 	// tex.mipmaps, so the chain is built first: bilinear over a chain samples within the nearest mip level.
-	if (image.sampler.filter == platform::TextureFilter::Mipmapped) {
+	if (image.sampler.filter == assets::TextureFilter::Mipmapped) {
 		::GenTextureMipmaps(&tex);
 	}
-	if (image.sampler.filter != platform::TextureFilter::Nearest) {
+	if (image.sampler.filter != assets::TextureFilter::Nearest) {
 		::SetTextureFilter(tex, TEXTURE_FILTER_BILINEAR);
 	}
-	if (image.sampler.wrap == platform::TextureWrap::Clamp) {
+	if (image.sampler.wrap == assets::TextureWrap::Clamp) {
 		::SetTextureWrap(tex, TEXTURE_WRAP_CLAMP);
 	}
 	textures_.push_back(tex);
@@ -456,7 +455,7 @@ int RaylibGpu::LoadModelFile(const std::string& path) {
 	// raylib's material i + 1 is glTF material i; its material 0 is a default that no glTF material maps to.
 	std::vector<bool> double_sided;
 	if (const std::string ext = std::filesystem::path(path).extension().string(); ext == ".glb" || ext == ".gltf") {
-		double_sided = platform::LoadGltfDoubleSidedMaterials(path);
+		double_sided = assets::LoadGltfDoubleSidedMaterials(path);
 		double_sided.insert(double_sided.begin(), false);
 	}
 	models_.push_back(model);

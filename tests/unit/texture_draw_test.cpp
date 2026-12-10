@@ -10,9 +10,9 @@
 #include "engine/engine.hpp"
 #include "recording_renderer.hpp"
 
-using engine::platform::TextureFilter;
-using engine::platform::TextureSampler;
-using engine::platform::TextureWrap;
+using engine::assets::TextureFilter;
+using engine::assets::TextureSampler;
+using engine::assets::TextureWrap;
 using engine::render::Albedo;
 using engine::render::Material;
 using engine::render::RenderWith;

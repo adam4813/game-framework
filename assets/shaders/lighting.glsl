@@ -1,5 +1,5 @@
 // The scene lighting, shared by every lit fragment shader: #include "lighting.glsl", then call SceneLighting. The
-// platform feeds these uniforms to any program that declares them.
+// Renderer feeds these uniforms to any program that declares them.
 //
 // Point lights are clustered (ADR 0009): the view frustum is split into screen tiles and depth slices, and each fragment
 // evaluates only the lights its cluster lists. The layout is packed by the Renderer's UploadLightClusters

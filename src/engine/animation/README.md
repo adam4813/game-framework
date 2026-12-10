@@ -23,7 +23,7 @@ Imported by `EngineContext` before the render module, whose `RenderSkinnedMeshes
   `clip` is a name (empty means the first clip). `clip_index == -1` means no kind has bound the player yet.
   `time` and `clip_duration` are seconds.
 
-`SkeletalPose { clip, time }` is a value struct passed to `Platform::DrawSkinnedMesh`, not a component.
+A skinned model's pose reaches the Renderer as a `render::SkinPose` in the `RenderFrame`, not as a component.
 
 ## Systems
 

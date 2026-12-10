@@ -6,7 +6,9 @@
 
 #include "engine/ecs/ecs.hpp"
 #include "engine/ecs/opaque_containers.hpp"
-#include "engine/platform/platform.hpp"
+#include "gltf_clips.hpp"
+#include "gltf_geometry.hpp"
+#include "image_file.hpp"
 
 namespace engine::assets {
 
@@ -89,16 +91,12 @@ AssetModule::AssetModule(const flecs::world& world) {
 	world.component<AssetPath>().member<std::string>("path");
 	world.component<AssetUsers>().member<int>("count");
 	world.component<AssetUnused>();
-	world.component<platform::TextureFilter>()
-		.constant("Nearest", platform::TextureFilter::Nearest)
-		.constant("Linear", platform::TextureFilter::Linear)
-		.constant("Mipmapped", platform::TextureFilter::Mipmapped);
-	world.component<platform::TextureWrap>()
-		.constant("Repeat", platform::TextureWrap::Repeat)
-		.constant("Clamp", platform::TextureWrap::Clamp);
-	world.component<platform::TextureSampler>().member<platform::TextureFilter>("filter").member<platform::TextureWrap>(
-		"wrap"
-	);
+	world.component<TextureFilter>()
+		.constant("Nearest", TextureFilter::Nearest)
+		.constant("Linear", TextureFilter::Linear)
+		.constant("Mipmapped", TextureFilter::Mipmapped);
+	world.component<TextureWrap>().constant("Repeat", TextureWrap::Repeat).constant("Clamp", TextureWrap::Clamp);
+	world.component<TextureSampler>().member<TextureFilter>("filter").member<TextureWrap>("wrap");
 	// The pixels and vertices stay out of reflection: the Explorer and REST API would otherwise list every byte.
 	world.component<ImageData>()
 		.member("width", &ImageData::width)
@@ -152,13 +150,13 @@ AssetModule::AssetModule(const flecs::world& world) {
 flecs::entity LoadTexture(const flecs::world& world, const std::string_view path) {
 	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture) {
 		ImageData image;
-		if (auto decoded = platform::DecodeImageFile(path)) {
+		if (auto decoded = DecodeImageFile(path)) {
 			image = {
 				.width = decoded->width,
 				.height = decoded->height,
 				.version = 0,
 				.rgba = std::move(decoded->rgba),
-				.sampler = {.filter = platform::TextureFilter::Mipmapped, .wrap = platform::TextureWrap::Repeat},
+				.sampler = {.filter = TextureFilter::Mipmapped, .wrap = TextureWrap::Repeat},
 			};
 		}
 		else {
@@ -170,13 +168,13 @@ flecs::entity LoadTexture(const flecs::world& world, const std::string_view path
 
 flecs::entity LoadMesh(const flecs::world& world, const std::string_view path) {
 	return LoadPathAsset(world, AssetType::Mesh, path, [&](const flecs::entity mesh) {
-		const platform::GltfGeometry geometry = platform::LoadGltfGeometry(std::string{path});
+		const GltfGeometry geometry = LoadGltfGeometry(std::string{path});
 		const MeshBounds bounds = BoundsOf(geometry.positions);
 		if (bounds.Empty()) {
 			ecs::Log(world).warn("[AssetModule] No triangles read from model '{}'", path);
 		}
 		MeshParts parts;
-		for (const platform::GltfPart& part : geometry.parts) {
+		for (const GltfPart& part : geometry.parts) {
 			const auto first = geometry.positions.begin() + part.first;
 			parts.parts.push_back(BoundsOf({first, first + part.count}));
 		}
@@ -186,10 +184,7 @@ flecs::entity LoadMesh(const flecs::world& world, const std::string_view path) {
 
 flecs::entity LoadAnimationSet(const flecs::world& world, const std::string_view path) {
 	return LoadPathAsset(world, AssetType::Animation, path, [&](const flecs::entity set) {
-		AnimationClips clips;
-		for (auto& clip : platform::LoadGltfClips(std::string{path})) {
-			clips.clips.push_back({.name = std::move(clip.name), .duration = clip.duration});
-		}
+		AnimationClips clips{.clips = LoadGltfClips(std::string{path})};
 		if (clips.clips.empty()) {
 			ecs::Log(world).warn("[AssetModule] No animation clips read from '{}'", path);
 		}
@@ -214,7 +209,7 @@ flecs::entity CreateImage(
 	const int width,
 	const int height,
 	std::vector<uint8_t> rgba,
-	const platform::TextureSampler sampler
+	const TextureSampler sampler
 ) {
 	return NewRuntimeAsset(world, AssetType::Texture)
 		.set<ImageData>({.width = width, .height = height, .version = 0, .rgba = std::move(rgba), .sampler = sampler});

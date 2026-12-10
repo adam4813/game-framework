@@ -4,9 +4,9 @@
 
 // The engine's prefixed cgltf copy is implemented in this translation unit; every other user includes the header alone.
 #define CGLTF_IMPLEMENTATION
-#include "engine/platform/cgltf_prefixed.hpp"
+#include "cgltf_prefixed.hpp"
 
-namespace engine::platform {
+namespace engine::assets {
 
 namespace {
 
@@ -69,4 +69,4 @@ GltfGeometry LoadGltfGeometry(const std::string& path) {
 	return geometry;
 }
 
-} // namespace engine::platform
+} // namespace engine::assets

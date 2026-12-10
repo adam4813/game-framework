@@ -16,8 +16,6 @@
 #include "engine/noise/noise.hpp"
 #include "engine/particles/particles.hpp"
 #include "engine/pathfinding/pathfinding.hpp"
-#include "engine/platform/headless_platform.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/profiling/profiling.hpp"
 #include "engine/spatial/spatial.hpp"
 #include "engine/tilemap/tilemap.hpp"
@@ -35,15 +33,12 @@
 
 namespace engine {
 
-EngineContext::EngineContext(std::unique_ptr<window::Window> window, std::unique_ptr<platform::Platform> platform) :
-		window_(window ? std::move(window) : std::make_unique<window::Window>()),
-		platform_(platform ? std::move(platform) : std::make_unique<platform::HeadlessPlatform>()) {
+EngineContext::EngineContext(std::unique_ptr<window::Window> window) :
+		window_(window ? std::move(window) : std::make_unique<window::Window>()) {
 	world_.component<window::WindowRef>();
-	world_.component<platform::PlatformRef>();
 	world_.component<EngineContextRef>();
 	world_.component<ecs::RngState>();
 	world_.set<window::WindowRef>({window_.get()});
-	world_.set<platform::PlatformRef>({platform_.get()});
 	world_.set<EngineContextRef>({this});
 	world_.set<ecs::RngState>({});
 	// Registered up front because Log looks it up from systems, even on a world never given a logger.

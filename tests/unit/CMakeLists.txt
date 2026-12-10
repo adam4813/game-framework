@@ -43,7 +43,7 @@ add_engine_test(animation_playback_test
     animation_playback_test.cpp
 )
 
-# Point lights: the range a light derives from its attenuation, and what the render module hands the platform
+# Point lights: the range a light derives from its attenuation, and what the render module hands the Renderer
 add_engine_test(point_light_test
     point_light_test.cpp
 )
@@ -113,7 +113,7 @@ add_engine_test(ui_image_test
     ui_image_test.cpp
 )
 
-# The one 2D list: scene overlays, UI and debug overlays reach the platform through one flush, in layer order
+# The one 2D list: scene overlays, UI and debug overlays reach the RenderFrame through one flush, in layer order
 add_engine_test(ui_draw_list_test
     ui_draw_list_test.cpp
 )

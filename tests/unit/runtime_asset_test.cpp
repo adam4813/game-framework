@@ -96,8 +96,8 @@ TEST(RuntimeImage, UpdateImageWritesThePixelsAndBumpsTheVersion) {
 
 TEST(RuntimeImage, ItsSamplerIsDataSetByItsMaker) {
 	const test_support::EngineWorld w;
-	using engine::platform::TextureFilter;
-	using engine::platform::TextureWrap;
+	using engine::assets::TextureFilter;
+	using engine::assets::TextureWrap;
 
 	const flecs::entity plain = engine::assets::CreateImage(w.World(), 1, 1, {0, 0, 0, 255});
 	const flecs::entity smooth = engine::assets::CreateImage(

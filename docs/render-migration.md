@@ -26,7 +26,7 @@ Notes, only when the swap isn't one-for-one.
 
 ## Calls
 
-Engine functions and `Platform` methods a game calls.
+Engine functions a game calls, including the methods of the old `Platform` (removed in #229).
 
 ### `Platform::SetOcclusionFade` → removed (#232)
 
@@ -47,11 +47,9 @@ New: `const flecs::entity texture = assets::LoadTexture(world, path);`, used thr
 `Release`.
 Used by: Crabnado (`arena_scene.cpp`, `story_comic.cpp`, `upgrades.cpp`).
 
-Crabnado uses the handle for 2D UI (`Panel`, `UIImage`, upgrade icons), which still takes a platform `int` handle until
-the 2D list takes image Assets (#219). Until then load those with
-`world.get<platform::PlatformRef>().ptr->LoadTexture(path)`, as Football's `title_scene.cpp` and `football_scene.cpp`
-already do, and drop the `Release` calls: the platform keeps one texture per path. Football's calls need no change in
-this step; #219 gives them their own entry.
+Crabnado uses the handle for 2D UI (`Panel`, `UIImage`, upgrade icons), and Football's `title_scene.cpp` and
+`football_scene.cpp` call `Platform::LoadTexture` for theirs. The 2D list and the UI components take image Assets
+(#219, below), so both load with `assets::LoadTexture`.
 
 ### Runtime albedo: `Platform::UploadTexture` + `AlbedoMap` → `assets::CreateImage` (#235)
 
@@ -63,21 +61,21 @@ New: `image = assets::CreateImage(world, w, h, rgba)`, `e.add<render::Albedo>(im
 Used by: Sandbox (`CubeScene`, migrated in #235).
 
 A runtime image uploads unfiltered (nearest, no mipmaps), as `UploadTexture` did; a file texture keeps its mipmaps and
-bilinear filtering. `UploadTexture` for a 2D UI texture (Farm's map and HUD, Sandbox's noise preview) stays a platform
-call until #219; #240 gives it a sampler argument (the next entry).
+bilinear filtering. A 2D UI texture (Farm's map and HUD, Sandbox's noise preview) is a runtime image too; its sampler is
+the next entry.
 
 ### `Platform::SetTextureFilter` / `SetTextureWrap` / `GenerateTextureMipmaps` → a sampler as data (#240)
 
 Old: `platform.SetTextureFilter(tex, linear)`, `platform.SetTextureWrap(tex, clamp)`, `platform.GenerateTextureMipmaps(tex)`
 after `tex = platform.UploadTexture(w, h, rgba)`
 New: for an image Asset, `assets::CreateImage(world, w, h, rgba, {.filter = ..., .wrap = ...})`, or write
-`image.get_mut<assets::ImageData>().sampler` later (the drawing side uploads it afresh; no version bump). For a 2D UI
-texture, `platform.UploadTexture(w, h, rgba, {.filter = ..., .wrap = ...})`.
+`image.get_mut<assets::ImageData>().sampler` later (the drawing side uploads it afresh; no version bump). A 2D UI
+texture is an image Asset too.
 Used by: Farm (`farm_world_scene.cpp`: the map and HUD textures, `SetTextureFilter(t, false)` + `SetTextureWrap(t, true)`
-becomes `{.filter = platform::TextureFilter::Nearest, .wrap = platform::TextureWrap::Clamp}`), Sandbox (`NoiseScene`,
+becomes `{.filter = assets::TextureFilter::Nearest, .wrap = assets::TextureWrap::Clamp}`), Sandbox (`NoiseScene`,
 migrated in #240).
 
-`platform::TextureSampler` is `{filter, wrap}`: `TextureFilter::Nearest` (the default), `Linear`, or `Mipmapped` (a mip
+`assets::TextureSampler` is `{filter, wrap}`: `TextureFilter::Nearest` (the default), `Linear`, or `Mipmapped` (a mip
 chain, built at upload and rebuilt by `UpdateTexture`, sampled bilinear within the nearest level, as a file texture
 is); `TextureWrap::Repeat` (the default) or `Clamp`. `SetTextureFilter(t, false)` and `SetTextureWrap(t, false)` were
 the defaults, so drop them.
@@ -129,10 +127,10 @@ Old: `platform.SkeletalClipCount(set)`, `platform.SkeletalClipName(set, i)`, `pl
 New: `e.target<animation::UseAnimationSet>().get<assets::AnimationClips>().clips` (each `{name, duration}`)
 Used by: no game.
 
-### `engine/physics/gltf_geometry.hpp` → `engine/platform/gltf_geometry.hpp` (#215)
+### `engine/physics/gltf_geometry.hpp` → `engine/assets/gltf_geometry.hpp` (#215, #229)
 
 Old: `#include "engine/physics/gltf_geometry.hpp"`, `physics::LoadGltfGeometry(path)`
-New: `#include "engine/platform/gltf_geometry.hpp"`, `platform::LoadGltfGeometry(path)`
+New: `#include "engine/assets/assets.hpp"`, `assets::LoadGltfGeometry(path)`
 Used by: no game.
 
 ### `assets::LoadSound` / `LoadMusic` → return a sound / music Asset entity; the int-handle registry is gone (#217)
@@ -170,7 +168,7 @@ Widths now come from the font's metrics on the CPU (stb_truetype), so a headless
 measured 0. With no game font the default is the engine's own font (Inter), which raylib still draws in its built-in
 pixel font until the render swap: text measured in it is placed by Inter's widths and drawn a little narrower or
 wider. A game font (Crabnado's) is loaded by both sides, so measure and draw agree. `title_logo.cpp` and `wind.cpp`
-take a `Platform&` today; give them the world (or the font Asset) to measure with.
+take a `Platform&`; give them the world (or the font Asset) to measure with.
 
 ### `Platform::SetTextFont` → `font::SetDefaultFont` (#218)
 
@@ -182,16 +180,13 @@ The font is an Asset (`font::FontMetrics`, `assets::AssetPath`) kept alive by th
 `bool`, and a file that fails to load measures 0 and draws in raylib's built-in font (both log). One text can use a
 font of its own instead: `label.add<font::UseFont>(font)`, or `"font": {"path": ...}` in level JSON.
 
-### `Platform::DrawText` takes a font (#218)
+### `Platform::DrawText` → the 2D list, in a font (#218, #219)
 
 Old: `platform->DrawText(text, x, y, size, color)`
-New: `platform->DrawText(text, x, y, size, color, -1)` for raylib's built-in font; or, better, push it onto the 2D
-list in a font: `world.get_mut<ui::UIDrawList>().PushText(text, x, y, size, color, font.id())`
+New: `world.get_mut<ui::UIDrawList>().PushText(text, x, y, size, color, font.id())`; leave the font out for the world's
+default. The next entry covers the layer and the phase.
 Used by: Farm (`worldgen_preview_scene.cpp`, `world_interaction_system.cpp`), Signal Room (`radio_systems.cpp`),
-Sandbox (`lights_scene.cpp`, `raycast_scene.cpp`, migrated in #218 with `-1`).
-
-A font handle comes from `Platform::LoadFont`, which only the render module's `SyncFontCache` calls; `-1` was the only
-font a game could name. The 2D list (#219) replaces direct `DrawText` calls.
+Sandbox (`lights_scene.cpp`, `raycast_scene.cpp`, migrated in #218 and #219).
 
 ### `Platform` 2D draws → push onto the 2D list, `ui::UIDrawList` (#219)
 
@@ -315,7 +310,7 @@ nowhere.
 
 Old: `HeadlessPlatform(".", dir)` for saves in `dir`; `HeadlessPlatform(".", HeadlessPlatform::kNoSaves)` for none;
 the one-argument form saved to `<exe dir>/saves`
-New: `HeadlessPlatform(assetDirectory)` saves nowhere. For files in `dir`:
+New: a headless world saves nowhere. For files in `dir`:
 `save::SetBackend(world, std::make_unique<save::FileSaveStore>(dir))` (`engine/save/file/file_save_store.hpp`)
 Used by: no game; a game's headless test that reads back a save sets a backend now.
 
@@ -420,7 +415,7 @@ New: `engine::RunApp`. To quit, `world.set<window::QuitRequest>({.wanted = true}
 or confirm when the player closes the window, observe `window::CloseRequested` (`src/engine/window/README.md`).
 Used by: no game; all start through `RunApp`.
 
-### `EngineContext(platform)` → `EngineContext(window, platform)`; `HeadlessPlatform(assetDirectory)` → `window::Window(assetDirectory)` (#226)
+### `EngineContext(platform)` → `EngineContext(window)`; `HeadlessPlatform(assetDirectory)` → `window::Window(assetDirectory)` (#226)
 
 Old: `EngineContext{std::make_unique<platform::HeadlessPlatform>(assets)}`
 New: `EngineContext{std::make_unique<window::Window>(assets)}`, or `EngineContext{}` for the asset directory `.`
@@ -485,6 +480,22 @@ anything loads a sound
 Used by: the engine's own tests.
 
 A headless world is silent with no setup, so a test that doesn't check audio sets nothing.
+
+### `Platform`, `HeadlessPlatform`, `PlatformRef`, `EngineContext::GetPlatform` → removed (#229)
+
+Old: `world.get<platform::PlatformRef>().ptr->...`, a `platform::Platform&` parameter, `EngineContext{window, platform}`
+New: each call's own entry in this guide; a helper that took a `Platform&` takes the `flecs::world`; `EngineContext{window}`
+Used by: Crabnado, Farm, Football, Signal Room.
+
+A headless world needs no setup: each module installs its own null backend.
+
+### `engine/platform/` → `engine/assets/` and `engine/render/` (#229)
+
+Old: `platform::TextureFilter` / `TextureWrap` / `TextureSampler`, `platform::LoadGltfGeometry` / `LoadGltfClips` /
+`LoadGltfDoubleSidedMaterials`, `platform::DecodeImageFile`, `platform::LoadShaderSource`
+New: the same names in `assets::` (`engine/assets/assets.hpp`), and `render::LoadShaderSource`
+(`engine/render/shader_source.hpp`)
+Used by: Sandbox (`NoiseScene`, migrated in #229).
 
 ## Components
 

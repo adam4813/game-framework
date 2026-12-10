@@ -75,7 +75,7 @@ struct ListWorld {
 
 } // namespace
 
-// The old order, from when each drew straight to the platform: the scene overlay under every UI element (even one on
+// The old order, from when each drew on its own: the scene overlay under every UI element (even one on
 // a high layer), and the path debug overlay over all of it.
 TEST(UiDrawList, SceneOverlayUiAndDebugOverlayReachTheFrameInLayerOrder) {
 	const ListWorld w;

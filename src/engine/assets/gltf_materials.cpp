@@ -2,7 +2,7 @@
 
 #include "cgltf_prefixed.hpp"
 
-namespace engine::platform {
+namespace engine::assets {
 
 std::vector<bool> LoadGltfDoubleSidedMaterials(const std::string& path) {
 	const GltfData data = ParseGltf(path);
@@ -15,4 +15,4 @@ std::vector<bool> LoadGltfDoubleSidedMaterials(const std::string& path) {
 	return flags;
 }
 
-} // namespace engine::platform
+} // namespace engine::assets

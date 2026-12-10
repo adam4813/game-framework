@@ -1,6 +1,6 @@
 # Game Framework — C++23 / Raylib / Flecs 4.x ECS
 
-A small, data-driven game engine built on **Flecs 4.x** (ECS), **Raylib** (platform/rendering), **Jolt** (physics),
+A small, data-driven game engine built on **Flecs 4.x** (ECS), **Raylib** (window, input, audio and rendering), **Jolt** (physics),
 **AngelScript** (scripting), and **nlohmann_json** (data). Everything is a module that registers into a single Flecs
 world; game behavior is expressed as **components + systems + data**, not hardcoded branches.
 
@@ -166,7 +166,7 @@ page (`tools/wasm_shell.html`) says so instead of starting the game.
 3. A header-only port with no CMake package (`cgltf`) is just `#include`d: vcpkg's include directory is already on the
    path. Define its `*_IMPLEMENTATION` macro in exactly one engine `.cpp`. Raylib compiles its own copy of cgltf, and
    the two clashed at link time in the **wasm** build only (desktop linked fine), so build the `wasm` preset before
-   calling a header-only dependency done. `src/engine/platform/cgltf_prefixed.hpp` holds the symbol-prefix workaround:
+   calling a header-only dependency done. `src/engine/assets/cgltf_prefixed.hpp` holds the symbol-prefix workaround:
    include it, not `<cgltf.h>`
    (`gltf_geometry.cpp` defines the implementation).
 
@@ -301,7 +301,7 @@ before interaction systems run, before PostUpdate clears it).
 Pausing is **data**, not a branch in every system. Systems that should pause carry the `Pausable` tag. The scene module
 toggles pause by switching the active pipeline (one that includes `Pausable` systems, one that doesn't).
 
-### Platform Abstraction
+### Backends
 
 Raylib calls live in adapters behind the module they serve: `window::Window`, `render::Renderer`,
 `debug::IDebugUiBackend` and `audio::IAudioBackend`. Game code never calls Raylib: it reads and writes data such as
@@ -629,7 +629,7 @@ Use the sidebar to select which systems are plotted; **Top 8** picks the 8 highe
 
 All dependencies are managed by VCPKG and specified in `vcpkg.json`:
 
-- **raylib** — Platform abstraction, rendering, windowing
+- **raylib** — Window, input, rendering, audio
 - **flecs** — Entity-Component-System framework
 - **joltphysics** — Physics simulation (desktop; omitted for WASM due to size)
 - **glm** — Math library

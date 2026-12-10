@@ -131,7 +131,7 @@ namespace detail {
 	return {(*a)[0].get<float>(), (*a)[1].get<float>(), (*a)[2].get<float>()};
 }
 
-// Parse a JSON [r, g, b, a] array (0-255) into a platform::Rgba.
+// Parse a JSON [r, g, b, a] array (0-255) into a core::Rgba.
 [[nodiscard]] inline Rgba JRgba(const nlohmann::json& j, const char* key, const Rgba def) {
 	const auto* a = detail::NumberArray(j, key, 4);
 	if (a == nullptr) {
@@ -159,7 +159,7 @@ namespace detail {
 	};
 }
 
-// Parse a JSON [x, y, w, h] pixel-rect array into a platform::Rect.
+// Parse a JSON [x, y, w, h] pixel-rect array into a core::Rect.
 [[nodiscard]] inline Rect JRect(const nlohmann::json& j, const char* key, const Rect def = {}) {
 	const auto* a = detail::NumberArray(j, key, 4);
 	if (a == nullptr) {
