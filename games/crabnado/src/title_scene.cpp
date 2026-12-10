@@ -155,7 +155,8 @@ void TitleScene::BuildCreditsModal(const flecs::world& world, const float width,
 		"Game-over music: \"Emotional piano loop\" by extenz (CC0), opengameart.org/content/emotional-piano-loop",
 		"Sound effects: generated for this game (CC0)",
 		"Font: Lilita One by Juan Montoreano (SIL Open Font License)",
-		"Built with raylib, Flecs, Dear ImGui, nlohmann/json, spdlog, GLM, GLFW, stb, Jolt Physics and AngelScript",
+		"Built with raylib, miniaudio, Flecs, Dear ImGui, nlohmann/json, spdlog, GLM, GLFW, stb, Jolt Physics and "
+		"AngelScript",
 		"Made with the help of Claude Opus and Claude Sonnet by Anthropic",
 	};
 	float top = y + 76.0F;

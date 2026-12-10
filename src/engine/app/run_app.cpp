@@ -8,7 +8,7 @@
 
 #include "engine/app/app.hpp"
 #include "engine/audio/audio.hpp"
-#include "engine/audio/raylib/raylib_audio.hpp"
+#include "engine/audio/miniaudio/miniaudio_audio.hpp"
 #include "engine/debug/debug.hpp"
 #include "engine/debug/imgui/imgui_debug_ui.hpp"
 #include "engine/ecs/flecs_remote.hpp"
@@ -77,7 +77,7 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 	context = std::make_unique<EngineContext>(std::move(window));
 	context->SetRenderer(std::make_unique<render::RaylibRenderer>()); // before setup: physics asks whether one exists
 	auto& world = *context->GetWorld();
-	audio::SetBackend(world, std::make_unique<audio::RaylibAudio>()); // before setup loads a sound
+	audio::SetBackend(world, std::make_unique<audio::MiniaudioAudio>()); // before setup loads a sound
 #ifdef ENGINE_DEBUG_UI
 	debug::SetBackend(world, std::make_unique<debug::ImGuiDebugUi>());
 #endif

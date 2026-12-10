@@ -133,7 +133,7 @@ Flecs code. Decisions with history behind them are in `docs/adr/`.
 
 ## Platform and dependencies
 
-- **Every Raylib (and ImGui) call lives behind a seam** (ADR 0001): the window behind
+- **Every Raylib, miniaudio and ImGui call lives behind a seam** (ADR 0001): the window behind
   `window::Window` (games read `window::Canvas`, `FrameClock` and `AssetRoot` and write `WindowSettings`), audio
   behind `audio::IAudioBackend` (games call `audio::PlaySound` and friends), the debug UI behind
   `debug::IDebugUiBackend` (panels draw with `debug::GetDebugUi(world)`),

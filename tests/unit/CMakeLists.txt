@@ -236,6 +236,11 @@ add_engine_test(audio_backend_test
     audio_backend_test.cpp
 )
 
+# The miniaudio backend with no device: levels, pitch, replays, streamed music and the synth, checked in the mix itself
+add_engine_test(miniaudio_audio_test
+    miniaudio_audio_test.cpp
+)
+
 # Audio play options: min_gap drops repeats, pitch_spread jitters from a seedable stream that leaves RngState alone
 add_engine_test(audio_play_options_test
     audio_play_options_test.cpp

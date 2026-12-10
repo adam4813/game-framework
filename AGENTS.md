@@ -35,7 +35,8 @@ Working examples of engine features (scenes, level JSON, particles, nav graphs, 
   presets) in place of `desktop`/`desktop-test`. They carry the toolchain environment (README, "macOS Intel").
   Emscripten isn't installed there, so the `wasm` preset is checked by CI on the pull request.
 - CMake uses `GLOB_RECURSE` — new `.cpp` files in `src/` are auto-discovered.
-- VCPKG manages dependencies (Raylib, nlohmann-json, Flecs).
+- VCPKG manages dependencies (Raylib, nlohmann-json, Flecs). `vcpkg-ports/` holds our overlay ports, which win over
+  the baseline's; each portfile says why it exists and when to drop it.
 
 - **Test executables live under `build/desktop-test/`**, built by `cmake --build --preset desktop-test-release`. The
   `desktop` presets build the games only, so a test exe path under `build/desktop/` doesn't exist (exit 127).
@@ -45,11 +46,12 @@ Working examples of engine features (scenes, level JSON, particles, nav graphs, 
   - `cmake --preset desktop-test && cmake --build --preset desktop-test-release && ctest --preset desktop-test-release`
     (one build covers the games and the tests)
   - `cmake --preset wasm && cmake --build --preset wasm-release`
-  - `git clang-format --diff origin/main` (formatting of the lines the branch changed; it must print
-    `no modified files to format` or `clang-format did not modify any files`). Apply the fix with
-    `git clang-format origin/main` and commit it. It checks changed lines only, so a Game Target picks the rule up as
-    it is touched. Run it after the last code edit, once the branch is committed or staged. Where `python3` isn't on
-    `PATH` (Windows), run the script through `python`: `python "<LLVM>/bin/git-clang-format" --diff origin/main`.
+  - `git clang-format --extensions c,cpp,hpp,h --diff origin/main` (formatting of the lines the branch changed; it must
+    print `no modified files to format` or `clang-format did not modify any files`). `.clang-format` covers C++ only, so
+    without `--extensions` the command fails on a branch that changes a `.js` file. Apply the fix with the same command
+    minus `--diff` and commit it. It checks changed lines only, so a Game Target picks the rule up as it is touched. Run
+    it after the last code edit, once the branch is committed or staged. Where `python3` isn't on `PATH` (Windows), run
+    the script through `python`: `python "<LLVM>/bin/git-clang-format" --extensions c,cpp,hpp,h --diff origin/main`.
 
 - **Wait on the exit code, never on log text.** Run a long build or test with `run_in_background` and act on its
   completion notice, which carries the exit code. To watch a log instead, end the command with

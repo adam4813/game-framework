@@ -89,7 +89,8 @@ function(setup_game_target target)
     else ()
         set(SHELL_FILE ${FRAMEWORK_TOOLS_DIR}/wasm_shell.html)
     endif ()
-    set_target_properties(${target} PROPERTIES SUFFIX ".html" LINK_DEPENDS ${SHELL_FILE})
+    set_target_properties(${target} PROPERTIES SUFFIX ".html"
+        LINK_DEPENDS "${SHELL_FILE};${FRAMEWORK_TOOLS_DIR}/wasm_abort.js;${FRAMEWORK_TOOLS_DIR}/wasm_audio_unlock.js")
     target_link_options(${target} PRIVATE
         -sWASM=1
         -sUSE_GLFW=3

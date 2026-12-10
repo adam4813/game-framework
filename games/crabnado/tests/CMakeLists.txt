@@ -38,3 +38,8 @@ add_crabnado_test(crabnado_campaign_director_test
 add_crabnado_test(crabnado_campaign_script_test
     campaign_script_test.cpp
 )
+
+# The shipped Ogg Vorbis tracks decode and loop on the engine's audio backend
+add_crabnado_test(crabnado_music_test
+    music_test.cpp
+)

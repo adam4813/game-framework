@@ -35,7 +35,7 @@ struct SoundEffect {
 };
 
 // Streamed music track attached to an entity, streaming the music Asset of its (UseMusic, music) pair. The
-// MusicPlayback system starts it once, keeps its stream fed every frame and applies `volume`. `playing` is runtime
+// MusicPlayback system starts it once and applies `volume`. `playing` is runtime
 // state: it is set once playback has started, and cleared when the pair names another track. Removing the component
 // stops the track; the last pair on a track going frees it.
 struct Music {

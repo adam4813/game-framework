@@ -16,8 +16,8 @@ namespace engine::audio {
 // negative or unloaded handle is ignored by every call. Main thread only, apart from SynthSource::Render.
 //
 // This base class is the null adapter, which a world has until SetBackend gives it another: every load fails and every
-// call is a no-op, so a headless world (a server, a tool, the tests) is silent without any setup. RaylibAudio
-// (audio/raylib/) is the real one; RunApp installs it.
+// call is a no-op, so a headless world (a server, a tool, the tests) is silent without any setup. MiniaudioAudio
+// (audio/miniaudio/) is the real one; RunApp installs it.
 class IAudioBackend {
 public:
 	IAudioBackend() = default;
@@ -37,15 +37,13 @@ public:
 	// Volume (0..1) applied to the sound's next plays; 1 is as recorded.
 	virtual void SetSoundVolume(int /*handle*/, float /*volume*/) {}
 
-	// ── Music (streamed, one decoded chunk at a time, for long tracks) ──
+	// ── Music (streamed, one decoded chunk at a time, for long tracks; the backend keeps a playing track fed) ──
 	// Loading a path already loaded returns the handle it has.
 	virtual int LoadMusic(std::string_view /*path*/) { return -1; }
 	virtual void UnloadMusic(int /*handle*/) {}
 	// Restarts the track from the start; `loop` makes it wrap.
 	virtual void PlayMusic(int /*handle*/, bool /*loop*/) {}
 	virtual void StopMusic(int /*handle*/) {}
-	// Refills the stream's buffers: call it every Frame while the track plays.
-	virtual void UpdateMusic(int /*handle*/) {}
 	virtual void SetMusicVolume(int /*handle*/, float /*volume*/) {} // 0..1
 
 	// ── Synth ──
