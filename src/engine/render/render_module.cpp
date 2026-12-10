@@ -344,8 +344,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 				 {.type = scripting::ScriptValueType::MakeBool(), .by_reference = false, .name = "hidden"}},
 		},
 		[](const scripting::ScriptCallContext& ctx, const flecs::world&) {
-			const auto* ref = static_cast<scripting::ScriptEntityRef*>(ctx.GetArgObject(0));
-			const flecs::entity e = ref != nullptr ? ref->GetEntity() : flecs::entity{};
+			const flecs::entity e = scripting::ScriptEntityArg(ctx, 0);
 			if (!e.is_valid()) return;
 			if (ctx.GetArgBool(1)) {
 				e.add<Hidden>();

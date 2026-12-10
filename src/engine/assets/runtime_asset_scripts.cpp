@@ -139,28 +139,28 @@ void UpdateImageMethod(ScriptCallContext& ctx) {
 	UpdateImage(image, std::move(rgba));
 }
 
-void UpdateMeshUVsMethod(ScriptCallContext& ctx) {
+// Replaces one per-vertex array of the receiver mesh through `update` (UpdateMeshUVs, UpdateMeshColors).
+template<typename T>
+void UpdateVertices(
+	const ScriptCallContext& ctx,
+	const char* method,
+	void (*update)(flecs::entity mesh, std::vector<T> values)
+) {
 	const flecs::entity mesh = ScriptReceiver(ctx);
-	const auto* data = WritableData<MeshData>(mesh, "UpdateMeshUVs");
+	const auto* data = WritableData<MeshData>(mesh, method);
 	if (data == nullptr) {
 		return;
 	}
-	std::vector<glm::vec2> uvs = ReadScriptArray<glm::vec2>(ctx, 0);
-	if (FitsMesh(mesh, *data, uvs.size(), "UpdateMeshUVs")) {
-		UpdateMeshUVs(mesh, std::move(uvs));
+	std::vector<T> values = ReadScriptArray<T>(ctx, 0);
+	if (FitsMesh(mesh, *data, values.size(), method)) {
+		update(mesh, std::move(values));
 	}
 }
 
+void UpdateMeshUVsMethod(ScriptCallContext& ctx) { UpdateVertices<glm::vec2>(ctx, "UpdateMeshUVs", &UpdateMeshUVs); }
+
 void UpdateMeshColorsMethod(ScriptCallContext& ctx) {
-	const flecs::entity mesh = ScriptReceiver(ctx);
-	const auto* data = WritableData<MeshData>(mesh, "UpdateMeshColors");
-	if (data == nullptr) {
-		return;
-	}
-	std::vector<glm::vec4> colors = ReadScriptArray<glm::vec4>(ctx, 0);
-	if (FitsMesh(mesh, *data, colors.size(), "UpdateMeshColors")) {
-		UpdateMeshColors(mesh, std::move(colors));
-	}
+	UpdateVertices<glm::vec4>(ctx, "UpdateMeshColors", &UpdateMeshColors);
 }
 
 void UpdateMeshMethod(ScriptCallContext& ctx) {
@@ -176,14 +176,15 @@ void UpdateMeshMethod(ScriptCallContext& ctx) {
 	}
 }
 
-// Only a script's own runtime Asset: destroying anything else would pull it from under its users or its maker.
+// Only an Asset an entity owns, as every script-made one is: a path Asset belongs to its users, and C++ destroys a
+// runtime Asset it gave no owner.
 void DestroyAssetMethod(ScriptCallContext& ctx) {
 	const flecs::entity asset = ScriptReceiver(ctx);
 	if (!asset.is_valid()) {
 		return;
 	}
 	if (!asset.has<OwnedBy>(flecs::Wildcard)) {
-		ecs::Log(asset.world()).warn("[Script] DestroyAsset: not an Asset a script made");
+		ecs::Log(asset.world()).warn("[Script] DestroyAsset: not a runtime Asset an entity owns");
 		return;
 	}
 	asset.destruct();

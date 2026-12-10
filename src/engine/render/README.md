@@ -186,7 +186,7 @@ the web (see "Shaders" below).
   `RuntimeAlbedoQuad` in `CubeScene` (`games/sandbox/src/game/cube_scene.cpp`).
 - **Runtime meshes** — `assets::CreateMesh(world, {positions, indices, colors, uvs})` makes a mesh Asset with no path;
   `e.add<UseMesh>(mesh)` draws it (item by item, or in the translucent pass), lit, textured by the material's
-  albedo and tinted by its vertex colors. `assets::UpdateMeshUVs` / `UpdateMeshColors` change it; positions and indices
+  albedo and tinted by its vertex colors. `assets::UpdateMeshUVs` / `UpdateMeshColors` / `UpdateMesh` change it; positions and indices
   are fixed. The Renderer uploads it once, rewrites its colors and UVs when its version moves, and frees it once the
   Asset has left the list. The maker destroys it. Examples: a tilemap's baked grid, `TranslucentScene`'s wall.
 

@@ -53,6 +53,17 @@ TEST(RuntimeAssetScript, AScriptMakesAnImageAndUsesItAsItsAlbedo) {
 	EXPECT_EQ(image.rgba, (std::vector<uint8_t>{255, 0, 0, 255, 0, 0, 255, 128}));
 }
 
+TEST(RuntimeAssetScript, AColorsChannelsStayWithinAByte) {
+	const ScriptWorld w(R"(
+		void OnInit(Entity self) {
+			array<Rgba> pixel = {Rgba(300, -5, 128, 256)};
+			self.SetAlbedo(self.CreateImage(1, 1, pixel));
+		}
+	)");
+
+	EXPECT_EQ(w.maker.target<Albedo>().get<ImageData>().rgba, (std::vector<uint8_t>{255, 0, 128, 255}));
+}
+
 TEST(RuntimeAssetScript, AScriptRewritesAnImagesPixels) {
 	const ScriptWorld w(R"(
 		void OnInit(Entity self) {

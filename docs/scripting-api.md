@@ -100,8 +100,10 @@ self.SetAlbedo(image);               // a runtime Asset the script made
 ```
 
 A material's roles (`Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap`, `SurfaceShader`) act on the entity the renderer draws
-the material from: the entity itself when it has its own `Material`, else its `RenderWith` target. **Setting one on a
-shared material changes every entity that draws with it**; give the entity its own `Material` first to change it alone.
+the material from: the entity itself when it has its own `Material`, else its `RenderWith` target, else its parent's.
+**Setting one on a shared material changes every entity that draws with it**; give the entity its own `Material` first to
+change it alone (`self.AddMaterial()`, in `OnInit`, `PreTick` or `Tick`: in `PostTick` and callbacks the new `Material`
+only counts from the next frame).
 The other roles (`Mesh`, `AnimationSet`, `Sound`, `MusicTrack`, `Font`, the UI textures) act on the entity itself.
 
 A setter can add or remove a pair, which moves the entity in storage as `AddT()` does, so fetch component handles after

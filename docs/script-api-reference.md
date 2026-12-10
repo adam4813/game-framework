@@ -119,8 +119,8 @@ The Asset an entity uses in each role, as methods on `Entity`. Every role has th
 | Method                             | Returns  | Description |
 |------------------------------------|----------|-------------|
 | `Get<Role>()`                      | `string` | The asset path of the Asset in that role, inherited from a prefab too; `""` for none or a runtime Asset. |
-| `Set<Role>(const string &in path)` | `void`   | Points the role at the Asset for `path` (an asset path as the level loader resolves it), or removes it for `""`. |
-| `Set<Role>(Entity asset)`          | `void`   | Points the role at a runtime Asset (below), or removes it for a null `Entity`. An entity that is no Asset is refused with a warning. |
+| `Set<Role>(const string &in path)` | `void`   | Points the role at the Asset for `path` (an asset path as the level loader resolves it), or removes the entity's own for `""`; a role inherited from a prefab stays. |
+| `Set<Role>(Entity asset)`          | `void`   | Points the role at a runtime Asset (below), or removes it for a null `Entity`. An entity that is no Asset is refused with a warning, except in `PostTick` and callbacks, where it can't be told from an Asset just made. The kind isn't checked: an image used as a mesh draws nothing. |
 
 | Role            | What it is                                                                                  | Acts on      |
 |-----------------|---------------------------------------------------------------------------------------------|--------------|
@@ -138,7 +138,7 @@ The Asset an entity uses in each role, as methods on `Entity`. Every role has th
 | `ButtonIcon`    | Its `Button`'s icon.                                                                        | the entity   |
 
 "The material" is the entity the renderer takes the material from: the entity itself when it has its own `Material`, else
-its `RenderWith` target, else the entity itself. Several entities may share one, so setting a role through it changes
+its `RenderWith` target, else its parent's, else the entity itself. Several entities may share one, so setting a role through it changes
 how all of them look.
 
 ---

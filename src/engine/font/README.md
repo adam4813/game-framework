@@ -9,7 +9,7 @@ function on the world, shared by UI layout and game code.
 - **font_components.hpp** — `UseFont` (the Asset Role), `FontMetrics`, the `DefaultFont` and `EngineFont`
   singletons, and the shared text constants (`kGlyphSpacing`, `kRasterSize`, the measured codepoints).
 - **font_module.hpp/cpp** — `FontModule`, `LoadFont`, `DefaultFontOf`, `SetDefaultFont`, `FontOf`, `MeasureText`,
-  the `"font"` level loader and the script globals.
+  the `"font"` level loader, the script global and the script role methods.
 - **font_metrics.cpp** — `ReadFontMetrics`, the module's one stb_truetype implementation.
 - **data/** — the engine's own font, Inter (Latin-1 subset, SIL Open Font License, `OFL.txt`). CMake builds it into
   the binary (`EngineFontFile`), so every world has it whatever its asset directory holds.
