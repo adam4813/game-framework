@@ -12,10 +12,9 @@ namespace {
 IAudioBackend& Backend(const flecs::world& world) { return *world.get<AudioBackendSingleton>().backend; }
 
 // The handle `Handle` on the Asset `user`'s `Role` pair names, loading the Asset's file through `load` and storing
-// the handle the first time. A load the backend reports as failed (-1) is logged once; RaylibAudio hands back
-// a handle for a missing file and logs the failure itself. Inside a system `set` is deferred, so a second
-// user of the same Asset in that frame calls `load` again: the backend returns the handle it already holds for a
-// path, so that costs a lookup, not a second load.
+// the handle the first time. A load the backend reports as failed (-1) is logged once. Inside a system `set` is
+// deferred, so a second user of the same Asset in that frame calls `load` again: the backend returns the handle it
+// already holds for a path, so that costs a lookup, not a second load.
 template<typename Role, typename Handle, typename Load>
 int HandleOf(const flecs::entity user, Load load) {
 	const flecs::entity asset = user.target<Role>();

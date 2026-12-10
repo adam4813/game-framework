@@ -466,7 +466,7 @@ New: `e.set<audio::SoundEffect>({}).add<audio::UseSound>(assets::LoadSound(world
 assets::LoadMusic(world, path))` for a track
 Used by: no game.
 
-The file is freed with the last pair naming it, and the module feeds a playing track every Frame. Removing `Music` stops
+The file is freed with the last pair naming it, and the backend feeds a playing track. Removing `Music` stops
 its track.
 
 ### `Platform::StartSynth(source)` / `StopSynth()` → `audio::StartSynth(world, source)` / `audio::StopSynth(world)` (#228)
@@ -484,6 +484,19 @@ anything loads a sound
 Used by: the engine's own tests.
 
 A headless world is silent with no setup, so a test that doesn't check audio sets nothing.
+
+### `audio::RaylibAudio` → `audio::MiniaudioAudio`; `IAudioBackend::UpdateMusic` → removed (#230)
+
+Old: `std::make_unique<audio::RaylibAudio>()`, and an `UpdateMusic` override in a test's `IAudioBackend`
+New: `std::make_unique<audio::MiniaudioAudio>()`, from `engine/audio/miniaudio/miniaudio_audio.hpp`; delete the override
+Used by: no game. `RunApp` installs the backend.
+
+Sounds keep their levels, pitches and timing. Three things differ:
+
+- Only WAV and Ogg Vorbis files play. raylib also read MP3, QOA, XM and MOD; convert such a file.
+- A sound file that can't be read has the handle -1, like a track, so `audio::PlaySound` returns false for it.
+- raylib is built without its audio module, so its own calls (`InitAudioDevice`, `::PlaySound`) don't link. A game in
+  its own repository, with its own `vcpkg.json`, adds `miniaudio` to it.
 
 ### `Platform`, `HeadlessPlatform`, `PlatformRef`, `EngineContext::GetPlatform` → removed (#229)
 

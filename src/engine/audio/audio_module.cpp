@@ -104,7 +104,7 @@ AudioModule::AudioModule(const flecs::world& world) {
 				asset.world().get<AudioBackendSingleton>().backend->UnloadMusic(music.handle);
 			}
 		});
-	// A Music component taken away stops its track, so no stream is left playing unfed. The track itself goes with
+	// A Music component taken away stops its track, so no track plays on with nothing to stop it. The track itself goes with
 	// the last (UseMusic, track) pair.
 	world.observer<const Music>("StopRemovedMusic")
 		.event(flecs::OnRemove)
@@ -130,7 +130,7 @@ AudioModule::AudioModule(const flecs::world& world) {
 		});
 
 	// === SYSTEM: MusicPlayback ===
-	// Not Pausable: music keeps streaming, and follows AudioMix::music_gain, while a scene is paused.
+	// Not Pausable: music keeps playing, and follows AudioMix::music_gain, while a scene is paused.
 	world.system<Music>("MusicPlayback")
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, const size_t i, Music& music) {
@@ -142,7 +142,6 @@ AudioModule::AudioModule(const flecs::world& world) {
 				backend.PlayMusic(handle, music.loop);
 			}
 			backend.SetMusicVolume(handle, music.volume * it.world().get<AudioMix>().music_gain);
-			backend.UpdateMusic(handle);
 		});
 
 	// === Script global: PlaySoundHandle(int handle) ===

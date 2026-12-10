@@ -35,7 +35,8 @@ Working examples of engine features (scenes, level JSON, particles, nav graphs, 
   presets) in place of `desktop`/`desktop-test`. They carry the toolchain environment (README, "macOS Intel").
   Emscripten isn't installed there, so the `wasm` preset is checked by CI on the pull request.
 - CMake uses `GLOB_RECURSE` — new `.cpp` files in `src/` are auto-discovered.
-- VCPKG manages dependencies (Raylib, nlohmann-json, Flecs).
+- VCPKG manages dependencies (Raylib, nlohmann-json, Flecs). `vcpkg-ports/` holds our overlay ports, which win over
+  the baseline's; each portfile says why it exists and when to drop it.
 
 - **Test executables live under `build/desktop-test/`**, built by `cmake --build --preset desktop-test-release`. The
   `desktop` presets build the games only, so a test exe path under `build/desktop/` doesn't exist (exit 127).

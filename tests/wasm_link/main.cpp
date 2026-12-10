@@ -7,7 +7,7 @@
 #include <memory>
 
 #include "engine/app/app.hpp"
-#include "engine/audio/raylib/raylib_audio.hpp"
+#include "engine/audio/miniaudio/miniaudio_audio.hpp"
 #include "engine/engine.hpp"
 #include "engine/window/raylib/raylib_window.hpp"
 
@@ -27,7 +27,7 @@ int main() {
 	window->Init(640, 360, "engine_wasm_link");
 
 	const auto context = std::make_unique<engine::EngineContext>(std::move(window));
-	engine::audio::SetBackend(*context->GetWorld(), std::make_unique<engine::audio::RaylibAudio>());
+	engine::audio::SetBackend(*context->GetWorld(), std::make_unique<engine::audio::MiniaudioAudio>());
 	engine::App app(context.get());
 
 	g_app = &app;

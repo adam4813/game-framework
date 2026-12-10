@@ -1,8 +1,9 @@
 # Game Framework — C++23 / Raylib / Flecs 4.x ECS
 
-A small, data-driven game engine built on **Flecs 4.x** (ECS), **Raylib** (window, input, audio and rendering), **Jolt** (physics),
-**AngelScript** (scripting), and **nlohmann_json** (data). Everything is a module that registers into a single Flecs
-world; game behavior is expressed as **components + systems + data**, not hardcoded branches.
+A small, data-driven game engine built on **Flecs 4.x** (ECS), **Raylib** (window, input and rendering), **miniaudio**
+(audio), **Jolt** (physics), **AngelScript** (scripting), and **nlohmann_json** (data). Everything is a module that
+registers into a single Flecs world; game behavior is expressed as **components + systems + data**, not hardcoded
+branches.
 
 - **Cross-platform**: Desktop (Windows/macOS/Linux) and WebAssembly
 - **Modular architecture**: Each subsystem (scene, assets, audio, input, physics, render, UI, etc.) is a Flecs module
@@ -303,8 +304,8 @@ toggles pause by switching the active pipeline (one that includes `Pausable` sys
 
 ### Backends
 
-Raylib calls live in adapters behind the module they serve: `window::Window`, `render::Renderer`,
-`debug::IDebugUiBackend` and `audio::IAudioBackend`. Game code never calls Raylib: it reads and writes data such as
+Library calls live in adapters behind the module they serve: `window::Window`, `render::Renderer`,
+`debug::IDebugUiBackend` and `audio::IAudioBackend`. Game code never calls Raylib or miniaudio: it reads and writes data such as
 `window::Canvas` and `window::WindowSettings` (`src/engine/window/README.md`), and calls module functions such as
 `audio::PlaySound`.
 
@@ -629,11 +630,12 @@ Use the sidebar to select which systems are plotted; **Top 8** picks the 8 highe
 
 All dependencies are managed by VCPKG and specified in `vcpkg.json`:
 
-- **raylib** — Window, input, rendering, audio
+- **raylib** — Window, input, rendering (built without its audio, from the overlay port `vcpkg-ports/raylib`)
+- **miniaudio** — Audio playback and mixing
 - **flecs** — Entity-Component-System framework
 - **joltphysics** — Physics simulation (desktop; omitted for WASM due to size)
 - **glm** — Math library
-- **stb** — Image/font utilities
+- **stb** — Image/font utilities, Ogg Vorbis decoding
 - **imgui** — Debug UI toolkit
 - **nlohmann_json** — JSON parsing & serialization
 - **spdlog** — Logging

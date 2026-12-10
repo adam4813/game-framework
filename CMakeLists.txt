@@ -41,6 +41,7 @@ find_package(glm CONFIG REQUIRED)
 find_package(Stb REQUIRED)
 find_package(Jolt CONFIG REQUIRED)
 find_package(spdlog CONFIG REQUIRED)
+find_package(Threads REQUIRED)
 
 # ── Shared dependency link list ──
 set(GAME_LINK_LIBS
@@ -53,6 +54,9 @@ set(GAME_LINK_LIBS
     $<$<BOOL:${ENABLE_DEBUG_UI}>:imgui::imgui>
     Jolt::Jolt
     spdlog::spdlog
+    # miniaudio (header-only) streams on a thread and loads the system's audio library at run time
+    Threads::Threads
+    ${CMAKE_DL_LIBS}
 )
 
 set(GAME_COMPILE_DEFS

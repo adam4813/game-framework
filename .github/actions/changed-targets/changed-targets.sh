@@ -103,7 +103,7 @@ while IFS= read -r file; do
 		tests/wasm_link/*) engine=true ;;
 		# Engine tests: compiled only by the engine workflow's desktop-test build, never by a game.
 		tests/*) tests=true ;;
-		# Engine source, tests, CMake, vcpkg, triplets, shared assets, CI actions, and anything unknown.
+		# Engine source, tests, CMake, vcpkg, triplets, ports, shared assets, CI actions, and anything unknown.
 		*) engine=true ;;
 	esac
 done <<< "$files"

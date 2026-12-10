@@ -15,9 +15,15 @@ Two kinds of audio, both played through the world's `IAudioBackend`:
 
 `AudioBackendSingleton` owns the world's `IAudioBackend` (`audio_backend.hpp`), which games never call. The base class is
 the null adapter, installed by the module when nothing was set, so a headless world is silent with no setup. `RunApp`
-replaces it with `RaylibAudio` (`raylib/`), for desktop and the web. A test records what reached the backend with its own
-subclass: `audio::SetBackend(world, std::make_unique<RecordingAudio>())` before it loads a sound
+replaces it with `MiniaudioAudio` (`miniaudio/`), for desktop and the web. A test records what reached the backend with
+its own subclass: `audio::SetBackend(world, std::make_unique<RecordingAudio>())` before it loads a sound
 (`tests/unit/audio_backend_test.cpp`).
+
+`MiniaudioAudio` plays WAV and Ogg Vorbis (`stb_vorbis`) files; no other format is built in. Sounds are decoded whole when
+loaded, and music is streamed. The mix is stereo at 48 kHz, with every sound centered at the level raylib's mixer gave
+it (`kMasterGain`), which the games' volumes were set by. `MiniaudioAudio{MiniaudioAudio::Output::Offline}` opens no
+device: `Read()` returns the mix, so a test checks what a player would hear (`tests/unit/miniaudio_audio_test.cpp`).
+Include miniaudio through `miniaudio/miniaudio_config.hpp` only.
 
 ## Play options
 
@@ -39,8 +45,8 @@ returns false when nothing played (a negative handle, or a play inside the gap).
 ## Music
 
 `Music` is a streamed track (`loop`, `volume`) playing the music Asset of its `(UseMusic, music)` pair (backed by
-`IAudioBackend::LoadMusic`). `MusicPlayback` starts it once, restarts it when the pair names another track, and refills
-its stream every frame, so it keeps playing while a scene is paused. Removing the component stops the track; destroying the
+`IAudioBackend::LoadMusic`). `MusicPlayback` starts it once, restarts it when the pair names another track, and applies
+its volume every frame. The backend keeps its stream fed, so it plays on while a scene is paused or a frame is slow. Removing the component stops the track; destroying the
 entity drops its pair, and the last pair going frees the track, so a scene owns its music by parenting the entity to
 its root. The level JSON loader is `"music"` (`path`, `loop`, `volume`). A missing file or no audio device leaves the
 handle at -1 and the system does nothing.
@@ -67,7 +73,7 @@ file-based sound goes through `PlaySound`: `SoundEffect`, UI widget clicks and t
 SynthSource   — interface: Render(std::span<float> out) fills mono f32 at kSynthSampleRate (48 kHz)
 SynthParam    — game→audio continuous control (std::atomic<float> target)
 SynthTrigger  — game→audio one-shot (atomic counter; fires between renders coalesce into one)
-dsp/          — raylib-free building blocks: SineOsc, WhiteNoise, Biquad (RBJ LP/HP/BP),
+dsp/          — library-free building blocks: SineOsc, WhiteNoise, Biquad (RBJ LP/HP/BP),
                 AdEnvelope, OnePole (control smoother)
 ```
 
@@ -97,11 +103,10 @@ public:
 
 ### Rules for `Render()`
 
-It runs on the audio thread (desktop) while raylib's global audio lock is held, and on the main
-thread between frames on web. Inside it:
+It runs on the audio thread on desktop, and on the main thread between frames on web. Inside it:
 
-- **Never** lock, allocate, log, or call raylib or Flecs. A raylib audio call self-deadlocks;
-  a slow render also stalls every `PlaySound` on the game thread.
+- **Never** lock, allocate, log, or call Flecs or the audio backend. `StopSynth` waits for a running render, so
+  calling it from one never returns; a slow render drops out everything that is playing.
 - Handle **any** frame count, including odd ones. Don't assume a block size.
 - Read game input only through `SynthParam` / `SynthTrigger`, and smooth every
   continuous control with `OnePole`, or 60 Hz updates will zipper.
@@ -113,10 +118,10 @@ The backend wraps each render in a Tracy zone, `Audio::SynthCallback`, in profil
 ### Web
 
 Browsers start Web Audio suspended. miniaudio resumes it on `click`/`touchend`, and
-`tools/wasm_audio_unlock.js` (`--pre-js`) adds `keydown`/`pointerdown`. While audio is suspended,
-`Render()` isn't called, so don't assume time advances.
+`tools/wasm_audio_unlock.js` (`--pre-js`) adds `keydown`/`pointerdown`. The same script pauses audio while the page is
+hidden, where the browser stops the game's frames. While audio is suspended, `Render()` isn't called, so don't assume
+time advances.
 
-The stream uses the ScriptProcessorNode path, with about 43 ms blocks and playback that can
-drop out on long frames. AudioWorklets are deferred: they need cross-origin isolation (which
-GitHub Pages can't provide) and either a patched raylib port or our own miniaudio device. See
+All audio uses the ScriptProcessorNode path, with about 43 ms blocks and playback that can drop out on long frames.
+AudioWorklets are deferred: they need cross-origin isolation, which GitHub Pages can't provide, and Asyncify. See
 `docs/research/procedural-audio.md`.
