@@ -30,7 +30,7 @@ after everything (so a key "pressed" edge survives exactly one Frame, and every 
 | `EngineDebugPanel` | system `.run()` | `OnUpdate`  | all   | ✘       |
 | `DebugUiFinish`    | system `.run()` | `OnDebugUI` | all   | ✘       |
 
-`InputPoll` withholds input the debug UI captured (`DebugUi::CapturesMouse`/`CapturesKeyboard`).
+`InputPoll` withholds input the debug UI captured (`IDebugUiBackend::CapturesMouse` / `CapturesKeyboard`).
 
 ## scripting (`src/engine/scripting/scripting_module.cpp`)
 

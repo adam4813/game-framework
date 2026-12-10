@@ -13,6 +13,7 @@
 #include "engine/render/render_batch.hpp"
 #include "engine/render/render_passes.hpp"
 #include "engine/render/renderer.hpp"
+#include "raylib_imgui.hpp"
 
 namespace engine::render {
 
@@ -58,6 +59,9 @@ private:
 	AssetCache<MeshEntry> meshes_;
 	AssetCache<int> animationSets_;
 	AssetCache<int> fonts_;
+#ifdef ENGINE_DEBUG_UI
+	RaylibImGui debug_ui_;
+#endif
 
 	DrawPasses passes_;
 	std::vector<RenderCommand> commands_; // the batch, rebuilt each Frame

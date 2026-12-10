@@ -4,6 +4,7 @@
 
 #include <flecs.h>
 
+#include "engine/debug/debug.hpp"
 #include "engine/input/input.hpp"
 #include "window_backend.hpp"
 #include "window_components.hpp"
@@ -19,10 +20,10 @@ void Raise(const flecs::world& world, const Event& event) {
 
 } // namespace
 
-void PollWindow(const flecs::world& world, platform::DebugUi& debug_ui) {
+void PollWindow(const flecs::world& world) {
 	auto& window = *world.get<WindowRef>().ptr;
 	window.ApplySettings(world.get<WindowSettings>());
-	WindowPoll poll = window.Poll(world.get<input::CursorLock>(), debug_ui);
+	WindowPoll poll = window.Poll(world.get<input::CursorLock>(), debug::GetDebugUi(world));
 
 	const WindowState before = std::exchange(world.get_mut<WindowState>(), poll.state);
 	const bool was_locked = world.get<input::InputSample>().cursor_locked;

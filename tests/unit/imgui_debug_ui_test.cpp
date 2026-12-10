@@ -1,11 +1,14 @@
 #include <array>
+#include <memory>
 
 #include <gtest/gtest.h>
 #include <imgui.h>
 
-#include "engine/platform/imgui/imgui_debug_ui.hpp"
+#include "engine/app/app.hpp"
+#include "engine/debug/imgui/imgui_debug_ui.hpp"
+#include "engine/engine.hpp"
 
-using engine::platform::ImGuiDebugUi;
+using engine::debug::ImGuiDebugUi;
 
 namespace {
 
@@ -84,6 +87,23 @@ TEST_F(ImGuiDebugUiTest, visible_panel_opens_and_frame_produces_draw_data) {
 
 	EXPECT_TRUE(ui.EndFrame());
 	EXPECT_FALSE(ui.EndFrame()) << "a second EndFrame in the same frame is a no-op";
+}
+
+TEST_F(ImGuiDebugUiTest, draw_data_asks_the_renderer_to_upload_the_font) {
+	ui.SetVisible(true);
+	ui.BeginFrame(kDisplay, kDt);
+	ui.BeginPanel("Demo");
+	ui.Text("text");
+	ui.EndPanel();
+	const ImDrawData* draw_data = ui.FinishFrame();
+
+	ASSERT_NE(draw_data, nullptr);
+	ASSERT_NE(draw_data->Textures, nullptr);
+	ASSERT_EQ(draw_data->Textures->Size, 1);
+	const ImTextureData& font = *draw_data->Textures->front();
+	EXPECT_EQ(font.Status, ImTextureStatus_WantCreate);
+	EXPECT_EQ(font.Format, ImTextureFormat_RGBA32) << "the format the Renderer uploads";
+	EXPECT_NE(font.Pixels, nullptr);
 }
 
 TEST_F(ImGuiDebugUiTest, hidden_ui_opens_no_table_or_tree) {
@@ -184,6 +204,27 @@ TEST_F(ImGuiDebugUiTest, active_text_field_captures_keyboard) {
 	Frame(kOffPanel);
 
 	EXPECT_TRUE(ui.CapturesKeyboard());
+}
+
+// ── In a world ──
+
+TEST(ImGuiDebugUiWorld, a_visible_ui_reaches_the_render_frame_and_a_hidden_one_does_not) {
+	engine::EngineContext ctx;
+	auto& world = *ctx.GetWorld();
+	engine::debug::SetBackend(world, std::make_unique<ImGuiDebugUi>());
+	ImGui::GetIO().IniFilename = nullptr;
+	const engine::App app{&ctx};
+
+	app.Tick();
+	EXPECT_EQ(world.get<engine::render::RenderFrame>().debug_ui, nullptr);
+
+	engine::debug::GetDebugUi(world).SetVisible(true);
+	app.Tick();
+	EXPECT_NE(world.get<engine::render::RenderFrame>().debug_ui, nullptr);
+
+	engine::debug::GetDebugUi(world).SetVisible(false);
+	app.Tick();
+	EXPECT_EQ(world.get<engine::render::RenderFrame>().debug_ui, nullptr);
 }
 
 } // namespace

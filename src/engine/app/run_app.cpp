@@ -7,6 +7,8 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/app/app.hpp"
+#include "engine/debug/debug.hpp"
+#include "engine/debug/imgui/imgui_debug_ui.hpp"
 #include "engine/ecs/flecs_remote.hpp"
 #include "engine/engine_context.hpp"
 #include "engine/platform/raylib/raylib_backend.hpp"
@@ -74,6 +76,9 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 	context = std::make_unique<EngineContext>(std::move(window), std::make_unique<platform::RaylibBackend>());
 	context->SetRenderer(std::make_unique<render::RaylibRenderer>()); // before setup: physics asks whether one exists
 	auto& world = *context->GetWorld();
+#ifdef ENGINE_DEBUG_UI
+	debug::SetBackend(world, std::make_unique<debug::ImGuiDebugUi>());
+#endif
 
 	// Before the game's setup imports the save module, so the module keeps this backend.
 #if defined(__EMSCRIPTEN__)

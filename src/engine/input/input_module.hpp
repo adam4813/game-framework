@@ -10,7 +10,7 @@ namespace engine::input {
 class InputModule {
 public:
 	/// Initialize input module and register input components/systems with Flecs
-	/// Expects world to have a platform reference: InputPoll asks its debug UI what input it captured
+	/// A world that runs InputPoll needs the debug module too: InputPoll asks the debug UI what input it captured
 	explicit InputModule(const flecs::world& world);
 };
 

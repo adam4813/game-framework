@@ -109,7 +109,7 @@ public:
 	std::vector<bool> fullscreen_calls;
 	int frame_rate_calls{0};
 
-	engine::window::WindowPoll Poll(const engine::input::CursorLock&, engine::platform::DebugUi&) override {
+	engine::window::WindowPoll Poll(const engine::input::CursorLock&, engine::debug::IDebugUiBackend&) override {
 		// The player presses the close button once; it isn't held.
 		return std::exchange(next, {.state = next.state, .clock = next.clock, .input = next.input});
 	}

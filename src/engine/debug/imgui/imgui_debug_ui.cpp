@@ -8,7 +8,7 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
-namespace engine::platform {
+namespace engine::debug {
 
 namespace {
 
@@ -24,8 +24,8 @@ ImGuiDebugUi::ImGuiDebugUi() {
 	IMGUI_CHECKVERSION();
 	ImGui::CreateContext();
 	ImGui::StyleColorsDark();
-	// Build the font atlas up front so NewFrame never asserts; the backend uploads it as a texture.
-	ImGui::GetIO().Fonts->Build();
+	// The Renderer handles the texture requests the draw data carries (the font atlas, and glyphs added to it later).
+	ImGui::GetIO().BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
 }
 
 ImGuiDebugUi::~ImGuiDebugUi() { ImGui::DestroyContext(); }
@@ -213,7 +213,7 @@ void ImGuiDebugUi::TableNextRow() {
 
 bool ImGuiDebugUi::TableNextColumn() { return frameActive_ && ImGui::TableNextColumn(); }
 
-DebugUi::TableSort ImGuiDebugUi::TableSorting() {
+IDebugUiBackend::TableSort ImGuiDebugUi::TableSorting() {
 	if (!frameActive_) {
 		return {};
 	}
@@ -266,6 +266,6 @@ void ImGuiDebugUi::PopId() {
 	}
 }
 
-} // namespace engine::platform
+} // namespace engine::debug
 
 #endif // ENGINE_DEBUG_UI

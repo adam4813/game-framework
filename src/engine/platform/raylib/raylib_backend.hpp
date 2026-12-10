@@ -4,15 +4,12 @@
 
 namespace engine::platform {
 
-// Audio and the debug UI on raylib. Raylib headers are included only in the matching .cpp so raylib types never leak
-// into the rest of the codebase. Created after the RaylibWindow opens and destroyed before it closes, since the debug
-// UI's font is a texture.
+// Audio on raylib. Raylib headers are included only in the matching .cpp so raylib types never leak into the rest of the
+// codebase.
 class RaylibBackend final : public Platform {
 public:
 	RaylibBackend();
 	~RaylibBackend() override;
-
-	[[nodiscard]] DebugUi& GetDebugUi() override;
 
 	int LoadSound(std::string_view path) override;
 	void UnloadSound(int handle) override;
