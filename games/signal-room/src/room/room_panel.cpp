@@ -54,7 +54,7 @@ void RegisterRoomPanel(const flecs::world& world, const flecs::entity roomRoot) 
 			  roomRoot,
 			  shiftPanel = std::make_shared<ShiftPanelState>()](const flecs::iter& it) {
 			const auto world = it.world();
-			auto& ui = world.get<platform::PlatformRef>().ptr->GetDebugUi();
+			auto& ui = debug::GetDebugUi(world);
 			if (ui.BeginPanel("Room")) {
 				const auto& state = world.get<RoomState>();
 				ui.Text(std::format("Shift: {}", state.shiftPath));

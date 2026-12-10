@@ -134,9 +134,9 @@ void BuildResults(const flecs::world& world, const flecs::entity roomRoot, FlowU
 
 // Lay the lines of an open card out top to bottom, centred on the screen, with the button at the bottom.
 void LayoutCard(const flecs::world& world, const flecs::entity card, const HudLayout& hud) {
-	auto& platform = *world.get<platform::PlatformRef>().ptr;
-	const float x = (static_cast<float>(platform.Width()) - hud.flowWidth) * 0.5F;
-	const float y = (static_cast<float>(platform.Height()) - hud.flowHeight) * 0.5F;
+	const auto& canvas = world.get<window::Canvas>();
+	const float x = (static_cast<float>(canvas.width) - hud.flowWidth) * 0.5F;
+	const float y = (static_cast<float>(canvas.height) - hud.flowHeight) * 0.5F;
 	Place(card, Rect(x, y, hud.flowWidth, hud.flowHeight));
 	const float inner = hud.flowWidth - 2.0F * hud.flowPadding;
 	float cursor = y + hud.flowPadding;

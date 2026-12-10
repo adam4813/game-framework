@@ -85,24 +85,36 @@ void RegisterLabels(const flecs::world& world, const flecs::entity roomRoot) {
 	world.system<const Radio>("RadioLabel")
 		.kind<ecs::OnUI>()
 		.each([cameras = world.query<const spatial::WorldTransform, const render::Camera>()](
-				  flecs::iter& it, const size_t i, const Radio& state) {
+				  flecs::iter& it,
+				  const size_t i,
+				  const Radio& state
+			  ) {
 			const auto world = it.world();
-			auto* platform = world.get<EngineContextRef>().ptr->GetPlatform();
 			const auto* base = FrequencyColour(world, state.frequency);
 			const auto display = it.entity(i).lookup(kDisplayPart);
 			const auto camera = cameras.first();
-			if (platform == nullptr || base == nullptr || !display || !camera || !display.has<spatial::WorldTransform>()) {
+			if (base == nullptr || !display || !camera || !display.has<spatial::WorldTransform>()) {
 				return;
 			}
+			const auto& canvas = world.get<window::Canvas>();
 			const auto screen = render::ScreenProjector::FromCamera(
-											camera,
-											static_cast<float>(platform->Width()),
-											static_cast<float>(platform->Height())
-			).Project(display.get<spatial::WorldTransform>().position);
-			const float width = platform->MeasureText(state.frequency, kLabelFontSize);
+									camera,
+									static_cast<float>(canvas.width),
+									static_cast<float>(canvas.height)
+			)
+									.Project(display.get<spatial::WorldTransform>().position);
+			const float width = font::MeasureText(world, {}, state.frequency, kLabelFontSize);
+			auto& list = world.get_mut<ui::UIDrawList>();
+			list.SetLayer(ui::kDebugOverlayLayer); // over the UI, the Briefing's dimmed backdrop included
 			// Always the bright frequency colour, drawn four times a pixel apart for a bold neon read.
 			for (const auto [dx, dy] : {std::pair{0.0F, 0.0F}, {1.0F, 0.0F}, {0.0F, 1.0F}, {1.0F, 1.0F}}) {
-				platform->DrawText(state.frequency, screen.x - width * 0.5F + dx, screen.y - kLabelFontSize * 0.5F + dy, kLabelFontSize, *base);
+				list.PushText(
+					state.frequency,
+					screen.x - width * 0.5F + dx,
+					screen.y - kLabelFontSize * 0.5F + dy,
+					kLabelFontSize,
+					*base
+				);
 			}
 		})
 		.child_of(roomRoot);
