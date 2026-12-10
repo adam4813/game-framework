@@ -10,7 +10,7 @@
 
 namespace game::farm {
 
-// Loads crops.json from the platform asset directory and sets the CropRegistry singleton.
+// Loads crops.json from the asset directory and sets the CropRegistry singleton.
 // Falls back to an empty registry when the file cannot be found (headless/test builds).
 void LoadCropRegistry(flecs::world& world);
 

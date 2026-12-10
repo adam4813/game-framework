@@ -16,17 +16,10 @@
 			"name": "BasicSheet",
 			"components": {
 				"sprite_atlas": "@file:../data/spriteatlas/basic.json",
-				"shader": {
-					"stages": [
-						{
-							"type": "vertex",
-							"path": "tilemap.vs"
-						},
-						{
-							"type": "fragment",
-							"path": "tilemap.fs"
-						}
-					]
+				"material": {
+					"color": [255, 255, 255, 255],
+					"unlit": true,
+					"cast_shadow": false
 				}
 			}
 		},
@@ -34,17 +27,11 @@
 			"name": "ObjectSheet",
 			"components": {
 				"sprite_atlas": "@file:../data/spriteatlas/farm_objects.json",
-				"shader": {
-					"stages": [
-						{
-							"type": "vertex",
-							"path": "tilemap.vs"
-						},
-						{
-							"type": "fragment",
-							"path": "upright.fs"
-						}
-					]
+				"material": {
+					"color": [255, 255, 255, 255],
+					"unlit": true,
+					"cast_shadow": false,
+					"alpha_cutoff": 0.5
 				}
 			}
 		}

@@ -2,7 +2,7 @@
 ///
 /// Seams tested (per TDD skill – agreed before coding):
 ///   1. FarmSession, GameTime, PlayerInventory, TilledSoil/Crop/GrowthStage all round-trip
-///      through SaveToString → LoadFromString with no platform dependency.
+///      through SaveToString → LoadFromString with no save backend.
 ///   2. WorldData seed is preserved across the cycle.
 ///   3. Farm grid entities (TilledSoil, bare and with Crop+GrowthStage) are recreated.
 ///   4. New-game: LoadFromString with an empty/missing farm.tiles array leaves no TilledSoil.

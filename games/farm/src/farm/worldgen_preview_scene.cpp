@@ -90,9 +90,9 @@ void WorldGenPreviewScene::InitializePipeline(const flecs::world& world) {
 }
 
 void WorldGenPreviewScene::Load(flecs::world& world) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto sw = static_cast<float>(platform->Width());
-	const auto sh = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto sw = static_cast<float>(canvas.width);
+	const auto sh = static_cast<float>(canvas.height);
 	const float rightX = sw - kRightPanelW - kPad;
 	const float mapX = kPad + kParamsPanelW + kPad;
 	mapRect_ = {.x = mapX, .y = kTopBar, .w = rightX - mapX - kPad, .h = sh - kTopBar - kPad};
@@ -226,9 +226,9 @@ glm::vec2 WorldGenPreviewScene::CellToScreen(const glm::vec2 cell) const {
 }
 
 void WorldGenPreviewScene::BuildUI(flecs::world& world) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto sw = static_cast<float>(platform->Width());
-	const auto sh = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto sw = static_cast<float>(canvas.width);
+	const auto sh = static_cast<float>(canvas.height);
 	const float rightX = sw - kRightPanelW - kPad;
 
 	uiRoot_ = world.entity("WorldGenPreviewUI");
@@ -681,9 +681,9 @@ void WorldGenPreviewScene::HandleInput(const flecs::world&, const input::InputSt
 	}
 }
 
-void WorldGenPreviewScene::DrawMap(platform::Platform& platform) const {
-	platform.BeginScissor(mapRect_);
-	platform.DrawRect(mapRect_, {.r = 12, .g = 14, .b = 18, .a = 255});
+void WorldGenPreviewScene::DrawMap(const flecs::world& world, ui::UIDrawList& list) const {
+	list.PushBeginClip(mapRect_);
+	list.PushRect(mapRect_, {.r = 12, .g = 14, .b = 18, .a = 255});
 
 	const bool showWater = currentStep_ >= waterStepIndex_;
 	const bool showRivers = currentStep_ >= riverStepIndex_;
@@ -697,17 +697,22 @@ void WorldGenPreviewScene::DrawMap(platform::Platform& platform) const {
 	const int maxY = std::min(grid.height - 1, static_cast<int>(std::ceil(panCentreCell_.y + halfH / zoom_)) + 1);
 	const float cellPx = std::ceil(zoom_) + 1.0f;
 
+	const auto shownBiome = [&](const int x, const int y) {
+		const Biome b = grid.BiomeAt(x, y);
+		const bool hidden =
+			((b == Biome::Ocean || b == Biome::Lake) && !showWater) || (b == Biome::River && !showRivers);
+		return hidden ? LandBand(grid, x, y) : b;
+	};
+
+	// One rect per run of same-biome cells in a row: zoomed out, the map shows every cell of the world.
 	for (int y = minY; y <= maxY; ++y) {
-		for (int x = minX; x <= maxX; ++x) {
-			Biome b = grid.BiomeAt(x, y);
-			if ((b == Biome::Ocean || b == Biome::Lake) && !showWater) {
-				b = LandBand(grid, x, y);
-			}
-			else if (b == Biome::River && !showRivers) {
-				b = LandBand(grid, x, y);
-			}
-			const glm::vec2 s = CellToScreen({static_cast<float>(x), static_cast<float>(y)});
-			platform.DrawRect({.x = s.x, .y = s.y, .w = cellPx, .h = cellPx}, BiomeColour(b));
+		for (int x = minX; x <= maxX;) {
+			const Biome b = shownBiome(x, y);
+			const int first = x;
+			while (++x <= maxX && shownBiome(x, y) == b) {}
+			const glm::vec2 s = CellToScreen({static_cast<float>(first), static_cast<float>(y)});
+			const float runPx = static_cast<float>(x - 1 - first) * zoom_ + cellPx;
+			list.PushRect({.x = s.x, .y = s.y, .w = runPx, .h = cellPx}, BiomeColour(b));
 		}
 	}
 
@@ -754,12 +759,12 @@ void WorldGenPreviewScene::DrawMap(platform::Platform& platform) const {
 		const core::Rgba buildCol = ruined ? kBuildRuined : kBuildLiving;
 		for (const glm::ivec2 tile : layout.floorTiles) {
 			const glm::vec2 s = CellToScreen({static_cast<float>(tile.x), static_cast<float>(tile.y)});
-			platform.DrawRect({.x = s.x, .y = s.y, .w = tilePx, .h = tilePx}, floorCol);
+			list.PushRect({.x = s.x, .y = s.y, .w = tilePx, .h = tilePx}, floorCol);
 		}
 		for (const TownBuilding& bldg : layout.buildings) {
 			for (const glm::ivec2 fp : bldg.footprint) {
 				const glm::vec2 s = CellToScreen({static_cast<float>(fp.x), static_cast<float>(fp.y)});
-				platform.DrawRect({.x = s.x, .y = s.y, .w = tilePx, .h = tilePx}, buildCol);
+				list.PushRect({.x = s.x, .y = s.y, .w = tilePx, .h = tilePx}, buildCol);
 			}
 		}
 	}
@@ -780,7 +785,7 @@ void WorldGenPreviewScene::DrawMap(platform::Platform& platform) const {
 		if (it != roadByKey.end() && !it->second->path.empty()) {
 			for (const glm::ivec2 tile : it->second->path) {
 				const glm::vec2 s = CellToScreen({static_cast<float>(tile.x), static_cast<float>(tile.y)});
-				platform.DrawRect({.x = s.x, .y = s.y, .w = tilePx, .h = tilePx}, kRoadColor);
+				list.PushRect({.x = s.x, .y = s.y, .w = tilePx, .h = tilePx}, kRoadColor);
 			}
 		}
 		// Silently skip connections with no routed path (blocked terrain); no fallback line.
@@ -795,19 +800,19 @@ void WorldGenPreviewScene::DrawMap(platform::Platform& platform) const {
 		}
 		const glm::vec2 s = CellToScreen({town->location.x + 0.5f, town->location.y + 0.5f});
 		if (status == TownStatus::Living) {
-			platform.DrawCircle(s, pinR + 1.0f, core::colors::White);
-			platform.DrawCircle(s, pinR, {.r = 90, .g = 210, .b = 90, .a = 255});
+			list.PushCircle(s, pinR + 1.0f, core::colors::White);
+			list.PushCircle(s, pinR, {.r = 90, .g = 210, .b = 90, .a = 255});
 		}
 		else {
-			platform.DrawCircle(s, pinR + 1.0f, {.r = 40, .g = 40, .b = 40, .a = 255});
-			platform.DrawCircle(s, pinR, {.r = 170, .g = 70, .b = 70, .a = 255});
+			list.PushCircle(s, pinR + 1.0f, {.r = 40, .g = 40, .b = 40, .a = 255});
+			list.PushCircle(s, pinR, {.r = 170, .g = 70, .b = 70, .a = 255});
 		}
 		// Town name label (shown from the default fit-zoom and in; hidden only when zoomed far out).
 		if (zoom_ >= 3.0f) {
 			const float tx = s.x + pinR + 3.0f;
 			const float ty = s.y - 8.0f;
-			platform.DrawText(town->name, tx + 1.0f, ty + 1.0f, 15.0f, {.r = 10, .g = 12, .b = 16, .a = 255});
-			platform.DrawText(town->name, tx, ty, 15.0f, core::colors::White);
+			list.PushText(town->name, tx + 1.0f, ty + 1.0f, 15.0f, {.r = 10, .g = 12, .b = 16, .a = 255});
+			list.PushText(town->name, tx, ty, 15.0f, core::colors::White);
 		}
 	}
 
@@ -818,22 +823,18 @@ void WorldGenPreviewScene::DrawMap(platform::Platform& platform) const {
 				continue;
 			}
 			const glm::vec2 c = CellToScreen({body.centroid.x + 0.5f, body.centroid.y + 0.5f});
-			const float halfText = platform.MeasureText(body.name, 14.0f) * 0.5f;
-			platform
-				.DrawText(body.name, c.x - halfText + 1.0f, c.y + 1.0f, 14.0f, {.r = 8, .g = 10, .b = 14, .a = 255});
-			platform.DrawText(body.name, c.x - halfText, c.y, 14.0f, {.r = 205, .g = 225, .b = 245, .a = 255});
+			const float halfText = font::MeasureText(world, {}, body.name, 14.0f) * 0.5f;
+			list.PushText(body.name, c.x - halfText + 1.0f, c.y + 1.0f, 14.0f, {.r = 8, .g = 10, .b = 14, .a = 255});
+			list.PushText(body.name, c.x - halfText, c.y, 14.0f, {.r = 205, .g = 225, .b = 245, .a = 255});
 		}
 	}
 
-	platform.EndScissor();
-	platform.DrawRectLines(mapRect_, 1.0f, core::colors::Border);
+	list.PushEndClip();
+	list.PushRectLines(mapRect_, 1.0f, core::colors::Border);
 }
 
-void WorldGenPreviewScene::DrawUI(const flecs::world& world, const input::InputState&) {
-	auto* platform = world.get<platform::PlatformRef>().ptr;
-	if (platform != nullptr) {
-		DrawMap(*platform);
-	}
+void WorldGenPreviewScene::DrawUI(const flecs::world& world, const input::InputState&, ui::UIDrawList& list) {
+	DrawMap(world, list);
 }
 
 } // namespace game::farm

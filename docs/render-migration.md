@@ -1,8 +1,9 @@
 # Render migration guide
 
-Every game-facing change made by render phases 1 to 4 (spec #148), in old-to-new form. A game that left the build
-(`games/<name>/OUT_OF_BUILD.md`) migrates once, after phase 4, by working through this page, then deletes its marker.
-This page is deleted once the last game is back in the build.
+Every game-facing change made by render phases 1 to 4 (spec #148), in old-to-new form. Every game has migrated
+to phase 1 and is back in the build. A later phase that breaks a game either migrates it in the same PR or takes it out
+of the build again (`games/<name>/OUT_OF_BUILD.md`); that game comes back by working through this page, then deletes its
+marker. This page is deleted once phase 4 is done and every game is in the build.
 
 ## Adding an entry
 
@@ -216,6 +217,10 @@ onto `list` (`list.PushText(...)`, `list.PushRect(...)`)
 Used by: Farm (`worldgen_preview_scene.cpp`), Sandbox (`LightsScene`, `RaycastScene`, migrated in #219).
 
 `list` arrives at `ui::kSceneOverlayLayer`, under every UI element, where the old direct draws landed.
+
+Every push is stored for the frame, so a scene that draws a rect per cell of a large grid gets slower: Farm's worldgen
+preview pushed up to a million and fell from 11 to 4 fps. Push one rect per run of equal cells, or bake the grid into an
+image Asset.
 
 ### `ui::CreateButton(world, rect, label, on_click, texture)` → no texture parameter (#219)
 

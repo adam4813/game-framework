@@ -4,7 +4,7 @@
 ///   - BUY path: coins decrease, item count increases
 ///   - SELL path: item count decreases, coins increase
 ///
-/// Uses HeadlessWorld (EngineContext + HeadlessPlatform + dialog module) to run the
+/// Uses HeadlessWorld (a headless EngineContext + dialog module) to run the
 /// full dialog runner — same harness as farm_world_scene_integration_test.
 #include <gtest/gtest.h>
 
@@ -27,7 +27,7 @@ struct HeadlessWorld {
 	std::unique_ptr<EngineContext> ctx;
 
 	HeadlessWorld() {
-		ctx = std::make_unique<EngineContext>(std::make_unique<platform::HeadlessPlatform>());
+		ctx = std::make_unique<EngineContext>();
 		ctx->GetModuleRegistry().Import(
 			*ctx->GetWorld(),
 			{"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles"}

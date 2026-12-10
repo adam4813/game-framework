@@ -14,9 +14,6 @@ namespace {
 
 constexpr glm::vec4 kWhite{1.0F, 1.0F, 1.0F, 1.0F};
 
-// Raylib's dynamic meshes use 16-bit indices; keep the single baked object mesh under that cap.
-constexpr size_t kMaxDynamicMeshVertices = 65536;
-
 // World-unit size of one tile for the moving-quad grid sync (tile_size_px 16 / ppu 32).
 constexpr float kTileStep = 0.5F;
 
@@ -34,9 +31,9 @@ UprightUVs(const std::optional<engine::core::Rect>& rect, const float atlas_w, c
 }
 
 // Append one upright quad standing on tile (tile_x, tile_z)'s ground centre, with `color` on every
-// vertex (upright.fs multiplies the sprite by it, alpha included).
+// vertex (the material multiplies the sprite by it, alpha included).
 void PushUprightQuad(
-	engine::tilemap::TilemapMeshData& mesh,
+	engine::assets::MeshData& mesh,
 	const int tile_x,
 	const int tile_z,
 	const float tile_size,
@@ -49,12 +46,12 @@ void PushUprightQuad(
 	const float cx = (static_cast<float>(tile_x) + 0.5F) * tile_size;
 	const float cz = (static_cast<float>(tile_z) + 0.5F) * tile_size;
 
-	const auto base = static_cast<uint32_t>(mesh.vertices.size());
+	const auto base = static_cast<uint32_t>(mesh.positions.size());
 
-	mesh.vertices.emplace_back(cx - half_width, 0.0F, cz);   // BL
-	mesh.vertices.emplace_back(cx + half_width, 0.0F, cz);   // BR
-	mesh.vertices.emplace_back(cx + half_width, height, cz); // TR
-	mesh.vertices.emplace_back(cx - half_width, height, cz); // TL
+	mesh.positions.emplace_back(cx - half_width, 0.0F, cz);   // BL
+	mesh.positions.emplace_back(cx + half_width, 0.0F, cz);   // BR
+	mesh.positions.emplace_back(cx + half_width, height, cz); // TR
+	mesh.positions.emplace_back(cx - half_width, height, cz); // TL
 
 	// The camera sits at Pz-10 looking toward +Z, so its view-right = (-1,0,0).
 	// Triangles BL→BR→TR produce a clockwise silhouette in screen space from that camera
@@ -78,13 +75,13 @@ void PushUprightQuad(
 
 } // namespace
 
-engine::tilemap::TilemapMeshData BuildUprightObjectMesh(
+engine::assets::MeshData BuildUprightObjectMesh(
 	const std::vector<WorldObject>& objects,
 	const ObjectKindRegistry& kinds,
 	const UprightMeshConfig& config,
 	const SpriteRectResolver& resolveRect
 ) {
-	engine::tilemap::TilemapMeshData mesh;
+	engine::assets::MeshData mesh;
 
 	const float half_width = config.quadWidthTiles * config.tileSize * 0.5F;
 	const glm::vec4 color{1.0F, 1.0F, 1.0F, config.alpha};
@@ -137,9 +134,9 @@ void UprightObjectMeshBuilder::Register(const flecs::world& world) {
 	world.component<WorldObjectLayer>();
 	world.component<UprightMover>();
 
-	// OnSet observer: (re)bake the world-object collection into one upright-quad DynamicMesh. Because
+	// OnSet observer: (re)bake the world-object collection into upright-quad runtime mesh Assets. Because
 	// it fires on every set<WorldObjectLayer>(), re-setting the layer after a fresh generation drops
-	// the old GPU mesh and uploads the new one — no stale geometry survives.
+	// the old meshes for the new ones — no stale geometry survives.
 	world.observer<WorldObjectLayer>("UprightObjectBuildMesh")
 		.event(flecs::OnSet)
 		.each([](const flecs::entity e, WorldObjectLayer& layer) {
@@ -171,17 +168,14 @@ void UprightObjectMeshBuilder::Register(const flecs::world& world) {
 			};
 
 			// Each object needs 4 vertices for its quad; batch objects so each mesh chunk stays under
-			// the 16-bit-index (65 536) GPU cap. This lets play-scale forests render correctly without
+			// the cap a runtime mesh can hold. This lets play-scale forests render correctly without
 			// changing the public API or requiring manual chunk-size authoring.
 			constexpr size_t kVertsPerQuad = 4; // one footprint tile = one quad = 4 vertices
 
-			const auto* platform = e.world().try_get<engine::platform::PlatformRef>();
 			SpriteRectResolver resolver = MakeTileSetResolver(tileset);
 
-			// Drop any previous GPU mesh and all previous overflow chunks so a rebuild is always clean.
-			if (e.has<engine::render::DynamicMesh>()) {
-				e.remove<engine::render::DynamicMesh>();
-			}
+			// Drop any previous mesh and all previous overflow chunks (with theirs) so a rebuild is always clean.
+			ReplaceOwnedMesh(e.world(), e, {});
 			e.world().defer_begin();
 			e.children([](flecs::entity child) {
 				if (const char* n = child.name(); n && strstr(n, "_UprightChunk") != nullptr) {
@@ -200,7 +194,7 @@ void UprightObjectMeshBuilder::Register(const flecs::world& world) {
 			// which is the reliable path that wires (RenderWith, atlas) on each chunk entity.
 			const flecs::entity atlasEntity = e.target<engine::render::UseSpriteAtlas>();
 
-			// Upload one mesh per chunk; the first chunk uses the carrier entity itself, subsequent
+			// Make one mesh per chunk; the first chunk uses the carrier entity itself, subsequent
 			// chunks get named child entities so they are automatically cleaned up when the scene tears
 			// down.
 			size_t chunkIndex = 0;
@@ -213,7 +207,7 @@ void UprightObjectMeshBuilder::Register(const flecs::world& world) {
 				size_t chunkVerts = 0;
 				while (end < layer.objects.size()) {
 					const size_t objectVerts = layer.objects[end].footprint.size() * kVertsPerQuad;
-					if (end > start && chunkVerts + objectVerts > kMaxDynamicMeshVertices) {
+					if (end > start && chunkVerts + objectVerts > engine::assets::kMaxMeshVertices) {
 						break;
 					}
 					chunkVerts += objectVerts;
@@ -223,24 +217,14 @@ void UprightObjectMeshBuilder::Register(const flecs::world& world) {
 				                                     layer.objects.begin() + static_cast<ptrdiff_t>(end));
 				start = end; // advance now so the early-continue paths below can never loop forever
 
-				engine::tilemap::TilemapMeshData mesh = BuildUprightObjectMesh(chunk, kinds, cfg, resolver);
-				if (mesh.vertices.empty() || mesh.indices.empty()) {
-					continue;
-				}
-				if (platform == nullptr || platform->ptr == nullptr) {
-					continue; // headless: geometry built + unit-tested, no GPU upload needed
-				}
-
-				const int handle = platform->ptr->UploadDynamicMesh(
-					mesh.vertices, mesh.indices, mesh.colors, mesh.uvs
-				);
-				if (handle < 0) {
+				engine::assets::MeshData mesh = BuildUprightObjectMesh(chunk, kinds, cfg, resolver);
+				if (mesh.positions.empty() || mesh.indices.empty()) {
 					continue;
 				}
 
 				if (chunkIndex == 0) {
 					// First chunk lives on the carrier entity itself.
-					e.set<engine::render::DynamicMesh>({handle});
+					ReplaceOwnedMesh(e.world(), e, std::move(mesh));
 					if (!e.has<engine::spatial::Transform>()) {
 						e.set<engine::spatial::Transform>(
 							{.position = {0.0F, 0.0F, 0.0F}, .rotation = {0.0F, 0.0F, 0.0F}, .scale = {1.0F, 1.0F, 1.0F}}
@@ -250,7 +234,7 @@ void UprightObjectMeshBuilder::Register(const flecs::world& world) {
 					// Overflow chunks become named children so they are torn down with the scene root.
 					const std::string chunkName = std::string(e.name()) + "_UprightChunk" + std::to_string(chunkIndex);
 					flecs::entity chunk_entity = e.world().entity(chunkName.c_str()).child_of(e);
-					chunk_entity.set<engine::render::DynamicMesh>({handle});
+					ReplaceOwnedMesh(e.world(), chunk_entity, std::move(mesh));
 					chunk_entity.set<engine::spatial::Transform>(
 						{.position = {0.0F, 0.0F, 0.0F}, .rotation = {0.0F, 0.0F, 0.0F}, .scale = {1.0F, 1.0F, 1.0F}}
 					);
@@ -263,38 +247,54 @@ void UprightObjectMeshBuilder::Register(const flecs::world& world) {
 		});
 }
 
-int UploadUprightQuadMesh(
+void ReplaceOwnedMesh(const flecs::world& world, const flecs::entity owner, engine::assets::MeshData data) {
+	if (const flecs::entity old = owner.target<engine::render::UseMesh>(); old.is_valid()) {
+		old.destruct(); // removes the owner's pair too
+	}
+	if (data.positions.empty() || data.indices.empty()) {
+		return;
+	}
+	const flecs::entity mesh = engine::assets::CreateMesh(world, std::move(data));
+	mesh.child_of(owner);
+	owner.add<engine::render::UseMesh>(mesh);
+}
+
+flecs::entity CreateUprightQuadMesh(
 	const flecs::world& world,
+	const flecs::entity owner,
 	const float widthWorld,
 	const float heightWorld,
 	const std::optional<engine::core::Rect> spriteRect,
 	const float atlasWidthPx,
 	const float atlasHeightPx
 ) {
-	const auto* platform = world.try_get<engine::platform::PlatformRef>();
-	if (platform == nullptr || platform->ptr == nullptr || heightWorld <= 0.0F) {
-		return -1;
-	}
-
 	const float hw = widthWorld * 0.5F;
 	const auto [uv0, uv1] = UprightUVs(spriteRect, atlasWidthPx, atlasHeightPx);
 
-	const std::vector<glm::vec3> vertices{
+	std::vector<glm::vec3> positions{
 		{-hw, 0.0F, 0.0F},        // BL
 		{hw, 0.0F, 0.0F},         // BR
 		{hw, heightWorld, 0.0F},  // TR
 		{-hw, heightWorld, 0.0F}, // TL
 	};
-	const std::vector<uint32_t> indices{0, 2, 1, 0, 3, 2}; // BL→TR→BR, BL→TL→TR (CCW from oblique camera)
-	const std::vector<glm::vec4> colors(4, kWhite);
-	const std::vector<glm::vec2> uvs{
+	std::vector<uint32_t> indices{0, 2, 1, 0, 3, 2}; // BL→TR→BR, BL→TL→TR (CCW from oblique camera)
+	std::vector<glm::vec4> colors(4, kWhite);
+	std::vector<glm::vec2> uvs{
 		{uv0.x, uv1.y}, // BL
 		{uv1.x, uv1.y}, // BR
 		{uv1.x, uv0.y}, // TR
 		{uv0.x, uv0.y}, // TL
 	};
 
-	return platform->ptr->UploadDynamicMesh(vertices, indices, colors, uvs);
+	const flecs::entity mesh = engine::assets::CreateMesh(
+		world,
+		{.positions = std::move(positions),
+		 .indices = std::move(indices),
+		 .colors = std::move(colors),
+		 .uvs = std::move(uvs)}
+	);
+	mesh.child_of(owner);
+	return mesh;
 }
 
 void RegisterUprightMoverSystems(const flecs::world& world, const flecs::entity sceneRoot) {

@@ -151,6 +151,8 @@ void FarmWorldScene::Load(flecs::world& world) {
 	// Serialized generation log (ticket 11): emitted here at the scene boundary — beside the other
 	// per-run exports — so WorldGen::Generate stays a pure value→value function. Keyed by seed and
 	// overwritten on each regeneration with that seed; distinct from the shareable map export.
+	// Skipped on the web: nobody can open the page's in-memory file, and building it runs past the 128 MB memory cap.
+#ifndef __EMSCRIPTEN__
 	{
 		const std::string logPath = "generation_log_seed" + std::to_string(seed_) + ".json";
 		if (WriteGenerationLog(worldData_, logPath)) {
@@ -160,6 +162,7 @@ void FarmWorldScene::Load(flecs::world& world) {
 			engine::ecs::Log(world).warn("[FarmWorldScene] Failed to write generation log to {}", logPath);
 		}
 	}
+#endif
 
 	// Synchronous load: level loads + tilemap generation + player placement must all complete
 	// before RegisterGridMovementSystems can find the tilemap and player entities.
@@ -244,7 +247,7 @@ void FarmWorldScene::Unload(flecs::world& world) {
 		session.playerZ = gp.z;
 	}
 
-	// Persist to the bound slot (no-op when Platform is unavailable or no slot is bound).
+	// Persist to the bound slot (no-op when no slot is bound).
 	if (world.has<FarmSession>() && world.get<FarmSession>().slot >= 0) {
 		SaveFarmSlot(world, world.get<FarmSession>().slot);
 	}
@@ -260,6 +263,8 @@ void FarmWorldScene::Unload(flecs::world& world) {
 	tilemapEntity_ = {};
 	objectLayerEntity_ = {};
 	occluderEntity_ = {};
+	mapImage_ = {};
+	hudImage_ = {};
 	cameraEntity_ = {};
 	playerEntity_ = {};
 	visibleObjects_.clear();
@@ -275,16 +280,6 @@ void FarmWorldScene::Unload(flecs::world& world) {
 	hotbarCountLabels_ = {};
 	indicators_.clear();
 	seed_ = 0; // reset so the next new-game generates a fresh seed
-
-	// Release GPU textures.
-	if (const auto* ref = world.try_get<platform::PlatformRef>()) {
-		if (auto* p = ref->ptr) {
-			if (mapTexture_ >= 0) p->UnloadTexture(mapTexture_);
-			if (hudTexture_ >= 0) p->UnloadTexture(hudTexture_);
-		}
-	}
-	mapTexture_ = -1;
-	hudTexture_ = -1;
 
 	// Destroy orphaned farm tile entities (not children of sceneRoot_, so not auto-destroyed).
 	{
@@ -377,7 +372,7 @@ void FarmWorldScene::SetupTilemap(flecs::world& world) {
 
 		// The objects standing between the camera and the player (occluder_fade.hpp), drawn
 		// see-through by the engine's translucent pass. The streaming system moves them here from
-		// the opaque layer above and drives this entity's mesh handle too.
+		// the opaque layer above and drives this entity's mesh too.
 		occluderEntity_ = world.entity("FarmWorldOccluders").child_of(sceneRoot_);
 		occluderEntity_.add<render::UseSpriteAtlas>(objectSheet);
 		occluderEntity_.add<render::Translucent>();
@@ -480,6 +475,8 @@ void FarmWorldScene::AttachVillagerSprites(flecs::world& world) {
 		villagers.push_back(e);
 	});
 
+	const flecs::entity mesh =
+		CreateUprightQuadMesh(world, sceneRoot_, kVillagerWidth, kVillagerHeight, villagerRect, atlasW, atlasH);
 	for (const flecs::entity e : villagers) {
 		const auto* gp = e.try_get<tilemap::GridPosition>();
 		const glm::vec3 pos{
@@ -491,12 +488,7 @@ void FarmWorldScene::AttachVillagerSprites(flecs::world& world) {
 		e.set<tilemap::GridMover>({.origin = pos, .target = pos, .moving = false});
 		e.add<UprightMover>();
 		e.add<render::UseSpriteAtlas>(objectSheet);
-		e.set<render::FrustumCullRadius>({}); // cull when off-screen
-
-		const int handle = UploadUprightQuadMesh(world, kVillagerWidth, kVillagerHeight, villagerRect, atlasW, atlasH);
-		if (handle >= 0) {
-			e.set<render::DynamicMesh>({handle});
-		}
+		e.add<render::UseMesh>(mesh);
 	}
 }
 
@@ -614,35 +606,9 @@ void FarmWorldScene::RebuildObjectMeshes(const flecs::world& world, const float 
 		return desc ? std::optional<engine::core::Rect>{desc->tex_coords} : std::optional<engine::core::Rect>{};
 	};
 
-	const auto& platform_ref = world.get<platform::PlatformRef>();
-	if (!platform_ref.ptr) return;
-	ReplaceObjectMesh(*platform_ref.ptr, objectLayerEntity_, BuildUprightObjectMesh(opaque, kinds, cfg, resolver));
+	ReplaceOwnedMesh(world, objectLayerEntity_, BuildUprightObjectMesh(opaque, kinds, cfg, resolver));
 	cfg.alpha = kOccluderAlpha;
-	ReplaceObjectMesh(*platform_ref.ptr, occluderEntity_, BuildUprightObjectMesh(occluding, kinds, cfg, resolver));
-}
-
-void FarmWorldScene::ReplaceObjectMesh(
-	platform::Platform& platform,
-	const flecs::entity target,
-	const tilemap::TilemapMeshData& mesh
-) {
-	// Free the old GPU mesh directly (immediate, bypasses defer so the handle is recycled before we
-	// potentially hit the 65536-slot limit on long sessions).
-	auto* dm = target.try_get_mut<render::DynamicMesh>();
-	if (dm && dm->handle >= 0) {
-		platform.UnloadDynamicMesh(dm->handle);
-		dm->handle = -1;
-	}
-	if (mesh.vertices.empty() || mesh.indices.empty()) return;
-
-	const int handle = platform.UploadDynamicMesh(mesh.vertices, mesh.indices, mesh.colors, mesh.uvs);
-	if (handle < 0) return;
-	if (dm) {
-		dm->handle = handle; // value mutation, safe during OnUpdate
-	}
-	else {
-		target.set<render::DynamicMesh>({handle});
-	}
+	ReplaceOwnedMesh(world, occluderEntity_, BuildUprightObjectMesh(occluding, kinds, cfg, resolver));
 }
 
 void FarmWorldScene::RegisterHudSystems(flecs::world& world) {
@@ -713,15 +679,13 @@ void FarmWorldScene::RegisterHudSystems(flecs::world& world) {
 	// Not pausable so the minimap stays live while the map modal is open.
 	auto minimapUpdate = world.system("FarmWorldMinimapUpdate").kind<ecs::OnUI>().run([this](flecs::iter& it) {
 		while (it.next()) {
-			auto* platform = it.world().get<platform::PlatformRef>().ptr;
-			if (!platform) return;
-
-			if (hudTexture_ >= 0 && playerEntity_.is_valid() && playerEntity_.has<tilemap::GridPosition>()) {
+			if (hudImage_.is_valid() && playerEntity_.is_valid() && playerEntity_.has<tilemap::GridPosition>()) {
 				const auto& gp = playerEntity_.get<tilemap::GridPosition>();
 				const glm::ivec2 currentPos{gp.x, gp.z};
 				if (currentPos != lastPlayerPos_) {
 					lastPlayerPos_ = currentPos;
 					const auto* tilemapComp = tilemapEntity_.try_get<tilemap::Tilemap>();
+					auto& image = hudImage_.get_mut<assets::ImageData>();
 					if (tilemapComp) {
 						RasterizeLocalAreaFromTilemap(
 							*tilemapComp,
@@ -730,13 +694,13 @@ void FarmWorldScene::RegisterHudSystems(flecs::world& world) {
 							kHudRadiusTiles,
 							kHudPx,
 							kHudPx,
-							hudPixels_
+							image.rgba
 						);
 					}
 					else {
-						RasterizeLocalArea(worldData_, gp.x, gp.z, kHudRadiusTiles, kHudPx, kHudPx, hudPixels_);
+						RasterizeLocalArea(worldData_, gp.x, gp.z, kHudRadiusTiles, kHudPx, kHudPx, image.rgba);
 					}
-					platform->UpdateTexture(hudTexture_, hudPixels_);
+					++image.version; // the Renderer uploads the new pixels
 				}
 			}
 
@@ -747,11 +711,12 @@ void FarmWorldScene::RegisterHudSystems(flecs::world& world) {
 }
 
 void FarmWorldScene::BuildUI(flecs::world& world) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const float w = static_cast<float>(platform->Width());
-	const float h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const float w = static_cast<float>(canvas.width);
+	const float h = static_cast<float>(canvas.height);
 
-	uiRoot_ = world.entity("FarmWorldUI");
+	// Children paint in the order they are made, so the minimap's dots land on its textured panel.
+	uiRoot_ = world.entity("FarmWorldUI").add(flecs::OrderedChildren);
 	uiRoot_.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = w, .h = h}});
 
 	// ── Time label (top-left) ───────────────────────────────────────────────
@@ -902,55 +867,45 @@ void FarmWorldScene::BuildTownPins(flecs::world& world) {
 }
 
 void FarmWorldScene::BakeMapTextures(flecs::world& world) {
-	const auto* ref = world.try_get<platform::PlatformRef>();
-	if (!ref || !ref->ptr) return;
-	auto& platform = *ref->ptr;
-
 	mapPxW_ = worldData_.grid.width * kBigMapPxPerTile;
 	mapPxH_ = worldData_.grid.height * kBigMapPxPerTile;
 
 	// Full-world map — baked once from the live tilemap (shows roads, towns, ruins accurately).
 	const auto* tilemapComp = tilemapEntity_.try_get<tilemap::Tilemap>();
-	if (tilemapComp) {
-		const auto mapPixels = RasterizeWorldMapFromTilemap(*tilemapComp, mapPxW_, mapPxH_);
-		mapTexture_ = platform.UploadTexture(mapPxW_, mapPxH_, mapPixels);
-	}
-	else {
-		// Fallback to biome rasterizer if tilemap entity isn't ready.
-		const auto mapPixels = RasterizeWorldMap(worldData_, mapPxW_, mapPxH_);
-		mapTexture_ = platform.UploadTexture(mapPxW_, mapPxH_, mapPixels);
-	}
-	if (mapTexture_ >= 0) {
-		platform.SetTextureFilter(mapTexture_, false); // NEAREST — crisp tiles
-		platform.SetTextureWrap(mapTexture_, true);
-	}
+	// Falls back to the biome rasterizer if the tilemap entity isn't ready.
+	auto mapPixels = tilemapComp ? RasterizeWorldMapFromTilemap(*tilemapComp, mapPxW_, mapPxH_)
+								 : RasterizeWorldMap(worldData_, mapPxW_, mapPxH_);
+	constexpr assets::TextureSampler kMapSampler{
+		.filter = assets::TextureFilter::Nearest,
+		.wrap = assets::TextureWrap::Clamp
+	};
+	mapImage_ = assets::CreateImage(world, mapPxW_, mapPxH_, std::move(mapPixels), kMapSampler);
+	mapImage_.child_of(sceneRoot_);
 
-	// Pre-size the HUD pixel buffer once; FarmWorldMinimapUpdate fills it in-place from the tilemap.
-	hudPixels_.assign(static_cast<std::size_t>(kHudPx) * kHudPx * 4, 255);
+	// Sized once; FarmWorldMinimapUpdate then redraws the image's pixels in place from the tilemap.
+	std::vector<uint8_t> hudPixels(static_cast<std::size_t>(kHudPx) * kHudPx * 4, 255);
 
 	// HUD local-area minimap — initial pixels centred on the world midpoint.
 	const int startX = worldData_.grid.width / 2;
 	const int startZ = worldData_.grid.height / 2;
 	if (tilemapComp) {
-		RasterizeLocalAreaFromTilemap(*tilemapComp, startX, startZ, kHudRadiusTiles, kHudPx, kHudPx, hudPixels_);
+		RasterizeLocalAreaFromTilemap(*tilemapComp, startX, startZ, kHudRadiusTiles, kHudPx, kHudPx, hudPixels);
 	}
 	else {
-		RasterizeLocalArea(worldData_, startX, startZ, kHudRadiusTiles, kHudPx, kHudPx, hudPixels_);
+		RasterizeLocalArea(worldData_, startX, startZ, kHudRadiusTiles, kHudPx, kHudPx, hudPixels);
 	}
-	hudTexture_ = platform.UploadTexture(kHudPx, kHudPx, hudPixels_);
-	if (hudTexture_ >= 0) {
-		platform.SetTextureFilter(hudTexture_, false);
-		platform.SetTextureWrap(hudTexture_, true);
-	}
+	hudImage_ = assets::CreateImage(world, kHudPx, kHudPx, std::move(hudPixels), kMapSampler);
+	hudImage_.child_of(sceneRoot_);
+	lastPlayerPos_ = {-1, -1}; // a reload on the same tile redraws the new image too
 
 	// Build the tracked-entities query once; reused every frame by UpdateIndicators.
 	trackedQuery_ = world.query_builder<const MinimapTracked>().build();
 }
 
 void FarmWorldScene::BuildMapUI(flecs::world& world) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const float w = static_cast<float>(platform->Width());
-	const float h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const float w = static_cast<float>(canvas.width);
+	const float h = static_cast<float>(canvas.height);
 
 	// ── Always-on corner HUD minimap (upper-right) ──────────────────────────────
 	hudRect_ = {
@@ -959,17 +914,15 @@ void FarmWorldScene::BuildMapUI(flecs::world& world) {
 		.w = static_cast<float>(kHudPx),
 		.h = static_cast<float>(kHudPx),
 	};
-	if (hudTexture_ >= 0) {
-		std::ignore = ui::CreatePanel(
-						  world,
-						  hudRect_,
-						  {.color = {.r = 255, .g = 255, .b = 255, .a = 255},
-						   .border_color = core::colors::Border,
-						   .border_thickness = 2.0F,
-						   .texture = hudTexture_}
-		)
-						  .child_of(uiRoot_);
-	}
+	std::ignore = ui::CreatePanel(
+					  world,
+					  hudRect_,
+					  {.color = {.r = 255, .g = 255, .b = 255, .a = 255},
+					   .border_color = core::colors::Border,
+					   .border_thickness = 2.0F}
+	)
+					  .add<ui::PanelTexture>(hudImage_)
+					  .child_of(uiRoot_);
 
 	// ── Full-screen map modal (toggled with M or the "Map" button) ───────────────
 	const float vw = std::min(static_cast<float>(mapPxW_), w - 160.0F);
@@ -1013,20 +966,20 @@ void FarmWorldScene::BuildMapUI(flecs::world& world) {
 	).child_of(mapModal_);
 
 	// Scroll rect (provides clipping + optional panning when map > viewport).
-	const auto mmScroll =
-		ui::CreateScrollRect(world, mmRect, {.vertical = true, .horizontal = true}).child_of(mapModal_);
+	const auto mmScroll = ui::CreateScrollRect(world, mmRect, {.vertical = true, .horizontal = true})
+							  .add(flecs::OrderedChildren) // the dots over the map
+							  .child_of(mapModal_);
 	minimapScroll_ = mmScroll;
 
 	// The map texture panel inside the scroll rect.
-	if (mapTexture_ >= 0) {
-		std::ignore =
-			ui::CreatePanel(
-				world,
-				{.x = mmRect.x, .y = mmRect.y, .w = static_cast<float>(mapPxW_), .h = static_cast<float>(mapPxH_)},
-				{.color = {.r = 255, .g = 255, .b = 255, .a = 255}, .border_thickness = 0.0F, .texture = mapTexture_}
-			)
-				.child_of(mmScroll);
-	}
+	std::ignore =
+		ui::CreatePanel(
+			world,
+			{.x = mmRect.x, .y = mmRect.y, .w = static_cast<float>(mapPxW_), .h = static_cast<float>(mapPxH_)},
+			{.color = {.r = 255, .g = 255, .b = 255, .a = 255}, .border_thickness = 0.0F}
+		)
+			.add<ui::PanelTexture>(mapImage_)
+			.child_of(mmScroll);
 
 	// One dot per MinimapTracked entity (trackedQuery_ built in BakeMapTextures).
 	if (trackedQuery_) {

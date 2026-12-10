@@ -30,7 +30,7 @@ struct FarmSession {
 /// RegisterGameTime and RegisterPlayerInventory.
 void RegisterFarmSave(flecs::world& world);
 
-/// Platform save-slot key for a 0-based slot index (e.g. 0 -> "farm_slot_1").
+/// Save-slot key for a 0-based slot index (e.g. 0 -> "farm_slot_1").
 [[nodiscard]] std::string FarmSlotName(int slot);
 
 /// Whether a save exists on disk for the given 0-based slot (false for out-of-range).
