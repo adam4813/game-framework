@@ -49,28 +49,6 @@ void RegisterScriptGlobals(const flecs::world& world) {
 		[](const ScriptCallContext& ctx, const flecs::world& w) { LoadGameFromSlot(w, ctx.GetArgString(0)); }
 	);
 
-	// DeleteSave(string name)
-	RegisterGlobalFunctionForScripts(
-		world,
-		ScriptMethodSignature{
-			.name = "DeleteSave",
-			.return_type = ScriptValueType::MakeVoid(),
-			.params = {{.type = ScriptValueType::MakeString(), .by_reference = false, .name = "name"}},
-		},
-		[](const ScriptCallContext& ctx, const flecs::world& w) { DeleteSaveSlot(w, ctx.GetArgString(0)); }
-	);
-
-	// SaveExists(string name) -> bool
-	RegisterGlobalFunctionForScripts(
-		world,
-		ScriptMethodSignature{
-			.name = "SaveExists",
-			.return_type = ScriptValueType::MakeBool(),
-			.params = {{.type = ScriptValueType::MakeString(), .by_reference = false, .name = "name"}},
-		},
-		[](ScriptCallContext& ctx, const flecs::world& w) { ctx.SetReturnBool(save::Has(w, ctx.GetArgString(0))); }
-	);
-
 	// AddParlorTokens(int amount)
 	RegisterGlobalFunctionForScripts(
 		world,

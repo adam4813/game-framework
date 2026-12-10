@@ -254,6 +254,11 @@ add_engine_test(save_slots_test
     save_slots_test.cpp
 )
 
+# Save slot script globals, headless: WriteSave / ReadSave / HasSave / DeleteSave / ListSaves through the save backend
+add_engine_test(save_script_test
+    save_script_test.cpp
+)
+
 # File References: "@file:" strings resolve relative to their own file; missing files and cycles fail cleanly
 add_engine_test(json_file_ref_test
     json_file_ref_test.cpp

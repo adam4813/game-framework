@@ -207,6 +207,22 @@ public:
 		array->Release();
 	}
 
+	void SetReturnStringArray(const std::vector<std::string>& values) override {
+		asIScriptEngine* engine = gen_->GetEngine();
+		asITypeInfo* array_type = engine->GetTypeInfoByDecl("array<string>");
+		if (!array_type) {
+			EngineLog(engine).error("[AngelScript] SetReturnStringArray: no array<string> type");
+			return;
+		}
+		CScriptArray* array = CScriptArray::Create(array_type, static_cast<asUINT>(values.size()));
+		for (size_t i = 0; i < values.size(); ++i) {
+			array->SetValue(static_cast<asUINT>(i), const_cast<std::string*>(&values[i]));
+		}
+		// SetReturnObject takes its own reference to a handle return; drop the one Create gave us.
+		gen_->SetReturnObject(array);
+		array->Release();
+	}
+
 private:
 	asIScriptGeneric* gen_;
 };

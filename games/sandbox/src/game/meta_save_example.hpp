@@ -30,8 +30,9 @@ struct UnlockedUpgrade {
 struct PersistTag {};
 
 // Registers the example: singletons, component reflection (+ scripting exposure), the save schema,
-// and the script-facing global verbs (SaveGame/LoadGame/DeleteSave/AddParlorTokens/…). Call once
-// during game initialisation, after the engine modules (SaveModule + ScriptingModule) are up.
+// and the script-facing global verbs (SaveGame/LoadGame/AddParlorTokens/…). The save module itself binds the
+// slot globals (DeleteSave, HasSave, …). Call once during game initialization, after the engine modules
+// (SaveModule + ScriptingModule) are up.
 void RegisterMetaSaveExample(const flecs::world& world);
 
 // Slot-based save API shared by the UI and the script verbs. Storage goes through the save slot

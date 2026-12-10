@@ -144,7 +144,9 @@ bool jump = input.WasKeyPressed(Key_Space);
 The AngelScript backend registers the `scriptarray` add-on as the default array, so `T[]` and `array<T>` both work, for
 script-built arrays and for arrays the engine returns. A global function returns one by declaring
 `ScriptValueType::MakeArray(element_type)` as its return type and calling `ctx.SetReturnArray(element_type, data,
-count)` in its thunk; the element type must be a registered value type. The physics queries do this:
+count)` in its thunk; the element type must be a registered value type. An array of strings declares
+`ScriptValueType::MakeStringArray()` and calls `ctx.SetReturnStringArray(values)` (the save module's `ListSaves`). The
+physics queries do the first:
 
 ```angelscript
 RaycastHit[]@ hits = RaycastAll(origin, direction, 50.0f, RaycastFilter());

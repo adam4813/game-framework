@@ -29,7 +29,8 @@ namespace engine::scripting {
 // The set of value kinds a method signature can reference.
 //   Object — a flecs-meta-reflected value type (identified by its component/type id).
 //   String — std::string.
-//   Array  — a script-owned array of a reflected value type (return values only; see SetReturnArray).
+//   Array  — a script-owned array of a reflected value type or of strings (return values only; see SetReturnArray
+//            and SetReturnStringArray).
 enum class ScriptValueKind : uint8_t {
 	Void,
 	Bool,
@@ -43,8 +44,9 @@ enum class ScriptValueKind : uint8_t {
 // A single type slot in a method signature (return type or a parameter type).
 struct ScriptValueType {
 	ScriptValueKind kind{ScriptValueKind::Void};
-	flecs::entity_t object_type{0}; // flecs component/type id: the type (Object) or the element type (Array)
-	bool is_handle{false};          // Object only: exposed as a reference handle (`T@`) rather than a value
+	// Flecs component/type id: the type (Object) or the element type (Array, where 0 means string).
+	flecs::entity_t object_type{0};
+	bool is_handle{false}; // Object only: exposed as a reference handle (`T@`) rather than a value
 
 	[[nodiscard]] static ScriptValueType MakeVoid() { return {.kind = ScriptValueKind::Void, .object_type = 0}; }
 	[[nodiscard]] static ScriptValueType MakeBool() { return {.kind = ScriptValueKind::Bool, .object_type = 0}; }
@@ -61,6 +63,10 @@ struct ScriptValueType {
 	// A new array of a reflected value type, handed to the script (AngelScript: `array<T>@`). Return type only.
 	[[nodiscard]] static ScriptValueType MakeArray(const flecs::entity_t element_type_id) {
 		return {.kind = ScriptValueKind::Array, .object_type = element_type_id};
+	}
+	// A new array of strings, handed to the script (AngelScript: `array<string>@`). Return type only.
+	[[nodiscard]] static ScriptValueType MakeStringArray() {
+		return {.kind = ScriptValueKind::Array, .object_type = 0};
 	}
 };
 
@@ -110,6 +116,9 @@ public:
 	// Return a new script-owned array (a `ScriptValueType::MakeArray` return) holding copies of `count` contiguous
 	// values of the reflected value type `element_type`, which must already be registered with the backend.
 	virtual void SetReturnArray(flecs::entity_t element_type, const void* elements, size_t count) = 0;
+
+	// Return a new script-owned array of copies of `values` (a `ScriptValueType::MakeStringArray` return).
+	virtual void SetReturnStringArray(const std::vector<std::string>& values) = 0;
 };
 
 // A compile-time-generated thunk that marshals one component method through a ScriptCallContext.

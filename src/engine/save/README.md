@@ -91,8 +91,8 @@ backend when none was set before import.
 * Tag-based ephemeral entities for permanent unlocks (`PersistTag` + `UnlockedUpgrade`).
 * Slot-based persistence through the **save slot functions** (`save::Write`/`Read`/`Has`/`Delete`/`List`) — a
   file per slot on desktop, a `localStorage` entry on the web.
-* Script-facing verbs (`SaveGame(name)`, `LoadGame(name)`, `DeleteSave(name)`, `AddParlorTokens`,
-  `UnlockUpgrade`, …) exposed via `RegisterGlobalFunctionForScripts`, driven by
+* Script-facing verbs (`SaveGame(name)`, `LoadGame(name)`, `AddParlorTokens`, `UnlockUpgrade`, …) exposed via
+  `RegisterGlobalFunctionForScripts` beside the engine's `DeleteSave` and the other slot globals, driven by
   `games/sandbox/assets/scripts/save_demo.as`.
 * A demonstrative save-management UI (`games/sandbox/src/game/save_ui.{hpp,cpp}`): a **New Save** button plus a scrollable list of
   slots, each with **Load** and **Delete**, rebuilt live as slots change.
@@ -116,6 +116,9 @@ engine::save::Delete(world, "slot1");
 
 A slot name must not be empty or hold `/`, `\` or `..`: an invalid name writes nothing and reads as missing, and a
 backend never sees one. `Read` returns `""` for a missing slot.
+
+Scripts reach the same slots through `WriteSave`, `ReadSave`, `HasSave`, `DeleteSave` and `ListSaves`
+(`docs/script-api-reference.md`, "Save"), which the module registers.
 
 ### Backends
 

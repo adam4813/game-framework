@@ -317,6 +317,24 @@ it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small 
 
 ---
 
+## Save (`save_module.cpp`)
+
+### Globals
+
+The save slots (`save_slots.hpp`): a string kept under a name, through the world's save backend (a file per slot on
+desktop, a `localStorage` entry on the web, nowhere in a headless world). A slot name must not be empty or hold `/`,
+`\` or `..`: an invalid name writes nothing and reads as missing.
+
+| Global                                                | Returns          | Description |
+|-------------------------------------------------------|------------------|-------------|
+| `WriteSave(const string &in name, const string &in data)` | `void`       | Keeps `data` (usually JSON) under the slot `name`, replacing what was there. |
+| `ReadSave(const string &in name)`                     | `string`         | The slot's contents; `""` for a missing slot. |
+| `HasSave(const string &in name)`                      | `bool`           | Whether the slot exists. |
+| `DeleteSave(const string &in name)`                   | `void`           | Removes the slot; a missing one is a no-op. |
+| `ListSaves()`                                         | `array<string>@` | Every slot's name, sorted. |
+
+---
+
 ## UI (`ui_module.cpp`)
 
 ### Components (via GetButton/MutButton etc.)
