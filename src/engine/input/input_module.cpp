@@ -51,6 +51,27 @@ std::vector<int> OverrideKeys(const KeyOverride& keyOverride) {
 	}
 	return codes;
 }
+
+// SetCursorLock(bool) writes the CursorLock request; IsCursorLocked() reads the state the window last reported.
+void RegisterCursorLockScriptGlobals(const flecs::world& world) {
+	using scripting::ScriptCallContext;
+	using scripting::ScriptMethodSignature;
+	using scripting::ScriptValueType;
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		ScriptMethodSignature{
+			.name = "SetCursorLock",
+			.return_type = ScriptValueType::MakeVoid(),
+			.params = {{.type = ScriptValueType::MakeBool(), .by_reference = false, .name = "wanted"}},
+		},
+		[](const ScriptCallContext& ctx, const flecs::world& w) { w.get_mut<CursorLock>().wanted = ctx.GetArgBool(0); }
+	);
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		ScriptMethodSignature{.name = "IsCursorLocked", .return_type = ScriptValueType::MakeBool(), .params = {}},
+		[](ScriptCallContext& ctx, const flecs::world& w) { ctx.SetReturnBool(w.get<InputSample>().cursor_locked); }
+	);
+}
 } // namespace
 
 InputModule::InputModule(const flecs::world& world) {
@@ -58,7 +79,7 @@ InputModule::InputModule(const flecs::world& world) {
 	world.component<InputEnabled>().add(EcsSingleton);
 
 	// Initialize InputState singleton
-	// Platform will update this each frame
+	// InputPoll updates this each frame
 	world.component<InputState>();
 	world.set<InputState>({});
 	// Per-frame typed-text buffer (kept separate so InputState stays a trivially-copyable value type).
@@ -81,6 +102,22 @@ InputModule::InputModule(const flecs::world& world) {
 		.member<MouseCoord>("raw_relative")
 		.member<MouseCoord>("view")
 		.member<MouseCoord>("scroll");
+
+	// The window's side of input: the sample its poll fills, and the cursor lock it is asked for. The key bitsets aren't
+	// reflected, as with InputState's keys.
+	world.component<InputSample>()
+		.member("left_down", &InputSample::left_down)
+		.member("right_down", &InputSample::right_down)
+		.member("middle_down", &InputSample::middle_down)
+		.member("position", &InputSample::position)
+		.member("delta", &InputSample::delta)
+		.member("raw_delta", &InputSample::raw_delta)
+		.member("wheel", &InputSample::wheel)
+		.member("text", &InputSample::text)
+		.member("cursor_locked", &InputSample::cursor_locked);
+	world.set<InputSample>({});
+	world.component<CursorLock>().member<bool>("wanted");
+	world.set<CursorLock>({});
 
 	scripting::RegisterValueTypeForScripts(world, world.component<MouseCoord>());
 	// Pre-registered before the singleton is set; keys (a large array) aren't reflected, as with InputState.
@@ -116,8 +153,9 @@ InputModule::InputModule(const flecs::world& world) {
 	scripting::RegisterComponentMethodForScripts<&InputState::IsKeyUp>(world, "IsKeyUp");
 
 	RegisterScriptConstants(world);
+	RegisterCursorLockScriptGlobals(world);
 
-	// === SYSTEM: Poll input from platform each frame ===
+	// === SYSTEM: Copy the window's InputSample each frame ===
 	// Updates the InputState singleton with current keyboard and mouse input. A FrameSample system, so the fixed step
 	// runs it before the Frame's Ticks and every Tick sees this Frame's input.
 	world.system("InputPoll")
@@ -129,48 +167,47 @@ InputModule::InputModule(const flecs::world& world) {
 			auto& input_state = it.world().get_mut<InputState>();
 			auto& keys = input_state.keys;
 			auto& mouse = input_state.mouse;
-			const auto& platform = it.world().get<platform::PlatformRef>();
+			const auto& sample = it.world().get<InputSample>();
 			// Input the debug UI captured this frame (pointer over a panel, text field active) is withheld
 			// so the game doesn't also act on it. Mouse position still flows for hover/picking.
-			const auto& debug_ui = platform.ptr->GetDebugUi();
+			const auto& debug_ui = it.world().get<platform::PlatformRef>().ptr->GetDebugUi();
 			// The UI's own capture (UICapture) gates the same inputs, below.
 			const bool debug_keyboard_free = !debug_ui.CapturesKeyboard();
 			const bool keyboard_free = debug_keyboard_free && !it.world().get<UICapture>().keyboard;
 			auto& raw_state = it.world().get_mut<RawInput>();
 			// A locked cursor is hidden, so it can't be over a panel: the mouse gate would only zero the look delta.
-			const bool mouse_free = platform.ptr->IsCursorLocked() || !debug_ui.CapturesMouse();
+			const bool mouse_free = sample.cursor_locked || !debug_ui.CapturesMouse();
 
 			// Poll keyboard input; keys the KeyOverride holds count as physically down.
 			const auto overridden = OverrideKeys(it.world().get<KeyOverride>());
 			for (size_t i = 0; i < keys.size(); ++i) {
 				auto& key_state = keys[i];
 				const bool was_pressed = key_state.state;
-				const bool now_pressed = (keyboard_free && platform.ptr->IsKeyDown(static_cast<int>(i)))
-										 || std::ranges::contains(overridden, static_cast<int>(i));
+				const bool held = std::ranges::contains(overridden, static_cast<int>(i));
+				const bool now_pressed = (keyboard_free && sample.keys_down[i]) || held;
 
 				// Track press events (transition from unpressed to pressed)
 				key_state.pressed = !was_pressed && now_pressed;
 				key_state.state = now_pressed;
 				key_state.current = now_pressed;
-				key_state.repeat = keyboard_free && platform.ptr->IsKeyPressedRepeat(static_cast<int>(i));
+				key_state.repeat = keyboard_free && sample.key_presses[i];
 
 				// The UI's view: only the debug UI's gate applies, so a focused text field still gets its editing keys.
 				auto& raw_key = raw_state.keys[i];
-				const bool raw_now = (debug_keyboard_free && platform.ptr->IsKeyDown(static_cast<int>(i)))
-									 || std::ranges::contains(overridden, static_cast<int>(i));
+				const bool raw_now = (debug_keyboard_free && sample.keys_down[i]) || held;
 				raw_key.pressed = !raw_key.state && raw_now;
 				raw_key.state = raw_now;
 				raw_key.current = raw_now;
-				raw_key.repeat = debug_keyboard_free && platform.ptr->IsKeyPressedRepeat(static_cast<int>(i));
+				raw_key.repeat = debug_keyboard_free && sample.key_presses[i];
 			}
 
 			// The mouse the UI sees: everything but what the debug UI captured. `mouse` below is the same, minus
 			// what the UI itself captured (UICapture), and is what gameplay reads.
 			auto& raw = raw_state.mouse;
 			const bool was_any_down = raw.left.state || raw.right.state || raw.middle.state;
-			const bool left_down = mouse_free && platform.ptr->IsMouseButtonDown(0);   // Left = 0
-			const bool right_down = mouse_free && platform.ptr->IsMouseButtonDown(1);  // Right = 1
-			const bool middle_down = mouse_free && platform.ptr->IsMouseButtonDown(2); // Middle = 2
+			const bool left_down = mouse_free && sample.left_down;
+			const bool right_down = mouse_free && sample.right_down;
+			const bool middle_down = mouse_free && sample.middle_down;
 			const bool any_down = left_down || right_down || middle_down;
 
 			// UI capture of the pointer. A press that lands while the UI holds the pointer latches, so the drag keeps
@@ -183,8 +220,7 @@ InputModule::InputModule(const flecs::world& world) {
 			else if (!was_any_down) {
 				capture.pointer_latched = capture.pointer;
 			}
-			const bool ui_has_pointer =
-				platform.ptr->IsCursorLocked() ? false : (any_down ? capture.pointer_latched : capture.pointer);
+			const bool ui_has_pointer = !sample.cursor_locked && (any_down ? capture.pointer_latched : capture.pointer);
 			const bool game_mouse_free = !ui_has_pointer;
 
 			const auto update_button = [](KeyState& state, const bool down) {
@@ -200,24 +236,18 @@ InputModule::InputModule(const flecs::world& world) {
 			update_button(mouse.middle, game_mouse_free && middle_down);
 
 			// Mouse position: always flows, for hover and picking.
-			const auto mouse_pos = platform.ptr->MousePosition();
-			raw.window_position = mouse.window_position = {mouse_pos.x, mouse_pos.y};
+			raw.window_position = mouse.window_position = sample.position;
 
 			// Mouse relative motion and scroll
-			const auto delta = mouse_free ? platform.ptr->MouseDelta() : glm::vec2{0.0f};
-			const auto raw_delta = mouse_free ? platform.ptr->MouseDeltaRaw() : glm::vec2{0.0f};
-			const auto scroll = mouse_free ? platform.ptr->MouseWheel() : glm::vec2{0.0f};
-			raw.relative = {delta.x, delta.y};
-			raw.raw_relative = {raw_delta.x, raw_delta.y};
-			raw.scroll = {scroll.x, scroll.y};
+			raw.relative = mouse_free ? sample.delta : MouseCoord{};
+			raw.raw_relative = mouse_free ? sample.raw_delta : MouseCoord{};
+			raw.scroll = mouse_free ? sample.wheel : MouseCoord{};
 			mouse.relative = game_mouse_free ? raw.relative : MouseCoord{};
 			mouse.raw_relative = game_mouse_free ? raw.raw_relative : MouseCoord{};
 			mouse.scroll = game_mouse_free ? raw.scroll : MouseCoord{};
 
-			// Printable text typed this frame (drains the platform character queue exactly once per frame,
-			// so focused text-input UI reads it from the TypedText singleton like any other input).
-			// The platform queue is drained once; gameplay's copy is withheld under keyboard capture, the UI's isn't.
-			raw_state.text = debug_keyboard_free ? platform.ptr->TextInput() : std::string{};
+			// Printable text typed this frame. Gameplay's copy is withheld under keyboard capture, the UI's isn't.
+			raw_state.text = debug_keyboard_free ? sample.text : std::string{};
 			it.world().get_mut<TypedText>().text = keyboard_free ? raw_state.text : std::string{};
 		})
 		.add<ecs::FrameSample>();

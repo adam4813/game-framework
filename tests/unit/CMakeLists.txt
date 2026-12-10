@@ -383,9 +383,9 @@ add_engine_test(ui_pointer_capture_test
     ui_pointer_capture_test.cpp
 )
 
-# mouse.raw_relative: the unscaled look delta doesn't follow canvas scale; mouse.relative still does
-add_engine_test(input_raw_mouse_delta_test
-    input_raw_mouse_delta_test.cpp
+# InputSample -> InputState, and the CursorLock request and report through the window poll
+add_engine_test(input_sample_test
+    input_sample_test.cpp
 )
 
 # UICapture.keyboard: a focused text field takes the keyboard from gameplay but still edits from RawInput

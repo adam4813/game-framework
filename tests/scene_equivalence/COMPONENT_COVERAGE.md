@@ -214,7 +214,9 @@ reflected fields are compared.
 
 | Component    | Meta fields                    | Status | Notes                                         |
 |--------------|--------------------------------|--------|-----------------------------------------------|
-| `InputState` | (complex keyboard/mouse state) | 🚫     | Runtime; populated each frame by the platform |
+| `InputState` | (complex keyboard/mouse state) | 🚫     | Runtime; `InputPoll` fills it each frame       |
+| `InputSample` | (the window's poll)           | 🚫     | Runtime; filled by the window's poll each frame |
+| `CursorLock` | wanted                         | 🚫     | Runtime request, set by game code or a script |
 
 ---
 

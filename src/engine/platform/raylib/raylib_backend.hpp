@@ -22,23 +22,8 @@ public:
 	[[nodiscard]] int Fps() const override;
 	void SetFrameRate(const FrameRate& rate) override;
 
-	void BeginFrame() override;
+	[[nodiscard]] input::InputSample BeginFrame(const input::CursorLock& cursor_lock) override;
 	void EndFrame() override;
-
-	[[nodiscard]] glm::vec2 MousePosition() const override;
-	[[nodiscard]] glm::vec2 MouseDelta() const override;
-	[[nodiscard]] glm::vec2 MouseDeltaRaw() const override;
-	void SetCursorLocked(bool locked) override;
-	[[nodiscard]] bool IsCursorLocked() const override;
-	[[nodiscard]] glm::vec2 MouseWheel() const override;
-	[[nodiscard]] bool MousePressed(MouseButton button) const override;
-	[[nodiscard]] bool MouseReleased(MouseButton button) const override;
-	[[nodiscard]] bool MouseDown(MouseButton button) const override;
-	[[nodiscard]] bool IsKeyDown(int key_code) const override;
-	[[nodiscard]] bool IsKeyPressedRepeat(int key_code) const override;
-	[[nodiscard]] bool IsMouseButtonDown(int button) const override;
-	[[nodiscard]] int CharInput() const override;
-	[[nodiscard]] std::string TextInput() const override;
 
 	[[nodiscard]] DebugUi& GetDebugUi() override;
 

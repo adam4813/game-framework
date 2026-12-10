@@ -61,7 +61,7 @@ not thread-safe.
 
 While the pointer is over (or dragging from) a panel, `InputPoll` reports mouse buttons up and zero
 delta/scroll. While an ImGui text field is active (`io.WantTextInput`), it reports all keys up and no
-typed text. Mouse *position* always flows. While the cursor is locked (`Platform::SetCursorLocked`) the mouse gate is
+typed text. Mouse *position* always flows. While the cursor is locked (`InputSample::cursor_locked`) the mouse gate is
 skipped, so a hidden cursor over a panel doesn't zero the look delta; the keyboard gate is unchanged. Focusing a panel, holding a button or dragging a slider does
 not take the keyboard from the game (keyboard navigation is off).
 

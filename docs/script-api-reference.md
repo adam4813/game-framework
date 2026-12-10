@@ -46,6 +46,13 @@ See [scripting-api.md](scripting-api.md) for the registration conventions and li
 | `WasKeyPressed(int key)` | `bool`  | Key just pressed (rising edge). |
 | `IsKeyUp(int key)`       | `bool`  | Key just released.              |
 
+### Cursor lock
+
+| Global                       | Returns | Description                                                                  |
+|------------------------------|---------|------------------------------------------------------------------------------|
+| `SetCursorLock(bool wanted)` | `void`  | Asks the window to hide and capture the cursor for mouselook, or to free it. |
+| `IsCursorLocked()`           | `bool`  | Whether the window holds the lock. A browser grants it on a click and drops it on Esc. |
+
 ### Key constants (`Key_*`)
 
 All keyboard codes are available as `Key_<Name>` int constants, e.g. `Key_Space`, `Key_Return`,

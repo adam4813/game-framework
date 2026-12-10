@@ -9,7 +9,7 @@ module: it registers no components or systems.
   tasks.
 - **deferred_task_queue.hpp** — `DeferredTaskQueue`, a FIFO of `std::function<void()>`. `EngineContext` owns one.
 
-- **run_app.hpp / run_app.cpp** � `RunApp(AppConfig, setup)`, the whole Game Target entry point.
+- **run_app.hpp / run_app.cpp** — `RunApp(AppConfig, setup)`, the whole Game Target entry point.
 
 ## Entry point
 
@@ -41,7 +41,7 @@ The loop `RunApp` runs, for reference:
 engine::App app(context.get());
 
 while (!context->GetPlatform()->ShouldClose()) {
-    app.Tick();      // BeginFrame -> fixed_step::RunFrame(world, dt) -> EndFrame
+    app.Tick();      // BeginFrame (fills the InputSample) -> fixed_step::RunFrame(world, dt) -> Render -> EndFrame
     app.PostTick();  // runs the queued deferred tasks
 }
 ```

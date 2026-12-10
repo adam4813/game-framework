@@ -41,8 +41,9 @@ bracketed by the platform's frame begin/end:
 ```cpp
 void App::Tick() const {
     const float dt = platform->DeltaTime();
-    platform->BeginFrame(platform::colors::Background);
+    world->get_mut<input::InputSample>() = platform->BeginFrame(world->get<input::CursorLock>()); // poll the window
     fixed_step::RunFrame(*world, dt); // sample input, run 0..N Ticks, then the Frame pipeline
+    renderer->Render(world->get<render::RenderFrame>());
     platform->EndFrame();
 }
 void App::PostTick() const { context_->GetDeferredTaskQueue().ProcessTasks(); }
