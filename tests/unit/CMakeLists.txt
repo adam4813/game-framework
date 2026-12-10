@@ -231,6 +231,11 @@ add_engine_test(settings_test
     settings_test.cpp
 )
 
+# Audio backend: plays (C++ and script) and the synth reach it, and a headless world gets the null one
+add_engine_test(audio_backend_test
+    audio_backend_test.cpp
+)
+
 # Audio play options: min_gap drops repeats, pitch_spread jitters from a seedable stream that leaves RngState alone
 add_engine_test(audio_play_options_test
     audio_play_options_test.cpp

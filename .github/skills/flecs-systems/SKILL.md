@@ -84,8 +84,8 @@ world.system<BehaviorTree, Blackboard>("BTExecution")
   `flecs::Singleton` trait; `EcsSingleton` is `#define`d to `EcsVariable`, so `.add(EcsSingleton)` compiles and does
   nothing useful.
 - **Window data comes from singletons**: `window::Canvas`, `window::FrameClock`, `window::AssetRoot`. The debug UI is
-  `debug::GetDebugUi(it.world())`, and audio is `it.world().get<platform::PlatformRef>().ptr`, never a captured raw
-  pointer that outlives the context.
+  `debug::GetDebugUi(it.world())`, and a sound is `audio::PlaySound(it.world(), handle)`. Fetch them from the world each
+  time; never capture a backend pointer.
 - **State lives in components or singletons**, not `static` locals or captures. Systems are stateless
   (`CODING_STANDARDS.md`); a static is shared across every world in the process, so two test worlds or a client and
   server world corrupt each other. A per-entity timer is a field (`BehaviorTree::tick_timer` above); a global one is a singleton.

@@ -304,8 +304,9 @@ toggles pause by switching the active pipeline (one that includes `Pausable` sys
 ### Platform Abstraction
 
 Raylib calls live in adapters behind the module they serve: `window::Window`, `render::Renderer`,
-`debug::IDebugUiBackend` and, for audio, `platform::Platform`. Game code never calls Raylib: it reads and writes data such as `window::Canvas` and
-`window::WindowSettings` (`src/engine/window/README.md`).
+`debug::IDebugUiBackend` and `audio::IAudioBackend`. Game code never calls Raylib: it reads and writes data such as
+`window::Canvas` and `window::WindowSettings` (`src/engine/window/README.md`), and calls module functions such as
+`audio::PlaySound`.
 
 ### Transform and WorldTransform
 

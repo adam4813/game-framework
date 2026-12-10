@@ -16,8 +16,8 @@ constexpr int kHandle = 4;
 constexpr float kTickDt = 1.0F / 60.0F;
 constexpr float kSpread = 0.2F;
 
-// Loads every sound as kHandle and records each play and pitch, so a test can see what reached the platform.
-class RecordingPlatform final : public engine::platform::HeadlessPlatform {
+// Loads every sound as kHandle and records each play and pitch, so a test can see what reached the backend.
+class RecordingAudio final : public engine::audio::IAudioBackend {
 public:
 	int LoadSound(std::string_view) override { return kHandle; }
 	void PlaySound(const int handle) override { log->plays.push_back(handle); }
@@ -31,13 +31,14 @@ public:
 };
 
 struct AudioWorld {
-	std::shared_ptr<RecordingPlatform::Log> log;
+	std::shared_ptr<RecordingAudio::Log> log;
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	AudioWorld() {
-		auto platform = std::make_unique<RecordingPlatform>();
-		log = platform->log;
-		ctx = std::make_unique<engine::EngineContext>(nullptr, std::move(platform));
+		auto audio = std::make_unique<RecordingAudio>();
+		log = audio->log;
+		ctx = std::make_unique<engine::EngineContext>();
+		engine::audio::SetBackend(World(), std::move(audio));
 	}
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }

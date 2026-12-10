@@ -134,9 +134,7 @@ struct ScriptMethodSignature {
 };
 
 // Thunk for a global (free) script function. The backend creates a ScriptCallContext for the
-// active call frame and passes the world alongside it, so thunks can access world singletons
-// or platform pointers as needed (the common case: capture the platform pointer directly in the
-// lambda to avoid re-fetching it on every call).
+// active call frame and passes the world alongside it, so thunks can access world singletons.
 using GlobalFunctionThunk = std::function<void(ScriptCallContext&, flecs::world&)>;
 
 // A language-agnostic named constant to inject into every script's global namespace.

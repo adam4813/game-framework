@@ -6,15 +6,14 @@
 together in a fixed order:
 
 - the `window::Window` (`RaylibWindow` on desktop/WASM, the null one headless), which outlives the rest,
-- a `platform::Platform` (audio, for now) and the `render::Renderer`,
-- the single `flecs::world`,
+- the `render::Renderer`,
+- the single `flecs::world`, whose singletons own the audio, debug UI and save backends,
 - a `DeferredTaskQueue` for work that must run *outside* the ECS progress step.
 
 It publishes non-owning handles as Flecs singletons so world-only code can reach them without a global:
 
 ```cpp
 world.set<window::WindowRef>({window.get()});          // engine code only; games read Canvas, FrameClock, ...
-world.set<platform::PlatformRef>({platform.get()});   // platform->... from any system
 world.set<EngineContextRef>({this});                  // context->... from a world-only module ctor
 world.set<ecs::RngState>({});                          // deterministic RNG (splitmix64)
 ```

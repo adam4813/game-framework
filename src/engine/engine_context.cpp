@@ -112,8 +112,9 @@ EngineContext::EngineContext(std::unique_ptr<window::Window> window, std::unique
 }
 
 EngineContext::~EngineContext() {
-	// The audio thread reads a SynthSource the world's scenes own, and the world goes before the Platform does.
-	platform_->StopSynth();
+	// The audio thread reads a SynthSource a scene may own, and the world frees its scenes and its audio backend in no
+	// set order.
+	audio::StopSynth(world_);
 }
 
 void EngineContext::SetRenderer(std::unique_ptr<render::Renderer> renderer) {

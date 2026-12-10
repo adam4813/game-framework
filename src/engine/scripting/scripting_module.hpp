@@ -69,16 +69,13 @@ void RegisterComponentMethodForScripts(const flecs::world& world, std::string na
 
 // Free helper — expose a global (free) script function visible to all scripts.
 // `sig` describes the function signature; `thunk` is called with the active ScriptCallContext
-// and the world each time the function is invoked. Capture any context needed (e.g. a platform
-// pointer) in the thunk lambda. Call once per function after the backend is initialised.
+// and the world each time the function is invoked. Reach services through that world. Call
+// once per function after the backend is initialized.
 //
 //   RegisterGlobalFunctionForScripts(world,
 //       {.name="PlaySoundHandle", .return_type=ScriptValueType::MakeVoid(),
 //        .params={{ScriptValueType::MakeInt(), false, "handle"}}},
-//       [platform](ScriptCallContext& ctx, flecs::world&) {
-//           const int h = ctx.GetArgInt(0);
-//           if (platform && h >= 0) platform->PlaySound(h);
-//       });
+//       [](ScriptCallContext& ctx, const flecs::world& w) { audio::PlaySound(w, ctx.GetArgInt(0)); });
 inline void RegisterGlobalFunctionForScripts(
 	const flecs::world& world,
 	const ScriptMethodSignature& sig,

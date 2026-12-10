@@ -7,11 +7,12 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/app/app.hpp"
+#include "engine/audio/audio.hpp"
+#include "engine/audio/raylib/raylib_audio.hpp"
 #include "engine/debug/debug.hpp"
 #include "engine/debug/imgui/imgui_debug_ui.hpp"
 #include "engine/ecs/flecs_remote.hpp"
 #include "engine/engine_context.hpp"
-#include "engine/platform/raylib/raylib_backend.hpp"
 #include "engine/profiling/profiling_trace.hpp"
 #include "engine/render/raylib/raylib_renderer.hpp"
 #include "engine/save/save.hpp"
@@ -73,9 +74,10 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 
 	// Static so the WASM main loop, which never returns here, still sees live objects.
 	static std::unique_ptr<EngineContext> context;
-	context = std::make_unique<EngineContext>(std::move(window), std::make_unique<platform::RaylibBackend>());
+	context = std::make_unique<EngineContext>(std::move(window));
 	context->SetRenderer(std::make_unique<render::RaylibRenderer>()); // before setup: physics asks whether one exists
 	auto& world = *context->GetWorld();
+	audio::SetBackend(world, std::make_unique<audio::RaylibAudio>()); // before setup loads a sound
 #ifdef ENGINE_DEBUG_UI
 	debug::SetBackend(world, std::make_unique<debug::ImGuiDebugUi>());
 #endif

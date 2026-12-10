@@ -1,6 +1,6 @@
 // Phong lighting vertex shader with GPU skinning: identical outputs to lit.vs, so lit.fs lights it the same.
 // Attribute + uniform names match raylib's defaults, which it binds and uploads for models with bones.
-#define MAX_BONES 64 // keep in sync with kMaxSkinningBones in raylib_backend.cpp
+#define MAX_BONES 64 // keep in sync with kMaxSkinningBones in raylib_gpu.hpp
 
 in vec3 vertexPosition;
 in vec2 vertexTexCoord;

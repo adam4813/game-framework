@@ -105,6 +105,7 @@ set with `GetSound`/`SetSound` and `GetMusic`/`SetMusic` below.
 | Global                   | Returns | Description                                       |
 |--------------------------|---------|---------------------------------------------------|
 | `PlaySoundHandle(int h)` | `void`  | Play a loaded sound by its asset handle directly. |
+| `PlaySound(int h, float pitch, float volume)` | `void` | Play a handle at a pitch (and speed) multiplier and a volume 0..1, scaled by the effects gain; 1 and 1 play it as recorded. |
 | `PlaySoundOptions(int h, float min_gap, float pitch_spread)` | `void` | Play a handle with a minimum gap (seconds of world time since its last play; a play inside it is dropped) and a pitch drawn from 1 +/- `pitch_spread`. |
 | `FindSound(const string &in name)` | `int` | The handle of the `SoundEffect` entity registered under `name` (its level JSON `name`, else its entity name); -1 when none. |
 | `GetSound(Entity entity)` | `string` | The asset path of the sound `entity` plays (its `UseSound` Asset); `""` for none. |

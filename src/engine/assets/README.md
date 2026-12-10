@@ -117,7 +117,7 @@ e.set<engine::audio::Music>({.loop = true}).add<engine::audio::UseMusic>(engine:
 ```
 
 - **The Asset holds only its `AssetPath`.** The audio module loads the file when a pair first names the Asset, keeps
-  the platform handle on it (`audio::SoundHandle` / `audio::MusicHandle`, -1 for a failed load, logged once), and
+  the backend's handle on it (`audio::SoundHandle` / `audio::MusicHandle`, -1 for a failed load, logged once), and
   unloads it with the Asset. `audio::SoundHandleOf(user)` / `MusicHandleOf(user)` read it.
 - **A sound and a track of one file are two Assets**, keyed `Sound` and `Music`.
 - **A failure lasts as long as its Asset.** When the last pair on a failed path goes, the next load tries the file again.

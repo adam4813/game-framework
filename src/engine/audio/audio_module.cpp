@@ -4,17 +4,22 @@
 
 #include <nlohmann/json.hpp>
 
+#include "audio_backend.hpp"
 #include "audio_components.hpp"
 #include "audio_play.hpp"
 #include "engine/assets/assets.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/scripting/scripting.hpp"
 
 namespace engine::audio {
 
 AudioModule::AudioModule(const flecs::world& world) {
+	// No backend set before import: the null adapter, until RunApp sets the build's.
+	if (!ecs::HasSingleton<AudioBackendSingleton>(world)) {
+		SetBackend(world, nullptr);
+	}
+
 	// === Reflection
 	assets::RegisterAssetRole<UseSound>(world);
 	assets::RegisterAssetRole<UseMusic>(world);
@@ -84,19 +89,19 @@ AudioModule::AudioModule(const flecs::world& world) {
 				music->playing = false; // a new track starts from the top
 			}
 		});
-	// The Asset's file goes with the Asset. World teardown skips it: the platform frees every sound at shutdown.
+	// The Asset's file goes with the Asset. World teardown skips it: the backend frees every sound when it goes.
 	world.observer<const SoundHandle>("UnloadSound")
 		.event(flecs::OnRemove)
 		.each([](const flecs::entity asset, const SoundHandle& sound) {
 			if (sound.handle >= 0 && !ecs_is_fini(ecs_get_world(asset.world().c_ptr()))) {
-				asset.world().get<platform::PlatformRef>().ptr->UnloadSound(sound.handle);
+				asset.world().get<AudioBackendSingleton>().backend->UnloadSound(sound.handle);
 			}
 		});
 	world.observer<const MusicHandle>("UnloadMusic")
 		.event(flecs::OnRemove)
 		.each([](const flecs::entity asset, const MusicHandle& music) {
 			if (music.handle >= 0 && !ecs_is_fini(ecs_get_world(asset.world().c_ptr()))) {
-				asset.world().get<platform::PlatformRef>().ptr->UnloadMusic(music.handle);
+				asset.world().get<AudioBackendSingleton>().backend->UnloadMusic(music.handle);
 			}
 		});
 	// A Music component taken away stops its track, so no stream is left playing unfed. The track itself goes with
@@ -107,7 +112,7 @@ AudioModule::AudioModule(const flecs::world& world) {
 			const flecs::entity track = e.target<UseMusic>();
 			const auto* loaded = track.is_valid() ? track.try_get<MusicHandle>() : nullptr;
 			if (loaded != nullptr && loaded->handle >= 0 && !ecs_is_fini(ecs_get_world(e.world().c_ptr()))) {
-				e.world().get<platform::PlatformRef>().ptr->StopMusic(loaded->handle);
+				e.world().get<AudioBackendSingleton>().backend->StopMusic(loaded->handle);
 			}
 		});
 
@@ -131,13 +136,13 @@ AudioModule::AudioModule(const flecs::world& world) {
 		.each([](const flecs::iter& it, const size_t i, Music& music) {
 			const int handle = MusicHandleOf(it.entity(i));
 			if (handle < 0) return;
-			auto* platform = it.world().get<platform::PlatformRef>().ptr;
+			auto& backend = *it.world().get<AudioBackendSingleton>().backend;
 			if (!music.playing) {
 				music.playing = true;
-				platform->PlayMusic(handle, music.loop);
+				backend.PlayMusic(handle, music.loop);
 			}
-			platform->SetMusicVolume(handle, music.volume * it.world().get<AudioMix>().music_gain);
-			platform->UpdateMusic(handle);
+			backend.SetMusicVolume(handle, music.volume * it.world().get<AudioMix>().music_gain);
+			backend.UpdateMusic(handle);
 		});
 
 	// === Script global: PlaySoundHandle(int handle) ===
@@ -149,6 +154,22 @@ AudioModule::AudioModule(const flecs::world& world) {
 			.params = {{.type = scripting::ScriptValueType::MakeInt(), .by_reference = false, .name = "handle"}},
 		},
 		[](const scripting::ScriptCallContext& ctx, const flecs::world& w) { PlaySound(w, ctx.GetArgInt(0)); }
+	);
+
+	// === Script global: PlaySound(handle, pitch, volume) ===
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		scripting::ScriptMethodSignature{
+			.name = "PlaySound",
+			.return_type = scripting::ScriptValueType::MakeVoid(),
+			.params =
+				{{.type = scripting::ScriptValueType::MakeInt(), .by_reference = false, .name = "handle"},
+				 {.type = scripting::ScriptValueType::MakeFloat(), .by_reference = false, .name = "pitch"},
+				 {.type = scripting::ScriptValueType::MakeFloat(), .by_reference = false, .name = "volume"}},
+		},
+		[](const scripting::ScriptCallContext& ctx, const flecs::world& w) {
+			PlaySound(w, ctx.GetArgInt(0), {.pitch = ctx.GetArgFloat(1), .volume = ctx.GetArgFloat(2)});
+		}
 	);
 
 	// === Script globals: PlaySoundOptions(handle, min_gap, pitch_spread), FindSound(name) ===

@@ -163,10 +163,7 @@ Example (from `audio_module.cpp`) — a global function marshalled via `ScriptCa
 scripting::RegisterGlobalFunctionForScripts(world,
     {.name = "PlaySoundHandle", .return_type = ScriptValueType::MakeVoid(),
      .params = {{.type = ScriptValueType::MakeInt(), .by_reference = false, .name = "handle"}}},
-    [](const ScriptCallContext& ctx, const flecs::world& w) {
-        auto* platform = w.get<platform::PlatformRef>().ptr;
-        if (const int h = ctx.GetArgInt(0); h >= 0) platform->PlaySound(h);
-    });
+    [](const ScriptCallContext& ctx, const flecs::world& w) { PlaySound(w, ctx.GetArgInt(0)); });
 ```
 
 ## Backend notes (AngelScript)

@@ -4,8 +4,8 @@ description: >
   Scaffold a new engine module (a Flecs 4.x module) for this engine. Use this skill whenever asked to create, add,
   or scaffold a new engine subsystem/module — e.g. "create a render module", "add an audio module", "scaffold a new
   module". Covers the folder layout, the module class + world.import<T>() pattern, component reflection, system
-  registration, scene scoping, platform access, the README, and how to register the module in EngineContext. It pairs with
-  the flecs-systems skill (use that for the system bodies themselves).
+  registration, scene scoping, the README, and how to register the module in EngineContext. It pairs with the
+  flecs-systems skill (use that for the system bodies themselves).
 ---
 
 # Create an Engine Module
@@ -138,8 +138,6 @@ namespace engine::<name> {
   world.component<MyState>();
   world.set<MyState>({});
 
-  // Grab the platform once if the module renders/plays audio (pointer is stable).
-
   // (3) Systems — see the flecs-systems skill for the correct API.
   // Scope with a mode tag on the returned system entity: .add<scene::GameScene>() (gameplay scenes)
   // or .add<scene::MenuScene>() (menu scenes). A system for one scene only is created in that scene's
@@ -148,14 +146,13 @@ namespace engine::<name> {
   // overwrites the first). Pick the phase:
   //   flecs::PreUpdate  — input reading
   //   flecs::OnUpdate   — game logic, physics, AI
-  //   flecs::OnStore    — 3D rendering (platform draw calls inside BeginMode3D/EndMode3D)
+  //   flecs::OnStore    — extraction into render::RenderFrame
   //   ecs::OnUI         — 2D overlays, HUD, buttons, debug panels (always after OnStore)
   // Omit .add<scene::*>() to run the system in every scene pipeline.
   world.system<const ecs::WorldTransform, const MyComponent>("MySystemThatUpdatesComponentBasedOnTransform")
     .kind(flecs::OnStore)
     .each([](const flecs::iter& it, size_t, const ecs::WorldTransform& wt, const MyComponent& c) {
-      auto* platform = it.world().get<platform::PlatformRef>().ptr;
-      // ... use platform + component ...
+      // ... use wt + c ...
     })
     .add<ecs::Pausable>()          // omit if this system should keep running while paused; a fixed-dt simulation
                                    // system adds ecs::FixedStep instead (engine/fixed_step/README.md)

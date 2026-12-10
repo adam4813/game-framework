@@ -59,7 +59,7 @@ public:
 	[[nodiscard]] const core::ModuleRegistry& GetModuleRegistry() const { return moduleRegistry_; }
 
 private:
-	// Destroyed bottom up: the world first, then what it draws and sounds through, the Window last.
+	// Destroyed bottom up: the world first (and the backends its singletons own), then the Renderer, the Window last.
 	std::unique_ptr<window::Window> window_;
 	std::unique_ptr<platform::Platform> platform_;
 	std::unique_ptr<render::Renderer> renderer_;

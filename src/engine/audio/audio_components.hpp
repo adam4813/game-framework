@@ -4,7 +4,7 @@
 
 // Playable audio components. An entity carries the audio it plays as data: a SoundEffect or Music component, and an
 // Asset Role pair naming the sound or music Asset (ADR 0012), so higher layers (UI, scripting, gameplay systems) never
-// juggle raw platform handles. The audio module loads each Asset's file and keeps its playback handle on the Asset.
+// juggle raw backend handles. The audio module loads each Asset's file and keeps its playback handle on the Asset.
 namespace engine::audio {
 
 // Asset Roles: `(UseSound, sound)` names the sound Asset a SoundEffect plays, `(UseMusic, music)` the track a Music
@@ -12,7 +12,7 @@ namespace engine::audio {
 struct UseSound {};
 struct UseMusic {};
 
-// On a sound / music Asset: the platform handle the audio module loaded its file as, or -1 when the load failed. Set
+// On a sound / music Asset: the backend handle the audio module loaded its file as, or -1 when the load failed. Set
 // when a pair first targets the Asset (or at its first play); the file is unloaded when the Asset is destroyed.
 struct SoundHandle {
 	int handle{-1};
@@ -45,8 +45,8 @@ struct Music {
 };
 
 // Singleton: the master gain of each channel, 0..1, on top of each sound's own level. MusicPlayback plays a track at
-// `Music::volume * music_gain` every frame, so a change reaches a playing track at once; audio::PlaySound plays a
-// sound effect at `effects_gain`. The settings module writes it from the player's AudioSettings.
+// `Music::volume * music_gain` every frame, so a change reaches a playing track at once; audio::PlaySound scales
+// each play's volume by `effects_gain`. The settings module writes it from the player's AudioSettings.
 struct AudioMix {
 	float music_gain{1.0F};
 	float effects_gain{1.0F};
