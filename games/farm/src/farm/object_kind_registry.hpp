@@ -39,7 +39,7 @@ struct ObjectKindRegistry {
 // non-array "objectKinds" yields an empty registry.
 [[nodiscard]] ObjectKindRegistry ParseObjectKindRegistry(const nlohmann::json& doc);
 
-// Load games/farm/assets/data/object_kinds.json via Platform and set the ObjectKindRegistry singleton. An
+// Load games/farm/assets/data/object_kinds.json and set the ObjectKindRegistry singleton. An
 // empty registry is set when the file is missing so downstream lookups stay safe.
 void LoadObjectKindRegistry(flecs::world& world);
 

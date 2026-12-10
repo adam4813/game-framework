@@ -71,13 +71,9 @@ TreeSpeciesCatalog DefaultTreeSpeciesCatalog() {
 TreeSpeciesCatalog LoadTreeSpeciesCatalog(flecs::world& world) {
 	TreeSpeciesCatalog catalog;
 
-	const auto* ref = world.try_get<engine::platform::PlatformRef>();
-	const std::string path = (ref && ref->ptr) ? (ref->ptr->AssetDirectory() + "/data/trees.json") : "";
-
-	if (!path.empty()) {
-		if (const auto j = engine::core::LoadJsonFile(path, "TreeSpeciesCatalog")) {
-			catalog = ParseTreeSpeciesCatalog(*j);
-		}
+	const std::string path = engine::assets::ResolveAsset(world, "data/trees.json");
+	if (const auto j = engine::core::LoadJsonFile(path, "TreeSpeciesCatalog")) {
+		catalog = ParseTreeSpeciesCatalog(*j);
 	}
 
 	if (catalog.Empty()) {

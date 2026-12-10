@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 
@@ -162,6 +163,7 @@ void AttachCreatureSprites(flecs::world& world, flecs::entity sceneRoot, const C
 		creatures.push_back(e);
 	});
 
+	std::unordered_map<std::string, flecs::entity> meshByKind; // creatures of a kind look the same, so they share one
 	for (const flecs::entity e : creatures) {
 		const auto* ck = e.try_get<CreatureKind>();
 		const CreatureDef* def = ck ? catalog.Find(ck->kind) : nullptr;
@@ -178,15 +180,20 @@ void AttachCreatureSprites(flecs::world& world, flecs::entity sceneRoot, const C
 		e.set<tilemap::GridMover>({.origin = pos, .target = pos, .moving = false});
 		e.add<UprightMover>();
 		e.add<render::UseSpriteAtlas>(objectSheet);
-		e.set<render::FrustumCullRadius>({});  // cull when off-screen
 
-		// One mesh per creature: the DeleteDynamicMesh OnRemove observer unloads each handle on
-		// teardown, so handles must not be shared between entities.
-		const int handle =
-			UploadUprightQuadMesh(world, kCreatureWidth, height * kStep, resolveRect(sprite), atlasW, atlasH);
-		if (handle >= 0) {
-			e.set<render::DynamicMesh>({handle});
+		auto& mesh = meshByKind[ck ? ck->kind : std::string{}];
+		if (!mesh) {
+			mesh = CreateUprightQuadMesh(
+				world,
+				sceneRoot,
+				kCreatureWidth,
+				height * kStep,
+				resolveRect(sprite),
+				atlasW,
+				atlasH
+			);
 		}
+		e.add<render::UseMesh>(mesh);
 	}
 	engine::ecs::Log(world).info("[CreatureSystem] Attached sprites to {} creature(s)", creatures.size());
 }

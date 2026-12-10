@@ -25,7 +25,7 @@ void RegisterCreatureSystems(flecs::world& world, flecs::entity tilemapEntity);
 void SpawnCreatures(flecs::world& world, flecs::entity sceneRoot, const std::vector<CreatureSpawn>& records);
 
 // Give every spawned creature a dynamic upright sprite quad (Transform + GridMover + UprightMover +
-// SpriteAtlas + DynamicMesh) sized from its catalog kind, so the existing upright-mover sync glides
+// SpriteAtlas + a mesh Asset) sized from its catalog kind, so the existing upright-mover sync glides
 // it as it wanders. Requires the scene's ObjectSheet + BasicRegistry (GPU path); a no-op headlessly.
 void AttachCreatureSprites(flecs::world& world, flecs::entity sceneRoot, const CreatureCatalog& catalog);
 

@@ -1,8 +1,6 @@
 #include "farm_game_module.hpp"
 
 #include <memory>
-#include <string>
-
 
 #include "engine/engine.hpp"
 #include "farm/farm_save.hpp"
@@ -20,9 +18,6 @@ using namespace engine;
 namespace farm {
 
 FarmGameModule::FarmGameModule(flecs::world& world) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const std::string sfxDir = platform->AssetDirectory() + "/audio/sfx";
-
 	auto& registry = world.get<EngineContextRef>().ptr->GetModuleRegistry();
 	registry.Import(world, {"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles"});
 
@@ -31,7 +26,7 @@ FarmGameModule::FarmGameModule(flecs::world& world) {
 
 	world.import<dialog::DialogModule>();
 
-	ui::SetDefaultClickSound(world, sfxDir + "/click.wav");
+	ui::SetDefaultClickSound(world, assets::ResolveAsset(world, "audio/sfx/click.wav"));
 
 	game::RegisterGameTime(world);
 	game::RegisterPlayerInventory(world);
@@ -43,7 +38,7 @@ FarmGameModule::FarmGameModule(flecs::world& world) {
 
 	game::farm::RegisterVillagerLoaders(world);
 
-	// Install the upright-object mesh builder (WorldObjectLayer OnSet build/upload observer) and
+	// Install the upright-object mesh builder (WorldObjectLayer OnSet build observer) and
 	// pre-register its components before any system runs.
 	game::farm::UprightObjectMeshBuilder::Register(world);
 

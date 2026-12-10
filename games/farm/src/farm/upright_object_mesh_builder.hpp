@@ -36,7 +36,7 @@ using SpriteRectResolver = std::function<std::optional<engine::core::Rect>(std::
 // centre plane with its front face toward +Z (the oblique follow-camera). An object's sprite is
 // resolved via its ObjectKindDef (kind -> sprite); `resolveRect` then maps that sprite name to the
 // atlas UVs. Height always comes from WorldObject::height, decoupled from the one-tile footprint.
-[[nodiscard]] engine::tilemap::TilemapMeshData BuildUprightObjectMesh(
+[[nodiscard]] engine::assets::MeshData BuildUprightObjectMesh(
 	const std::vector<WorldObject>& objects,
 	const ObjectKindRegistry& kinds,
 	const UprightMeshConfig& config,
@@ -44,7 +44,7 @@ using SpriteRectResolver = std::function<std::optional<engine::core::Rect>(std::
 );
 
 // Component carrying the world-object collection to bake. Re-set<WorldObjectLayer>() on the carrier
-// entity to rebuild the mesh with no stale geometry (an OnSet observer rebakes + re-uploads). The
+// entity to rebuild the mesh with no stale geometry (an OnSet observer rebakes it). The
 // observer resolves the TileSet (via level::UseRegistry), the SpriteAtlas (via render::
 // UseSpriteAtlas) and the ObjectKindRegistry singleton to texture the quads.
 struct WorldObjectLayer {
@@ -59,19 +59,23 @@ struct WorldObjectLayer {
 // WorldTransform each frame.
 struct UprightMover {};
 
-// Installs the WorldObjectLayer OnSet build+upload observer and pre-registers the component types.
+// Installs the WorldObjectLayer OnSet build observer and pre-registers the component types.
 // Call once per world (from the farm game module) before any system runs.
 class UprightObjectMeshBuilder {
 public:
 	static void Register(const flecs::world& world);
 };
 
-// Upload a single local-space upright quad mesh (centred on X at the origin, standing from y=0 to
-// y=`heightWorld` in the Z=0 plane, front face +Z) and return its DynamicMesh handle, or -1 when no
-// platform is present or the upload failed. Used for the per-entity moving-sprite quads (villagers,
-// creatures), which always draw opaque.
-[[nodiscard]] int UploadUprightQuadMesh(
+// Draw `owner` with a new runtime mesh Asset holding `data`, destroying the one it was given before; empty `data` leaves
+// it with none. The Asset is a child of `owner`, so it goes when the owner does.
+void ReplaceOwnedMesh(const flecs::world& world, flecs::entity owner, engine::assets::MeshData data);
+
+// A runtime mesh Asset holding a single local-space upright quad (centred on X at the origin, standing from y=0 to
+// y=`heightWorld` in the Z=0 plane, front face +Z). It is a child of `owner`, so it goes when the owner does. Used for
+// the moving-sprite quads (villagers, creatures), which always draw opaque; sprites that look the same share one.
+[[nodiscard]] flecs::entity CreateUprightQuadMesh(
 	const flecs::world& world,
+	flecs::entity owner,
 	float widthWorld,
 	float heightWorld,
 	std::optional<engine::core::Rect> spriteRect,

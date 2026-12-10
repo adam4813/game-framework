@@ -2,7 +2,7 @@
 /// Also verifies ticket-08 NPC villager spawning: count, Interactable tag, VillagerSchedule,
 /// and DialogTrigger on each villager.
 ///
-/// Uses EngineContext + HeadlessPlatform (no GPU/window) — same harness as scene_equivalence.
+/// Uses a headless EngineContext (no GPU/window) — same harness as scene_equivalence.
 #include <gtest/gtest.h>
 
 #include <memory>
@@ -27,14 +27,14 @@ using engine::tilemap::RegisterGridMovementLoaders;
 
 namespace {
 
-/// Bootstraps EngineContext with HeadlessPlatform + all optional modules (mirrors TestWorld in
+/// Bootstraps a headless EngineContext with all optional modules (mirrors TestWorld in
 /// tests/scene_equivalence/main.cpp). Kept in an anonymous struct so each test fixture gets
 /// its own isolated world.
 struct HeadlessWorld {
 	std::unique_ptr<EngineContext> ctx;
 
 	HeadlessWorld() {
-		ctx = std::make_unique<EngineContext>(std::make_unique<platform::HeadlessPlatform>());
+		ctx = std::make_unique<EngineContext>();
 		ctx->GetModuleRegistry().Import(
 			*ctx->GetWorld(),
 			{"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles"}
