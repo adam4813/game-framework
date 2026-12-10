@@ -2,7 +2,6 @@
 
 #include <spdlog/spdlog.h>
 
-#include "engine/platform/platform.hpp"
 #include "engine/save/save.hpp"
 #include "football_components.hpp"
 #include "football_constants.hpp"
@@ -15,11 +14,10 @@ void LoadHighScore(flecs::world& world) {
 		.Singleton<HighScore>("high_score")
 		.Member("best_points", &HighScore::best_points);
 
-	const auto* platform = world.get<engine::platform::PlatformRef>().ptr;
-	if (!platform->HasSave(constants::kHighScoreSlot)) {
+	if (!engine::save::Has(world, constants::kHighScoreSlot)) {
 		return;
 	}
-	engine::save::LoadFromString(world, platform->ReadSave(constants::kHighScoreSlot));
+	engine::save::LoadFromString(world, engine::save::Read(world, constants::kHighScoreSlot));
 	spdlog::info("[Football] High score {}", world.get<HighScore>().best_points);
 }
 
@@ -29,10 +27,7 @@ bool RecordScore(const flecs::world& world, const int points) {
 		return false;
 	}
 	best.best_points = points;
-	world.get<engine::platform::PlatformRef>().ptr->WriteSave(
-		constants::kHighScoreSlot,
-		engine::save::SaveToString(world)
-	);
+	engine::save::Write(world, constants::kHighScoreSlot, engine::save::SaveToString(world));
 	return true;
 }
 

@@ -10,6 +10,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "json_util.hpp"
+
 namespace engine::core {
 
 // A string-id keyed collection of immutable definitions loaded from data. Generalises the

@@ -17,11 +17,11 @@ void TitleScene::InitializePipeline(const flecs::world& world) {
 }
 
 void TitleScene::Load(flecs::world& world) {
-	auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
-	const auto h = static_cast<float>(platform->Height());
-	const int texMenu = platform->LoadTexture(assets::ResolveAsset(world, "textures/menu_bg.png"));
-	const int texButton = platform->LoadTexture(assets::ResolveAsset(world, "textures/button.png"));
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
+	const auto h = static_cast<float>(canvas.height);
+	const auto texMenu = assets::LoadTexture(world, assets::ResolveAsset(world, "textures/menu_bg.png"));
+	const auto texButton = assets::LoadTexture(world, assets::ResolveAsset(world, "textures/button.png"));
 
 	// Root container spanning the screen; children are positioned in absolute screen coordinates.
 	uiRoot_ = world.entity("TitleUI");
@@ -29,8 +29,9 @@ void TitleScene::Load(flecs::world& world) {
 	std::ignore = ui::CreatePanel(
 					  world,
 					  {.x = 0.0F, .y = 0.0F, .w = w, .h = h},
-					  {.color = {255, 255, 255, 255}, .border_thickness = 0.0F, .texture = texMenu}
+					  {.color = {255, 255, 255, 255}, .border_thickness = 0.0F}
 	)
+					  .add<ui::PanelTexture>(texMenu)
 					  .child_of(uiRoot_);
 
 	const std::string title(app::constants::kWindowTitle);
@@ -47,9 +48,9 @@ void TitleScene::Load(flecs::world& world) {
 					  world,
 					  {.x = w / 2.0F - 120.0F, .y = h / 2.0F + 10.0F, .w = 240.0F, .h = 60.0F},
 					  "Play",
-					  [](const flecs::entity e) { scene::ActivateScene<football::FootballSceneTag>(e.world()); },
-					  texButton
+					  [](const flecs::entity e) { scene::ActivateScene<football::FootballSceneTag>(e.world()); }
 	)
+					  .add<ui::ButtonTexture>(texButton)
 					  .set_name("PlayButton")
 					  .child_of(uiRoot_);
 }

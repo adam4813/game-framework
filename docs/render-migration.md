@@ -607,6 +607,12 @@ Used by: Crabnado (`arena_scene.cpp`, `story_comic.cpp`, `upgrades.cpp`'s `icon_
 (`football_scene.cpp`, `title_scene.cpp`), Farm (`farm_world_scene.cpp`'s HUD and map textures), Sandbox
 (`NoiseScene`, and the engine's dialog portrait, migrated in #219).
 
+A textured panel no longer shares an archetype with a plain one, and siblings paint in `children()` order, which groups
+them by archetype. Where textured and plain panels sit under one parent with labels between them, a label can now paint
+under a panel made before it. Make the parent with `.add(flecs::OrderedChildren)`, before it has any children, to paint
+them in the order they were made (Football's phase UI). Added to a parent that already has children, Flecs 4.1.0 drops
+later ones from `children()`, so they never draw.
+
 The fields are gone: a texture is the pair, `-1` is no pair. A path texture is shared and freed with its last pair; a
 runtime image (`assets::CreateImage`, `UpdateImage` for new pixels) is destroyed by its maker. A file that fails to load
 still gets an Asset, with no pixels, and the element draws as if it had none: where a game checked the handle for
