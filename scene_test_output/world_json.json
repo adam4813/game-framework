@@ -394,6 +394,13 @@
       "name": "TestGrid",
       "parent": "SceneRoot"
     },
+    "TestHidden": {
+      "name": "TestHidden",
+      "parent": "SceneRoot",
+      "tags": [
+        "Hidden"
+      ]
+    },
     "TestLight": {
       "components": {
         "DirectionalLight": {

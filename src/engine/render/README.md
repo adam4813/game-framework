@@ -325,6 +325,27 @@ Sandbox example: `TranslucentScene` (`games/sandbox/src/game/translucent_scene.c
 A runtime mesh's vertex alpha is plain opacity in every engine shader.
 `TranslucentScene`'s wall is a half-opaque, unlit runtime mesh with an `alpha_cutoff` of 0.5.
 
+## Hidden
+
+Add the `Hidden` tag to hide an entity and everything under it in the `ChildOf` hierarchy: extraction drops every
+`DrawItem` of the subtree (shapes, models, runtime meshes, particles) and every light in it, so hidden things cast no
+shadows and emit no light. Remove the tag and they come back on the next Frame. Only rendering changes: systems,
+physics, audio, UI widgets (which keep their own visibility) and the `LineQueue` carry on.
+
+```cpp
+funnel.add<render::Hidden>();    // the funnel and its children stop drawing
+funnel.remove<render::Hidden>(); // and draw again
+```
+
+Level JSON: `"hidden": {}`. Scripts: `SetHidden(entity, true)` / `SetHidden(entity, false)`.
+
+Flecs's `Disabled` is not a way to hide: it skips the entity in systems, and rendering doesn't inherit it, so a
+disabled parent's children still draw. Use `Hidden` (with `Disabled` too, when the subtree's systems should stop).
+
+Extraction reads it through its cached queries, with a `.without<Hidden>().self().up(ChildOf)` term: free while nothing
+toggles. Adding or removing `Hidden` rematches those queries once, on the next Frame (about 0.6 ms at 5,200 items, 3 ms
+at 20,000), so toggle it on state changes, not every Frame.
+
 ## RenderFrame and extraction
 
 Each Frame, the `RenderFrame` singleton (`render_frame.hpp`) holds the whole Frame as plain data (ADR 0010): `views`,
@@ -339,8 +360,9 @@ Renderer (a server, the tests) still fills it.
   fonts too). The UI module's `UIExtractDrawList` (`OnUIFlush`) moves the 2D list into `canvas`, and the debug UI module
   (`OnDebugUI`) sets `debug_ui` to the debug UI's finished frame. None is `Pausable`, so a paused world still shows
   what a non-Pausable system moves. They run on one thread and append in query order.
-- **Never culled.** Every drawable entity is in `draws`, seen or not, so a pass with another view (a shadow) still finds
-  an off-screen caster. There is no Camera gate: a world with no Camera still extracts its draws, and `views` is empty.
+- **Never culled.** Every drawable entity that isn't `Hidden` is in `draws`, seen or not, so a pass with another view
+  (a shadow) still finds an off-screen caster. There is no Camera gate: a world with no Camera still extracts its
+  draws, and `views` is empty.
 - **`DrawItem`** — `{shape, shape_size, mesh, material, transform, bounds, flags, entity, part, extra}`. A cube,
   sphere, quad or capsule is one item with its own size in `shape_size`, out of the transform. A `UseMesh` model is one
   item per part (`assets::MeshParts`, raylib's mesh order), each bounded by its part; a skinned one has `extra` index
@@ -354,8 +376,8 @@ Renderer (a server, the tests) still fills it.
 - **Views** — the first `Camera` only, as `View {id, view, proj, projection, viewport, target}`: `id` is the camera
   entity, the projection uses the Canvas aspect, and `target` 0 is the Canvas. The Renderer draws a view between the
   fixed clip planes `kClipNear` and `kClipFar` (`DrawProjection`). With no camera, `ExtractView` logs once.
-- **Lights** — every `DirectionalLight` and `PointLight`, unsorted and in authored units (a point light's `range` is
-  `EffectiveRange`). `environment` is the `AmbientLight`.
+- **Lights** — every `DirectionalLight` and `PointLight` that isn't `Hidden`, unsorted and in authored units (a point
+  light's `range` is `EffectiveRange`). `environment` is the `AmbientLight`.
 - **Assets** — `{id, kind, version, data, path}` for every live Asset; `data` points at its CPU data until the next
   extraction.
 - **Settings** — `clear_color`, which the Renderer clears the Canvas to; kept from Frame to Frame.

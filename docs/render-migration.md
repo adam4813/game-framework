@@ -429,6 +429,16 @@ New: `RenderStats::batched` and `batched_quads` … `batched_meshes`, and the `r
 unit meshes and model parts the opaque batch drew after culling: a capsule counts three.
 Used by: no game in the build.
 
+### `entity.disable()` to stop drawing a subtree → add `render::Hidden` too (#223)
+
+Old: `crabnado.disable()`, relied on to stop the entity's children (Crabnado's funnel) drawing
+New: `crabnado.disable(); crabnado.add<render::Hidden>();`, and `enable()` with `remove<render::Hidden>()`
+Used by: Crabnado (`SetCrabnadoPresent` in `campaign.cpp`).
+
+Rendering doesn't inherit `Disabled`: a disabled parent's children still draw. `Hidden` hides the entity and its whole
+`ChildOf` subtree, lights included, and touches no system, so keep `disable()` for the systems it should stop. Change
+the function's comment, which says a disabled entity is skipped by every render query.
+
 ## JSON fields
 
 Level, scene, prefab and config fields in a game's `assets/`.

@@ -115,6 +115,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		assets::Use<UseMesh>(e, assets::LoadMesh(e.world(), path));
 	});
 	level::RegisterTag<Translucent>(world, "translucent");
+	level::RegisterTag<Hidden>(world, "hidden");
 	level::RegisterComponentLoader(world, "material", [](const flecs::entity e, const json& j) {
 		Material m{};
 		m.color = JRgba(j, "color", m.color);
@@ -257,6 +258,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.component<CapsulePrimitive>().member<float>("radius").member<float>("height");
 	world.component<AmbientLight>().member<core::Rgba>("color").member<float>("intensity");
 	world.component<Translucent>();
+	world.component<Hidden>();
 	world.component<DirectionalLight>()
 		.member<glm::vec3>("direction")
 		.member<core::Rgba>("color")
@@ -371,6 +373,30 @@ RenderModule::RenderModule(const flecs::world& world) {
 				.to = *static_cast<const glm::vec3*>(ctx.GetArgObject(1)),
 				.color = *static_cast<const core::Rgba*>(ctx.GetArgObject(2)),
 			});
+		}
+	);
+
+	// === Script global: SetHidden(Entity, bool hidden) ===
+	// Adds or removes the Hidden tag, which hides the entity and its subtree (see Hidden).
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		scripting::ScriptMethodSignature{
+			.name = "SetHidden",
+			.return_type = scripting::ScriptValueType::MakeVoid(),
+			.params =
+				{{.type = entity_type, .by_reference = false, .name = "entity"},
+				 {.type = scripting::ScriptValueType::MakeBool(), .by_reference = false, .name = "hidden"}},
+		},
+		[](const scripting::ScriptCallContext& ctx, const flecs::world&) {
+			const auto* ref = static_cast<scripting::ScriptEntityRef*>(ctx.GetArgObject(0));
+			const flecs::entity e = ref != nullptr ? ref->GetEntity() : flecs::entity{};
+			if (!e.is_valid()) return;
+			if (ctx.GetArgBool(1)) {
+				e.add<Hidden>();
+			}
+			else {
+				e.remove<Hidden>();
+			}
 		}
 	);
 
