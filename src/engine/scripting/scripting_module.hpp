@@ -70,7 +70,7 @@ void RegisterComponentMethodForScripts(const flecs::world& world, std::string na
 // Free helper — expose a global (free) script function visible to all scripts.
 // `sig` describes the function signature; `thunk` is called with the active ScriptCallContext
 // and the world each time the function is invoked. Reach services through that world. Call
-// once per function after the backend is initialised.
+// once per function after the backend is initialized.
 //
 //   RegisterGlobalFunctionForScripts(world,
 //       {.name="PlaySoundHandle", .return_type=ScriptValueType::MakeVoid(),

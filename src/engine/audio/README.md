@@ -39,8 +39,8 @@ returns false when nothing played (a negative handle, or a play inside the gap).
 ## Music
 
 `Music` is a streamed track (`loop`, `volume`) playing the music Asset of its `(UseMusic, music)` pair (backed by
-`IAudioBackend::LoadMusic`). `MusicPlayback` starts it once, restarts it when the pair names another track, and refills its
-stream every frame, so it keeps playing while a scene is paused. Removing the component stops the track; destroying the
+`IAudioBackend::LoadMusic`). `MusicPlayback` starts it once, restarts it when the pair names another track, and refills
+its stream every frame, so it keeps playing while a scene is paused. Removing the component stops the track; destroying the
 entity drops its pair, and the last pair going frees the track, so a scene owns its music by parenting the entity to
 its root. The level JSON loader is `"music"` (`path`, `loop`, `volume`). A missing file or no audio device leaves the
 handle at -1 and the system does nothing.

@@ -49,8 +49,8 @@ public:
 	virtual void SetMusicVolume(int /*handle*/, float /*volume*/) {} // 0..1
 
 	// ── Synth ──
-	// The single procedural output stream, pulled straight from `source`.Render() on the audio thread. Starting replaces
-	// any running source. `source` must outlive the matching StopSynth() (or the backend); once StopSynth
+	// The single procedural output stream, pulled straight from `source`.Render() on the audio thread. Starting
+	// replaces any running source. `source` must outlive the matching StopSynth() (or the backend); once StopSynth
 	// returns, Render() is guaranteed not to be running. A no-op when there is no audio device.
 	virtual void StartSynth(SynthSource& /*source*/) {}
 	virtual void StopSynth() {}

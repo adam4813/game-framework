@@ -40,9 +40,10 @@ struct AudioPlayState {
 // handle's min_gap.
 bool PlaySound(const flecs::world& world, int handle, const PlayOptions& options = {});
 
-// Starts the world's one synth stream, pulled from `source` on the audio thread, replacing any running one. `source` must
-// outlive the matching StopSynth: once that returns, Render() is guaranteed not to be running. The EngineContext stops
-// the synth before its world goes, so a scene may own the source. Silent when there is no audio device.
+// Starts the world's one synth stream, pulled from `source` on the audio thread, replacing any running one. `source`
+// must outlive the matching StopSynth: once that returns, Render() is guaranteed not to be running. The EngineContext
+// stops the synth before its world goes, so a scene may own the source. Silent when there is no audio device. C++ only:
+// a script can't render samples.
 void StartSynth(const flecs::world& world, SynthSource& source);
 void StopSynth(const flecs::world& world);
 

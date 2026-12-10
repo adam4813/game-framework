@@ -119,7 +119,7 @@ void PlayElementSound(const flecs::entity entity) {
 	}
 }
 
-// Run a button's click reactions: play its SoundEffect immediately (direct platform call, not via
+// Run a button's click reactions: play its SoundEffect immediately (through audio::PlaySound, not via
 // the SoundEffectPlayback system) then invoke its OnClick handler. Sound is played BEFORE the
 // callback so that a callback that triggers a scene switch (which will destroy this entity and its
 // SoundEffect at the next deferred-command flush) doesn't silence the click.

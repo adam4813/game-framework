@@ -449,7 +449,10 @@ A test that needs a panel open sets its own subclass: `debug::SetBackend(world, 
 
 Old: `platform.SetSoundPitch(handle, p); platform.SetSoundVolume(handle, v); platform.PlaySound(handle);`
 New: `audio::PlaySound(world, handle, {.pitch = p, .volume = v});`, from `engine/audio/audio.hpp`
-Used by: Crabnado (`sfx.cpp`).
+Used by: Crabnado (`sfx.cpp`, `settings.cpp`).
+
+A volume meant to last, like Crabnado's `ApplySfxVolume` setting every handle from the player's settings, is the mix
+instead: `world.get_mut<audio::AudioMix>().effects_gain = SfxGain(settings);`. It covers UI clicks too.
 
 Pitch and volume belong to the one play: the next play without them is back at 1. `volume` is scaled by
 `AudioMix::effects_gain`, which `Platform::PlaySound` ignored. `min_gap` and `pitch_spread` go in the same options; the
