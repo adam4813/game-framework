@@ -43,15 +43,6 @@ TEST(HeadlessDebugUi, AWorldGetsTheNullDebugUiWithNoSetup) {
 	EXPECT_EQ(world.get<engine::render::RenderFrame>().debug_ui, nullptr);
 }
 
-TEST(HeadlessDebugUi, RemovingABackendBringsTheNullOneBack) {
-	engine::EngineContext ctx;
-	auto& world = *ctx.GetWorld();
-
-	engine::debug::SetBackend(world, nullptr);
-
-	EXPECT_FALSE(GetDebugUi(world).BeginPanel("Panel"));
-}
-
 // ── A world with a backend ──
 
 // A debug UI that captures what a test says, and records its frames.
@@ -79,12 +70,20 @@ struct DebugUiWorld {
 	engine::EngineContext ctx;
 	flecs::world& world = *ctx.GetWorld();
 	ScriptedDebugUi& ui = Install();
+	float scrolled{0.0F}; // the wheel as gameplay saw it: InputState drops it at the end of the Frame
+
+	DebugUiWorld() {
+		world.system("ReadScroll").kind(flecs::OnUpdate).run([this](const flecs::iter& it) {
+			scrolled = it.world().get<InputState>().mouse.scroll.y;
+		});
+	}
 
 	// One Frame with W, the left button and the wheel in use.
 	const InputState& FrameOfInput() {
 		InputSample sample;
 		sample.keys_down.set(engine::input::KeyCode::W);
 		sample.left_down = true;
+		sample.wheel.y = 3.0F;
 		world.set<InputSample>(sample);
 		engine::fixed_step::RunFrame(world, 1.0F / 60.0F);
 		return world.get<InputState>();
@@ -105,6 +104,7 @@ TEST(DebugUiCapture, TheGameSeesInputTheDebugUiLeavesAlone) {
 
 	EXPECT_TRUE(input.IsKeyDown(engine::input::KeyCode::W));
 	EXPECT_TRUE(input.mouse.left.state);
+	EXPECT_EQ(w.scrolled, 3.0F);
 }
 
 TEST(DebugUiCapture, TheMouseOverAPanelIsWithheldFromTheGame) {
@@ -113,6 +113,7 @@ TEST(DebugUiCapture, TheMouseOverAPanelIsWithheldFromTheGame) {
 	const auto& input = w.FrameOfInput();
 
 	EXPECT_FALSE(input.mouse.left.state);
+	EXPECT_EQ(w.scrolled, 0.0F);
 	EXPECT_TRUE(input.IsKeyDown(engine::input::KeyCode::W)) << "the keyboard stays with the game";
 }
 
@@ -123,6 +124,19 @@ TEST(DebugUiCapture, TypingInAPanelIsWithheldFromTheGame) {
 
 	EXPECT_FALSE(input.IsKeyDown(engine::input::KeyCode::W));
 	EXPECT_TRUE(input.mouse.left.state) << "the mouse stays with the game";
+}
+
+TEST(DebugUiCapture, RemovingTheBackendGivesTheInputBack) {
+	DebugUiWorld w;
+	w.ui.mouse = true;
+	w.ui.keyboard = true;
+	ASSERT_FALSE(w.FrameOfInput().IsKeyDown(engine::input::KeyCode::W));
+
+	engine::debug::SetBackend(w.world, nullptr); // w.ui is gone from here on
+	const auto& input = w.FrameOfInput();
+
+	EXPECT_TRUE(input.IsKeyDown(engine::input::KeyCode::W));
+	EXPECT_TRUE(input.mouse.left.state);
 }
 
 TEST(DebugUiFrame, AppOpensOneAtTheCanvasSizeAndFinishesIt) {

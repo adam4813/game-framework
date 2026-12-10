@@ -8,7 +8,8 @@ namespace engine::debug {
 
 // The debug UI on Dear ImGui: its context, frame and widgets. It knows nothing about the window or the GPU: the window
 // adapter queues input on ImGui's IO before App calls BeginFrame, and FinishFrame's draw data reaches the Renderer
-// through the RenderFrame, with the textures it needs uploaded. One per process: ImGui's context is global.
+// through the RenderFrame, with the textures it needs uploaded. One per process, since ImGui's context is
+// global: to replace one with another, SetBackend(world, nullptr) first.
 class ImGuiDebugUi final : public IDebugUiBackend {
 public:
 	ImGuiDebugUi();

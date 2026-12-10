@@ -39,7 +39,8 @@ public:
 	}
 
 	// Opens the Frame: takes the window's events, applies the cursor lock the game asked for, and passes the debug UI
-	// its input and toggle key.
+	// its input and toggle key. An adapter feeds the library behind the real debug UI (ImGui), so a visible debug_ui must
+	// be that one.
 	[[nodiscard]] virtual WindowPoll
 	Poll(const input::CursorLock& /*cursor_lock*/, debug::IDebugUiBackend& /*debug_ui*/) {
 		clock_.time += clock_.dt;

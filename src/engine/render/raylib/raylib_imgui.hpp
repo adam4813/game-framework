@@ -8,7 +8,8 @@ namespace engine::render {
 
 // Draws the debug UI's frame (RenderFrame::debug_ui) with rlgl, and keeps the GPU copies of the textures it uses, which
 // the draw data asks it to create, update and free (adapted from rlImGui). It reads only the draw data, never ImGui's
-// context, so it can outlive the debug UI. Destroy it before the window closes. Compiled only with ENGINE_DEBUG_UI.
+// context, so it can outlive the debug UI. A second one can't take over a running
+// debug UI, whose textures would still name the freed copies. Destroy it before the window closes. Compiled only with ENGINE_DEBUG_UI.
 class RaylibImGui {
 public:
 	RaylibImGui() = default;
