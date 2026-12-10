@@ -434,8 +434,7 @@ TilemapModule::TilemapModule(const flecs::world& world) {
 
 				// Written to the mesh Asset; the drawing side rewrites its GPU copy for the new version.
 				const flecs::entity mesh = it.pair(4).second();
-				assets::UpdateMeshUVs(mesh, std::move(uvs));
-				assets::UpdateMeshColors(mesh, std::move(colors));
+				assets::UpdateMesh(mesh, std::move(uvs), std::move(colors));
 			})
 			.add<scene::GameScene>();
 

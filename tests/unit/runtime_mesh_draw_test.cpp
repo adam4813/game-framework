@@ -43,7 +43,7 @@ std::vector<flecs::entity_t> MeshesOf(const std::vector<test_support::RecordingR
 	return ids;
 }
 
-TEST(DynamicMeshDraw, AMeshIsUploadedOnceAndDrawnForEachUser) {
+TEST(RuntimeMeshDraw, AMeshIsUploadedOnceAndDrawnForEachUser) {
 	MeshDrawWorld w;
 	const auto mesh = w.Mesh();
 	w.User(mesh);
@@ -57,7 +57,7 @@ TEST(DynamicMeshDraw, AMeshIsUploadedOnceAndDrawnForEachUser) {
 	EXPECT_TRUE(w.renderer.batched.empty());
 }
 
-TEST(DynamicMeshDraw, ANewerVersionRewritesTheMeshInPlace) {
+TEST(RuntimeMeshDraw, ANewerVersionRewritesTheMeshInPlace) {
 	MeshDrawWorld w;
 	const auto mesh = w.Mesh();
 	w.Frame();
@@ -69,7 +69,7 @@ TEST(DynamicMeshDraw, ANewerVersionRewritesTheMeshInPlace) {
 	EXPECT_EQ(w.renderer.meshes.updated, std::vector{mesh.id()});
 }
 
-TEST(DynamicMeshDraw, TheGpuMeshIsFreedWhenItsAssetGoes) {
+TEST(RuntimeMeshDraw, TheGpuMeshIsFreedWhenItsAssetGoes) {
 	MeshDrawWorld w;
 	const auto mesh = w.Mesh();
 	const auto user = w.User(mesh);
@@ -84,7 +84,7 @@ TEST(DynamicMeshDraw, TheGpuMeshIsFreedWhenItsAssetGoes) {
 	EXPECT_TRUE(w.renderer.direct.empty());
 }
 
-TEST(DynamicMeshDraw, ATranslucentUserDrawsInTheTranslucentPass) {
+TEST(RuntimeMeshDraw, ATranslucentUserDrawsInTheTranslucentPass) {
 	MeshDrawWorld w;
 	const auto mesh = w.Mesh();
 	w.User(mesh).add<engine::render::Translucent>();

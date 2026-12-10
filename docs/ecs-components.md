@@ -84,9 +84,9 @@ View: `Camera` (+ an `ecs::Transform` as the eye). `CameraFollow` + `(FollowTarg
 **ScriptTraversal**: Material-related components (`Material`) are tagged with
 `(ScriptTraversal, RenderWith)`. This tells the scripting backend to navigate through `RenderWith` when `GetMaterial()`
 is called from a script and the component is not found directly on the host entity — allowing scripts
-to work transparently regardless of whether material data lives on the entity or its linked material child. The albedo
-pair is reached with the `GetAlbedo(entity)` / `SetAlbedo(entity, path)` globals, which resolve the material the same
-way.
+to work transparently regardless of whether material data lives on the entity or its linked material child. A material's
+Asset Roles are reached the same way, with `entity.GetAlbedo()` / `entity.SetAlbedo(path)` and their like for the other
+roles.
 
 ### physics (`src/engine/physics/physics_components.hpp`)
 

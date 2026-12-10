@@ -11,6 +11,7 @@ the working reference for a few engine features. Find the feature you need below
 | A dialog tree built from script and started from a tile's `onenter` | `assets/scripts/tilemap_dialog.as`, `src/engine/dialog/dialog_module.cpp` (`RegisterScripting`) |
 | Thousands of tinted primitives that stay one instanced draw call (inline `Material`, not `RenderWith`) | `src/engine/render/README.md` ("Many entities"), `games/crabnado/src/horde.cpp` |
 | A texture made at runtime (`assets::CreateImage` / `UpdateImage`) as a lit mesh's albedo | `cube_scene.cpp` (`SetupRuntimeAlbedo`, `RuntimeAlbedoQuad` in `assets/levels/demo.level.json`) |
+| A mesh and a texture made at runtime by a script (`self.CreateMesh`, `self.CreateImage`) | `assets/scripts/runtime_assets.as`, `ScriptedPennant` in `assets/levels/demo.level.json` |
 | Translucent models and primitives (`"translucent": {}`), and a translucent cutout runtime mesh (`assets::CreateMesh`) | `translucent_scene.cpp` + `assets/levels/translucent_demo.level.json` |
 | Many point lights with a `range`, and reading their cost from `RenderStats` | `lights_scene.cpp` + `assets/levels/lights_demo.level.json` |
 | Mouselook: asking for the cursor lock (`input::CursorLock`) and turning the camera while the window holds it | `lights_scene.cpp` (`Mouselook`, M toggles it), `src/engine/input/README.md` ("Cursor lock") |

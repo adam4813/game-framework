@@ -6,8 +6,8 @@ Two kinds of audio, both played through the world's `IAudioBackend`:
   `(UseSound, sound)` / `(UseMusic, music)` pair, and played by the `SoundEffectPlayback` and `MusicPlayback` systems.
   The module loads an Asset's file when a pair first names it (`LoadUsedSound` / `LoadUsedMusic`), keeps the
   backend's handle on the Asset (`SoundHandle` / `MusicHandle`), and unloads it with the Asset (`UnloadSound` /
-  `UnloadMusic`). `SoundHandleOf(e)` / `MusicHandleOf(e)` read an entity's handle; scripts get `GetSound(e)` /
-  `SetSound(e, path)` and `GetMusic(e)` / `SetMusic(e, path)`.
+  `UnloadMusic`). `SoundHandleOf(e)` / `MusicHandleOf(e)` read an entity's handle; scripts get `e.GetSound()` /
+  `e.SetSound(path)` and `e.GetMusicTrack()` / `e.SetMusicTrack(path)`.
 - **Procedural**: one synthesized stream that the backend pulls from a `SynthSource` on the
   audio thread.
 

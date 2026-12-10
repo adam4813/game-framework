@@ -92,13 +92,10 @@ FontModule::FontModule(const flecs::world& world) {
 	DefaultFontHolder(world).add<UseFont>(engine_font);
 
 	level::RegisterComponentLoader(world, "font", [](const flecs::entity e, const nlohmann::json& j) {
-		assets::Use<UseFont>(e, LoadFont(e.world(), assets::ResolveAsset(e.world(), j.value("path", std::string{}))));
+		assets::UsePath<UseFont>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
 	});
 
-	// === Script globals: string GetFont(Entity) and SetFont(Entity, const string &in path) ===
-	scripting::RegisterAssetRoleForScripts<UseFont>(world, "Font", [](const flecs::entity e, const std::string& path) {
-		assets::Use<UseFont>(e, LoadFont(e.world(), path));
-	});
+	scripting::RegisterAssetRoleForScripts<UseFont>(world, "Font");
 
 	// === Script global: float MeasureText(Entity, const string &in text, float size) ===
 	// The width of `text` at `size` pixels in the entity's font (FontOf).

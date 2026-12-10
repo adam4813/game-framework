@@ -147,7 +147,7 @@ struct ScriptWorld : ModelWorld {
 TEST(ModelScript, SetMeshAndSetAnimationSetPointTheEntityAtTheAssets) {
 	const std::string path = test_support::WriteQuadGlb("scripted.glb", {{.name = "Wave"}}).generic_string();
 	const ScriptWorld w(
-		"void Tick(Entity self, float dt) { SetMesh(self, '" + path + "'); SetAnimationSet(self, '" + path + "'); }"
+		"void Tick(Entity self, float dt) { self.SetMesh('" + path + "'); self.SetAnimationSet('" + path + "'); }"
 	);
 
 	EXPECT_EQ(w.model.target<UseMesh>().get<AssetPath>().path, path);
@@ -159,11 +159,11 @@ TEST(ModelScript, GetMeshAndGetAnimationSetReadThePaths) {
 	const ScriptWorld w(
 		R"(
 		void Tick(Entity self, float dt) {
-			if (GetMesh(self) == "") { SetMesh(self, ')"
+			if (self.GetMesh() == "") { self.SetMesh(')"
 		+ path
 		+ R"('); }
-			self.GetPathProbe().mesh = GetMesh(self);
-			self.GetPathProbe().animation_set = GetAnimationSet(self);
+			self.GetPathProbe().mesh = self.GetMesh();
+			self.GetPathProbe().animation_set = self.GetAnimationSet();
 		}
 	)"
 	);
@@ -174,7 +174,7 @@ TEST(ModelScript, GetMeshAndGetAnimationSetReadThePaths) {
 
 TEST(ModelScript, SetMeshWithAnEmptyPathRemovesTheMesh) {
 	const std::string path = test_support::WriteQuadGlb("scripted.glb").generic_string();
-	ScriptWorld w(R"(void Tick(Entity self, float dt) { SetMesh(self, ""); })");
+	ScriptWorld w(R"(void Tick(Entity self, float dt) { self.SetMesh(""); })");
 	// The script ran before the pair below existed, so set it and run one more Frame.
 	w.model.add<UseMesh>(LoadMesh(w.World(), path));
 

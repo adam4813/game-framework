@@ -50,6 +50,10 @@ struct AssetUsers {
 // when the tag lands, so a user that takes the Asset up again in the same deferred batch keeps it.
 struct AssetUnused {};
 
+// Relationship from a runtime Asset to the entity it is destroyed with: `image.add<OwnedBy>(owner)`. Destroying the
+// owner destroys the Asset. A runtime Asset a script makes has one; C++ that destroys its own Assets needs none.
+struct OwnedBy {};
+
 // How a texture is read between and past its texels. Default `int` underlying types: an image Asset's sampler is
 // reflected, and the serializer reads 4 bytes for every enum.
 enum class TextureFilter {

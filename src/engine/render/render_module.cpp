@@ -112,8 +112,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		e.set<CapsulePrimitive>({.radius = j.value("radius", 0.5F), .height = j.value("height", 1.0F)});
 	});
 	level::RegisterComponentLoader(world, "mesh", [](const flecs::entity e, const json& j) {
-		const std::string path = assets::ResolveAsset(e.world(), j.value("path", std::string{}));
-		assets::Use<UseMesh>(e, assets::LoadMesh(e.world(), path));
+		assets::UsePath<UseMesh>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
 	});
 	level::RegisterTag<Translucent>(world, "translucent");
 	level::RegisterTag<Hidden>(world, "hidden");
@@ -128,7 +127,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		e.set<Material>(m);
 	});
 	level::RegisterComponentLoader(world, "albedo", [](const flecs::entity e, const json& j) {
-		assets::UseTexture<Albedo>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
+		assets::UsePath<Albedo>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
 	});
 	level::RegisterComponentLoader(world, "shader", [](const flecs::entity e, const json& j) {
 		if (j.contains("stages")) {
@@ -139,8 +138,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 				e.name().c_str()
 			);
 		}
-		const std::string path = assets::ResolveAsset(e.world(), j.value("path", std::string{}));
-		assets::Use<UseShader>(e, assets::LoadSurfaceShader(e.world(), path));
+		assets::UsePath<UseShader>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
 	});
 	level::RegisterComponentLoader(world, "directional_light", [](const flecs::entity e, const json& j) {
 		DirectionalLight dl{};
@@ -300,60 +298,14 @@ RenderModule::RenderModule(const flecs::world& world) {
 	scripting::RegisterComponentForScripts(world, world.component<Material>());
 	scripting::RegisterComponentForScripts(world, world.component<SpriteAtlas>());
 
-	// === Script globals: string GetAlbedo(Entity) and SetAlbedo(Entity, const string &in path) ===
-	// The albedo of the entity's material source (MaterialSourceOf): the texture Asset's path, "" for none. SetAlbedo
-	// points it at the texture for `path` (an asset path as the level loader resolves it), or removes it for "".
-	const auto entity_type = scripting::ScriptValueType::MakeObject(world.component<scripting::ScriptEntityRef>());
-	const auto string_type = scripting::ScriptValueType::MakeString();
-	const auto material_of = [](const scripting::ScriptCallContext& ctx) {
-		const auto* ref = static_cast<scripting::ScriptEntityRef*>(ctx.GetArgObject(0));
-		const flecs::entity e = ref != nullptr ? ref->GetEntity() : flecs::entity{};
-		if (!e.is_valid()) return flecs::entity{};
-		const flecs::entity source = MaterialSourceOf(e);
-		return source.is_valid() ? source : e;
-	};
-	scripting::RegisterGlobalFunctionForScripts(
-		world,
-		scripting::ScriptMethodSignature{
-			.name = "GetAlbedo",
-			.return_type = string_type,
-			.params = {{.type = entity_type, .by_reference = false, .name = "entity"}},
-		},
-		[material_of](scripting::ScriptCallContext& ctx, const flecs::world&) {
-			const flecs::entity material = material_of(ctx);
-			ctx.SetReturnString(material.is_valid() ? assets::PathOf<Albedo>(material) : std::string{});
-		}
-	);
-	scripting::RegisterGlobalFunctionForScripts(
-		world,
-		scripting::ScriptMethodSignature{
-			.name = "SetAlbedo",
-			.return_type = scripting::ScriptValueType::MakeVoid(),
-			.params =
-				{{.type = entity_type, .by_reference = false, .name = "entity"},
-				 {.type = string_type, .by_reference = true, .name = "path"}},
-		},
-		[material_of](const scripting::ScriptCallContext& ctx, const flecs::world&) {
-			const flecs::entity material = material_of(ctx);
-			if (material.is_valid()) {
-				assets::UseTexture<Albedo>(material, ctx.GetArgString(1));
-			}
-		}
-	);
-
-	// === Script globals: string GetMesh(Entity) and SetMesh(Entity, const string &in path) ===
-	scripting::RegisterAssetRoleForScripts<UseMesh>(world, "Mesh", [](const flecs::entity e, const std::string& path) {
-		assets::Use<UseMesh>(e, assets::LoadMesh(e.world(), path));
-	});
-
-	// === Script globals: string GetSurfaceShader(Entity) and SetSurfaceShader(Entity, const string &in path) ===
-	scripting::RegisterAssetRoleForScripts<UseShader>(
-		world,
-		"SurfaceShader",
-		[](const flecs::entity e, const std::string& path) {
-			assets::Use<UseShader>(e, assets::LoadSurfaceShader(e.world(), path));
-		}
-	);
+	// === Asset Roles on Entity: string Get<name>() and Set<name>(path or Asset) ===
+	// A material's roles act on the entity the renderer draws the material from (MaterialSourceOf).
+	scripting::RegisterAssetRoleForScripts<Albedo, MaterialSourceOf>(world, "Albedo");
+	scripting::RegisterAssetRoleForScripts<NormalMap, MaterialSourceOf>(world, "NormalMap");
+	scripting::RegisterAssetRoleForScripts<OrmMap, MaterialSourceOf>(world, "OrmMap");
+	scripting::RegisterAssetRoleForScripts<EmissiveMap, MaterialSourceOf>(world, "EmissiveMap");
+	scripting::RegisterAssetRoleForScripts<UseShader, MaterialSourceOf>(world, "SurfaceShader");
+	scripting::RegisterAssetRoleForScripts<UseMesh>(world, "Mesh");
 
 	// === Script global: DrawLine3D(const vec3 &in from, const vec3 &in to, const Rgba &in color) ===
 	// Pushes onto the LineQueue, so a script's Tick draws a depth-tested line this frame (see LineQueue).
@@ -381,6 +333,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 
 	// === Script global: SetHidden(Entity, bool hidden) ===
 	// Adds or removes the Hidden tag, which hides the entity and its subtree (see Hidden).
+	const auto entity_type = scripting::ScriptValueType::MakeObject(world.component<scripting::ScriptEntityRef>());
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		scripting::ScriptMethodSignature{
@@ -416,7 +369,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 			if (!e.has<Material>()) {
 				e.set<Material>({.color = {.r = 255, .g = 255, .b = 255, .a = 255}});
 			}
-			assets::UseTexture<Albedo>(e, sa.texture_path);
+			assets::UsePath<Albedo>(e, sa.texture_path);
 		});
 
 	world.observer<>("LinkSpriteAtlasToRenderWith")

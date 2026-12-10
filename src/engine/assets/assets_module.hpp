@@ -79,14 +79,17 @@ void UpdateImage(flecs::entity image, std::vector<uint8_t> rgba);
 
 // A runtime mesh Asset holding `data` (its version restarts at 0), the MeshBounds around its positions and one MeshParts
 // part with the same bounds: no path, not shared, and not destroyed when pairs to it go. Its maker destroys it, which
-// removes the pairs. Draw it with `user.add<render::UseMesh>(mesh)`; change its colors and UVs with UpdateMeshColors /
-// UpdateMeshUVs.
+// removes the pairs. Draw it with `user.add<render::UseMesh>(mesh)`; change its colors and UVs with UpdateMeshColors,
+// UpdateMeshUVs or UpdateMesh.
 [[nodiscard]] flecs::entity CreateMesh(const flecs::world& world, MeshData data);
 
 // Replace the per-vertex texture coordinates / colors of mesh Asset `mesh` and bump its version, so the drawing side
 // rewrites them. Same vertex count as the mesh.
 void UpdateMeshUVs(flecs::entity mesh, std::vector<glm::vec2> uvs);
 void UpdateMeshColors(flecs::entity mesh, std::vector<glm::vec4> colors);
+
+// Replace both in one write, which bumps the version once.
+void UpdateMesh(flecs::entity mesh, std::vector<glm::vec2> uvs, std::vector<glm::vec4> colors);
 
 // The generic refcount behind every Asset Role: one more pair targets `asset`, or one fewer. When a path Asset's
 // count reaches zero it is destroyed. RegisterAssetRole wires them; nothing else should call them.
@@ -129,10 +132,11 @@ void Use(const flecs::entity user, const flecs::entity asset) {
 	user.template add<Role>(asset);
 }
 
-// Point `user`'s `Role` at the texture Asset for `path` (LoadTexture); an empty path removes the role.
+// Point `user`'s `Role` at the path Asset for `path`; an empty path removes the role. The role names its own loader:
+// `struct Albedo { static constexpr auto kLoad = &assets::LoadTexture; };`.
 template<typename Role>
-void UseTexture(const flecs::entity user, const std::string_view path) {
-	Use<Role>(user, LoadTexture(user.world(), path));
+void UsePath(const flecs::entity user, const std::string_view path) {
+	Use<Role>(user, Role::kLoad(user.world(), path));
 }
 
 // The AssetPath of the Asset `user`'s `Role` points at, inherited pairs included; empty when it points at none or at a

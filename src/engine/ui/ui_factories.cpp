@@ -21,7 +21,7 @@ void SetDefaultClickSound(const flecs::world& world, std::string path) {
 	// even as buttons, each another user of it, are created and destroyed during UI rebuilds. Without this pin,
 	// destroying the last button would free the sound and force a disk reload on the very next click. An empty path
 	// removes the pin.
-	assets::Use<audio::UseSound>(world.component<UIConfig>(), assets::LoadSound(world, path));
+	assets::UsePath<audio::UseSound>(world.component<UIConfig>(), path);
 	world.get_mut<UIConfig>().default_click_sound_path = std::move(path);
 }
 
@@ -56,7 +56,7 @@ flecs::entity CreateButton(
 	if (ecs::HasSingleton<UIConfig>(world)) {
 		if (const auto& cfg = world.get<UIConfig>(); !cfg.default_click_sound_path.empty()) {
 			entity.set<audio::SoundEffect>({});
-			assets::Use<audio::UseSound>(entity, assets::LoadSound(world, cfg.default_click_sound_path));
+			assets::UsePath<audio::UseSound>(entity, cfg.default_click_sound_path);
 		}
 	}
 	return entity;

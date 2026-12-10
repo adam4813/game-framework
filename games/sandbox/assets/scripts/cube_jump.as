@@ -6,8 +6,8 @@
 //   - input.WasKeyPressed(key)       native method on the singleton value
 //   - self.AddPhysicsImpulse()       ensures the component exists, returns a PhysicsImpulse@
 //   - self.GetSoundEffect().Fire()   read-only access without marking modified
-//   - GetSound(self)                 the entity's sound effect, by asset path
-//   - GetAlbedo(self) / SetAlbedo()  the albedo texture of the entity's material, by asset path
+//   - self.GetSound()                 the entity's sound effect, by asset path
+//   - self.GetAlbedo() / SetAlbedo()  the albedo texture of the entity's material, by asset path
 
 const float JUMP_FORCE = 5.0f;
 const float MAX_Y_TO_JUMP = 1.2f; // only jump when near the ground
@@ -17,9 +17,9 @@ string g_texturePath = "";
 
 void OnInit(Entity self) {
     // The sound the jump plays, by asset path.
-    Print("[OnInit] Sound path      = '" + GetSound(self) + "'");
+    Print("[OnInit] Sound path      = '" + self.GetSound() + "'");
     // Cache the cube's initial texture path for the T-key toggle.
-    g_texturePath = GetAlbedo(self);
+    g_texturePath = self.GetAlbedo();
     Print("[OnInit] Albedo path     = '" + g_texturePath + "'");
 }
 
@@ -40,13 +40,13 @@ void Tick(Entity self, float dt) {
     }
 
     // T key: toggle the cube's checker texture on/off.
-    // SetAlbedo(self, "") removes the material's albedo; the original path points it back at the texture.
+    // self.SetAlbedo("") removes the material's albedo; the original path points it back at the texture.
     if (input.WasKeyPressed(Key_T)) {
-        if (GetAlbedo(self) != "") {
-            SetAlbedo(self, "");
+        if (self.GetAlbedo() != "") {
+            self.SetAlbedo("");
             Print("[T] Texture removed");
         } else {
-            SetAlbedo(self, g_texturePath);
+            self.SetAlbedo(g_texturePath);
             Print("[T] Texture restored: " + g_texturePath);
         }
     }

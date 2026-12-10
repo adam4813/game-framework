@@ -294,11 +294,11 @@ TEST(UiTextureScript, ScriptsPointAnElementsTexturesAtPathsAndReadThemBack) {
 	const std::string source = R"(
 		void Tick(Entity self, float dt) {
 			TextureProbe@ p = self.GetTextureProbe();
-			SetImageTexture(self, "ui/atlas.png");
-			SetButtonIcon(self, "ui/icons.png");
-			SetButtonIcon(self, "");
-			p.image = GetImageTexture(self);
-			p.icon = GetButtonIcon(self);
+			self.SetImageTexture("ui/atlas.png");
+			self.SetButtonIcon("ui/icons.png");
+			self.SetButtonIcon("");
+			p.image = self.GetImageTexture();
+			p.icon = self.GetButtonIcon();
 		}
 	)";
 	world.entity().child_of(element).set<engine::scripting::ScriptComponent>({.inline_source = source});

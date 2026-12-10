@@ -18,7 +18,7 @@ Imported by `EngineContext` before the render module, whose `RenderSkinnedMeshes
 - `UseAnimationSet` — Asset Role (ADR 0012): `e.add<UseAnimationSet>(assets::LoadAnimationSet(world, path))` points
   the entity at the animation-set Asset of a model file, which holds every clip's name and duration
   (`assets::AnimationClips`, read with cgltf, so a headless world knows them). Shared by path and freed with its last
-  user. Scripts: `GetAnimationSet(e)` / `SetAnimationSet(e, path)`.
+  user. Scripts: `e.GetAnimationSet()` / `e.SetAnimationSet(path)`.
 - `AnimationPlayer { clip, clip_index, clip_duration, time, speed, loop, playing }` — per-entity playback state.
   `clip` is a name (empty means the first clip). `clip_index == -1` means no kind has bound the player yet.
   `time` and `clip_duration` are seconds.

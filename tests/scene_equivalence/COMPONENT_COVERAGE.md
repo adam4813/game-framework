@@ -116,7 +116,7 @@ Legend:
 | `SoundEffect` | playing(bool), min_gap, pitch_spread        | ✅     |                                                                              |
 | `Music`       | loop(bool), volume, playing(bool)           | ✅     |                                                                              |
 | `UseSound`    | path (target AssetPath)                     | ✅     | pair to a sound Asset, serialized as its AssetPath; script uses `SetSound`   |
-| `UseMusic`    | path (target AssetPath)                     | ✅     | pair to a music Asset, serialized as its AssetPath; script uses `SetMusic`   |
+| `UseMusic`    | path (target AssetPath)                     | ✅     | pair to a music Asset, serialized as its AssetPath; script uses `SetMusicTrack` |
 
 ---
 

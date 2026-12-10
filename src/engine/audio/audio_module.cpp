@@ -36,20 +36,9 @@ AudioModule::AudioModule(const flecs::world& world) {
 	scripting::RegisterComponentForScripts(world, world.component<SoundEffect>());
 	scripting::RegisterComponentForScripts(world, world.component<Music>());
 	scripting::RegisterComponentMethodForScripts<&SoundEffect::Fire>(world, "Fire");
-	scripting::RegisterAssetRoleForScripts<UseSound>(
-		world,
-		"Sound",
-		[](const flecs::entity e, const std::string& path) {
-			assets::Use<UseSound>(e, assets::LoadSound(e.world(), path));
-		}
-	);
-	scripting::RegisterAssetRoleForScripts<UseMusic>(
-		world,
-		"Music",
-		[](const flecs::entity e, const std::string& path) {
-			assets::Use<UseMusic>(e, assets::LoadMusic(e.world(), path));
-		}
-	);
+	scripting::RegisterAssetRoleForScripts<UseSound>(world, "Sound");
+	// "MusicTrack", since GetMusic() and SetMusic() are the Music component's accessors.
+	scripting::RegisterAssetRoleForScripts<UseMusic>(world, "MusicTrack");
 
 	// === Level loader ===
 	level::RegisterComponentLoader(world, "sound_effect", [](const flecs::entity e, const nlohmann::json& j) {
@@ -57,8 +46,7 @@ AudioModule::AudioModule(const flecs::world& world) {
 			.min_gap = j.value("min_gap", 0.0F),
 			.pitch_spread = j.value("pitch_spread", 0.0F),
 		});
-		const std::string path = assets::ResolveAsset(e.world(), j.value("path", std::string{}));
-		assets::Use<UseSound>(e, assets::LoadSound(e.world(), path));
+		assets::UsePath<UseSound>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
 		if (const std::string name = j.value("name", std::string{e.name().c_str()}); !name.empty()) {
 			e.world().get_mut<AudioPlayState>().named_sounds[name] = e.id();
 		}
@@ -68,8 +56,7 @@ AudioModule::AudioModule(const flecs::world& world) {
 			.loop = j.value("loop", false),
 			.volume = j.value("volume", 1.0F),
 		});
-		const std::string path = assets::ResolveAsset(e.world(), j.value("path", std::string{}));
-		assets::Use<UseMusic>(e, assets::LoadMusic(e.world(), path));
+		assets::UsePath<UseMusic>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
 	});
 
 	// === Handle observers ===

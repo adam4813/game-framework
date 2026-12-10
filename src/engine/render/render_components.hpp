@@ -6,6 +6,7 @@
 #include <flecs.h>
 #include <glm/glm.hpp>
 
+#include "engine/assets/assets.hpp"
 #include "engine/core/core.hpp"
 
 // Rendering primitives. An entity becomes drawable by combining a spatial::WorldTransform (which
@@ -41,14 +42,18 @@ struct CapsulePrimitive {
 // Level JSON: "mesh": {"path": "models/x.glb"}.
 // A runtime mesh Asset (assets::CreateMesh: vertices built in code, such as a tilemap's baked grid) is drawn the same
 // way, `entity.add<UseMesh>(mesh)`, and never skinned.
-struct UseMesh {};
+struct UseMesh {
+	static constexpr auto kLoad = &assets::LoadMesh;
+};
 
 // Asset Role (ADR 0012, 0013): `material.add<UseShader>(assets::LoadSurfaceShader(world, path))` gives a material its
 // Surface Shader, a shader Asset whose AssetPath is the surface shader file. Sits on a material entity (or an entity
 // with an inline Material) like the texture roles: exclusive, inherited by prefab instances, and reached through
 // RenderWith. Level JSON: "shader": {"path": "shaders/x.wgsl"}. Data only for now: the RaylibRenderer draws every
 // material with its built-in shaders, picked by the Material fields, and ignores the surface shader.
-struct UseShader {};
+struct UseShader {
+	static constexpr auto kLoad = &assets::LoadSurfaceShader;
+};
 
 // Surface appearance shared by every primitive.
 struct Material {
@@ -70,13 +75,26 @@ struct Material {
 // destroyed with its last user. Prefab instances inherit them, and a renderable reaches its material entity's through
 // RenderWith.
 //
-//   material.add<render::Albedo>(assets::LoadTexture(world, path));   // or assets::UseTexture<render::Albedo>(e, path)
+//   material.add<render::Albedo>(assets::LoadTexture(world, path));   // or assets::UsePath<render::Albedo>(e, path)
 //
 // Only Albedo is drawn today; the other three are carried for the material data to come.
-struct Albedo {};      // base color texture. Level JSON: "albedo": {"path": "textures/x.png"}
-struct NormalMap {};   // tangent-space normal texture
-struct OrmMap {};      // occlusion (R), roughness (G) and metalness (B) texture
-struct EmissiveMap {}; // emitted color texture
+
+// Base color texture. Level JSON: "albedo": {"path": "textures/x.png"}
+struct Albedo {
+	static constexpr auto kLoad = &assets::LoadTexture;
+};
+// Tangent-space normal texture.
+struct NormalMap {
+	static constexpr auto kLoad = &assets::LoadTexture;
+};
+// Occlusion (R), roughness (G) and metalness (B) texture.
+struct OrmMap {
+	static constexpr auto kLoad = &assets::LoadTexture;
+};
+// Emitted color texture.
+struct EmissiveMap {
+	static constexpr auto kLoad = &assets::LoadTexture;
+};
 
 // Ambient light singleton: a uniform base illumination applied to every lit surface so shadowed
 // faces never go fully black. Set one on the world.

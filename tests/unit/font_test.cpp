@@ -222,10 +222,10 @@ TEST(FontScript, ScriptsMeasureTextAndSetAnEntitysFont) {
 	const std::string source = R"(
 		void Tick(Entity self, float dt) {
 			FontProbe@ p = self.GetFontProbe();
-			SetFont(self, ")"
+			self.SetFont(")"
 							   + std::filesystem::path(path).generic_string()
 							   + R"(");
-			p.font = GetFont(self);
+			p.font = self.GetFont();
 			p.width = MeasureText(self, "Hello", 20.0f);
 		}
 	)";

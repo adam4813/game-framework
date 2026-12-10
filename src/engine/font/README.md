@@ -32,7 +32,7 @@ engine::font::SetDefaultFont(world, {}); // back to the engine's own font
 ```
 
 Level JSON: `"font": {"path": "fonts/x.ttf"}` on an entity points its text at that font. Scripts:
-`MeasureText(e, text, size)`, `GetFont(e)`, `SetFont(e, path)`.
+`MeasureText(e, text, size)`, `e.GetFont()`, `e.SetFont(path)`.
 
 - **Measuring.** A glyph advances by its font's advance width at `size` pixels (the height from ascent to descent),
   rounded down to whole pixels at `kRasterSize` as the drawing side rasterizes it, plus `kGlyphSpacing` x `size`

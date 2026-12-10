@@ -161,7 +161,7 @@ its tiling behavior; an overload takes an explicit `src`.
 JSON: `"image": {"texture": "ui/icons.png", "fit": "fit", "source": [32, 0, 32, 32], "tint": [255, 255, 255, 255]}`
 (`fit` is `stretch`, `fit`, `fill` or `tile`; `texture` resolves like Panel and Button textures). Scripts read and write
 `Image` fields; `fit` is an int named by `FitMode_Stretch`, `FitMode_Fit`, `FitMode_Fill` and `FitMode_Tile`. Scripts
-reach the texture with `GetImageTexture(e)` / `SetImageTexture(e, path)`.
+reach the texture with `e.GetImageTexture()` / `e.SetImageTexture(path)`.
 
 ### Textures
 
@@ -175,7 +175,7 @@ A UI texture is an image Asset (`engine/assets`), named by an Asset Role pair on
 | `ButtonIcon`    | `Button`, as its icon                               | `"button": {"icon": {"texture": ...}}` | `GetButtonIcon` / `SetButtonIcon` |
 
 ```cpp
-assets::UseTexture<ui::ImageTexture>(icon, assets::ResolveAsset(world, "ui/icons.png")); // "" removes it
+assets::UsePath<ui::ImageTexture>(icon, assets::ResolveAsset(world, "ui/icons.png")); // "" removes it
 panel.add<ui::PanelTexture>(assets::CreateImage(world, w, h, rgba)); // a runtime image: its maker destroys it
 ```
 

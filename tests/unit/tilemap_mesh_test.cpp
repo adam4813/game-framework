@@ -80,7 +80,7 @@ TEST(TilemapMesh, BakingAgainReplacesTheMesh) {
 	EXPECT_EQ(w.World().count<MeshData>(), 1);
 }
 
-TEST(TilemapMesh, StreamingWritesTheMeshAssetAndBumpsItsVersion) {
+TEST(TilemapMesh, AStreamingStepWritesTheMeshAssetOnce) {
 	const TilemapWorld w;
 	const flecs::entity map = w.Map();
 	const flecs::entity mesh = map.target<UseMesh>();
@@ -88,7 +88,7 @@ TEST(TilemapMesh, StreamingWritesTheMeshAssetAndBumpsItsVersion) {
 	// No follow target: the buffer centers on the middle of the map, away from the origin it was baked at.
 	test_support::RunSystem(w.World(), "TilemapStreamingUpdate");
 
-	EXPECT_GT(mesh.get<MeshData>().version, 0U);
+	EXPECT_EQ(mesh.get<MeshData>().version, 1U);
 }
 
 } // namespace

@@ -9,6 +9,7 @@
 #include "gltf_clips.hpp"
 #include "gltf_geometry.hpp"
 #include "image_file.hpp"
+#include "runtime_asset_scripts.hpp"
 
 namespace engine::assets {
 
@@ -91,6 +92,7 @@ AssetModule::AssetModule(const flecs::world& world) {
 	world.component<AssetPath>().member<std::string>("path");
 	world.component<AssetUsers>().member<int>("count");
 	world.component<AssetUnused>();
+	world.component<OwnedBy>().add(flecs::OnDeleteTarget, flecs::Delete);
 	world.component<TextureFilter>()
 		.constant("Nearest", TextureFilter::Nearest)
 		.constant("Linear", TextureFilter::Linear)
@@ -144,6 +146,9 @@ AssetModule::AssetModule(const flecs::world& world) {
 		}
 		asset.destruct();
 	});
+
+	RegisterRuntimeAssetScripts(world);
+
 	ecs::Log(world).info("[AssetModule] Registered asset registry");
 }
 
@@ -247,6 +252,13 @@ void UpdateMeshUVs(const flecs::entity mesh, std::vector<glm::vec2> uvs) {
 
 void UpdateMeshColors(const flecs::entity mesh, std::vector<glm::vec4> colors) {
 	auto& data = mesh.get_mut<MeshData>();
+	data.colors = std::move(colors);
+	++data.version;
+}
+
+void UpdateMesh(const flecs::entity mesh, std::vector<glm::vec2> uvs, std::vector<glm::vec4> colors) {
+	auto& data = mesh.get_mut<MeshData>();
+	data.uvs = std::move(uvs);
 	data.colors = std::move(colors);
 	++data.version;
 }

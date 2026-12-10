@@ -100,11 +100,11 @@ the next Frame. Positions and indices are fixed: a new shape is a new mesh (dest
 bounds headless (`assets::MeshBounds`). Farm's builders that re-upload a mesh each rebuild now destroy the previous
 Asset and create a new one.
 
-### `GetAlbedoMap()` / `MutAlbedoMap()` in scripts → `GetAlbedo(e)` / `SetAlbedo(e, path)` (#235)
+### `GetAlbedoMap()` / `MutAlbedoMap()` in scripts → `e.GetAlbedo()` / `e.SetAlbedo(path)` (#235)
 
 Old: `self.GetAlbedoMap().path`, `self.MutAlbedoMap().path = p`
-New: `GetAlbedo(self)` returns the albedo's asset path (`""` for none); `SetAlbedo(self, p)` points it at `p`, and
-`SetAlbedo(self, "")` removes it. Both act on the entity's material source, as the old accessors did through
+New: `self.GetAlbedo()` returns the albedo's asset path (`""` for none); `self.SetAlbedo(p)` points it at `p`, and
+`self.SetAlbedo("")` removes it. Both act on the entity's material source, as the old accessors did through
 `RenderWith`.
 Used by: Sandbox (`cube_jump.as`, migrated in #235).
 
@@ -119,10 +119,10 @@ Used by: no game.
 The mesh Asset holds the model's local bounds (`assets::MeshBounds`), the animation-set Asset its clips' names and
 durations (`assets::AnimationClips`), both read on the CPU, so a headless world has them.
 
-### `AddMeshPrimitive()` / `AddSkeletalAnimationSet()` in scripts → `SetMesh(e, path)` / `SetAnimationSet(e, path)` (#215)
+### `AddMeshPrimitive()` / `AddSkeletalAnimationSet()` in scripts → `e.SetMesh(path)` / `e.SetAnimationSet(path)` (#215)
 
 Old: `e.AddMeshPrimitive().path = p`, `e.AddSkeletalAnimationSet().path = p`
-New: `SetMesh(e, p)`, `SetAnimationSet(e, p)`; `""` removes the pair, and `GetMesh(e)` / `GetAnimationSet(e)` return the
+New: `e.SetMesh(p)`, `e.SetAnimationSet(p)`; `""` removes the pair, and `e.GetMesh()` / `e.GetAnimationSet()` return the
 path.
 Used by: the scene equivalence test only.
 
@@ -153,13 +153,30 @@ Used by: Crabnado (`sfx.cpp`, out of the build).
 A path that fails to load is tried once per Asset, not once per world: when the Asset's last pair goes, the next load of
 the path tries the file again.
 
-### `SoundEffect.path` / `Music.path` in scripts → `GetSound(e)` / `SetSound(e, path)`, `GetMusic(e)` / `SetMusic(e, path)` (#217)
+### `SoundEffect.path` / `Music.path` in scripts → `e.GetSound()` / `e.SetSound(path)`, `e.GetMusicTrack()` / `e.SetMusicTrack(path)` (#217)
 
 Old: `self.GetSoundEffect().path`, `e.AddMusic().path = p`
-New: `GetSound(self)` returns the sound's asset path (`""` for none); `SetSound(e, p)` points it at `p`, and
-`SetSound(e, "")` removes it. `GetMusic` / `SetMusic` do the same for a track. `Fire()` and the play options stay on
+New: `self.GetSound()` returns the sound's asset path (`""` for none); `e.SetSound(p)` points it at `p`, and
+`e.SetSound("")` removes it. `GetMusicTrack` / `SetMusicTrack` do the same for a track. `Fire()` and the play options stay on
 `SoundEffect`; `loop` and `volume` on `Music`.
 Used by: Sandbox (`cube_jump.as`, migrated in #217).
+
+### `GetAlbedo(e)` / `SetAlbedo(e, path)` and the other asset globals in scripts → methods on `Entity` (#236)
+
+Old: `GetAlbedo(e)`, `SetAlbedo(e, path)`, and the same pair for `Mesh`, `AnimationSet`, `SurfaceShader`, `Sound`,
+`Music`, `Font`, `PanelTexture`, `ImageTexture`, `ButtonTexture`, `ButtonIcon`
+New: `e.GetAlbedo()`, `e.SetAlbedo(path)`, and so on. `Music` is `e.GetMusicTrack()` / `e.SetMusicTrack(path)`, since
+`e.GetMusic()` is the `Music` component's getter.
+Used by: Sandbox (`cube_jump.as`, migrated in #236). Only a script written between #235 and #236 has the old form.
+
+`SetSurfaceShader` now acts on the entity's material, as `SetAlbedo` does, not on the entity it is given.
+
+### `assets::UseTexture<Role>(e, path)` → `assets::UsePath<Role>(e, path)` (#236)
+
+Old: `assets::UseTexture<render::Albedo>(e, path)`; `assets::Use<render::UseMesh>(e, assets::LoadMesh(world, path))`
+New: `assets::UsePath<render::Albedo>(e, path)`; `assets::UsePath<render::UseMesh>(e, path)`. It works for every engine
+role, since each names its own loader.
+Used by: no game.
 
 ### `Platform::MeasureText` → `font::MeasureText` (#218)
 
@@ -236,10 +253,10 @@ New: `list.PushTexturedRect(texture.id(), rect, src, tint)`, with `texture` an i
 `texture.get<assets::ImageData>()`'s `width` and `height`, not `Platform::TextureSize`
 Used by: no game.
 
-### `Image.texture` in scripts → `GetImageTexture(e)` / `SetImageTexture(e, path)` (#219)
+### `Image.texture` in scripts → `e.GetImageTexture()` / `e.SetImageTexture(path)` (#219)
 
 Old: `self.GetImage().texture`, an `int` handle
-New: `GetImageTexture(e)` returns the texture's asset path (`""` for none); `SetImageTexture(e, path)` points the Image
+New: `e.GetImageTexture()` returns the texture's asset path (`""` for none); `e.SetImageTexture(path)` points the Image
 at the texture for `path`, or removes it for `""`. A Panel's and a Button's textures and a Button's icon have the same
 pair: `GetPanelTexture` / `SetPanelTexture`, `GetButtonTexture` / `SetButtonTexture`, `GetButtonIcon` / `SetButtonIcon`.
 Used by: no game script.
@@ -535,7 +552,7 @@ Used by: Sandbox (`TranslucentScene`'s wall, migrated in #232).
 ### `AlbedoMap` → the `(render::Albedo, texture)` pair (#235)
 
 Old: `e.set<render::AlbedoMap>({.path = path})`, `e.has<render::AlbedoMap>()`, `e.get<render::AlbedoMap>().handle`
-New: `e.add<render::Albedo>(assets::LoadTexture(world, path))` (or `assets::UseTexture<render::Albedo>(e, path)`, which
+New: `e.add<render::Albedo>(assets::LoadTexture(world, path))` (or `assets::UsePath<render::Albedo>(e, path)`, which
 also removes it for an empty path), `e.has<render::Albedo>(flecs::Wildcard)`, `e.target<render::Albedo>()`
 Used by: Sandbox (`TranslucentScene`, `CubeScene`, migrated in #235).
 
@@ -607,7 +624,7 @@ Old: `ui::Panel{.texture = handle}`, `ui::Image{.texture = handle}`, `ui::Button
 `button.icon.texture = handle`, with `handle` from `Platform::LoadTexture` or `UploadTexture`
 New: `e.add<ui::PanelTexture>(texture)`, `e.add<ui::ImageTexture>(texture)`, `e.add<ui::ButtonTexture>(texture)`,
 `e.add<ui::ButtonIcon>(texture)`, with `texture` an image Asset (`assets::LoadTexture(world, path)` or
-`assets::CreateImage`); or `assets::UseTexture<ui::PanelTexture>(e, path)`, which removes it for an empty path
+`assets::CreateImage`); or `assets::UsePath<ui::PanelTexture>(e, path)`, which removes it for an empty path
 Used by: Crabnado (`arena_scene.cpp`, `story_comic.cpp`, `upgrades.cpp`'s `icon_texture`), Football
 (`football_scene.cpp`, `title_scene.cpp`), Farm (`farm_world_scene.cpp`'s HUD and map textures), Sandbox
 (`NoiseScene`, and the engine's dialog portrait, migrated in #219).
