@@ -240,10 +240,12 @@ void RegisterUpgrades(const flecs::world& world, const std::string_view path) {
 	world.set<MoltOffer>({});
 	world.component<UpgradeRegistry>();
 	UpgradeRegistry registry = LoadUpgrades(path);
-	// Loaded once for the life of the app, like the sound effects.
+	// Loaded once for the life of the app, like the sound effects: a holder entity's pair keeps each icon while no molt
+	// card shows it.
 	for (Upgrade& upgrade : registry.upgrades) {
 		if (!upgrade.icon.empty()) {
 			upgrade.icon_texture = assets::LoadTexture(world, assets::ResolveAsset(world, upgrade.icon));
+			std::ignore = world.entity().add<ui::PanelTexture>(upgrade.icon_texture);
 		}
 	}
 	world.set<UpgradeRegistry>(std::move(registry));

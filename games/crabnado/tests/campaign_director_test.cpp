@@ -22,10 +22,10 @@ namespace {
 
 constexpr float kFrame = 1.0F / 60.0F;
 
-// The game on a headless platform with the arena pointed at the gate fixture (one Stage per gate type and a boss).
+// The game in a headless world with the arena pointed at the gate fixture (one Stage per gate type and a boss).
 struct DirectorWorld {
 	std::unique_ptr<EngineContext> ctx =
-		std::make_unique<EngineContext>(std::make_unique<platform::HeadlessPlatform>(CRABNADO_TEST_ASSET_DIR));
+		std::make_unique<EngineContext>(std::make_unique<window::Window>(CRABNADO_TEST_ASSET_DIR));
 
 	explicit DirectorWorld(const std::string& fixture = "campaign_gates.json") {
 		World().import<CrabnadoModule>();

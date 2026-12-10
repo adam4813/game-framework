@@ -52,9 +52,9 @@ struct Upgrade {
 	// The first molt offers one eligible flagged upgrade in its first slot.
 	bool first_molt{false};
 	// The card icon: a 96x96 image, as an asset path ("textures/crabnado/upgrades/scuttle.png"), and its
-	// texture handle (-1 when it has none or it failed to load).
+	// texture Asset (invalid when it has none).
 	std::string icon;
-	int icon_texture{-1};
+	flecs::entity icon_texture;
 };
 
 // Singleton: every upgrade, in id order.

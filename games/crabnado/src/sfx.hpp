@@ -1,24 +1,20 @@
 #pragma once
 
 #include <array>
-#include <cstdint>
 #include <optional>
 #include <string_view>
 
 #include <flecs.h>
 
-// Crabnado's sound effects: a bank of platform sound handles, loaded once and played by name.
+// Crabnado's sound effects: a bank of sound handles, loaded once and played by name.
 namespace crabnado {
 
 enum class Sfx { ClawClick, ClawSnap, BubblePop, Crest, Molt, BossSlam, RogueWarning, EnemyDefeat, RockCrush, PlayerDeath, Victory, StageSting, ChallengeCleared, StormWarning, Split, Count };
 
-// Singleton: the platform handle of each Sfx (-1 when it failed to load or there is no audio device).
+// Singleton: the playback handle of each Sfx (-1 when it failed to load or there is no audio device).
 struct SfxBank {
-	std::array<int, static_cast<size_t>(Sfx::Count)> handles{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
-	// When each sound last played, in seconds of world time, for the crowded ones' minimum gap.
-	std::array<double, static_cast<size_t>(Sfx::Count)> last_played{};
-	// xorshift state for the pitch variation (not the run's RngState, so replays stay deterministic).
-	uint32_t pitch_rng{2463534242U};
+	std::array<int, static_cast<size_t>(Sfx::Count)>
+		handles{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 };
 
 // Loads every sound into the SfxBank singleton and makes ClawClick the default UI button click. The sounds stay

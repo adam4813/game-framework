@@ -150,6 +150,10 @@ std::string FormatStat(const float value) {
 	return text == "-0" ? "0" : text;
 }
 
+flecs::entity LoadIcon(const flecs::world& world, const std::string_view path) {
+	return assets::LoadTexture(world, assets::ResolveAsset(world, path));
+}
+
 } // namespace
 
 void ArenaScene::RegisterLoaders(const flecs::world& world) {
@@ -158,7 +162,7 @@ void ArenaScene::RegisterLoaders(const flecs::world& world) {
 
 void ArenaScene::Load(flecs::world& world) {
 	StartRun(world);
-	const std::string assetDirectory = world.get<platform::PlatformRef>().ptr->AssetDirectory();
+	const std::string assetDirectory = world.get<window::AssetRoot>().path;
 	LoadEnemyTypes(world, assetDirectory + std::string{constants::kEnemiesPath});
 	LoadCampaignData(world, assetDirectory);
 	StartWind(world);
@@ -166,10 +170,11 @@ void ArenaScene::Load(flecs::world& world) {
 	sceneRoot_ = world.entity("Arena");
 	crestCued_ = false;
 	rogueCued_ = false;
-	music_ = world.entity("Music")
-				 .child_of(sceneRoot_)
-				 .set<audio::Music>({.path = assets::ResolveAsset(world, "audio/crabnado/music.ogg"), .loop = true})
-				 .set<MusicLevel>({constants::kMusicVolume});
+	music_ =
+		world.entity("Music")
+			.child_of(sceneRoot_)
+			.set<audio::Music>({.loop = true, .volume = constants::kMusicVolume})
+			.add<audio::UseMusic>(assets::LoadMusic(world, assets::ResolveAsset(world, "audio/crabnado/music.ogg")));
 	horde_ = world.entity().child_of(sceneRoot_);
 	ResetCampaignScripts(world, sceneRoot_);
 	ResetCaptain(world);
@@ -216,9 +221,9 @@ void ArenaScene::BuildStage(const flecs::world& world) {
 }
 
 void ArenaScene::BuildUI(const flecs::world& world) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
-	const auto h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
+	const auto h = static_cast<float>(canvas.height);
 
 	uiRoot_ = world.entity("ArenaUI");
 	uiRoot_.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = w, .h = h}});
@@ -356,13 +361,13 @@ void ArenaScene::BuildLoadout(const flecs::world& world, const float height) {
 						.child_of(uiRoot_);
 		// Each piece is the child of the one under it, so they draw in this order (siblings draw in storage order).
 		const float inset = (kSlotSize - kWeaponIconSize) / 2.0F;
-		const flecs::entity icon =
-			ui::CreatePanel(
-				world,
-				{.x = x + inset, .y = slotY + inset, .w = kWeaponIconSize, .h = kWeaponIconSize},
-				{.color = core::colors::White, .border_thickness = 0.0F, .texture = AcquireTexture(world, kIcons[static_cast<size_t>(i)])}
-			)
-				.child_of(slot.slot);
+		const flecs::entity icon = ui::CreatePanel(
+									   world,
+									   {.x = x + inset, .y = slotY + inset, .w = kWeaponIconSize, .h = kWeaponIconSize},
+									   {.color = core::colors::White, .border_thickness = 0.0F}
+		)
+									   .add<ui::PanelTexture>(LoadIcon(world, kIcons[static_cast<size_t>(i)]))
+									   .child_of(slot.slot);
 		// UpdateWeapons sizes the shade each frame.
 		slot.shade = ui::CreatePanel(world, {}, {.color = kCooldownShade, .border_thickness = 0.0F, .roundness = 0.25F})
 						 .child_of(icon);
@@ -462,9 +467,13 @@ void ArenaScene::BuildStatsPanel(const flecs::world& world, const float width, c
 		const float rowY = y + kStatsPadding + static_cast<float>(index) * kStatsRowHeight;
 		std::ignore = ui::CreatePanel(
 						  world,
-						  {.x = x + 12.0F, .y = rowY + (kStatsRowHeight - kStatsIconSize) / 2.0F, .w = kStatsIconSize, .h = kStatsIconSize},
-						  {.color = core::colors::White, .border_thickness = 0.0F, .texture = AcquireTexture(world, icon)}
+						  {.x = x + 12.0F,
+						   .y = rowY + (kStatsRowHeight - kStatsIconSize) / 2.0F,
+						   .w = kStatsIconSize,
+						   .h = kStatsIconSize},
+						  {.color = core::colors::White, .border_thickness = 0.0F}
 		)
+						  .add<ui::PanelTexture>(LoadIcon(world, icon))
 						  .child_of(panel);
 		return ui::CreateLabel(world, {.x = x + 44.0F, .y = rowY, .w = kStatsPanelWidth - 56.0F, .h = kStatsRowHeight}, "", 22.0F)
 			.set<ui::Label>({.font_size = 22.0F, .color = kChipBorderColor, .align = ui::TextAlign::Left})
@@ -473,13 +482,6 @@ void ArenaScene::BuildStatsPanel(const flecs::world& world, const float width, c
 	};
 	timeLabel_ = row(0, kTimeIconPath, "TimeLabel");
 	killsLabel_ = row(1, kKillsIconPath, "KillsLabel");
-}
-
-int ArenaScene::AcquireTexture(const flecs::world& world, const std::string_view path) {
-	std::string resolved = assets::ResolveAsset(world, path);
-	const int handle = assets::LoadTexture(world, resolved);
-	textures_.push_back(std::move(resolved));
-	return handle;
 }
 
 void ArenaScene::BuildMoltModal(const flecs::world& world, const float width, const float height) {
@@ -492,7 +494,7 @@ void ArenaScene::BuildMoltModal(const flecs::world& world, const float width, co
 	std::ignore = ui::CreateLabel(world, {.x = x, .y = y + 14.0F, .w = kMoltModalWidth, .h = 40.0F}, "Molt! Choose an upgrade", 34.0F)
 					  .child_of(moltModal_);
 
-	const int arrowTexture = AcquireTexture(world, kArrowIconPath);
+	const flecs::entity arrowTexture = LoadIcon(world, kArrowIconPath);
 	const float rowWidth = kMoltChoices * kCardWidth + (kMoltChoices - 1) * kCardGap;
 	const float top = y + kCardsTop;
 	for (int i = 0; i < kMoltChoices; ++i) {
@@ -528,7 +530,8 @@ void ArenaScene::BuildMoltModal(const flecs::world& world, const float width, co
 					.child_of(card.card);
 			};
 			line.before = statLabel(kStatFontSize);
-			line.arrow = ui::CreatePanel(world, {}, {.color = core::colors::White, .border_thickness = 0.0F, .texture = arrowTexture})
+			line.arrow = ui::CreatePanel(world, {}, {.color = core::colors::White, .border_thickness = 0.0F})
+							 .add<ui::PanelTexture>(arrowTexture)
 							 .set<ui::UIElement>({})
 							 .child_of(card.card);
 			line.after = statLabel(kStatFontSize);
@@ -657,15 +660,17 @@ void ArenaScene::UpdateResults(const flecs::world& world) const {
 	settings.open = settings.open && run.menu_paused;
 	pauseModal_.get_mut<ui::Modal>().open = run.menu_paused && !settings.open;
 	const bool lost = run.phase == RunPhase::Lost;
-	if (music_.has<MusicLevel>()) {
-		music_.get_mut<MusicLevel>().volume =
+	if (music_.has<audio::Music>()) {
+		music_.get_mut<audio::Music>().volume =
 			lost ? 0.0F : (ended ? constants::kEndedMusicVolume : constants::kMusicVolume);
 	}
 	if (lost && !sceneRoot_.lookup("GameOverMusic")) {
 		std::ignore = world.entity("GameOverMusic")
 						  .child_of(sceneRoot_)
-						  .set<audio::Music>({.path = assets::ResolveAsset(world, "audio/crabnado/gameover.ogg"), .loop = true})
-						  .set<MusicLevel>({constants::kGameOverMusicVolume});
+						  .set<audio::Music>({.loop = true, .volume = constants::kGameOverMusicVolume})
+						  .add<audio::UseMusic>(
+							  assets::LoadMusic(world, assets::ResolveAsset(world, "audio/crabnado/gameover.ogg"))
+						  );
 	}
 	if (!ended) {
 		return;
@@ -697,17 +702,17 @@ void ArenaScene::UpdateResults(const flecs::world& world) const {
 void ArenaScene::Tick(const flecs::world& world, const float deltaTime) {
 	// Ticks while the scene is paused, like the countdown, so the page runs between Acts.
 	UpdateComic(world, deltaTime);
-	auto* platform = world.get<platform::PlatformRef>().ptr;
+	const int fps = world.get<window::FrameClock>().fps;
 	const int enemyCount = world.count<Enemy>();
-	world.set<HordeReadout>({.enemy_count = enemyCount, .fps = platform->Fps()});
+	world.set<HordeReadout>({.enemy_count = enemyCount, .fps = fps});
 
 	UpdateHud(world);
 
 	bool spawn = false;
 	bool clear = false;
-	auto& debugUi = platform->GetDebugUi();
+	auto& debugUi = debug::GetDebugUi(world);
 	if (debugUi.BeginPanel("Horde")) {
-		debugUi.Text(std::format("FPS {}   enemies {}", platform->Fps(), enemyCount));
+		debugUi.Text(std::format("FPS {}   enemies {}", fps, enemyCount));
 		spawn = debugUi.Button(std::format("Spawn {}", constants::kHordeDebugBatch));
 		debugUi.SameLine();
 		clear = debugUi.Button("Clear");
@@ -736,9 +741,16 @@ void ArenaScene::UpdateComic(const flecs::world& world, const float deltaTime) {
 			FinishComic(world);
 			return;
 		}
-		const auto* platform = world.get<platform::PlatformRef>().ptr;
+		const auto& canvas = world.get<window::Canvas>();
 		const bool last = run.act + 1 >= static_cast<int>(world.get<Campaign>().acts.size());
-		comic_.Build(world, uiRoot_, static_cast<float>(platform->Width()), static_cast<float>(platform->Height()), page, last ? "Continue" : "Fight!");
+		comic_.Build(
+			world,
+			uiRoot_,
+			static_cast<float>(canvas.width),
+			static_cast<float>(canvas.height),
+			page,
+			last ? "Continue" : "Fight!"
+		);
 		// Tick runs inside a system, so the page's entities exist only after this frame: it starts on the next one.
 		comicOpen_ = true;
 		return;
@@ -746,7 +758,7 @@ void ArenaScene::UpdateComic(const flecs::world& world, const float deltaTime) {
 	comic_.Start();
 	comic_.Tick(world, deltaTime);
 	if (comic_.Finished() || !wanted) {
-		comic_.Release(world);
+		comic_.Release();
 		comicOpen_ = false;
 		if (wanted) {
 			FinishComic(world);
@@ -994,13 +1006,12 @@ void ArenaScene::UpdateMoltCard(
 	button.normal = selected ? kSelectedCardColor : kCardStyle.normal;
 	button.border_color = selected ? kCoralColor : kCardStyle.border_color;
 	button.border_thickness = selected ? kSelectedBorder : kCardStyle.border_thickness;
-	card.icon.get_mut<ui::Panel>().texture = upgrade->icon_texture;
+	assets::Use<ui::PanelTexture>(card.icon, upgrade->icon_texture);
 	card.title.get_mut<ui::Label>().text = upgrade->name;
 	card.description.get_mut<ui::Label>().text = upgrade->description;
 
 	// Each line is centred on the card: "Label before", the arrow, "after", then the change, smaller and coloured
 	// by whether it helps (a falling cooldown helps).
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
 	const core::Rect rect = card.card.get<ui::UIRect>().rect;
 	const std::vector<StatPreview> previews = PreviewUpgrade(world, *upgrade);
 	for (int i = 0; i < kMaxStatLines; ++i) {
@@ -1026,9 +1037,9 @@ void ArenaScene::UpdateMoltCard(
 		delta.text = std::format("{}{}{}", change >= 0.0F ? "+" : "", FormatStat(change), p.unit);
 		delta.color = (change >= 0.0F) != p.lower_is_better ? kGainColor : kLossColor;
 
-		const float beforeWidth = platform->MeasureText(before.text, kStatFontSize);
-		const float afterWidth = platform->MeasureText(after.text, kStatFontSize);
-		const float deltaWidth = platform->MeasureText(delta.text, kDeltaFontSize);
+		const float beforeWidth = font::MeasureText(world, {}, before.text, kStatFontSize);
+		const float afterWidth = font::MeasureText(world, {}, after.text, kStatFontSize);
+		const float deltaWidth = font::MeasureText(world, {}, delta.text, kDeltaFontSize);
 		const float total = beforeWidth + kArrowWidth + afterWidth + deltaWidth + 4.0F * kStatGap;
 		float x = rect.x + (rect.w - total) / 2.0F;
 		const float y = rect.y + kStatsTop + static_cast<float>(i) * kStatLineHeight;
@@ -1061,7 +1072,7 @@ void ArenaScene::ClearHorde(const flecs::world& world) {
 void ArenaScene::Unload(flecs::world& world) {
 	// A lost run paused the scene; the next scene starts unpaused.
 	world.remove<scene::Paused>();
-	comic_.Release(world);
+	comic_.Release();
 	comicOpen_ = false;
 	UnloadCampaignScripts(world);
 	ClearArena(world);
@@ -1071,10 +1082,6 @@ void ArenaScene::Unload(flecs::world& world) {
 			*root = {};
 		}
 	}
-	for (const std::string& path : textures_) {
-		assets::Release(world, assets::AssetType::Texture, path);
-	}
-	textures_.clear();
 	horde_ = {};
 	crabnado_ = {};
 	music_ = {};

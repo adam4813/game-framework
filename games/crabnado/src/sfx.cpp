@@ -17,12 +17,12 @@ constexpr std::array<const char*, static_cast<size_t>(Sfx::Count)> kFiles{
 };
 
 // Defeats come in crowds, so they get a minimum gap between plays (seconds).
-constexpr double MinGap(const Sfx sfx) {
+constexpr float MinGap(const Sfx sfx) {
 	switch (sfx) {
-	case Sfx::ClawSnap: return 0.08;
-	case Sfx::EnemyDefeat: return 0.06;
-	case Sfx::RockCrush: return 0.1;
-	default: return 0.0;
+	case Sfx::ClawSnap: return 0.08F;
+	case Sfx::EnemyDefeat: return 0.06F;
+	case Sfx::RockCrush: return 0.1F;
+	default: return 0.0F;
 	}
 }
 
@@ -37,21 +37,16 @@ constexpr float PitchSpread(const Sfx sfx) {
 	}
 }
 
-// A float in [-1, 1) from a xorshift32 step.
-float NextSigned(uint32_t& state) {
-	state ^= state << 13;
-	state ^= state >> 17;
-	state ^= state << 5;
-	return static_cast<float>(state) / 2147483648.0F - 1.0F;
-}
-
 } // namespace
 
 void LoadSfx(const flecs::world& world) {
 	SfxBank bank;
 	for (size_t i = 0; i < kFiles.size(); ++i) {
-		// Never released: the cache holds each sound for the app's lifetime.
-		bank.handles[i] = assets::LoadSound(world, assets::ResolveAsset(world, std::string{"audio/crabnado/"} + kFiles[i]));
+		// Never destroyed: its pair keeps the sound, and so the handle, for the app's lifetime.
+		const flecs::entity holder = world.entity().add<audio::UseSound>(
+			assets::LoadSound(world, assets::ResolveAsset(world, std::string{"audio/crabnado/"} + kFiles[i]))
+		);
+		bank.handles[i] = audio::SoundHandleOf(holder);
 	}
 	world.component<SfxBank>();
 	world.set<SfxBank>(bank);
@@ -68,16 +63,11 @@ std::optional<Sfx> FindSfx(const std::string_view name) {
 }
 
 void PlaySfx(const flecs::world& world, const Sfx sfx) {
-	auto& bank = world.get_mut<SfxBank>();
-	const auto index = static_cast<size_t>(sfx);
-	const double now = static_cast<double>(world.get_info()->world_time_total);
-	if (bank.handles[index] >= 0 && now - bank.last_played[index] >= MinGap(sfx)) {
-		bank.last_played[index] = now;
-		if (const float spread = PitchSpread(sfx); spread > 0.0F) {
-			world.get<platform::PlatformRef>().ptr->SetSoundPitch(bank.handles[index], 1.0F + spread * NextSigned(bank.pitch_rng));
-		}
-		world.get<platform::PlatformRef>().ptr->PlaySound(bank.handles[index]);
-	}
+	audio::PlaySound(
+		world,
+		world.get<SfxBank>().handles[static_cast<size_t>(sfx)],
+		{.min_gap = MinGap(sfx), .pitch_spread = PitchSpread(sfx)}
+	);
 }
 
 } // namespace crabnado

@@ -25,11 +25,11 @@ namespace {
 
 constexpr float kFrame = 1.0F / 60.0F;
 
-// The game on a headless platform with the arena pointed at the script fixture: an Act script that logs every event it
+// The game in a headless world with the arena pointed at the script fixture: an Act script that logs every event it
 // hears into the banner, and Stages whose scripts end themselves, never end, throw, or don't compile.
 struct ScriptWorld {
 	std::unique_ptr<EngineContext> ctx =
-		std::make_unique<EngineContext>(std::make_unique<platform::HeadlessPlatform>(CRABNADO_TEST_ASSET_DIR));
+		std::make_unique<EngineContext>(std::make_unique<window::Window>(CRABNADO_TEST_ASSET_DIR));
 
 	ScriptWorld() {
 		World().import<CrabnadoModule>();

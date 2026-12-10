@@ -1,4 +1,4 @@
-# Crabnado unit tests. Each links crabnado_lib and runs headless on the engine's HeadlessPlatform, with
+# Crabnado unit tests. Each links crabnado_lib and runs a headless engine world, with
 # the game's own assets as its asset directory. CI's Build Games workflow builds `crabnado_tests` and runs
 # `ctest -L crabnado`, so every test registered here joins both.
 add_custom_target(crabnado_tests)

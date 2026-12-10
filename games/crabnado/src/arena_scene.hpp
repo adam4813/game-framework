@@ -41,9 +41,6 @@ private:
 	void UpdateWeapons(flecs::entity player) const;
 	// The lower-right run-stats panel: the run clock and kills.
 	void BuildStatsPanel(const flecs::world& world, float width, float height);
-	// Loads a texture by asset path for the scene's UI. Unload() releases every texture acquired this way.
-	int AcquireTexture(const flecs::world& world, std::string_view path);
-	std::vector<std::string> textures_;
 	void BuildResultsModal(const flecs::world& world, float width, float height);
 	void BuildPauseModal(const flecs::world& world, float width, float height);
 	void UpdateResults(const flecs::world& world) const;
