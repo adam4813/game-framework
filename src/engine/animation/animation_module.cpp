@@ -31,18 +31,11 @@ AnimationModule::AnimationModule(const flecs::world& world) {
 
 	// === Scripting ===
 	scripting::RegisterComponentForScripts(world, world.component<AnimationPlayer>());
-	scripting::RegisterAssetRoleForScripts<UseAnimationSet>(
-		world,
-		"AnimationSet",
-		[](const flecs::entity e, const std::string& path) {
-			assets::Use<UseAnimationSet>(e, assets::LoadAnimationSet(e.world(), path));
-		}
-	);
+	scripting::RegisterAssetRoleForScripts<UseAnimationSet>(world, "AnimationSet");
 
 	// === Level loaders ===
 	level::RegisterComponentLoader(world, "skeletal_animation_set", [](const flecs::entity e, const nlohmann::json& j) {
-		const std::string path = assets::ResolveAsset(e.world(), j.value("path", std::string{}));
-		assets::Use<UseAnimationSet>(e, assets::LoadAnimationSet(e.world(), path));
+		assets::UsePath<UseAnimationSet>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
 	});
 	level::RegisterComponentLoader(world, "animation", [](const flecs::entity e, const nlohmann::json& j) {
 		AnimationPlayer p{};

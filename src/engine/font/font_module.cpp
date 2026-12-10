@@ -92,13 +92,10 @@ FontModule::FontModule(const flecs::world& world) {
 	DefaultFontHolder(world).add<UseFont>(engine_font);
 
 	level::RegisterComponentLoader(world, "font", [](const flecs::entity e, const nlohmann::json& j) {
-		assets::Use<UseFont>(e, LoadFont(e.world(), assets::ResolveAsset(e.world(), j.value("path", std::string{}))));
+		assets::UsePath<UseFont>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
 	});
 
-	// === Script globals: string GetFont(Entity) and SetFont(Entity, const string &in path) ===
-	scripting::RegisterAssetRoleForScripts<UseFont>(world, "Font", [](const flecs::entity e, const std::string& path) {
-		assets::Use<UseFont>(e, LoadFont(e.world(), path));
-	});
+	scripting::RegisterAssetRoleForScripts<UseFont>(world, "Font");
 
 	// === Script global: float MeasureText(Entity, const string &in text, float size) ===
 	// The width of `text` at `size` pixels in the entity's font (FontOf).
@@ -115,8 +112,7 @@ FontModule::FontModule(const flecs::world& world) {
 				 {.type = scripting::ScriptValueType::MakeFloat(), .by_reference = false, .name = "size"}},
 		},
 		[](scripting::ScriptCallContext& ctx, const flecs::world& w) {
-			const auto* ref = static_cast<scripting::ScriptEntityRef*>(ctx.GetArgObject(0));
-			const flecs::entity e = ref != nullptr ? ref->GetEntity() : flecs::entity{};
+			const flecs::entity e = scripting::ScriptEntityArg(ctx, 0);
 			const flecs::entity font = e.is_valid() ? FontOf(e) : flecs::entity{};
 			ctx.SetReturnFloat(MeasureText(w, font, ctx.GetArgString(1), ctx.GetArgFloat(2)));
 		}

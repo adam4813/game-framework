@@ -2,6 +2,8 @@
 
 #include <string>
 
+#include "engine/assets/assets.hpp"
+
 // Playable audio components. An entity carries the audio it plays as data: a SoundEffect or Music component, and an
 // Asset Role pair naming the sound or music Asset (ADR 0012), so higher layers (UI, scripting, gameplay systems) never
 // juggle raw backend handles. The audio module loads each Asset's file and keeps its playback handle on the Asset.
@@ -9,8 +11,12 @@ namespace engine::audio {
 
 // Asset Roles: `(UseSound, sound)` names the sound Asset a SoundEffect plays, `(UseMusic, music)` the track a Music
 // streams (assets::LoadSound / assets::LoadMusic). Each pair counts as one user of its Asset.
-struct UseSound {};
-struct UseMusic {};
+struct UseSound {
+	static constexpr auto kLoad = &assets::LoadSound;
+};
+struct UseMusic {
+	static constexpr auto kLoad = &assets::LoadMusic;
+};
 
 // On a sound / music Asset: the backend handle the audio module loaded its file as, or -1 when the load failed. Set
 // when a pair first targets the Asset (or at its first play); the file is unloaded when the Asset is destroyed.

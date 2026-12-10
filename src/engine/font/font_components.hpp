@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <string_view>
 #include <vector>
 
 #include <flecs.h>
@@ -35,9 +36,14 @@ inline constexpr auto kMeasuredCodepoints = [] {
 	return codepoints;
 }();
 
+// The font Asset for a path (documented in font_module.hpp), declared here for UseFont to name as its loader.
+[[nodiscard]] flecs::entity LoadFont(const flecs::world& world, std::string_view path);
+
 // Asset Role: the font an entity's text uses. `label.add<font::UseFont>(font::LoadFont(world, path))`. An entity with
 // none uses the world's default font (DefaultFont). Level JSON: "font": {"path": "fonts/x.ttf"}.
-struct UseFont {};
+struct UseFont {
+	static constexpr auto kLoad = &LoadFont;
+};
 
 // A font Asset's metrics on the CPU. `advances[c]` is codepoint c's advance as a fraction of the font size (the
 // pixel height from the top of the tallest glyph to the bottom of the lowest), for every IsMeasured codepoint; 0 for

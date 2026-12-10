@@ -81,12 +81,64 @@ transparently without knowing the relationship structure:
 ```angelscript
 Material@ mat = self.GetMaterial();     // If not found on host, the scripting backend navigates
                                          // through (ScriptTraversal, RenderWith) to find it
-string albedo = GetAlbedo(self);        // a texture pair is no component: GetAlbedo / SetAlbedo resolve
-                                         // the material the same way
+string albedo = self.GetAlbedo();       // an Asset Role of the material: found on the same entity
 ```
 
 The backend registers the traversal relationship at component registration time; scripts never explicitly navigate
 relationships.
+
+### Asset Roles: what an entity draws, plays or writes with
+
+An Asset Role (its mesh, albedo, sound, font) is a relationship pair, not a component, so it has its own methods on
+`Entity`, named after the role:
+
+```angelscript
+string path = self.GetAlbedo();      // the Asset's path; "" for none or a runtime Asset
+self.SetAlbedo("textures/x.png");    // the Asset for a path, as the level loader resolves it
+self.SetAlbedo("");                  // none
+self.SetAlbedo(image);               // a runtime Asset the script made
+```
+
+A material's roles (`Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap`, `SurfaceShader`) act on the entity the renderer draws
+the material from: the entity itself when it has its own `Material`, else its `RenderWith` target, else its parent's.
+**Setting one on a shared material changes every entity that draws with it**; give the entity its own `Material` first to
+change it alone (`self.AddMaterial()`, in `OnInit`, `PreTick` or `Tick`: in `PostTick` and callbacks the new `Material`
+only counts from the next frame).
+The other roles (`Mesh`, `AnimationSet`, `Sound`, `MusicTrack`, `Font`, the UI textures) act on the entity itself.
+
+A setter can add or remove a pair, which moves the entity in storage as `AddT()` does, so fetch component handles after
+it: one from before (`Material@ m = self.GetMaterial(); self.SetAlbedo(p); m.color = ...`) points at the old place.
+
+In C++, `scripting::RegisterAssetRoleForScripts<Role>(world, "Name")` is all a new role needs. It loads paths with the
+role's `kLoad`; a role held on another entity passes the function that finds it
+(`RegisterAssetRoleForScripts<Albedo, MaterialSourceOf>(world, "Albedo")`).
+
+### Runtime Assets: images and meshes a script makes
+
+A script holds a runtime Asset as an `Entity`:
+
+```angelscript
+Entity g_image;
+
+void OnInit(Entity self) {
+    array<Rgba> pixels(8 * 8, Rgba(255, 255, 255, 255));
+    g_image = self.CreateImage(8, 8, pixels); // self owns it
+    self.SetAlbedo(g_image);
+}
+
+void Repaint(array<Rgba>@ pixels) { g_image.UpdateImage(pixels); } // same size
+```
+
+- **The entity it was made on owns it.** Destroying that entity destroys its runtime Assets, so a script needs no
+  cleanup in `OnDestroy`. `asset.DestroyAsset()` destroys one sooner, such as before making its replacement. Removing
+  or replacing only the script leaves them.
+- **Destroying one removes it from every entity using it**, the owner or not.
+- **A wrong size makes or changes nothing** and logs a warning; `CreateImage` and `CreateMesh` then return a null
+  `Entity` (`GetId() == 0`).
+- **In `PostTick` and callbacks**, which run deferred, a new Asset can be given to a role at once, but takes
+  `UpdateImage` and the mesh writes only from the next frame.
+
+See [script-api-reference.md](script-api-reference.md), "Runtime Assets", for every method.
 
 **Relationship access in scripts:** Direct access to arbitrary relationships (e.g., getting the `LookAt` target of a
 camera) is not yet exposed to scripts. Workarounds:
@@ -145,6 +197,8 @@ All helpers live in `scripting_module.hpp` and no-op safely if the backend singl
 | `RegisterComponentForScripts(world, componentEntity)`                  | `GetT`/`AddT`/`SetT` for a component.             |
 | `RegisterSingletonForScripts(world, componentEntity)`                  | A global `T GetT()` copy getter.                  |
 | `RegisterComponentMethodForScripts<&C::M>(world, "M")`                 | A component method via a generated thunk.         |
+| `RegisterEntityMethodForScripts(world, sig, thunk)`                    | A method on `Entity`.                             |
+| `RegisterAssetRoleForScripts<Role>(world, "Name")`                     | `GetName`/`SetName` on `Entity` for an Asset Role. |
 | `RegisterGlobalFunctionForScripts(world, sig, thunk)`                  | A free global function.                           |
 | `RegisterObjectConstructorForScripts(world, type, params, ctor, dtor)` | A non-default ctor on a value type.               |
 | `RegisterGlobalConstantsForScripts(world, {...})`                      | Named global constants (`Key_*`, `Vec3_Up`, …).   |

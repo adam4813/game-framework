@@ -22,13 +22,11 @@ namespace engine::ui {
 
 namespace {
 
-// The UI's texture Asset Roles, each with its Get<name> / Set<name> script globals.
+// The UI's texture Asset Roles, each with its Get<name> / Set<name> script methods.
 template<typename Role>
 void RegisterTextureRole(const flecs::world& world, const std::string& name) {
 	assets::RegisterAssetRole<Role>(world);
-	scripting::RegisterAssetRoleForScripts<Role>(world, name, [](const flecs::entity e, const std::string& path) {
-		assets::UseTexture<Role>(e, path);
-	});
+	scripting::RegisterAssetRoleForScripts<Role>(world, name);
 }
 
 void RegisterTextureRoles(const flecs::world& world) {

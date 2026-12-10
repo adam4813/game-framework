@@ -105,12 +105,12 @@ TEST(TextureAsset, ARoleHoldsOneTextureAndSwappingItReleasesTheOld) {
 TEST(TextureAsset, ATextureReleasedAndTakenUpInOneDeferredBatchSurvives) {
 	const TextureWorld w;
 	const auto old_user = w.World().entity();
-	engine::assets::UseTexture<Albedo>(old_user, w.path);
+	engine::assets::UsePath<Albedo>(old_user, w.path);
 	const auto new_user = w.World().entity();
 
 	w.World().defer_begin();
 	old_user.destruct();
-	engine::assets::UseTexture<Albedo>(new_user, w.path);
+	engine::assets::UsePath<Albedo>(new_user, w.path);
 	w.World().defer_end();
 
 	ASSERT_TRUE(new_user.has<Albedo>(flecs::Wildcard));
@@ -151,15 +151,15 @@ TEST(TextureAsset, APrefabsTextureIsInheritedByItsInstances) {
 	EXPECT_EQ(instance.target<Albedo>(), prefab.target<Albedo>());
 }
 
-TEST(TextureAsset, UseTextureAddsThePairAndAnEmptyPathRemovesIt) {
+TEST(TextureAsset, UsePathAddsThePairAndAnEmptyPathRemovesIt) {
 	const TextureWorld w;
 	const auto e = w.World().entity();
 
-	engine::assets::UseTexture<Albedo>(e, w.path);
+	engine::assets::UsePath<Albedo>(e, w.path);
 	const flecs::entity texture = e.target<Albedo>();
 	EXPECT_EQ(texture.get<AssetPath>().path, w.path);
 
-	engine::assets::UseTexture<Albedo>(e, "");
+	engine::assets::UsePath<Albedo>(e, "");
 	EXPECT_FALSE(e.has<Albedo>(flecs::Wildcard));
 	EXPECT_FALSE(texture.is_alive());
 }
@@ -192,7 +192,7 @@ struct ScriptWorld : test_support::EngineWorld {
 		world.component<AlbedoProbe>().member("path", &AlbedoProbe::path);
 		engine::scripting::RegisterComponentForScripts(world, world.component<AlbedoProbe>());
 		material = world.entity("Material").set<engine::render::Material>({});
-		engine::assets::UseTexture<Albedo>(material, albedo);
+		engine::assets::UsePath<Albedo>(material, albedo);
 		cube = world.entity("Cube").set<AlbedoProbe>({}).add<engine::render::RenderWith>(material);
 		world.entity().child_of(cube).set<engine::scripting::ScriptComponent>({.inline_source = source});
 		Step(3);
@@ -202,7 +202,7 @@ struct ScriptWorld : test_support::EngineWorld {
 TEST(TextureScript, GetAlbedoReadsThePathOfTheMaterialsTexture) {
 	const std::string path = WriteQoi("brick.qoi", 1, 1).generic_string();
 	const ScriptWorld w(path, R"(
-		void Tick(Entity self, float dt) { self.GetAlbedoProbe().path = GetAlbedo(self); }
+		void Tick(Entity self, float dt) { self.GetAlbedoProbe().path = self.GetAlbedo(); }
 	)");
 
 	EXPECT_EQ(w.cube.get<AlbedoProbe>().path, path);
@@ -210,7 +210,7 @@ TEST(TextureScript, GetAlbedoReadsThePathOfTheMaterialsTexture) {
 
 TEST(TextureScript, SetAlbedoPointsTheMaterialNotTheCubeAtThePath) {
 	const std::string path = WriteQoi("brick.qoi", 1, 1).generic_string();
-	const ScriptWorld w("", "void Tick(Entity self, float dt) { SetAlbedo(self, '" + path + "'); }");
+	const ScriptWorld w("", "void Tick(Entity self, float dt) { self.SetAlbedo('" + path + "'); }");
 
 	EXPECT_EQ(w.material.target<Albedo>().get<AssetPath>().path, path);
 	EXPECT_FALSE(w.cube.has<Albedo>(flecs::Wildcard));
@@ -218,10 +218,41 @@ TEST(TextureScript, SetAlbedoPointsTheMaterialNotTheCubeAtThePath) {
 
 TEST(TextureScript, SetAlbedoWithAnEmptyPathRemovesTheMaterialsTexture) {
 	const std::string path = WriteQoi("brick.qoi", 1, 1).generic_string();
-	const ScriptWorld w(path, R"(void Tick(Entity self, float dt) { SetAlbedo(self, ""); })");
+	const ScriptWorld w(path, R"(void Tick(Entity self, float dt) { self.SetAlbedo(""); })");
 
 	EXPECT_FALSE(w.material.has<Albedo>(flecs::Wildcard));
 	EXPECT_EQ(w.World().count<ImageData>(), 0);
+}
+
+// The renderer draws an entity that has its own Material with that Material, so its roles are the ones scripts reach.
+TEST(TextureScript, SetAlbedoPointsTheEntityItselfWhenItHasItsOwnMaterial) {
+	const std::string path = WriteQoi("brick.qoi", 1, 1).generic_string();
+	ScriptWorld w("", "void Tick(Entity self, float dt) { self.SetAlbedo('" + path + "'); }");
+	w.cube.set<engine::render::Material>({});
+	w.material.remove<Albedo>(flecs::Wildcard);
+
+	w.Step();
+
+	EXPECT_EQ(w.cube.target<Albedo>().get<AssetPath>().path, path);
+	EXPECT_FALSE(w.material.has<Albedo>(flecs::Wildcard));
+}
+
+TEST(TextureScript, TheOtherMaterialRolesReachTheMaterialToo) {
+	const ScriptWorld w("", R"(
+		void Tick(Entity self, float dt) {
+			self.SetNormalMap("normal.png");
+			self.SetOrmMap("orm.png");
+			self.SetEmissiveMap("glow.png");
+			self.SetSurfaceShader("water.wgsl");
+			self.GetAlbedoProbe().path = self.GetNormalMap() + " " + self.GetOrmMap() + " " + self.GetEmissiveMap() + " "
+				+ self.GetSurfaceShader();
+		}
+	)");
+
+	EXPECT_EQ(w.cube.get<AlbedoProbe>().path, "normal.png orm.png glow.png water.wgsl");
+	EXPECT_EQ(w.material.target<NormalMap>().get<AssetPath>().path, "normal.png");
+	EXPECT_EQ(w.material.target<engine::render::UseShader>().get<AssetPath>().path, "water.wgsl");
+	EXPECT_FALSE(w.cube.has<NormalMap>(flecs::Wildcard));
 }
 
 } // namespace

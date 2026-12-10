@@ -118,7 +118,7 @@ tiling behavior; an overload takes an explicit `src`.
 JSON: `"image": {"texture": "ui/icons.png", "fit": "fit", "source": [32, 0, 32, 32], "tint": [255, 255, 255, 255]}`
 (`fit` is `stretch`, `fit`, `fill` or `tile`; `texture` resolves like Panel and Button textures). Scripts read and write
 `Image` fields; `fit` is an int named by `FitMode_Stretch`, `FitMode_Fit`, `FitMode_Fill` and `FitMode_Tile`. The
-texture is `GetImageTexture(e)` / `SetImageTexture(e, path)`.
+texture is `e.GetImageTexture()` / `e.SetImageTexture(path)`.
 
 ### Fill overlay
 

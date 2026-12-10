@@ -8,6 +8,7 @@
 
 #include <glm/glm.hpp>
 
+#include "engine/assets/assets.hpp"
 #include "engine/core/core.hpp"
 
 // Data-driven 2D UI. An entity becomes a UI element by pairing a UIRect (its position + size)
@@ -59,12 +60,25 @@ struct NineSlice {
 // with assets::RegisterAssetRole, so each pair counts as one user of its texture. The texture's size is its
 // assets::ImageData, known headless. Level JSON names each by path, as the "texture" field of its component.
 //
-//   assets::UseTexture<ui::ImageTexture>(icon, assets::ResolveAsset(world, "textures/x.png"));
+//   assets::UsePath<ui::ImageTexture>(icon, assets::ResolveAsset(world, "textures/x.png"));
 //   panel.add<ui::PanelTexture>(assets::CreateImage(world, w, h, rgba)); // a runtime image its maker destroys
-struct PanelTexture {};  // a Panel's background, in place of its solid fill
-struct ImageTexture {};  // what an Image draws
-struct ButtonTexture {}; // a Button's background, in place of its solid fill
-struct ButtonIcon {};    // the icon a Button draws, placed by Button::icon and icon_placement
+
+// A Panel's background, in place of its solid fill.
+struct PanelTexture {
+	static constexpr auto kLoad = &assets::LoadTexture;
+};
+// What an Image draws.
+struct ImageTexture {
+	static constexpr auto kLoad = &assets::LoadTexture;
+};
+// A Button's background, in place of its solid fill.
+struct ButtonTexture {
+	static constexpr auto kLoad = &assets::LoadTexture;
+};
+// The icon a Button draws, placed by Button::icon and icon_placement.
+struct ButtonIcon {
+	static constexpr auto kLoad = &assets::LoadTexture;
+};
 
 // Filled background box with an optional border. Used on its own for containers/backdrops or
 // combined with a Label to make a titled panel. Its texture, if any, is the (PanelTexture, image) pair: tinted by

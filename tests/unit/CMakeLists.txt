@@ -213,10 +213,16 @@ add_engine_test(runtime_asset_test
     runtime_asset_test.cpp
 )
 
+# Runtime Assets from scripts: an entity makes an image or mesh, writes its data, points a role at it and takes it along
+# when it is destroyed
+add_engine_test(runtime_asset_script_test
+    runtime_asset_script_test.cpp
+)
+
 # The drawing side of runtime mesh Assets: uploads once, rewrites colors and UVs by version, frees what is gone, and
 # draws every UseMesh user, translucent ones in the translucent pass
-add_engine_test(dynamic_mesh_draw_test
-    dynamic_mesh_draw_test.cpp
+add_engine_test(runtime_mesh_draw_test
+    runtime_mesh_draw_test.cpp
 )
 
 # A tilemap's baked grid: a runtime mesh Asset the tilemap owns, replaced on a re-bake, destroyed with the Tilemap,

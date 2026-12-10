@@ -2,6 +2,7 @@
 // refcounted by them. The audio module loads each Asset's file once and unloads it with the Asset.
 
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -159,6 +160,46 @@ TEST(MusicAsset, RemovingMusicStopsItsTrack) {
 	track.remove<Music>();
 
 	EXPECT_EQ(w.log->music_stops, std::vector{kMusicHandle});
+}
+
+// Where a test script writes the paths it read.
+struct AudioProbe {
+	std::string sound{"unset"};
+	std::string track{"unset"};
+	std::string removed{"unset"};
+};
+
+TEST(AudioScript, ScriptsPointAnEntityAtASoundAndATrackAndReadThemBack) {
+	const AudioWorld w;
+	const flecs::world& world = w.World();
+	world.component<AudioProbe>()
+		.member("sound", &AudioProbe::sound)
+		.member("track", &AudioProbe::track)
+		.member("removed", &AudioProbe::removed);
+	engine::scripting::RegisterComponentForScripts(world, world.component<AudioProbe>());
+	const auto e = world.entity("Speaker").set<AudioProbe>({});
+	world.entity().child_of(e).set<engine::scripting::ScriptComponent>({.inline_source = R"(
+		void OnInit(Entity self) {
+			self.SetSound("audio/jump.wav");
+			string sound = self.GetSound();
+			self.SetSound("");
+			self.SetMusicTrack("audio/theme.ogg");
+			AudioProbe@ p = self.GetAudioProbe(); // after the setters: each moves the entity, and a handle with it
+			p.sound = sound;
+			p.removed = self.GetSound();
+			p.track = self.GetMusicTrack();
+		}
+	)"});
+
+	for (int i = 0; i < 3; ++i) {
+		engine::fixed_step::RunFrame(w.World(), kDt);
+	}
+
+	EXPECT_EQ(e.get<AudioProbe>().sound, "audio/jump.wav");
+	EXPECT_EQ(e.get<AudioProbe>().removed, "");
+	EXPECT_EQ(e.get<AudioProbe>().track, "audio/theme.ogg");
+	EXPECT_FALSE(e.has<UseSound>(flecs::Wildcard));
+	EXPECT_EQ(engine::audio::MusicHandleOf(e), kMusicHandle);
 }
 
 } // namespace

@@ -91,7 +91,7 @@ per-vertex tint, UVs from the atlas image), made into a runtime mesh Asset (`ass
 at through `render::UseMesh`. The tilemap made the Asset, so it destroys it (`TilemapMesh` remembers which): a re-bake
 replaces it, and the `DestroyTilemapMesh` observer destroys it when the `Tilemap` goes. It only builds geometry — the
 render module draws it. `TilemapStreamingUpdate` streams a viewport tilemap by writing the Asset's UVs and colors
-(`assets::UpdateMeshUVs` / `UpdateMeshColors`), never by calling the renderer.
+(`assets::UpdateMesh`, one version per step), never by calling the renderer.
 
 ### TileCallbackSystem (PostUpdate)
 

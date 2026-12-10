@@ -12,10 +12,11 @@ Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes
   Every Asset, path or runtime, carries its `AssetKind`, so the render module's `ExtractAssets` lists them all in the
   `RenderFrame`.
 - **assets_module.hpp/cpp** — `AssetModule` (owns the registry and the `assets` root), the Asset API (`LoadTexture`,
-  `LoadMesh`, `LoadAnimationSet`, `LoadSurfaceShader`, `LoadSound`, `LoadMusic`, `RegisterAssetRole`, `Use`, `UseTexture`,
+  `LoadMesh`, `LoadAnimationSet`, `LoadSurfaceShader`, `LoadSound`, `LoadMusic`, `RegisterAssetRole`, `Use`, `UsePath`,
   `PathOf`), the runtime Asset API (`CreateImage`, `UpdateImage`, `CreateMesh`, `UpdateMeshUVs`,
-  `UpdateMeshColors`) and the helpers a module that owns an Asset kind builds on (`LoadPathAsset`,
+  `UpdateMeshColors`, `UpdateMesh`, the `OwnedBy` relationship) and the helpers a module that owns an Asset kind builds on (`LoadPathAsset`,
   `NewRuntimeAsset`).
+- **runtime_asset_scripts.hpp/cpp** — the runtime Asset API for scripts (`self.CreateImage(...)`).
 - **gltf_geometry.hpp/cpp**, **gltf_clips.hpp/cpp**, **gltf_materials.hpp/cpp** — read a glTF file's triangles, its
   clips' names and durations, and its materials' double-sided flags on the CPU. The geometry reader also serves mesh
   colliders. They open files with `ParseGltf` / `LoadGltf` from **cgltf_prefixed.hpp**, the engine's own cgltf copy
@@ -32,7 +33,7 @@ const flecs::entity texture = engine::assets::LoadTexture(world, engine::assets:
 material.add<engine::render::Albedo>(texture);
 
 // Or in one call; an empty path removes the role.
-engine::assets::UseTexture<engine::render::Albedo>(material, path);
+engine::assets::UsePath<engine::render::Albedo>(material, path);
 
 // A headless world knows the real size.
 const auto& image = texture.get<engine::assets::ImageData>(); // width, height, version, rgba, sampler
@@ -44,7 +45,9 @@ const auto& image = texture.get<engine::assets::ImageData>(); // width, height, 
   the render module's `Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap`, `UseMesh` and `UseShader`, and the animation
   module's `UseAnimationSet`. Prefab instances inherit them, and a renderable reaches its material entity's through
   `RenderWith`. `Use<Role>(user, asset)` adds the pair, or removes the role for an invalid asset.
-  `scripting::RegisterAssetRoleForScripts` gives a role its `Get<Kind>` / `Set<Kind>` script globals.
+  A role names its loader once, as `static constexpr auto kLoad = &assets::LoadTexture;`: `UsePath<Role>(user, path)`
+  and the script methods load through it. `scripting::RegisterAssetRoleForScripts<Role>(world, "Name")` gives a role its
+  `Get<Name>` / `Set<Name>` methods on the script `Entity`.
 - **Refcount.** Every role's pairs run the same two callbacks (`CountAssetUser` / `ReleaseAssetUser`), which keep
   `AssetUsers::count`. A path Asset is destroyed when its count drops to zero; an inherited pair adds no user. Zero
   adds the `AssetUnused` tag, whose observer destroys the Asset only if the count is still zero when the tag lands,
@@ -77,6 +80,7 @@ const flecs::entity mesh = engine::assets::CreateMesh(world, {.positions = p, .i
 entity.add<engine::render::UseMesh>(mesh);
 engine::assets::UpdateMeshUVs(mesh, std::move(newUVs));       // bumps MeshData::version
 engine::assets::UpdateMeshColors(mesh, std::move(newColors)); // bumps MeshData::version
+engine::assets::UpdateMesh(mesh, std::move(uvs), std::move(colors)); // both, bumping it once
 
 mesh.destruct(); // the maker's job, e.g. in its scene's Unload
 ```
@@ -84,6 +88,8 @@ mesh.destruct(); // the maker's job, e.g. in its scene's Unload
 - **Under the `assets` root** like path Assets, so destroying a scene leaves them: a scene that made one destroys it
   in `Unload` (Sandbox's `TranslucentScene`), a component that made one destroys it when it goes (a tilemap's baked
   grid).
+- **Or owned by an entity**: `image.add<OwnedBy>(owner)` destroys the Asset with `owner`. The ones a script makes are
+  owned by the entity it made them on (`docs/scripting-api.md`, "Runtime Assets").
 - **The drawing side** of a runtime mesh is the Renderer: it uploads the mesh once, rewrites its colors and UVs when
   `version` moves, and frees it once the Asset has left the Frame's Asset list. A new shape is a new
   mesh: destroy the old one.

@@ -67,7 +67,7 @@ StackDirection ParseDirection(const std::string& s, const StackDirection def) {
 // Shared by the Panel, Image and Button loaders.
 template<typename Role>
 void LoadTextureField(const flecs::entity e, const json& j) {
-	assets::UseTexture<Role>(e, assets::ResolveAsset(e.world(), j.value("texture", std::string{})));
+	assets::UsePath<Role>(e, assets::ResolveAsset(e.world(), j.value("texture", std::string{})));
 }
 
 core::Rect ParseRect(const json& j) {

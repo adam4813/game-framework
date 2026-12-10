@@ -424,6 +424,29 @@
 			}
 		},
 		{
+			"name": "ScriptedPennant",
+			"components": {
+				"transform": {
+					"position": [1.5, 1.0, -2.5]
+				},
+				"material": {
+					"color": [255, 255, 255, 255],
+					"cast_shadow": false,
+					"double_sided": true
+				}
+			},
+			"children": [
+				{
+					"name": "RuntimeAssetsScript",
+					"components": {
+						"script": {
+							"source": "scripts/runtime_assets.as"
+						}
+					}
+				}
+			]
+		},
+		{
 			"name": "SignBackLight",
 			"components": {
 				"transform": {

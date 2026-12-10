@@ -60,8 +60,9 @@ materials.
 `Material` is tagged with `(ScriptTraversal, RenderWith)` on its component entity.
 This tells the scripting backend to navigate through `RenderWith` when `GetMaterial()` etc. are
 called from a script and the component is not found directly on the host entity — allowing scripts to work without any
-code changes regardless of where the material data lives. The albedo is a pair, not a component, so scripts reach it
-through `GetAlbedo(entity)` / `SetAlbedo(entity, path)`, which resolve the material the same way (`MaterialSourceOf`).
+code changes regardless of where the material data lives. The textures and the Surface Shader are Asset Roles, not
+components, so scripts reach them through `entity.GetAlbedo()` / `entity.SetAlbedo(path)` and their like, registered with
+`MaterialSourceOf`: the lookup the extraction itself uses.
 
 ## Camera and LookAt Relationship
 
@@ -159,7 +160,7 @@ the web (see "Shaders" below).
   plain opacity: a `Translucent` cutout fades without losing its silhouette. It combines with `unlit` (sprite sheets)
   or with lighting (leaves). Every draw path honors it, and the instanced batch splits by cutoff.
 - **Double-sided** — `Material.double_sided` (`"double_sided": true` in a level's `material`) turns back-face culling
-  off for that draw, on every path (primitives, instanced batches, models, skinned models, dynamic meshes). Use it for
+  off for that draw, on every path (primitives, instanced batches, models, skinned models, runtime meshes). Use it for
   foliage cards, flags and banners, grates, ribbons, and open geometry whose inside shows; billboards and particles
   always face the camera and don't need it. The lit shaders flip a back face's normal (`gl_FrontFacing`), so each side
   is lit by the lights on its own side. The planar shadow pass stays culled. A model's glTF `materials[].doubleSided`
@@ -185,7 +186,7 @@ the web (see "Shaders" below).
   `RuntimeAlbedoQuad` in `CubeScene` (`games/sandbox/src/game/cube_scene.cpp`).
 - **Runtime meshes** — `assets::CreateMesh(world, {positions, indices, colors, uvs})` makes a mesh Asset with no path;
   `e.add<UseMesh>(mesh)` draws it (item by item, or in the translucent pass), lit, textured by the material's
-  albedo and tinted by its vertex colors. `assets::UpdateMeshUVs` / `UpdateMeshColors` change it; positions and indices
+  albedo and tinted by its vertex colors. `assets::UpdateMeshUVs` / `UpdateMeshColors` / `UpdateMesh` change it; positions and indices
   are fixed. The Renderer uploads it once, rewrites its colors and UVs when its version moves, and frees it once the
   Asset has left the list. The maker destroys it. Examples: a tilemap's baked grid, `TranslucentScene`'s wall.
 
@@ -444,7 +445,7 @@ auto mat = world.entity("Material::MyObject")
     .set<engine::render::Material>({.color = {200, 120, 60, 255}, .wireframe = false, .cast_shadow = true});
 
 // Optional: diffuse texture and/or surface shader on the material entity
-engine::assets::UseTexture<engine::render::Albedo>(mat, dataDir + "/textures/checker.png");
+engine::assets::UsePath<engine::render::Albedo>(mat, dataDir + "/textures/checker.png");
 // mat.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world, dataDir + "/shaders/water.wgsl"));
 
 // Link the renderable to its material

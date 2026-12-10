@@ -153,6 +153,16 @@ RaycastHit[]@ hits = RaycastAll(origin, direction, 50.0f, RaycastFilter());
 for (uint i = 0; i < hits.length(); ++i) { Print(hits[i].entity.GetName()); }
 ```
 
+A parameter takes an array too: `ScriptValueType::MakeArray(element_type)` (`flecs::I32` for ints) declares
+`const array<T> &in`, and the thunk copies it out with `ReadScriptArray<T>(ctx, index)`.
+
+## Asset Roles and Entity methods
+
+`asset_role_scripts.hpp` gives an Asset Role its `Get<Name>()` / `Set<Name>(...)` methods on `Entity` in one call,
+`RegisterAssetRoleForScripts<Role>(world, "Name")`; pass the function that finds the role's holder when that isn't the
+entity itself (`docs/scripting-api.md`, "Asset Roles"). Any other method on `Entity` goes through
+`RegisterEntityMethodForScripts(world, sig, thunk)`, whose thunk reads its entity with `ScriptReceiver(ctx)`.
+
 ## Physics queries
 
 `Raycast` and `RaycastAll` cast rays from scripts; `RaycastHit` and `RaycastFilter` are value types and `Layer_*`

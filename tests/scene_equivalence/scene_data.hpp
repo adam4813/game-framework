@@ -821,13 +821,13 @@ void OnInit(Entity self) {
 
     Entity audio = CreateNamedEntity("TestAudio");
     audio.AddSoundEffect();
-    SetSound(audio, "./audio/sfx/jump.wav");
+    audio.SetSound("./audio/sfx/jump.wav");
 
     Entity mesh_ent = CreateNamedEntity("TestMesh");
-    SetMesh(mesh_ent, "./models/cube.glb");
+    mesh_ent.SetMesh("./models/cube.glb");
 
     Entity anim_ent = CreateNamedEntity("TestAnimated");
-    SetAnimationSet(anim_ent, "./models/character.glb");
+    anim_ent.SetAnimationSet("./models/character.glb");
     AnimationPlayer@ ap = anim_ent.AddAnimationPlayer();
     ap.clip = "Walk";
     ap.speed = 1.5f;
@@ -835,21 +835,21 @@ void OnInit(Entity self) {
     ap.playing = true;
 
     Entity albedo_ent = CreateNamedEntity("TestAlbedo");
-    SetAlbedo(albedo_ent, "./textures/checker.png");
+    albedo_ent.SetAlbedo("./textures/checker.png");
 
     Entity surface_shader_ent = CreateNamedEntity("TestSurfaceShader");
-    SetSurfaceShader(surface_shader_ent, "./shaders/water.wgsl");
+    surface_shader_ent.SetSurfaceShader("./shaders/water.wgsl");
 
     Entity hidden_ent = CreateNamedEntity("TestHidden");
     SetHidden(hidden_ent, true);
 
     Entity font_ent = CreateNamedEntity("TestFont");
-    SetFont(font_ent, "./fonts/display.ttf");
+    font_ent.SetFont("./fonts/display.ttf");
 
     Entity music_ent = CreateNamedEntity("TestMusic");
     Music@ mus = music_ent.AddMusic();
     mus.loop = true;
-    SetMusic(music_ent, "./audio/music/theme.ogg");
+    music_ent.SetMusicTrack("./audio/music/theme.ogg");
 
     Entity tm_registry = CreateNamedEntity("TestTilemapRegistry");
     tm_registry.AddTileSet();
@@ -894,7 +894,7 @@ void OnInit(Entity self) {
     panel.border_color = MakeRgba(90, 100, 90, 255);
     panel.border_thickness = 2.0f;
     panel.roundness = 0.1f;
-    SetPanelTexture(ui_panel, "./textures/checker.png");
+    ui_panel.SetPanelTexture("./textures/checker.png");
 
     Entity ui_button = CreateNamedEntity("TestUIButton");
     UIRect@ button_rect = ui_button.AddUIRect();
@@ -911,8 +911,8 @@ void OnInit(Entity self) {
     button.border_color = MakeRgba(90, 100, 90, 255);
     button.text_color = MakeRgba(220, 225, 220, 255);
     button.roundness = 0.25f;
-    SetButtonTexture(ui_button, "./textures/checker.png");
-    SetButtonIcon(ui_button, "./textures/checker.png");
+    ui_button.SetButtonTexture("./textures/checker.png");
+    ui_button.SetButtonIcon("./textures/checker.png");
 
     Entity ui_progress = CreateNamedEntity("TestUIProgressBar");
     UIRect@ progress_rect = ui_progress.AddUIRect();
@@ -956,7 +956,7 @@ void OnInit(Entity self) {
     image.source.w = 32.0f;
     image.source.h = 32.0f;
     image.tint = MakeRgba(255, 128, 64, 200);
-    SetImageTexture(ui_image, "./textures/checker.png");
+    ui_image.SetImageTexture("./textures/checker.png");
 
     Entity ui_stack = CreateNamedEntity("TestUIStack");
     UIRect@ stack_rect = ui_stack.AddUIRect();
