@@ -6,7 +6,8 @@ section is a struct, its `.member<>()` calls and one `RegisterSettings` line. Th
 section itself; a game adds its own (fullscreen, controls, accessibility).
 
 Optional: `GetModuleRegistry().Import(world, {"settings"})`, register the game's sections, then call `LoadSettings`
-once at startup.
+once at startup. It imports the save module and keeps the slot through `save::Read` / `save::Write`, so the settings
+land wherever the world's save backend puts slots (nowhere in a headless world with no backend set).
 
 ## Structure
 
@@ -29,7 +30,7 @@ struct DisplaySettings {
 registry.Import(world, {"settings"});
 world.component<DisplaySettings>().member<bool>("fullscreen");
 engine::settings::RegisterSettings<DisplaySettings>(world, "display", [](const flecs::world& w, const DisplaySettings& d) {
-	w.get<engine::platform::PlatformRef>().ptr->SetFullscreen(d.fullscreen);
+	w.get_mut<engine::window::WindowSettings>().fullscreen = d.fullscreen;
 });
 engine::settings::LoadSettings(world, "mygame_settings"); // the slot: {"audio": {...}, "display": {...}}
 ```

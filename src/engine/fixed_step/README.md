@@ -19,7 +19,7 @@ without depending on this module. `EngineContext` imports the module after the s
 
 ## A Frame
 
-`RunFrame(world, dt)` is one Frame. `App::Tick` calls it with the Platform's dt; a headless world (a server, a test)
+`RunFrame(world, dt)` is one Frame. `App::Tick` calls it with the Window's dt (`window::FrameClock`); a headless world (a server, a test)
 calls it with its own measured dt, so it needs no Tick loop of its own.
 
 1. **Sample**: the `FrameSample` systems (`InputPoll`) run once, so every Tick and the rest of the Frame see this
@@ -119,6 +119,6 @@ there for render interpolation between the last two Ticks; nothing in the Framew
 
 ## Frame rate
 
-The Frame rate is a separate lever, on the Platform: `Platform::SetFrameRate({.mode = FrameRateMode::Capped, .cap =
-144})`, `{.mode = FrameRateMode::VSync}` or `{.mode = FrameRateMode::Uncapped}`. Init starts capped at 60. It changes
-how often the game renders, never how fast it simulates: that is `FixedStepConfig::tick_rate`.
+The Frame rate is a separate lever, on the Window: `WindowSettings::frame_rate` is `{.mode = FrameRateMode::Capped,
+.cap = 144}`, `{.mode = FrameRateMode::VSync}` or `{.mode = FrameRateMode::Uncapped}` (`engine/window/README.md`). It
+starts capped at 60. It changes how often the game renders, never how fast it simulates: that is `FixedStepConfig::tick_rate`.

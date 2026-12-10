@@ -11,7 +11,7 @@ namespace game {
 //   * a scrollable list of existing slots, each with a Load and a Delete button.
 // The list rebuilds itself live whenever slots change. Returns the panel entity (destroyed with the
 // parent). Backed by ListSaveSlots / SaveGameToSlot / LoadGameFromSlot / DeleteSaveSlot, which in
-// turn use the Platform save API (desktop files / browser localStorage).
+// turn use the save slot functions (desktop files / browser localStorage).
 flecs::entity BuildSaveBrowser(const flecs::world& world, const engine::core::Rect& rect, const flecs::entity& parent);
 
 } // namespace game

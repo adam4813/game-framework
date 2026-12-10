@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include "engine/engine.hpp"
+#include "engine/save/file/file_save_store.hpp"
 
 namespace {
 
@@ -26,27 +27,18 @@ struct VideoSettings {
 	std::string preset{"high"}; // not a field type: neither saved nor shown
 };
 
-// A headless platform that loads every sound and track as a fresh handle and records what it was told.
-class RecordingPlatform final : public engine::platform::HeadlessPlatform {
+// An audio backend that loads every sound and track as a fresh handle and records what it was told.
+class RecordingAudio final : public engine::audio::IAudioBackend {
 public:
-	explicit RecordingPlatform(const std::filesystem::path& saveDir) : HeadlessPlatform(".", saveDir) {}
-
 	int LoadSound(const std::string_view path) override { return Handle(path); }
 	int LoadMusic(const std::string_view path) override { return Handle(path); }
 	void SetSoundVolume(const int handle, const float volume) override { (*soundVolumes)[handle] = volume; }
 	void SetMusicVolume(const int handle, const float volume) override { (*musicVolumes)[handle] = volume; }
 	void PlaySound(const int handle) override { plays->push_back(handle); }
-	void SetFullscreen(const bool fullscreen) override { *fullscreenState = fullscreen; }
-	void WriteSave(const std::string_view name, const std::string_view data) override {
-		HeadlessPlatform::WriteSave(name, data);
-		++*writes;
-	}
 
 	std::shared_ptr<std::map<int, float>> soundVolumes = std::make_shared<std::map<int, float>>();
 	std::shared_ptr<std::map<int, float>> musicVolumes = std::make_shared<std::map<int, float>>();
 	std::shared_ptr<std::vector<int>> plays = std::make_shared<std::vector<int>>();
-	std::shared_ptr<bool> fullscreenState = std::make_shared<bool>(false);
-	std::shared_ptr<int> writes = std::make_shared<int>(0);
 
 private:
 	int Handle(const std::string_view path) {
@@ -56,31 +48,51 @@ private:
 	std::map<std::string, int> handles_;
 };
 
-// An engine world over a RecordingPlatform whose save slots live in a directory of its own.
+// Saves to files in a directory, counting the writes.
+class CountingSaveStore final : public engine::save::ISaveBackend {
+public:
+	explicit CountingSaveStore(const std::filesystem::path& directory) : files_(directory) {}
+
+	void Write(const std::string_view name, const std::string_view data) override {
+		files_.Write(name, data);
+		++*writes;
+	}
+	[[nodiscard]] std::string Read(const std::string_view name) const override { return files_.Read(name); }
+	[[nodiscard]] bool Has(const std::string_view name) const override { return files_.Has(name); }
+	void Delete(const std::string_view name) override { files_.Delete(name); }
+	[[nodiscard]] std::vector<std::string> List() const override { return files_.List(); }
+
+	std::shared_ptr<int> writes = std::make_shared<int>(0);
+
+private:
+	engine::save::FileSaveStore files_;
+};
+
+// An engine world over a RecordingAudio, whose save slots live in a directory of its own.
 struct SettingsWorld {
 	std::shared_ptr<std::map<int, float>> soundVolumes;
 	std::shared_ptr<std::map<int, float>> musicVolumes;
 	std::shared_ptr<std::vector<int>> plays;
-	std::shared_ptr<bool> fullscreenState;
 	std::shared_ptr<int> writes;
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	explicit SettingsWorld(const std::filesystem::path& saveDir) {
-		auto platform = std::make_unique<RecordingPlatform>(saveDir);
-		soundVolumes = platform->soundVolumes;
-		musicVolumes = platform->musicVolumes;
-		plays = platform->plays;
-		fullscreenState = platform->fullscreenState;
-		writes = platform->writes;
-		ctx = std::make_unique<engine::EngineContext>(std::move(platform));
+		auto audio = std::make_unique<RecordingAudio>();
+		soundVolumes = audio->soundVolumes;
+		musicVolumes = audio->musicVolumes;
+		plays = audio->plays;
+		ctx = std::make_unique<engine::EngineContext>();
+		engine::audio::SetBackend(World(), std::move(audio));
+		auto saves = std::make_unique<CountingSaveStore>(saveDir);
+		writes = saves->writes;
+		engine::save::SetBackend(World(), std::move(saves));
 		ctx->GetModuleRegistry().Import(World(), {"settings"});
 	}
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
-	[[nodiscard]] engine::platform::Platform& Platform() const {
-		return *World().get<engine::platform::PlatformRef>().ptr;
-	}
-	[[nodiscard]] nlohmann::json Slot() const { return nlohmann::json::parse(Platform().ReadSave(kSlot)); }
+	[[nodiscard]] bool Fullscreen() const { return World().get<engine::window::WindowSettings>().fullscreen; }
+	[[nodiscard]] nlohmann::json Slot() const { return nlohmann::json::parse(engine::save::Read(World(), kSlot)); }
+	void WriteSlot(const std::string_view text) const { engine::save::Write(World(), kSlot, text); }
 
 	// Registers VideoSettings as the "video" section, applied to fullscreen.
 	void RegisterVideo() const {
@@ -93,7 +105,7 @@ struct SettingsWorld {
 			.range(30.0, 240.0)
 			.member<std::string>("preset");
 		settings::RegisterSettings<VideoSettings>(World(), "video", [](const flecs::world& w, const VideoSettings& v) {
-			w.get<engine::platform::PlatformRef>().ptr->SetFullscreen(v.fullscreen);
+			w.get_mut<engine::window::WindowSettings>().fullscreen = v.fullscreen;
 		});
 	}
 };
@@ -136,24 +148,24 @@ TEST_F(SettingsTest, EverySectionRoundTripsThroughASaveSlot) {
 	EXPECT_TRUE(video.fullscreen);
 	EXPECT_FLOAT_EQ(video.brightness, 0.9F);
 	EXPECT_EQ(video.fps_cap, 144);
-	EXPECT_TRUE(*second.fullscreenState) << "loading applies each section";
+	EXPECT_TRUE(second.Fullscreen()) << "loading applies each section";
 }
 
 TEST_F(SettingsTest, ASectionRegisteredAfterLoadingStillGetsItsSavedValues) {
 	const auto w = Make();
-	w.Platform().WriteSave(kSlot, R"({"video": {"fullscreen": true, "fps_cap": 90}})");
+	w.WriteSlot(R"({"video": {"fullscreen": true, "fps_cap": 90}})");
 	settings::LoadSettings(w.World(), kSlot);
 
 	w.RegisterVideo();
 
 	EXPECT_TRUE(w.World().get<VideoSettings>().fullscreen);
 	EXPECT_EQ(w.World().get<VideoSettings>().fps_cap, 90);
-	EXPECT_TRUE(*w.fullscreenState) << "registering applies the section";
+	EXPECT_TRUE(w.Fullscreen()) << "registering applies the section";
 }
 
 TEST_F(SettingsTest, SavingKeepsTheSectionsNothingRegistered) {
 	const auto w = Make();
-	w.Platform().WriteSave(kSlot, R"({"controls": {"invert_y": true}})");
+	w.WriteSlot(R"({"controls": {"invert_y": true}})");
 	settings::LoadSettings(w.World(), kSlot);
 
 	w.World().set<settings::AudioSettings>({.music_volume = 0.3F});
@@ -197,7 +209,7 @@ TEST_F(SettingsTest, ABadSlotKeepsTheDefaultsWithoutThrowing) {
 	for (const auto& text : bad) {
 		const auto w = Make();
 		w.RegisterVideo();
-		w.Platform().WriteSave(kSlot, text);
+		w.WriteSlot(text);
 
 		EXPECT_NO_THROW(settings::LoadSettings(w.World(), kSlot)) << text;
 
@@ -212,8 +224,7 @@ TEST_F(SettingsTest, ABadSlotKeepsTheDefaultsWithoutThrowing) {
 TEST_F(SettingsTest, SavedNumbersAreClampedToTheirRange) {
 	const auto w = Make();
 	w.RegisterVideo();
-	w.Platform().WriteSave(
-		kSlot,
+	w.WriteSlot(
 		R"({"audio": {"music_volume": 4.0, "effects_volume": -2.0}, "video": {"brightness": 0.0, "fps_cap": 1000}})"
 	);
 	settings::LoadSettings(w.World(), kSlot);
@@ -237,7 +248,7 @@ TEST_F(SettingsTest, EachChangeIsAppliedAndSaved) {
 	EXPECT_EQ(*w.writes - before, 2);
 	EXPECT_FLOAT_EQ(w.World().get<engine::audio::AudioMix>().music_gain, 0.1F);
 	EXPECT_FLOAT_EQ(w.World().get<engine::audio::AudioMix>().effects_gain, 0.0F) << "a muted channel's gain is 0";
-	EXPECT_TRUE(*w.fullscreenState);
+	EXPECT_TRUE(w.Fullscreen());
 	EXPECT_TRUE(w.Slot().at("video").at("fullscreen").get<bool>());
 }
 
@@ -245,8 +256,11 @@ TEST_F(SettingsTest, MusicPlaysAtItsOwnVolumeTimesTheMusicSetting) {
 	const auto w = Make();
 	settings::LoadSettings(w.World(), kSlot);
 	w.World().set<settings::AudioSettings>({.music_volume = 0.5F});
-	const auto track = w.World().entity().set<engine::audio::Music>({.path = "theme.ogg", .volume = 0.5F});
-	const int handle = track.get<engine::audio::Music>().handle;
+	const auto track = w.World()
+						   .entity()
+						   .set<engine::audio::Music>({.volume = 0.5F})
+						   .add<engine::audio::UseMusic>(engine::assets::LoadMusic(w.World(), "theme.ogg"));
+	const int handle = engine::audio::MusicHandleOf(track);
 	ASSERT_GE(handle, 0);
 
 	engine::fixed_step::RunFrame(w.World(), kDt);
@@ -261,21 +275,25 @@ TEST_F(SettingsTest, MusicPlaysAtItsOwnVolumeTimesTheMusicSetting) {
 TEST_F(SettingsTest, MusicFollowsTheSettingWhilePaused) {
 	const auto w = Make();
 	settings::LoadSettings(w.World(), kSlot);
-	const auto track = w.World().entity().set<engine::audio::Music>({.path = "theme.ogg"});
+	const auto track = w.World().entity().set<engine::audio::Music>({}).add<engine::audio::UseMusic>(
+		engine::assets::LoadMusic(w.World(), "theme.ogg")
+	);
 	w.World().add<engine::scene::Paused>();
 
 	w.World().set<settings::AudioSettings>({.music_volume = 0.3F});
 	engine::fixed_step::RunFrame(w.World(), kDt);
 
-	EXPECT_FLOAT_EQ(w.musicVolumes->at(track.get<engine::audio::Music>().handle), 0.3F);
+	EXPECT_FLOAT_EQ(w.musicVolumes->at(engine::audio::MusicHandleOf(track)), 0.3F);
 }
 
 TEST_F(SettingsTest, SoundEffectsPlayAtTheEffectsSetting) {
 	const auto w = Make();
-	w.Platform().WriteSave(kSlot, R"({"audio": {"effects_volume": 0.6}})");
+	w.WriteSlot(R"({"audio": {"effects_volume": 0.6}})");
 	settings::LoadSettings(w.World(), kSlot);
-	const auto sfx = w.World().entity().set<engine::audio::SoundEffect>({.path = "hit.wav"});
-	const int handle = sfx.get<engine::audio::SoundEffect>().handle;
+	const auto sfx = w.World().entity().set<engine::audio::SoundEffect>({}).add<engine::audio::UseSound>(
+		engine::assets::LoadSound(w.World(), "hit.wav")
+	);
+	const int handle = engine::audio::SoundHandleOf(sfx);
 	ASSERT_GE(handle, 0);
 
 	sfx.get_mut<engine::audio::SoundEffect>().Fire();
@@ -313,7 +331,7 @@ TEST_F(SettingsTest, TheSettingsModalListsEverySectionAndDrivesIt) {
 	ASSERT_TRUE(fullscreen.is_valid());
 	fullscreen.get<engine::ui::Checkbox>().on_change(true);
 	EXPECT_TRUE(w.World().get<VideoSettings>().fullscreen);
-	EXPECT_TRUE(*w.fullscreenState);
+	EXPECT_TRUE(w.Fullscreen());
 
 	EXPECT_FALSE(modal.lookup("video_fps_cap").is_valid()) << "int fields are saved but not shown";
 	EXPECT_FALSE(modal.lookup("video_preset").is_valid());

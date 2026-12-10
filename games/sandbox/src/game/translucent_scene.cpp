@@ -4,7 +4,6 @@
 #include <vector>
 
 #include <glm/glm.hpp>
-#include <spdlog/spdlog.h>
 
 #include "engine/engine.hpp"
 #include "title_scene.hpp"
@@ -15,10 +14,11 @@ namespace game {
 
 namespace {
 
-// The occluder wall: an upright quad between the camera and its focus, so the occluder fade has something to fade.
+// The see-through wall: an upright quad between the camera and its focus, half opaque through its vertex alpha.
 constexpr float kWallHalfWidth = 1.6F;
 constexpr float kWallHeight = 3.0F;
 constexpr glm::vec3 kWallPosition{0.0F, 0.0F, -1.5F};
+constexpr float kWallOpacity = 0.5F;
 
 } // namespace
 
@@ -29,40 +29,43 @@ void TranslucentScene::InitializePipeline(const flecs::world& world) {
 void TranslucentScene::Load(flecs::world& world) {
 	sceneRoot_ = world.entity("TranslucentSceneRoot");
 	level::LoadLevel(world, assets::ResolveAsset(world, "levels/translucent_demo.level.json"), sceneRoot_);
-	world.set<render::OcclusionFade>({});
-	BuildOccluderWall(world);
+	BuildTranslucentWall(world);
 }
 
-// The wall draws with the fade-aware cutout shader and carries TransparentPass, the occluder-fade ghost. Its vertex
-// alpha of 1 marks every vertex fadeable (cutout.fs reads the vertex alpha as that flag).
-void TranslucentScene::BuildOccluderWall(const flecs::world& world) const {
-	auto* platform = world.get<platform::PlatformRef>().ptr;
-	const std::vector<glm::vec3> vertices{
-		{-kWallHalfWidth, 0.0F, 0.0F},
-		{kWallHalfWidth, 0.0F, 0.0F},
-		{kWallHalfWidth, kWallHeight, 0.0F},
-		{-kWallHalfWidth, kWallHeight, 0.0F},
-	};
-	const std::vector<uint32_t> indices{0, 1, 2, 0, 2, 3};
-	const std::vector<glm::vec4> colors(vertices.size(), glm::vec4{1.0F});
-	const std::vector<glm::vec2> uvs{{0.0F, 2.0F}, {2.0F, 2.0F}, {2.0F, 0.0F}, {0.0F, 0.0F}};
-	const int handle = platform->UploadDynamicMesh(vertices, indices, colors, uvs);
-	if (handle < 0) {
-		spdlog::warn("[TranslucentScene] Occluder wall mesh upload failed; occluder fade demo skipped");
-		return;
-	}
+// The wall is a Translucent, unlit runtime mesh with an alpha cutoff: the checker's transparent texels are cut out,
+// and its vertex alpha is plain opacity.
+// The scene made the mesh Asset, so Unload destroys it.
+void TranslucentScene::BuildTranslucentWall(const flecs::world& world) {
+	wallMesh_ = assets::CreateMesh(
+		world,
+		{
+			.positions =
+				{
+					{-kWallHalfWidth, 0.0F, 0.0F},
+					{kWallHalfWidth, 0.0F, 0.0F},
+					{kWallHalfWidth, kWallHeight, 0.0F},
+					{-kWallHalfWidth, kWallHeight, 0.0F},
+				},
+			.indices = {0, 1, 2, 0, 2, 3},
+			.colors = std::vector<glm::vec4>(4, glm::vec4{1.0F, 1.0F, 1.0F, kWallOpacity}),
+			.uvs = {{0.0F, 2.0F}, {2.0F, 2.0F}, {2.0F, 0.0F}, {0.0F, 0.0F}},
+		}
+	);
 	std::ignore =
 		world.entity()
 			.child_of(sceneRoot_)
-			.set_name("OccluderWall")
+			.set_name("TranslucentWall")
 			.set<spatial::Transform>({.position = kWallPosition})
-			.set<render::Material>({.color = {.r = 255, .g = 255, .b = 255, .a = 255}, .cast_shadow = false, .double_sided = true})
-			.set<render::AlbedoMap>({.path = assets::ResolveAsset(world, "textures/checker.png")})
-			.set<render::ShaderMap>(
-				{.stages = {{.type = "vertex", .path = "tilemap.vs"}, {.type = "fragment", .path = "cutout.fs"}}}
-			)
-			.set<render::DynamicMesh>({.handle = handle})
-			.add<render::TransparentPass>();
+			.set<render::Material>({
+				.color = {.r = 255, .g = 255, .b = 255, .a = 255},
+				.cast_shadow = false,
+				.unlit = true,
+				.double_sided = true,
+				.alpha_cutoff = 0.5F,
+			})
+			.add<render::Albedo>(assets::LoadTexture(world, assets::ResolveAsset(world, "textures/checker.png")))
+			.add<render::UseMesh>(wallMesh_)
+			.add<render::Translucent>();
 }
 
 void TranslucentScene::HandleInput(const flecs::world& world, const input::InputState& input) {
@@ -72,12 +75,14 @@ void TranslucentScene::HandleInput(const flecs::world& world, const input::Input
 }
 
 void TranslucentScene::Unload(flecs::world& world) {
-	// Destroying the root removes the wall's DynamicMesh, whose observer unloads the uploaded mesh.
 	if (sceneRoot_) {
 		sceneRoot_.destruct();
 		sceneRoot_ = flecs::entity{};
 	}
-	world.remove<render::OcclusionFade>();
+	if (wallMesh_) {
+		wallMesh_.destruct();
+		wallMesh_ = flecs::entity{};
+	}
 	if (world.has<render::AmbientLight>()) {
 		world.remove<render::AmbientLight>();
 	}

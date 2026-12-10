@@ -50,7 +50,7 @@ struct TreeSpeciesCatalog {
 // Keeps generation deterministic and woodland populated without a running Platform.
 [[nodiscard]] TreeSpeciesCatalog DefaultTreeSpeciesCatalog();
 
-// Load games/farm/assets/data/trees.json via Platform, set the TreeSpeciesCatalog singleton (for later render
+// Load games/farm/assets/data/trees.json, set the TreeSpeciesCatalog singleton (for later render
 // lookups), and return the catalog BY VALUE. Returning a copy — not a reference to the singleton —
 // is deliberate: the scene calls this inside a DEFERRED observer context (scene activation), where
 // the singleton `set` is queued and a `get` reference would be stale; the returned value is always a

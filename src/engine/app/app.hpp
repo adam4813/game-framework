@@ -12,6 +12,9 @@ public:
 	void Tick() const;
 	void PostTick() const;
 
+	// Whether the main loop should end (window::QuitRequest). Read it after PostTick.
+	[[nodiscard]] bool QuitRequested() const;
+
 private:
 	EngineContext* context_;
 };

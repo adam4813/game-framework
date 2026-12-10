@@ -21,7 +21,7 @@ void SynthScene::InitializePipeline(const flecs::world& world) {
 
 void SynthScene::Load(flecs::world& world) {
 	voice_ = std::make_unique<SynthDemoVoice>();
-	world.get<platform::PlatformRef>().ptr->StartSynth(voice_.get());
+	audio::StartSynth(world, *voice_);
 	BuildUI(world);
 }
 
@@ -33,7 +33,7 @@ void SynthScene::Tick(const flecs::world& world, float) {
 
 void SynthScene::Unload(flecs::world& world) {
 	// Stop the stream before freeing the voice it renders.
-	world.get<platform::PlatformRef>().ptr->StopSynth();
+	audio::StopSynth(world);
 	voice_.reset();
 	if (uiRoot_) {
 		uiRoot_.destruct();
@@ -42,9 +42,9 @@ void SynthScene::Unload(flecs::world& world) {
 }
 
 void SynthScene::BuildUI(const flecs::world& world) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto sw = static_cast<float>(platform->Width());
-	const auto sh = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto sw = static_cast<float>(canvas.width);
+	const auto sh = static_cast<float>(canvas.height);
 
 	uiRoot_ = world.entity("SynthSceneUI");
 	uiRoot_.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = sw, .h = sh}});

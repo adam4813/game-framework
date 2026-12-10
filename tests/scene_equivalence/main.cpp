@@ -28,7 +28,7 @@ namespace {
 
 using json = nlohmann::json;
 
-// Each authoring path builds its world on test_support::EngineWorld (the full engine stack on a HeadlessPlatform, no
+// Each authoring path builds its world on test_support::EngineWorld (the full engine stack, headless, no
 // window or GPU) with these optional modules imported. The level loader uses nlohmann::ordered_json so JSON component
 // keys are processed in file order (transform before rigid_body), ensuring Jolt observers fire after WorldTransform is
 // already seeded.
@@ -62,7 +62,7 @@ struct KnownMismatch {
 constexpr std::array kKnownMismatches = {
 	KnownMismatch{.key_prefix = "TestBox#PhysicsVelocity.", .issue = "#13"},
 	KnownMismatch{.key_prefix = "TestTilemap#TilemapViewport.buffer_", .issue = "#13"},
-	KnownMismatch{.key_prefix = "TestTilemapAtlas#AlbedoMap.", .issue = "#13"},
+	KnownMismatch{.key_prefix = "TestTilemapAtlas#Albedo.", .issue = "#13"},
 };
 
 const KnownMismatch* FindKnownMismatch(const std::string_view key) {
@@ -86,7 +86,24 @@ json SerializeEntity(const flecs::entity entity) {
 	desc.serialize_builtin = false;
 
 	const flecs::string serialized = entity.to_json(&desc);
-	return json::parse(serialized.c_str());
+	json out = json::parse(serialized.c_str());
+
+	// An Asset Role pair targets an unnamed Asset whose id differs per world, so it serializes as the role's name with
+	// the target's AssetPath, the way the level JSON names it: "Albedo": {"path": "./textures/checker.png"}.
+	entity.each([&](const flecs::id id) {
+		if (!id.is_pair() || !id.first().has<engine::assets::AssetRole>()) {
+			return;
+		}
+		const auto* path = id.second().try_get<engine::assets::AssetPath>();
+		out["components"][id.first().name().c_str()] = {{"path", path != nullptr ? path->path : std::string{}}};
+		if (out.contains("pairs")) {
+			out["pairs"].erase(id.first().name().c_str());
+			if (out["pairs"].empty()) {
+				out.erase("pairs");
+			}
+		}
+	});
+	return out;
 }
 
 json SerializeSceneRoot(flecs::world& world, const flecs::entity scene_root) {
@@ -136,6 +153,12 @@ std::map<std::string, json> FlattenScene(const json& scene_json) {
 	}
 
 	for (const auto& [entity_name, entity_json] : scene_json.at("children").items()) {
+		// A tag has no values, so its presence is the value: "TestHidden#Hidden" = true in each path that adds it.
+		if (entity_json.contains("tags")) {
+			for (const auto& tag : entity_json.at("tags")) {
+				flattened[entity_name + "#" + tag.get<std::string>()] = true;
+			}
+		}
 		if (!entity_json.contains("components")) {
 			continue;
 		}
@@ -607,6 +630,7 @@ json BuildCppWorld() {
 			.wireframe = false,
 			.cast_shadow = true,
 			.double_sided = true,
+			.alpha_cutoff = 0.5F,
 		});
 
 	test_world.World()
@@ -662,26 +686,29 @@ json BuildCppWorld() {
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestAudio")
-		.set<engine::audio::SoundEffect>({
-			.path = engine::assets::ResolveAsset(test_world.World(), "audio/sfx/jump.wav"),
-			.playing = false,
-		});
+		.set<engine::audio::SoundEffect>({.playing = false})
+		.add<engine::audio::UseSound>(engine::assets::LoadSound(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "audio/sfx/jump.wav")
+		));
 
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestMesh")
-		.set<engine::render::MeshPrimitive>({
-			.path = engine::assets::ResolveAsset(test_world.World(), "models/cube.glb"),
-		});
+		.add<engine::render::UseMesh>(engine::assets::LoadMesh(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "models/cube.glb")
+		));
 
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestAnimated")
-		.set<engine::animation::SkeletalAnimationSet>({
-			.path = engine::assets::ResolveAsset(test_world.World(), "models/character.glb"),
-		})
+		.add<engine::animation::UseAnimationSet>(engine::assets::LoadAnimationSet(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "models/character.glb")
+		))
 		.set<engine::animation::AnimationPlayer>({
 			.clip = "Walk",
 			.clip_index = -1,
@@ -696,18 +723,40 @@ json BuildCppWorld() {
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestAlbedo")
-		.set<engine::render::AlbedoMap>({
-			.path = engine::assets::ResolveAsset(test_world.World(), "textures/checker.png"),
-		});
+		.add<engine::render::Albedo>(engine::assets::LoadTexture(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
+		));
+
+	test_world.World()
+		.entity()
+		.child_of(scene_root)
+		.set_name("TestSurfaceShader")
+		.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "shaders/water.wgsl")
+		));
+
+	test_world.World().entity().child_of(scene_root).set_name("TestHidden").add<engine::render::Hidden>();
+
+	test_world.World()
+		.entity()
+		.child_of(scene_root)
+		.set_name("TestFont")
+		.add<engine::font::UseFont>(engine::font::LoadFont(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "fonts/display.ttf")
+		));
 
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestMusic")
-		.set<engine::audio::Music>({
-			.path = engine::assets::ResolveAsset(test_world.World(), "audio/music/theme.ogg"),
-			.loop = true,
-		});
+		.set<engine::audio::Music>({.loop = true})
+		.add<engine::audio::UseMusic>(engine::assets::LoadMusic(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "audio/music/theme.ogg")
+		));
 
 	test_world.World().entity().child_of(scene_root).set_name("TestTilemapRegistry").set<engine::tilemap::TileSet>({});
 
@@ -775,7 +824,11 @@ json BuildCppWorld() {
 			.border_color = {.r = 90, .g = 100, .b = 90, .a = 255},
 			.border_thickness = 2.0F,
 			.roundness = 0.1F,
-		});
+		})
+		.add<engine::ui::PanelTexture>(engine::assets::LoadTexture(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
+		));
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
@@ -790,7 +843,15 @@ json BuildCppWorld() {
 			.border_color = {.r = 90, .g = 100, .b = 90, .a = 255},
 			.text_color = {.r = 220, .g = 225, .b = 220, .a = 255},
 			.roundness = 0.25F,
-		});
+		})
+		.add<engine::ui::ButtonTexture>(engine::assets::LoadTexture(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
+		))
+		.add<engine::ui::ButtonIcon>(engine::assets::LoadTexture(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
+		));
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
@@ -827,7 +888,11 @@ json BuildCppWorld() {
 			.fit = engine::ui::FitMode::Fill,
 			.source = {.x = 32.0F, .y = 0.0F, .w = 32.0F, .h = 32.0F},
 			.tint = {.r = 255, .g = 128, .b = 64, .a = 200},
-		});
+		})
+		.add<engine::ui::ImageTexture>(engine::assets::LoadTexture(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
+		));
 	test_world.World()
 		.entity()
 		.child_of(scene_root)

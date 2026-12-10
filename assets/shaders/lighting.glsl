@@ -1,9 +1,9 @@
-// The scene lighting, shared by every lit fragment shader: #include "lighting.glsl", then call SceneLighting. A custom
-// shader opts in the same way; the platform feeds these uniforms to any program that declares them.
+// The scene lighting, shared by every lit fragment shader: #include "lighting.glsl", then call SceneLighting. The
+// Renderer feeds these uniforms to any program that declares them.
 //
 // Point lights are clustered (ADR 0009): the view frustum is split into screen tiles and depth slices, and each fragment
-// evaluates only the lights its cluster lists. The layout is packed by the backend's UploadLightClusters
-// (raylib_backend.cpp) from BuildLightClusters (light_clusters.hpp).
+// evaluates only the lights its cluster lists. The layout is packed by the Renderer's UploadLightClusters
+// (raylib_gpu.cpp) from BuildLightClusters (light_clusters.hpp).
 
 uniform vec3 lightDir;   // direction the directional light travels (world space)
 uniform vec4 lightColor; // directional light color (rgb) * intensity in a

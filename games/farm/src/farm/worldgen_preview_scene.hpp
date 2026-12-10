@@ -19,7 +19,7 @@ struct WorldGenPreviewSceneTag {};
 // biome map on the left and a GenerationTimeline step list on the right. Selecting a timeline step
 // re-renders the map to the cumulative world state at that step. A seed field regenerates in place.
 //
-// Rendering is deliberately immediate-mode (Platform 2D draws in DrawUI) with solid per-biome
+// Rendering is deliberately immediate-mode (2D draws pushed in DrawUI) with solid per-biome
 // colours rather than the 3D tileset — the fastest, clearest surface for tuning generation, and
 // superseded by the in-game map (ticket 05).
 class WorldGenPreviewScene : public engine::scene::SceneBase {
@@ -31,7 +31,8 @@ public:
 	void Load(flecs::world& world) override;
 	void Unload(flecs::world& world) override;
 	void HandleInput(const flecs::world& world, const engine::input::InputState& input) override;
-	void DrawUI(const flecs::world& world, const engine::input::InputState& input) override;
+	void
+	DrawUI(const flecs::world& world, const engine::input::InputState& input, engine::ui::UIDrawList& list) override;
 
 private:
 	WorldData world_{};
@@ -84,7 +85,7 @@ private:
 	void ExportImage(const flecs::world& world);
 
 	[[nodiscard]] glm::vec2 CellToScreen(glm::vec2 cell) const;
-	void DrawMap(engine::platform::Platform& platform) const;
+	void DrawMap(const flecs::world& world, engine::ui::UIDrawList& list) const;
 };
 
 } // namespace game::farm

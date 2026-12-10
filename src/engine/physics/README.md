@@ -5,8 +5,6 @@ Concise Jolt Physics integration with Flecs ECS using standard C++ headers/sourc
 ## Structure
 
 - **physics_types.hpp** — Core physics types, enums (MotionType, ShapeType, etc.), and data structures
-- **gltf_geometry.hpp/cpp** — CPU glTF/GLB triangle loader for mesh colliders (cgltf, no raylib); it compiles the
-  engine's prefixed cgltf copy (`engine/platform/cgltf_prefixed.hpp`)
 - **physics_components.hpp** — ECS components (RigidBody, CollisionShape, PhysicsVelocity, etc.)
 - **physics_module.hpp/cpp** — Flecs system registration, ECS integration, and physics-world setup
 - **physics_queries.hpp/cpp** — `Raycast`, `RaycastAll`, the shape casts and the overlaps (see Queries); no Jolt
@@ -105,7 +103,7 @@ node's transform applied (so a multi-node `.glb` comes out assembled):
 ```
 
 - `mesh_path` is read only when `type` is `mesh`. Level JSON resolves it against the asset directory with
-  `assets::ResolveAsset` (`engine/assets/assets.hpp`, the same call `MeshPrimitive` uses), so a level can use the same
+  `assets::ResolveAsset` (`engine/assets/assets.hpp`, the same call the level's `mesh` key uses), so a level can use the same
   string for `mesh` and `collision_shape`. C++ and script authors pass a path in the form `ResolveAsset` produces; the
   collider does not resolve it again.
 - **Static bodies only.** A mesh on a dynamic or kinematic body logs an error and creates no body.
@@ -115,7 +113,7 @@ node's transform applied (so a multi-node `.glb` comes out assembled):
 - `CollisionShape.offset` and `rotation` are honored. `Transform.scale` on a mesh is **unsupported**.
 - The shape keeps the file's winding. A `CharacterVirtual` collides with back faces, but rigid bodies collide
   one-sided, so check that a converted asset faces into the room.
-- The CPU loader (`gltf_geometry.hpp`, built on cgltf) has no raylib dependency, so a headless server can build the
+- The CPU loader (`engine/assets/gltf_geometry.hpp`, built on cgltf) has no raylib dependency, so a headless server can build the
   same collision world.
 
 
@@ -441,7 +439,7 @@ Scripts call the same queries (`Raycast`, `RaycastAll`, `SphereCast`, `CapsuleCa
 
 ## Debug drawing
 
-The debug render key (`input::kDebugRenderKey`) toggles physics debug drawing in a world with a window. While it's on,
+The debug render key (`input::kDebugRenderKey`) toggles physics debug drawing in a world with a Renderer. While it's on,
 every body draws as a wireframe, and every query (C++ or script) draws:
 
 - **`Raycast` / `RaycastAll`:** the ray from its origin to the nearest hit in green, and on past it to `max_distance`
@@ -469,9 +467,9 @@ so a client can run a server world beside its own. Worlds can be created and des
   them out from under another, and a world created after every other is gone reuses them. That's how Jolt expects
   them used, and registering again after `UnregisterTypes` crashes on WASM.
 - **Only a world that draws installs the debug renderer.** Jolt has one global `DebugRenderer` (`sInstance`), so the
-  module creates the adapter and the `PhysicsDebugRender` / `PhysicsDebugRenderSync` systems only when the world's
-  Platform reports `HasWindow()`. A headless world (a server, the tests) never creates or clears it. Two worlds with
-  windows in one process aren't supported.
+  module creates the adapter and the `PhysicsDebugRender` / `PhysicsDebugRenderSync` systems only when the world has a
+  Renderer (`render::RendererRef`). A headless world (a server, the tests) never creates or clears it. Two worlds that
+  draw in one process aren't supported.
 - **`ENABLE_PHYSICS_DEBUG_RENDERER`** (CMake option, default ON) compiles the engine's debug renderer out when OFF, so a
   headless program carries no physics rendering code. It strips the engine side only (gated by
   `ENGINE_PHYSICS_DEBUG_RENDERER` in `jolt/jolt_debug_config.hpp`). Jolt's own `JPH_DEBUG_RENDERER` comes from how vcpkg

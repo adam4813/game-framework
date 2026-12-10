@@ -51,9 +51,9 @@ void TitleScene::InitializePipeline(const flecs::world& world) {
 }
 
 void TitleScene::Load(flecs::world& world) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
-	const auto h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
+	const auto h = static_cast<float>(canvas.height);
 	const std::string title(constants::kWindowTitle);
 
 	backdrop_ = world.entity("TitleBackdrop");
@@ -61,15 +61,17 @@ void TitleScene::Load(flecs::world& world) {
 
 	uiRoot_ = world.entity("TitleUI");
 	uiRoot_.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = w, .h = h}});
-	std::ignore = world.entity("Music")
-					  .child_of(uiRoot_)
-					  .set<audio::Music>({.path = assets::ResolveAsset(world, "audio/crabnado/title.ogg"), .loop = true})
-					  .set<MusicLevel>({constants::kTitleMusicVolume});
+	std::ignore =
+		world.entity("Music")
+			.child_of(uiRoot_)
+			.set<audio::Music>({.loop = true, .volume = constants::kTitleMusicVolume})
+			.add<audio::UseMusic>(assets::LoadMusic(world, assets::ResolveAsset(world, "audio/crabnado/title.ogg")));
 
 	// The TitleLogo claw draws the C, so the label carries the rest of the word, starting where the r would in the
 	// centred title.
 	const std::string rest = title.substr(1);
-	const float restLeft = (w - platform->MeasureText(title, kTitleFontSize)) / 2.0F + platform->MeasureText(title.substr(0, 1), kTitleFontSize);
+	const float restLeft = (w - font::MeasureText(world, {}, title, kTitleFontSize)) / 2.0F
+						   + font::MeasureText(world, {}, title.substr(0, 1), kTitleFontSize);
 	introTime_ = -1.0F;
 	introFinished_ = false;
 	slides_.clear();
@@ -153,7 +155,8 @@ void TitleScene::BuildCreditsModal(const flecs::world& world, const float width,
 		"Game-over music: \"Emotional piano loop\" by extenz (CC0), opengameart.org/content/emotional-piano-loop",
 		"Sound effects: generated for this game (CC0)",
 		"Font: Lilita One by Juan Montoreano (SIL Open Font License)",
-		"Built with raylib, Flecs, Dear ImGui, nlohmann/json, spdlog, GLM, GLFW, stb, Jolt Physics and AngelScript",
+		"Built with raylib, miniaudio, Flecs, Dear ImGui, nlohmann/json, spdlog, GLM, GLFW, stb, Jolt Physics and "
+		"AngelScript",
 		"Made with the help of Claude Opus and Claude Sonnet by Anthropic",
 	};
 	float top = y + 76.0F;
@@ -191,7 +194,7 @@ void TitleScene::Tick(const flecs::world& world, const float deltaTime) {
 
 	// Eased in, so the UI lifts off gently and then whips away.
 	const float t = std::min(introTime_ / kSlideLength, 1.0F);
-	const float offset = t * t * kSlideDistance * static_cast<float>(world.get<platform::PlatformRef>().ptr->Height());
+	const float offset = t * t * kSlideDistance * static_cast<float>(world.get<window::Canvas>().height);
 	for (const Slide& slide : slides_) {
 		if (slide.entity.has<ui::UIRect>()) {
 			slide.entity.get_mut<ui::UIRect>().rect.y = slide.rest + slide.direction * offset;
@@ -224,7 +227,7 @@ void TitleScene::Tick(const flecs::world& world, const float deltaTime) {
 }
 
 void TitleScene::Unload(flecs::world& world) {
-	story_.Release(world);
+	story_.Release();
 	if (backdrop_) {
 		backdrop_.destruct();
 		backdrop_ = {};

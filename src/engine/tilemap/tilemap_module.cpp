@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <memory>
 #include <ranges>
+#include <utility>
 
 #include <nlohmann/json.hpp>
 
@@ -81,7 +82,6 @@ TilemapModule::TilemapModule(const flecs::world& world) {
 							   .member<glm::vec4>("color")
 							   .member<std::string>("texture_path")
 							   .member<bool>("walkable");
-	world.component<TilemapMeshData>("TilemapMeshData");
 	world.component<TileCallbackState>("TileCallbackState").member<int>("current_tile_x").member<int>("current_tile_z");
 	world.component<TilemapViewport>("TilemapViewport")
 		.member<int>("buffer_width")
@@ -89,7 +89,9 @@ TilemapModule::TilemapModule(const flecs::world& world) {
 		.member<int>("origin_tile_x")
 		.member<int>("origin_tile_z");
 	world.component<GridPosition>("GridPosition").member<int>("x").member<int>("z");
+	world.component<TilemapMesh>("TilemapMesh").member<flecs::entity_t>("mesh");
 	world.component<Tilemap>()
+		.add(flecs::With, world.component<TilemapMesh>())
 		.add(flecs::With, world.component<TilemapViewport>())
 		.add(flecs::With, world.component<spatial::Transform>());
 
@@ -341,21 +343,18 @@ TilemapModule::TilemapModule(const flecs::world& world) {
 		world.query_builder<const spatial::WorldTransform>().with<TilemapFollowTarget>().cached().build();
 
 	std::ignore =
-		world
-			.system<Tilemap, TilemapViewport, const TileSet, const render::DynamicMesh, spatial::Transform>(
-				"TilemapStreamingUpdate"
-			)
+		world.system<Tilemap, TilemapViewport, const TileSet, spatial::Transform>("TilemapStreamingUpdate")
 			.term_at(2)
 			.self()
 			.up<level::UseRegistry>()
+			.with<render::UseMesh>(flecs::Wildcard) // field 4: the baked runtime mesh
 			.kind(flecs::OnUpdate)
 			.each([follow_query](
-					  const flecs::iter& it,
+					  flecs::iter& it,
 					  size_t i,
 					  const Tilemap& tm,
 					  TilemapViewport& vp,
 					  const TileSet& tileset,
-					  const render::DynamicMesh& dyn_mesh,
 					  spatial::Transform& transform
 				  ) {
 				if (vp.buffer_width <= 0 || vp.buffer_height <= 0) return; // waiting for camera observer
@@ -433,9 +432,9 @@ TilemapModule::TilemapModule(const flecs::world& world) {
 					}
 				}
 
-				const auto& platform_ref = it.world().get<platform::PlatformRef>();
-				platform_ref.ptr->UpdateDynamicMeshUVs(dyn_mesh.handle, uvs);
-				platform_ref.ptr->UpdateDynamicMeshColors(dyn_mesh.handle, colors);
+				// Written to the mesh Asset; the drawing side rewrites its GPU copy for the new version.
+				const flecs::entity mesh = it.pair(4).second();
+				assets::UpdateMesh(mesh, std::move(uvs), std::move(colors));
 			})
 			.add<scene::GameScene>();
 

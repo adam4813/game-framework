@@ -242,7 +242,7 @@ void RegisterHudUpdate(const flecs::world& world, const flecs::entity roomRoot) 
 				auto& pulse = world.get_mut<HudPulse>();
 				pulse.score = std::max(0.0F, pulse.score - dt);
 				pulse.chain = std::max(0.0F, pulse.chain - dt);
-				const float screenWidth = static_cast<float>(world.get<platform::PlatformRef>().ptr->Width());
+				const float screenWidth = static_cast<float>(world.get<window::Canvas>().width);
 				const float right = screenWidth - hud.margin - kClockWidth;
 				const float scoreY = hud.margin + kClockHeight + kTagHeight + 6.0F;
 				const auto step = static_cast<size_t>(points.chainStep);

@@ -30,7 +30,7 @@ struct PileWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	explicit PileWorld(const int grid_side = kGridSide, const bool floor_events = true) {
-		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		ctx = std::make_unique<engine::EngineContext>();
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
 		std::string level = R"({"entities": [
 			{"name": "Floor", "components": {

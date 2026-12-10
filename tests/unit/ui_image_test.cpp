@@ -1,50 +1,28 @@
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include <glm/glm.hpp>
 
 #include "engine/engine.hpp"
+#include "engine_world.hpp"
 
 using engine::core::Rect;
 using engine::core::Rgba;
 using engine::ui::FitMode;
 using engine::ui::Image;
+using engine::ui::ImageTexture;
 using engine::ui::UIDrawCommand;
 using engine::ui::UIDrawKind;
 using engine::ui::UIDrawList;
 
 namespace {
 
-constexpr int kWideTexture = 7; // 64 x 32
 constexpr Rgba kWhite{.r = 255, .g = 255, .b = 255, .a = 255};
-
-// One DrawTexturedRect the flush issued.
-struct TexturedDraw {
-	int texture{-1};
-	Rect src{};
-	Rect dest{};
-	Rgba tint{};
-};
-
-// A headless platform with one known texture, recording the textured draws and scissors the UI flush issues.
-class ImagePlatform : public engine::platform::HeadlessPlatform {
-public:
-	std::vector<TexturedDraw> draws;
-	std::vector<Rect> scissors;
-
-	int LoadTexture(std::string_view) override { return kWideTexture; }
-	[[nodiscard]] glm::vec2 TextureSize(const int handle) const override {
-		return handle == kWideTexture ? glm::vec2{64.0F, 32.0F} : glm::vec2{0.0F};
-	}
-	void DrawTexturedRect(const int texture, const Rect src, const Rect dest, const Rgba tint) override {
-		draws.push_back({.texture = texture, .src = src, .dest = dest, .tint = tint});
-	}
-	void BeginScissor(const Rect r) override { scissors.push_back(r); }
-	[[nodiscard]] float MeasureText(std::string_view, float) const override { return 40.0F; }
-};
 
 void ExpectRect(const Rect actual, const Rect expected) {
 	EXPECT_FLOAT_EQ(actual.x, expected.x);
@@ -54,19 +32,16 @@ void ExpectRect(const Rect actual, const Rect expected) {
 }
 
 struct UiWorld {
-	std::unique_ptr<engine::EngineContext> ctx;
-	ImagePlatform* platform{nullptr};
+	std::unique_ptr<engine::EngineContext> ctx = std::make_unique<engine::EngineContext>();
+	flecs::entity wide; // a 64 x 32 image Asset
 
-	UiWorld() {
-		auto owned = std::make_unique<ImagePlatform>();
-		platform = owned.get();
-		ctx = std::make_unique<engine::EngineContext>(std::move(owned));
-	}
+	UiWorld() { wide = engine::assets::CreateImage(World(), 64, 32, std::vector<uint8_t>(64 * 32 * 4, 255)); }
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
 
+	// An Image element drawing the wide texture.
 	flecs::entity Add(const char* name, const Rect rect, const Image& image) const {
-		return World().entity(name).set<engine::ui::UIRect>({rect}).set<Image>(image);
+		return World().entity(name).set<engine::ui::UIRect>({rect}).set<Image>(image).add<ImageTexture>(wide);
 	}
 
 	void RunSystem(const std::string_view name) const {
@@ -95,19 +70,19 @@ struct UiWorld {
 
 TEST(UiImage, StretchFillsTheRectWithTheWholeTexture) {
 	const UiWorld w;
-	w.Add("Icon", {.x = 10, .y = 20, .w = 100, .h = 100}, {.texture = kWideTexture, .fit = FitMode::Stretch});
+	w.Add("Icon", {.x = 10, .y = 20, .w = 100, .h = 100}, {.fit = FitMode::Stretch});
 
 	const auto cmds = w.Build();
 
 	ASSERT_EQ(cmds.size(), 1U);
 	ExpectRect(cmds[0].rect, {.x = 10, .y = 20, .w = 100, .h = 100});
 	ExpectRect(cmds[0].src, {.x = 0, .y = 0, .w = 64, .h = 32});
-	EXPECT_EQ(cmds[0].texture, kWideTexture);
+	EXPECT_EQ(cmds[0].texture, w.wide.id());
 }
 
 TEST(UiImage, FitLetterboxesKeepingTheAspectRatio) {
 	const UiWorld w;
-	w.Add("Icon", {.x = 10, .y = 20, .w = 100, .h = 100}, {.texture = kWideTexture, .fit = FitMode::Fit});
+	w.Add("Icon", {.x = 10, .y = 20, .w = 100, .h = 100}, {.fit = FitMode::Fit});
 
 	const auto cmds = w.Build();
 
@@ -119,7 +94,7 @@ TEST(UiImage, FitLetterboxesKeepingTheAspectRatio) {
 
 TEST(UiImage, FillCropsTheTextureKeepingTheAspectRatio) {
 	const UiWorld w;
-	w.Add("Icon", {.x = 10, .y = 20, .w = 100, .h = 100}, {.texture = kWideTexture, .fit = FitMode::Fill});
+	w.Add("Icon", {.x = 10, .y = 20, .w = 100, .h = 100}, {.fit = FitMode::Fill});
 
 	const auto cmds = w.Build();
 
@@ -131,7 +106,7 @@ TEST(UiImage, FillCropsTheTextureKeepingTheAspectRatio) {
 
 TEST(UiImage, TileRepeatsTheTextureAtOneTexelPerPixel) {
 	const UiWorld w;
-	w.Add("Icon", {.x = 0, .y = 0, .w = 150, .h = 90}, {.texture = kWideTexture, .fit = FitMode::Tile});
+	w.Add("Icon", {.x = 0, .y = 0, .w = 150, .h = 90}, {.fit = FitMode::Tile});
 
 	const auto cmds = w.Build();
 
@@ -145,7 +120,7 @@ TEST(UiImage, ASourceRectPicksAnAtlasIcon) {
 	w.Add(
 		"Icon",
 		{.x = 0, .y = 0, .w = 64, .h = 64},
-		{.texture = kWideTexture, .fit = FitMode::Stretch, .source = {.x = 32, .y = 0, .w = 32, .h = 32}}
+		{.fit = FitMode::Stretch, .source = {.x = 32, .y = 0, .w = 32, .h = 32}}
 	);
 
 	const auto cmds = w.Build();
@@ -159,7 +134,7 @@ TEST(UiImage, FitUsesTheSourceRectsAspectRatioNotTheWholeTextures) {
 	w.Add(
 		"Icon",
 		{.x = 0, .y = 0, .w = 80, .h = 40},
-		{.texture = kWideTexture, .fit = FitMode::Fit, .source = {.x = 0, .y = 0, .w = 32, .h = 32}}
+		{.fit = FitMode::Fit, .source = {.x = 0, .y = 0, .w = 32, .h = 32}}
 	);
 
 	const auto cmds = w.Build();
@@ -171,7 +146,7 @@ TEST(UiImage, FitUsesTheSourceRectsAspectRatioNotTheWholeTextures) {
 TEST(UiImage, TintModulatesTheTexture) {
 	const UiWorld w;
 	const Rgba red{.r = 255, .g = 40, .b = 40, .a = 128};
-	w.Add("Icon", {.x = 0, .y = 0, .w = 10, .h = 10}, {.texture = kWideTexture, .tint = red});
+	w.Add("Icon", {.x = 0, .y = 0, .w = 10, .h = 10}, {.tint = red});
 
 	const auto cmds = w.Build();
 
@@ -182,7 +157,18 @@ TEST(UiImage, TintModulatesTheTexture) {
 
 TEST(UiImage, AnImageWithoutATextureDrawsNothing) {
 	const UiWorld w;
-	w.Add("Icon", {.x = 0, .y = 0, .w = 10, .h = 10}, {});
+	w.World().entity("Icon").set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 10, .h = 10}}).set<Image>({});
+
+	EXPECT_TRUE(w.Build().empty());
+}
+
+TEST(UiImage, AnImageWhoseFileFailedToLoadDrawsNothing) {
+	const UiWorld w;
+	w.World()
+		.entity("Icon")
+		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 10, .h = 10}})
+		.set<Image>({})
+		.add<ImageTexture>(engine::assets::LoadTexture(w.World(), "missing/nothing.png"));
 
 	EXPECT_TRUE(w.Build().empty());
 }
@@ -193,7 +179,7 @@ TEST(UiImage, AnImageUnderAScrollRectIsOffsetByTheScrollAndClipped) {
 							.entity("Scroll")
 							.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 100, .h = 100}})
 							.set<engine::ui::ScrollRect>({.scroll = {0.0F, 30.0F}});
-	w.Add("Icon", {.x = 5, .y = 50, .w = 20, .h = 20}, {.texture = kWideTexture}).child_of(scroll);
+	w.Add("Icon", {.x = 5, .y = 50, .w = 20, .h = 20}, {}).child_of(scroll);
 
 	w.RunSystem("UIBuildDrawList");
 	const auto& commands = w.World().get<UIDrawList>().commands;
@@ -224,7 +210,7 @@ TEST(UiImage, AnImageInsideAModalPaintsOnTheModalsLayer) {
 						   .set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 200, .h = 200}})
 						   .set<engine::ui::UIElement>({.z_index = 50})
 						   .set<engine::ui::Modal>({.open = true});
-	w.Add("Icon", {.x = 5, .y = 5, .w = 20, .h = 20}, {.texture = kWideTexture}).child_of(modal);
+	w.Add("Icon", {.x = 5, .y = 5, .w = 20, .h = 20}, {}).child_of(modal);
 
 	const auto cmds = w.Build();
 
@@ -237,7 +223,8 @@ TEST(UiImage, ExistingPanelTexturesStillTileAtOneTexelPerPixel) {
 	w.World()
 		.entity("Backdrop")
 		.set<engine::ui::UIRect>({{.x = 4, .y = 6, .w = 150, .h = 90}})
-		.set<engine::ui::Panel>({.texture = kWideTexture});
+		.set<engine::ui::Panel>({})
+		.add<engine::ui::PanelTexture>(w.wide);
 
 	const auto cmds = w.Build();
 
@@ -246,17 +233,20 @@ TEST(UiImage, ExistingPanelTexturesStillTileAtOneTexelPerPixel) {
 	ExpectRect(cmds[0].src, {.x = 0, .y = 0, .w = 150, .h = 90});
 }
 
-TEST(UiImage, TheFlushHandsThePlatformTheResolvedSourceAndDestination) {
+TEST(UiImage, TheFrameHandsTheRendererTheResolvedSourceAndDestination) {
 	const UiWorld w;
-	w.Add("Icon", {.x = 10, .y = 20, .w = 100, .h = 100}, {.texture = kWideTexture, .fit = FitMode::Fit});
+	w.Add("Icon", {.x = 10, .y = 20, .w = 100, .h = 100}, {.fit = FitMode::Fit});
 
 	w.RunSystem("UIBuildDrawList");
-	w.RunSystem("UIRenderDrawList");
+	w.RunSystem("UIExtractDrawList");
 
-	ASSERT_EQ(w.platform->draws.size(), 1U);
-	ExpectRect(w.platform->draws[0].dest, {.x = 10, .y = 45, .w = 100, .h = 50});
-	ExpectRect(w.platform->draws[0].src, {.x = 0, .y = 0, .w = 64, .h = 32});
-	EXPECT_EQ(w.platform->draws[0].tint.r, kWhite.r);
+	const auto& canvas = w.World().get<engine::render::RenderFrame>().canvas;
+	ASSERT_EQ(canvas.size(), 1U);
+	EXPECT_EQ(canvas[0].kind, UIDrawKind::TexturedRect);
+	EXPECT_EQ(canvas[0].texture, w.wide.id());
+	ExpectRect(canvas[0].rect, {.x = 10, .y = 45, .w = 100, .h = 50});
+	ExpectRect(canvas[0].src, {.x = 0, .y = 0, .w = 64, .h = 32});
+	EXPECT_EQ(canvas[0].color.r, kWhite.r);
 }
 
 TEST(UiImage, AnImageAuthoredInLevelJsonLoadsItsFitSourceAndTint) {
@@ -271,7 +261,7 @@ TEST(UiImage, AnImageAuthoredInLevelJsonLoadsItsFitSourceAndTint) {
 	const auto e = w.World().lookup("Crosshair");
 	ASSERT_TRUE(e.is_valid());
 	const auto& image = e.get<Image>();
-	EXPECT_EQ(image.texture, kWideTexture);
+	EXPECT_TRUE(engine::assets::PathOf<ImageTexture>(e).ends_with("ui/atlas.png"));
 	EXPECT_EQ(image.fit, FitMode::Fill);
 	ExpectRect(image.source, {.x = 32, .y = 0, .w = 32, .h = 32});
 	EXPECT_EQ(image.tint.g, 0);
@@ -286,6 +276,39 @@ TEST(UiImage, AnUnknownFitNameInJsonKeepsTheDefault) {
 	);
 
 	EXPECT_EQ(w.World().lookup("Icon").get<Image>().fit, Image{}.fit);
+}
+
+// --- Scripts ---
+
+struct TextureProbe {
+	std::string image;
+	std::string icon;
+};
+
+TEST(UiTextureScript, ScriptsPointAnElementsTexturesAtPathsAndReadThemBack) {
+	test_support::EngineWorld w;
+	const flecs::world& world = w.World();
+	world.component<TextureProbe>().member("image", &TextureProbe::image).member("icon", &TextureProbe::icon);
+	engine::scripting::RegisterComponentForScripts(world, world.component<TextureProbe>());
+	const auto element = world.entity("Element").set<TextureProbe>({});
+	const std::string source = R"(
+		void Tick(Entity self, float dt) {
+			TextureProbe@ p = self.GetTextureProbe();
+			self.SetImageTexture("ui/atlas.png");
+			self.SetButtonIcon("ui/icons.png");
+			self.SetButtonIcon("");
+			p.image = self.GetImageTexture();
+			p.icon = self.GetButtonIcon();
+		}
+	)";
+	world.entity().child_of(element).set<engine::scripting::ScriptComponent>({.inline_source = source});
+	w.Step(3);
+
+	const TextureProbe& probe = element.get<TextureProbe>();
+	EXPECT_EQ(probe.image, "ui/atlas.png");
+	EXPECT_EQ(probe.icon, ""); // the empty path removed it
+	EXPECT_TRUE(element.has<ImageTexture>(flecs::Wildcard));
+	EXPECT_FALSE(element.has<engine::ui::ButtonIcon>(flecs::Wildcard));
 }
 
 // --- Button icon ---
@@ -303,20 +326,30 @@ TEST(UiButtonIcon, AButtonWithoutAnIconDrawsOnlyItsLabel) {
 
 TEST(UiButtonIcon, AnIconBesideTheLabelDrawsBothWithTheIconLeftOfTheText) {
 	const UiWorld w;
+	// A font whose every glyph advances half the size: "Go" at the button's 22 is 2 x 11 + 0.02 x 22 = 22.44 wide.
+	engine::font::FontMetrics half;
+	half.advances.assign(engine::font::kLastCodepoint + 1, 0.0F);
+	for (const char32_t c : engine::font::kMeasuredCodepoints) {
+		half.advances[c] = 0.5F;
+	}
+	const flecs::entity font = engine::assets::NewRuntimeAsset(w.World(), engine::assets::AssetType::Font)
+								   .set<engine::font::FontMetrics>(half);
 	w.World()
 		.entity("B")
 		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 120, .h = 40}})
-		.set<Button>({.label = "Go", .icon = {.texture = kWideTexture, .fit = FitMode::Fit}});
+		.set<Button>({.label = "Go", .icon = {.fit = FitMode::Fit}})
+		.add<engine::ui::ButtonIcon>(w.wide)
+		.add<engine::font::UseFont>(font);
 
 	const auto icons = w.Build();
 	const auto texts = w.Build(UIDrawKind::Text);
 
 	ASSERT_EQ(icons.size(), 1U);
 	ASSERT_EQ(texts.size(), 1U);
-	// Content is 28 high (40 less 6 padding a side); icon 28 + gap 6 + text 40 = 74 wide, centered in 120.
+	// Content is 28 high (40 less 6 padding a side); icon 28 + gap 6 + text 22.44 = 56.44 wide, centered in 120.
 	// Fit letterboxes the 2:1 texture into the 28 square: 28 x 14, centered vertically.
-	ExpectRect(icons[0].rect, {.x = 23, .y = 13, .w = 28, .h = 14});
-	EXPECT_FLOAT_EQ(texts[0].p0.x, 23.0F + 28.0F + 6.0F);
+	ExpectRect(icons[0].rect, {.x = 31.78F, .y = 13, .w = 28, .h = 14});
+	EXPECT_FLOAT_EQ(texts[0].p0.x, 31.78F + 28.0F + 6.0F);
 }
 
 TEST(UiButtonIcon, AnIconOnlyButtonDrawsNoLabel) {
@@ -324,11 +357,8 @@ TEST(UiButtonIcon, AnIconOnlyButtonDrawsNoLabel) {
 	w.World()
 		.entity("B")
 		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 40, .h = 40}})
-		.set<Button>(
-			{.label = "Go",
-			 .icon = {.texture = kWideTexture, .fit = FitMode::Stretch},
-			 .icon_placement = IconPlacement::IconOnly}
-		);
+		.set<Button>({.label = "Go", .icon = {.fit = FitMode::Stretch}, .icon_placement = IconPlacement::IconOnly})
+		.add<engine::ui::ButtonIcon>(w.wide);
 
 	const auto icons = w.Build();
 
@@ -344,12 +374,12 @@ TEST(UiButtonIcon, TheIconHonorsSourceRectAndTint) {
 		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 40, .h = 40}})
 		.set<Button>(
 			{.icon =
-				 {.texture = kWideTexture,
-				  .fit = FitMode::Stretch,
+				 {.fit = FitMode::Stretch,
 				  .source = {.x = 32, .y = 0, .w = 32, .h = 32},
 				  .tint = {.r = 255, .g = 0, .b = 0, .a = 255}},
 			 .icon_placement = IconPlacement::IconOnly}
-		);
+		)
+		.add<engine::ui::ButtonIcon>(w.wide);
 
 	const auto icons = w.Build();
 
@@ -369,7 +399,7 @@ TEST(UiButtonIcon, AnIconAuthoredInLevelJsonLoads) {
 	);
 
 	const auto& b = w.World().lookup("B").get<Button>();
-	EXPECT_EQ(b.icon.texture, kWideTexture);
+	EXPECT_TRUE(engine::assets::PathOf<engine::ui::ButtonIcon>(w.World().lookup("B")).ends_with("ui/atlas.png"));
 	EXPECT_EQ(b.icon.fit, FitMode::Fit);
 	ExpectRect(b.icon.source, {.x = 0, .y = 0, .w = 16, .h = 16});
 	EXPECT_EQ(b.icon.tint.g, 0);
@@ -452,11 +482,13 @@ TEST(UiNineSlice, APanelWithInsetsDrawsNinePiecesAndWithoutDrawsOne) {
 	w.World()
 		.entity("Framed")
 		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 200, .h = 100}})
-		.set<Panel>({.texture = kWideTexture, .nine_slice = {.left = 8, .top = 8, .right = 8, .bottom = 8}});
+		.set<Panel>({.nine_slice = {.left = 8, .top = 8, .right = 8, .bottom = 8}})
+		.add<engine::ui::PanelTexture>(w.wide);
 	w.World()
 		.entity("Plain")
 		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 200, .h = 100}})
-		.set<Panel>({.texture = kWideTexture});
+		.set<Panel>({})
+		.add<engine::ui::PanelTexture>(w.wide);
 
 	const auto cmds = w.Build();
 
@@ -468,7 +500,8 @@ TEST(UiNineSlice, AButtonWithInsetsKeepsItsHoverTintOnEveryPiece) {
 	w.World()
 		.entity("B")
 		.set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 120, .h = 40}})
-		.set<Button>({.texture = kWideTexture, .nine_slice = {.left = 8, .top = 8, .right = 8, .bottom = 8}});
+		.set<Button>({.nine_slice = {.left = 8, .top = 8, .right = 8, .bottom = 8}})
+		.add<engine::ui::ButtonTexture>(w.wide);
 
 	const auto cmds = w.Build();
 
@@ -490,6 +523,8 @@ TEST(UiNineSlice, InsetsAuthoredInLevelJsonLoad) {
 		]})"
 	);
 
+	EXPECT_TRUE(engine::assets::PathOf<engine::ui::PanelTexture>(w.World().lookup("P")).ends_with("ui/frame.png"));
+	EXPECT_TRUE(engine::assets::PathOf<engine::ui::ButtonTexture>(w.World().lookup("B")).ends_with("ui/btn.png"));
 	const auto& n = w.World().lookup("P").get<Panel>().nine_slice;
 	EXPECT_FLOAT_EQ(n.left, 4.0F);
 	EXPECT_FLOAT_EQ(n.top, 5.0F);
@@ -510,7 +545,7 @@ std::vector<UIDrawCommand> Overlays(const UiWorld& w) { return w.Build(UIDrawKin
 
 TEST(UiImageFill, VerticalOverlayCoversTheTopUnfilledPart) {
 	const UiWorld w;
-	w.Add("Icon", kFillRect, {.texture = kWideTexture, .fill = 0.25F, .fill_mode = engine::ui::FillMode::Vertical});
+	w.Add("Icon", kFillRect, {.fill = 0.25F, .fill_mode = engine::ui::FillMode::Vertical});
 
 	const auto overlays = Overlays(w);
 
@@ -525,10 +560,7 @@ TEST(UiImageFill, HorizontalOverlayCoversTheRightUnfilledPart) {
 	w.Add(
 		"Icon",
 		kFillRect,
-		{.texture = kWideTexture,
-		 .fill = 0.4F,
-		 .fill_mode = engine::ui::FillMode::Horizontal,
-		 .overlay_color = {.r = 1, .g = 2, .b = 3, .a = 4}}
+		{.fill = 0.4F, .fill_mode = engine::ui::FillMode::Horizontal, .overlay_color = {.r = 1, .g = 2, .b = 3, .a = 4}}
 	);
 
 	const auto overlays = Overlays(w);
@@ -542,31 +574,31 @@ TEST(UiImageFill, HorizontalOverlayCoversTheRightUnfilledPart) {
 
 TEST(UiImageFill, EmptyFillCoversTheWholeImageAndFullFillDrawsNoOverlay) {
 	const UiWorld w;
-	w.Add("Empty", kFillRect, {.texture = kWideTexture, .fill = 0.0F});
+	w.Add("Empty", kFillRect, {.fill = 0.0F});
 	const auto empty = Overlays(w);
 	ASSERT_EQ(empty.size(), 1U);
 	ExpectRect(empty[0].rect, kFillRect);
 
 	const UiWorld full;
-	full.Add("Full", kFillRect, {.texture = kWideTexture, .fill = 1.0F});
+	full.Add("Full", kFillRect, {.fill = 1.0F});
 	EXPECT_TRUE(Overlays(full).empty());
 }
 
 TEST(UiImageFill, ValuesOutsideZeroToOneAreClamped) {
 	const UiWorld low;
-	low.Add("Low", kFillRect, {.texture = kWideTexture, .fill = -3.0F});
+	low.Add("Low", kFillRect, {.fill = -3.0F});
 	const auto below = Overlays(low);
 	ASSERT_EQ(below.size(), 1U);
 	ExpectRect(below[0].rect, kFillRect);
 
 	const UiWorld high;
-	high.Add("High", kFillRect, {.texture = kWideTexture, .fill = 7.0F});
+	high.Add("High", kFillRect, {.fill = 7.0F});
 	EXPECT_TRUE(Overlays(high).empty());
 }
 
 TEST(UiImageFill, TheOverlayFollowsTheFittedImageRect) {
 	const UiWorld w;
-	w.Add("Icon", {.x = 10, .y = 20, .w = 100, .h = 100}, {.texture = kWideTexture, .fit = FitMode::Fit, .fill = 0.5F});
+	w.Add("Icon", {.x = 10, .y = 20, .w = 100, .h = 100}, {.fit = FitMode::Fit, .fill = 0.5F});
 
 	const auto overlays = Overlays(w);
 
@@ -577,7 +609,7 @@ TEST(UiImageFill, TheOverlayFollowsTheFittedImageRect) {
 
 TEST(UiImageFill, ADefaultImageDrawsNoOverlay) {
 	const UiWorld w;
-	w.Add("Icon", kFillRect, {.texture = kWideTexture});
+	w.Add("Icon", kFillRect, {});
 
 	EXPECT_TRUE(Overlays(w).empty());
 }
@@ -586,7 +618,7 @@ TEST(UiImageFill, BindsToABlackboardValue) {
 	const UiWorld w;
 	auto bb = w.World().entity("State").set<engine::ai::Blackboard>({});
 	bb.get_mut<engine::ai::Blackboard>().SetFloat("charge", 0.5F);
-	const auto icon = w.Add("Icon", kFillRect, {.texture = kWideTexture});
+	const auto icon = w.Add("Icon", kFillRect, {});
 	engine::ui::BindToBlackboard(icon, bb, "charge", engine::ui::BindMode::ToUI);
 
 	w.RunSystem("UIDataBindingSync");
@@ -601,7 +633,7 @@ TEST(UiImageFill, ACooldownDrivesTheFillWithNoGameSystem) {
 	const UiWorld w;
 	const auto ability =
 		w.World().entity("Ability").set<engine::timer::Cooldown>({.remaining = 1.0F, .duration = 4.0F});
-	const auto icon = w.Add("Icon", kFillRect, {.texture = kWideTexture});
+	const auto icon = w.Add("Icon", kFillRect, {});
 	engine::ui::BindToEntityField(
 		icon,
 		ability,

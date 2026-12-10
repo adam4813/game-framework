@@ -2,8 +2,6 @@
 
 #include <string>
 
-#include <spdlog/spdlog.h>
-
 #include "cube_scene.hpp"
 #include "engine/engine.hpp"
 
@@ -29,7 +27,7 @@ flecs::entity FindUpgrade(const flecs::world& world, const std::string& id) {
 void RegisterScriptGlobals(const flecs::world& world) {
 	using namespace engine::scripting;
 
-	// SaveGame(string name) — serialize the registered schema to a named slot (Platform storage).
+	// SaveGame(string name) — serialize the registered schema to a named slot (save::Write).
 	RegisterGlobalFunctionForScripts(
 		world,
 		ScriptMethodSignature{
@@ -49,30 +47,6 @@ void RegisterScriptGlobals(const flecs::world& world) {
 			.params = {{.type = ScriptValueType::MakeString(), .by_reference = false, .name = "name"}},
 		},
 		[](const ScriptCallContext& ctx, const flecs::world& w) { LoadGameFromSlot(w, ctx.GetArgString(0)); }
-	);
-
-	// DeleteSave(string name)
-	RegisterGlobalFunctionForScripts(
-		world,
-		ScriptMethodSignature{
-			.name = "DeleteSave",
-			.return_type = ScriptValueType::MakeVoid(),
-			.params = {{.type = ScriptValueType::MakeString(), .by_reference = false, .name = "name"}},
-		},
-		[](const ScriptCallContext& ctx, const flecs::world& w) { DeleteSaveSlot(w, ctx.GetArgString(0)); }
-	);
-
-	// SaveExists(string name) -> bool
-	RegisterGlobalFunctionForScripts(
-		world,
-		ScriptMethodSignature{
-			.name = "SaveExists",
-			.return_type = ScriptValueType::MakeBool(),
-			.params = {{.type = ScriptValueType::MakeString(), .by_reference = false, .name = "name"}},
-		},
-		[](ScriptCallContext& ctx, const flecs::world& w) {
-			ctx.SetReturnBool(w.get<platform::PlatformRef>().ptr->HasSave(ctx.GetArgString(0)));
-		}
 	);
 
 	// AddParlorTokens(int amount)
@@ -248,28 +222,26 @@ void RegisterMetaSaveExample(const flecs::world& world) {
 	// (4) Script-facing verbs so the whole flow is drivable from AngelScript (see save_demo.as).
 	RegisterScriptGlobals(world);
 
-	spdlog::info("[SaveDemo] Registered meta-progression save example");
+	ecs::Log(world).info("[SaveDemo] Registered meta-progression save example");
 }
 
-// ── Slot-based save API (shared by UI + scripts), backed by Platform persistence ──
+// ── Slot-based save API (shared by UI + scripts), backed by the save slot functions ──
 
 std::string SaveGameToSlot(const flecs::world& world, const std::string& name) {
-	auto* platform = world.get<platform::PlatformRef>().ptr;
-	platform->WriteSave(name, save::SaveToString(world));
-	spdlog::info("[SaveDemo] Saved slot '{}'", name);
+	save::Write(world, name, save::SaveToString(world));
+	ecs::Log(world).info("[SaveDemo] Saved slot '{}'", name);
 	return name;
 }
 
 bool LoadGameFromSlot(const flecs::world& world, const std::string& name) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	if (!platform->HasSave(name)) {
-		spdlog::warn("[SaveDemo] LoadGame: slot '{}' not found", name);
+	if (!save::Has(world, name)) {
+		ecs::Log(world).warn("[SaveDemo] LoadGame: slot '{}' not found", name);
 		return false;
 	}
 
 	// Read the raw JSON once; don't apply it yet.
-	const std::string json = platform->ReadSave(name);
-	spdlog::info("[SaveDemo] Loaded slot '{}'", name);
+	const std::string json = save::Read(world, name);
+	ecs::Log(world).info("[SaveDemo] Loaded slot '{}'", name);
 
 	if (const flecs::entity cubeScene = scene::FindScene<CubeSceneTag>(world);
 		cubeScene && cubeScene.has<scene::Active>()) {
@@ -290,12 +262,10 @@ bool LoadGameFromSlot(const flecs::world& world, const std::string& name) {
 }
 
 void DeleteSaveSlot(const flecs::world& world, const std::string& name) {
-	world.get<platform::PlatformRef>().ptr->DeleteSave(name);
-	spdlog::info("[SaveDemo] Deleted slot '{}'", name);
+	save::Delete(world, name);
+	ecs::Log(world).info("[SaveDemo] Deleted slot '{}'", name);
 }
 
-std::vector<std::string> ListSaveSlots(const flecs::world& world) {
-	return world.get<platform::PlatformRef>().ptr->ListSaves();
-}
+std::vector<std::string> ListSaveSlots(const flecs::world& world) { return save::List(world); }
 
 } // namespace game

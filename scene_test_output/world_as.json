@@ -2,8 +2,7 @@
   "children": {
     "TestAlbedo": {
       "components": {
-        "AlbedoMap": {
-          "handle": -1,
+        "Albedo": {
           "path": "./textures/checker.png"
         }
       },
@@ -21,8 +20,7 @@
           "speed": 1.5,
           "time": 0
         },
-        "SkeletalAnimationSet": {
-          "handle": -1,
+        "UseAnimationSet": {
           "path": "./models/character.glb"
         }
       },
@@ -32,11 +30,12 @@
     "TestAudio": {
       "components": {
         "SoundEffect": {
-          "handle": -1,
           "min_gap": 0,
-          "path": "./audio/sfx/jump.wav",
           "pitch_spread": 0,
           "playing": false
+        },
+        "UseSound": {
+          "path": "./audio/sfx/jump.wav"
         }
       },
       "name": "TestAudio",
@@ -333,6 +332,15 @@
       "name": "TestFSMAgent",
       "parent": "SceneRoot"
     },
+    "TestFont": {
+      "components": {
+        "UseFont": {
+          "path": "./fonts/display.ttf"
+        }
+      },
+      "name": "TestFont",
+      "parent": "SceneRoot"
+    },
     "TestGOAPAgent": {
       "components": {
         "GOAPAgent": {
@@ -372,6 +380,13 @@
       },
       "name": "TestGrid",
       "parent": "SceneRoot"
+    },
+    "TestHidden": {
+      "name": "TestHidden",
+      "parent": "SceneRoot",
+      "tags": [
+        "Hidden"
+      ]
     },
     "TestLight": {
       "components": {
@@ -441,6 +456,7 @@
     "TestMaterial": {
       "components": {
         "Material": {
+          "alpha_cutoff": 0.5,
           "cast_shadow": true,
           "color": {
             "a": 255,
@@ -458,8 +474,7 @@
     },
     "TestMesh": {
       "components": {
-        "MeshPrimitive": {
-          "handle": -1,
+        "UseMesh": {
           "path": "./models/cube.glb"
         }
       },
@@ -469,11 +484,12 @@
     "TestMusic": {
       "components": {
         "Music": {
-          "handle": -1,
           "loop": true,
-          "path": "./audio/music/theme.ogg",
           "playing": false,
           "volume": 1
+        },
+        "UseMusic": {
+          "path": "./audio/music/theme.ogg"
         }
       },
       "name": "TestMusic",
@@ -828,9 +844,21 @@
       "name": "TestSteering",
       "parent": "SceneRoot"
     },
+    "TestSurfaceShader": {
+      "components": {
+        "UseShader": {
+          "path": "./shaders/water.wgsl"
+        }
+      },
+      "name": "TestSurfaceShader",
+      "parent": "SceneRoot"
+    },
     "TestTilemap": {
       "components": {
         "Tilemap": null,
+        "TilemapMesh": {
+          "mesh": 0
+        },
         "TilemapViewport": {
           "buffer_height": 0,
           "buffer_width": 0,
@@ -879,6 +907,7 @@
     "TestTilemapAtlas": {
       "components": {
         "Material": {
+          "alpha_cutoff": 0,
           "cast_shadow": true,
           "color": {
             "a": 255,
@@ -1001,7 +1030,6 @@
               "x": 0,
               "y": 0
             },
-            "texture": -1,
             "tint": {
               "a": 255,
               "b": 255,
@@ -1038,6 +1066,12 @@
             "g": 225,
             "r": 220
           }
+        },
+        "ButtonIcon": {
+          "path": "./textures/checker.png"
+        },
+        "ButtonTexture": {
+          "path": "./textures/checker.png"
         },
         "UIRect": {
           "rect": {
@@ -1169,13 +1203,15 @@
             "x": 32,
             "y": 0
           },
-          "texture": -1,
           "tint": {
             "a": 200,
             "b": 64,
             "g": 128,
             "r": 255
           }
+        },
+        "ImageTexture": {
+          "path": "./textures/checker.png"
         },
         "UIRect": {
           "rect": {
@@ -1263,12 +1299,15 @@
           },
           "nine_slice": {
             "bottom": 0,
-            "left": "NaN",
+            "left": 0,
             "right": 0,
             "tile": false,
             "top": 0
           },
           "roundness": 0.1000000015
+        },
+        "PanelTexture": {
+          "path": "./textures/checker.png"
         },
         "UIElement": {
           "visible": true,

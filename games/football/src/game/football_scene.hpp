@@ -62,12 +62,12 @@ private:
 	flecs::entity flowEntity_;  // carries the current phase tag (+ RebuildUITag)
 	flecs::entity systemsRoot_; // parent of the phase observers/systems
 
-	// N64-era texture handles (loaded in Load()).
-	int texField_{-1};
-	int texPanel_{-1};
-	int texButton_{-1};
-	int texBoard_{-1};
-	int texMenu_{-1};
+	// N64-era texture Assets (loaded in Load(), freed by Unload()).
+	flecs::entity texField_;
+	flecs::entity texPanel_;
+	flecs::entity texButton_;
+	flecs::entity texBoard_;
+	flecs::entity texMenu_;
 
 	// Retained panels animated per-frame during the resolve phase (ball, receiver, defender).
 	flecs::entity animBall_;

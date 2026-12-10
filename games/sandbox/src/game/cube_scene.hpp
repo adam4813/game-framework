@@ -28,7 +28,7 @@ public:
 private:
 	void SetupPhysicsDemo(const flecs::world& world) const;
 	void SetupRuntimeAlbedo(const flecs::world& world);
-	void TickRuntimeAlbedo(const flecs::world& world, float deltaTime);
+	void TickRuntimeAlbedo(float deltaTime);
 	void BuildUI(const flecs::world& world);
 
 	flecs::entity sceneRoot_;
@@ -37,9 +37,9 @@ private:
 	flecs::entity pauseModal_;
 	flecs::entity settingsModal_; // opened from the pause menu
 
-	// Runtime albedo demo: a texture this scene uploads and owns, shown on the level's RuntimeAlbedoQuad and
+	// Runtime albedo demo: an image Asset this scene makes and destroys, shown on the level's RuntimeAlbedoQuad and
 	// refilled once a second.
-	int runtimeTexture_{-1};
+	flecs::entity runtimeTexture_;
 	int runtimeTextureStep_{0};
 	float runtimeTextureTimer_{0.0F};
 };

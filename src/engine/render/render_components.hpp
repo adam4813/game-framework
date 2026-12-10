@@ -1,16 +1,18 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 
+#include <flecs.h>
 #include <glm/glm.hpp>
 
+#include "engine/assets/assets.hpp"
 #include "engine/core/core.hpp"
-#include "engine/platform/platform.hpp"
 
 // Rendering primitives. An entity becomes drawable by combining a spatial::WorldTransform (which
 // supplies world-space position/rotation/scale) with exactly one shape component below and a
-// Material. The render systems read the WorldTransform matrix and hand it to the platform's 3D
-// draw calls, so the shape components only describe the base dimensions of the primitive.
+// Material. Extraction reads the WorldTransform matrix into each DrawItem, so the shape components only describe the
+// base dimensions of the primitive.
 namespace engine::render {
 
 // Axis-aligned box of the given full extents (before the WorldTransform is applied).
@@ -34,24 +36,23 @@ struct CapsulePrimitive {
 	float height{1.0F};
 };
 
-// Model loaded from a file on disk. `handle` is filled lazily by the render system on first
-// draw (a value < 0 means "not loaded yet").
-struct MeshPrimitive {
-	std::string path;
-	int handle{-1};
+// Asset Role (ADR 0012): `entity.add<UseMesh>(assets::LoadMesh(world, path))` draws the model file of a mesh Asset,
+// which holds the model's local bounds (assets::MeshBounds). Exclusive, inherited by prefab instances, and counted as
+// one user of the Asset. With an animation::UseAnimationSet pair too, the model draws skinned.
+// Level JSON: "mesh": {"path": "models/x.glb"}.
+// A runtime mesh Asset (assets::CreateMesh: vertices built in code, such as a tilemap's baked grid) is drawn the same
+// way, `entity.add<UseMesh>(mesh)`, and never skinned.
+struct UseMesh {
+	static constexpr auto kLoad = &assets::LoadMesh;
 };
 
-// Dynamically uploaded mesh (built from vertices, indices, colors at runtime).
-// `handle` is set by the platform when the mesh is uploaded (value < 0 means "not uploaded yet").
-struct DynamicMesh {
-	int handle{-1};
-};
-
-// Per-entity shader override for DynamicMesh rendering. `stages` lists the shader source files
-// (resolved to the platform's shader directory); the render observer calls LoadShader on OnSet.
-struct ShaderMap {
-	std::vector<platform::ShaderStage> stages;
-	int handle{-1};
+// Asset Role (ADR 0012, 0013): `material.add<UseShader>(assets::LoadSurfaceShader(world, path))` gives a material its
+// Surface Shader, a shader Asset whose AssetPath is the surface shader file. Sits on a material entity (or an entity
+// with an inline Material) like the texture roles: exclusive, inherited by prefab instances, and reached through
+// RenderWith. Level JSON: "shader": {"path": "shaders/x.wgsl"}. Data only for now: the RaylibRenderer draws every
+// material with its built-in shaders, picked by the Material fields, and ignores the surface shader.
+struct UseShader {
+	static constexpr auto kLoad = &assets::LoadSurfaceShader;
 };
 
 // Surface appearance shared by every primitive.
@@ -63,18 +64,36 @@ struct Material {
 	// Draw both faces (no back-face culling), lighting the back face with its flipped normal. A model's glTF
 	// `doubleSided` materials are double-sided whatever this says; true here makes the whole model double-sided.
 	bool double_sided{false};
+	// Alpha testing, after glTF's MASK mode: above 0, a texel whose texture alpha is below the cutoff is not drawn
+	// (sprite gaps, leaves). 0 is off. Unlike glTF, only the texture's alpha is tested, not the color's or the vertex
+	// alpha, so a Translucent cutout keeps its silhouette while they fade it.
+	float alpha_cutoff{0.0F};
 };
 
-// Convention: each texture-map component carries `std::string path` and `int handle`. They are
-// independent Flecs component types (NOT C++ inheritance) so Flecs sees each as a distinct data
-// component. The RegisterTextureResolver<T> template in render_module.cpp works on any type that
-// has these two fields. Migrating to Flecs relationship pairs (TextureMap, AlbedoTag) later is
-// low-effort: pairs would use one component type with a tag discriminator.
+// Asset Roles for textures (ADR 0012): exclusive relationships from a material (or an entity with an inline Material)
+// to an image Asset, registered with assets::RegisterAssetRole. Each pair counts as one user of its texture, which is
+// destroyed with its last user. Prefab instances inherit them, and a renderable reaches its material entity's through
+// RenderWith.
+//
+//   material.add<render::Albedo>(assets::LoadTexture(world, path));   // or assets::UsePath<render::Albedo>(e, path)
+//
+// Only Albedo is drawn today; the other three are carried for the material data to come.
 
-// Diffuse / albedo texture. OnSet observer resolves path → handle.
-struct AlbedoMap {
-	std::string path;
-	int handle{-1};
+// Base color texture. Level JSON: "albedo": {"path": "textures/x.png"}
+struct Albedo {
+	static constexpr auto kLoad = &assets::LoadTexture;
+};
+// Tangent-space normal texture.
+struct NormalMap {
+	static constexpr auto kLoad = &assets::LoadTexture;
+};
+// Occlusion (R), roughness (G) and metalness (B) texture.
+struct OrmMap {
+	static constexpr auto kLoad = &assets::LoadTexture;
+};
+// Emitted color texture.
+struct EmissiveMap {
+	static constexpr auto kLoad = &assets::LoadTexture;
 };
 
 // Ambient light singleton: a uniform base illumination applied to every lit surface so shadowed
@@ -102,7 +121,7 @@ struct DirectionalLight {
 // directional terms. Attenuation is 1 / (constant + linear*d + quadratic*d^2); the defaults fade out over about
 // 50 m. `range` is where the light ends: it falls off smoothly to zero there, and nothing farther is lit or pays for
 // the light. 0 derives it from the other terms (EffectiveRange). A scene can hold any number; the frame's budgets are
-// platform::kMaxVisibleLights and kMaxLightsPerCluster. No shadows.
+// kMaxVisibleLights and kMaxLightsPerCluster (light_clusters.hpp). No shadows.
 struct PointLight {
 	core::Rgba color{.r = 255, .g = 255, .b = 255, .a = 255};
 	float intensity{1.0F};
@@ -112,35 +131,19 @@ struct PointLight {
 	float range{0.0F};
 };
 
-// Singleton: which light budgets have been logged as exceeded, so RenderLightingUpload logs each once instead of every
-// frame. A budget is armed again when the scene holds too few lights to exceed it.
-struct PointLightOverflowLog {
-	bool warned_visible{false};
-	bool warned_cluster{false};
-};
-
 // Relationship: links a renderable entity to a dedicated material entity that carries Material,
-// optionally AlbedoMap, and optionally ShaderMap. Registered with flecs::Exclusive so each entity
+// optionally an Albedo texture, and optionally a UseShader surface shader. Registered with flecs::Exclusive so each entity
 // can target at most one material at a time. Usage:
 //
 //   auto mat = world.entity("Material::MyObject")
 //       .set<Material>({.color = colors::Accent})
-//       .set<AlbedoMap>({.path = "textures/foo.png"});
+//       .add<Albedo>(assets::LoadTexture(world, "textures/foo.png"));
 //   object.add<RenderWith>(mat);
 //
-// Render systems accept both this relationship pattern and the legacy inline-component pattern
-// (Material + optional AlbedoMap + optional ShaderMap directly on the renderable entity), so
+// Extraction accepts both this relationship pattern and the legacy inline-component pattern
+// (Material + optional Albedo directly on the renderable entity), so
 // particles and other entities that mutate their material per-frame can continue to use either.
 struct RenderWith {};
-
-// Sphere frustum cull for positioned entities (e.g. individual upright sprites): the entity isn't drawn when a
-// sphere of this radius around its WorldTransform position is outside the camera frustum.
-// On a static opaque MeshPrimitive it replaces the bounds the model is culled by otherwise; set it larger than the
-// model to keep an off-screen caster's shadow. Dynamic, skinned and translucent entities without this component are
-// never position-culled (e.g. the tilemap ring-buffer mesh and the streaming world-object layer).
-struct FrustumCullRadius {
-	float radius{2.0F};
-};
 
 // Camera projection mode. Perspective uses a vertical field of view; Orthographic uses a fixed
 // world-space view height (Camera::ortho_size) for a foreshortened, scale-independent look.
@@ -162,7 +165,7 @@ struct Camera {
 };
 
 // Relationship: `camera.add<LookAt>(target)` aims the camera at `target`'s WorldTransform position.
-// Exclusive — a camera looks at exactly one entity. Consumed by Render3DBegin and the debug renderer.
+// Exclusive — a camera looks at exactly one entity. Consumed by ExtractView and ScreenProjector.
 struct LookAt {};
 
 // Relationship: `camera.add<FollowTarget>(target)` names the entity a CameraFollow camera tracks. Exclusive: a
@@ -184,36 +187,26 @@ struct CameraFollow {
 	glm::vec3 bounds_max{0.0F};
 };
 
-// Singleton: Stardew-style occluder fade. Upright cutout quads (trees, buildings, NPCs) that cover
-// the camera's LookAt focus on screen become alpha-blended translucent so the focus (the player)
-// shows through. The focus point is taken each frame from the active camera's LookAt target — this
-// component only carries tuning. Set one on the world to enable; remove it (or set enabled=false)
-// to turn the effect off. Consumed by the RenderOcclusionFadeUpload system. Requires the faded
-// meshes to carry TransparentPass so they draw after the opaque scene.
-struct OcclusionFade {
-	float radius{130.0F};  // screen-space radius (px) of the fade region around the focus
-	float strength{0.75F}; // transparency over the focus (0 = off, 1 = fully invisible)
-	bool enabled{true};
-};
-
-// Tag: the occluder-fade ghost for a DynamicMesh drawn with a fade-aware shader (cutout.fs). The mesh
-// still draws in the opaque pass, which punches a hole where it covers the focus; this tag adds a
-// second, alpha-blended draw after the opaque geometry that fills the hole with a faint ghost, so the
-// player shows through. For an ordinary see-through object, use Translucent instead.
-struct TransparentPass {};
-
 // Tag: draw this entity translucent. It skips the opaque passes and draws after all opaque geometry,
 // alpha-blended by its Material color's alpha, with depth test on and depth write off. Translucent
 // entities are sorted back to front by their distance from the camera, so overlapping ones composite
-// correctly per object. Works on every shape: the primitives, MeshPrimitive models (skinned too) and
-// DynamicMesh. Limits: the sort is per object, not per triangle, so two intersecting translucent
+// correctly per object. Works on every shape: the primitives, UseMesh models (skinned too) and
+// runtime meshes. Limits: the sort is per object, not per triangle, so two intersecting translucent
 // objects (or one concave model seen through itself) can blend in the wrong order where they overlap.
 // Level JSON key: "translucent" (value ignored).
 struct Translucent {};
 
+// Tag: hide this entity and its whole ChildOf subtree. Extraction drops every DrawItem of a hidden entity or of one
+// under it (shapes, models, particles: every draw path) and every light, so hidden things cast no shadows and emit no
+// light. Rendering only: systems, physics, audio, UI widgets (which keep their own visibility) and the LineQueue are
+// untouched. Flecs's Disabled is the other way round: it skips systems, and rendering doesn't inherit it, so a disabled
+// parent's children still draw. Toggling it rematches extraction's cached queries once, on the next Frame.
+// Level JSON key: "hidden" (value ignored). Scripts: SetHidden(entity, bool).
+struct Hidden {};
+
 // A sprite atlas (texture sheet with uniform or irregular tile layout).
 // Carries the atlas image path and its pixel dimensions. Entities that ARE a sprite atlas also
-// carry AlbedoMap, Material, and ShaderMap directly — the atlas entity is the material entity.
+// carry an Albedo texture and Material directly — the atlas entity is the material entity.
 //
 // JSON level loader key: "sprite_atlas" (registered by the module that uses it, e.g. tilemap).
 struct SpriteAtlas {
@@ -223,7 +216,7 @@ struct SpriteAtlas {
 };
 
 // Relationship: `consumer.add<UseSpriteAtlas>(atlas_entity)` pairs a consumer with a sprite-atlas
-// entity. The atlas entity carries SpriteAtlas + AlbedoMap + Material + ShaderMap; an observer
+// entity. The atlas entity carries SpriteAtlas + Albedo + Material; an observer
 // wires consumer.add<RenderWith>(atlas_entity) so the render system uses it as the material source.
 // Not exclusive — multiple tilemaps/sprites can share one atlas.
 // JSON: "refs": { "use_sprite_atlas": "AtlasEntityName" }

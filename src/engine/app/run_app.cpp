@@ -7,14 +7,23 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/app/app.hpp"
+#include "engine/audio/audio.hpp"
+#include "engine/audio/miniaudio/miniaudio_audio.hpp"
+#include "engine/debug/debug.hpp"
+#include "engine/debug/imgui/imgui_debug_ui.hpp"
 #include "engine/ecs/flecs_remote.hpp"
 #include "engine/engine_context.hpp"
-#include "engine/platform/platform.hpp"
-#include "engine/platform/raylib/raylib_backend.hpp"
 #include "engine/profiling/profiling_trace.hpp"
+#include "engine/render/raylib/raylib_renderer.hpp"
+#include "engine/save/save.hpp"
+#include "engine/window/raylib/raylib_window.hpp"
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
+
+#include "engine/save/local_storage/local_storage_save_store.hpp"
+#else
+#include "engine/save/file/file_save_store.hpp"
 #endif
 
 namespace engine {
@@ -60,13 +69,25 @@ void InstallLogging(const std::string& log_file) {
 int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& setup) {
 	InstallLogging(config.log_file);
 
-	auto platform = std::make_unique<platform::RaylibBackend>();
-	platform->Init(config.window_width, config.window_height, config.window_title);
+	auto window = std::make_unique<window::RaylibWindow>();
+	window->Init(config.window_width, config.window_height, config.window_title);
 
 	// Static so the WASM main loop, which never returns here, still sees live objects.
 	static std::unique_ptr<EngineContext> context;
-	context = std::make_unique<EngineContext>(std::move(platform));
+	context = std::make_unique<EngineContext>(std::move(window));
+	context->SetRenderer(std::make_unique<render::RaylibRenderer>()); // before setup: physics asks whether one exists
 	auto& world = *context->GetWorld();
+	audio::SetBackend(world, std::make_unique<audio::MiniaudioAudio>()); // before setup loads a sound
+#ifdef ENGINE_DEBUG_UI
+	debug::SetBackend(world, std::make_unique<debug::ImGuiDebugUi>());
+#endif
+
+	// Before the game's setup imports the save module, so the module keeps this backend.
+#if defined(__EMSCRIPTEN__)
+	save::SetBackend(world, std::make_unique<save::LocalStorageSaveStore>());
+#else
+	save::SetBackend(world, std::make_unique<save::FileSaveStore>(save::DefaultSaveDirectory()));
+#endif
 
 #if !defined(__EMSCRIPTEN__)
 	// REST API requires TCP sockets, which browsers don't offer.
@@ -91,13 +112,12 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 	g_app = app.get();
 	emscripten_set_main_loop(TickWrapper, 0, 1);
 #else
-	while (!context->GetPlatform()->ShouldClose()) {
+	while (!app->QuitRequested()) {
 		app->Tick();
 		app->PostTick();
 		profiling::MarkFrame();
 	}
-	context->GetPlatform()->Shutdown();
-	// Destroy in reverse order here, not at static teardown after the window is gone.
+	// Here, not at static teardown: the context closes the world, the Renderer and the Window in that order.
 	app.reset();
 	context.reset();
 #endif

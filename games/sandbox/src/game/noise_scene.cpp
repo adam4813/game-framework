@@ -3,6 +3,7 @@
 #include <cmath>
 #include <format>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "engine/engine.hpp"
@@ -59,9 +60,9 @@ void NoiseScene::Unload(flecs::world& world) {
 	seedValueLabel_ = {};
 	imagePanel_ = {};
 
-	if (noiseTexture_ >= 0) {
-		world.get<platform::PlatformRef>().ptr->UnloadTexture(noiseTexture_);
-		noiseTexture_ = -1;
+	if (noiseTexture_) {
+		noiseTexture_.destruct();
+		noiseTexture_ = {};
 	}
 }
 
@@ -83,25 +84,24 @@ void NoiseScene::RebuildTexture(const flecs::world& world) {
 		rgba[static_cast<size_t>(i) * 4 + 3] = 255;
 	}
 
-	auto* platform = world.get<platform::PlatformRef>().ptr;
-	if (noiseTexture_ < 0) {
-		noiseTexture_ = platform->UploadTexture(kTexSize, kTexSize, rgba);
-		platform->SetTextureWrap(noiseTexture_, true); // clamp edges
+	if (!noiseTexture_) {
+		noiseTexture_ =
+			assets::CreateImage(world, kTexSize, kTexSize, std::move(rgba), {.wrap = assets::TextureWrap::Clamp});
 	}
 	else {
-		platform->UpdateTexture(noiseTexture_, rgba);
+		assets::UpdateImage(noiseTexture_, std::move(rgba));
 	}
 
 	if (imagePanel_) {
-		imagePanel_.get_mut<ui::Panel>().texture = noiseTexture_;
+		imagePanel_.add<ui::PanelTexture>(noiseTexture_);
 	}
 }
 
 void NoiseScene::BuildUI(const flecs::world& world) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto sw = static_cast<float>(platform->Width());
-	const auto sh = static_cast<float>(platform->Height());
-	const std::string assetDir = platform->AssetDirectory();
+	const auto& canvas = world.get<window::Canvas>();
+	const auto sw = static_cast<float>(canvas.width);
+	const auto sh = static_cast<float>(canvas.height);
+	const std::string assetDir = world.get<window::AssetRoot>().path;
 
 	uiRoot_ = world.entity("NoiseSceneUI");
 	uiRoot_.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = sw, .h = sh}});
@@ -135,7 +135,7 @@ void NoiseScene::BuildUI(const flecs::world& world) {
 	};
 	float ax = kPad;
 	for (const auto& [key, label, available] : algos) {
-		const float bw = platform->MeasureText(label, 18.0F) + 24.0F;
+		const float bw = font::MeasureText(world, {}, label, 18.0F) + 24.0F;
 		const bool active = (key == algorithm_);
 		const std::string btn_name = "NoiseAlgo_" + key;
 
@@ -260,8 +260,7 @@ void NoiseScene::BuildUI(const flecs::world& world) {
 
 	// Seed — integer slider (0–9999). Stored as a member so Tick can update it when scripts
 	// change the seed via Noise_SetSeed. Also writes NoiseConfig.seed for script sync.
-	// TODO: add a UITextInput component for direct seed entry (platform TextInput() is available
-	// but no text-input widget exists yet).
+	// TODO: take the seed from a text field too (ui::CreateTextInput).
 	{
 		const auto seed_float = static_cast<float>(seed_);
 		const std::string init_text = std::vformat("{:.0f}", std::make_format_args(seed_float));

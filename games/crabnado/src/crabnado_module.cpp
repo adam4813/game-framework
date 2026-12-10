@@ -38,7 +38,8 @@ using namespace engine;
 namespace crabnado {
 
 CrabnadoModule::CrabnadoModule(flecs::world& world) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
+	// The settings live in save slots.
+	world.get<EngineContextRef>().ptr->GetModuleRegistry().Import(world, {"save"});
 	LoadSfx(world);
 	RegisterSettings(world);
 	ApplyUiTheme(world);
@@ -65,7 +66,7 @@ CrabnadoModule::CrabnadoModule(flecs::world& world) {
 	RegisterShells(world);
 	RegisterTitleBackdrop(world);
 	RegisterTitleLogo(world);
-	RegisterUpgrades(world, platform->AssetDirectory() + std::string{constants::kUpgradesPath});
+	RegisterUpgrades(world, world.get<window::AssetRoot>().path + std::string{constants::kUpgradesPath});
 
 	{
 		const auto titleScene = std::make_shared<TitleScene>();

@@ -17,7 +17,7 @@ using namespace engine;
 namespace game::farm {
 namespace {
 
-// Platform slot holding the index of the most recently played farm slot (for the Continue button).
+// Save slot holding the index of the most recently played farm slot (for the Continue button).
 constexpr const char* kLastPlayedKey = "farm_last";
 
 [[nodiscard]] bool SlotInRange(const int slot) { return slot >= 0 && slot < kFarmSlotCount; }
@@ -124,22 +124,16 @@ std::string FarmSlotName(const int slot) { return "farm_slot_" + std::to_string(
 
 bool FarmSlotOccupied(const flecs::world& world, const int slot) {
 	if (!SlotInRange(slot)) return false;
-	const auto* ref = world.try_get<platform::PlatformRef>();
-	if (!ref || !ref->ptr) return false;
-	return ref->ptr->HasSave(FarmSlotName(slot));
+	return save::Has(world, FarmSlotName(slot));
 }
 
 std::string ReadFarmSlotRaw(const flecs::world& world, const int slot) {
 	if (!SlotInRange(slot)) return {};
-	const auto* ref = world.try_get<platform::PlatformRef>();
-	if (!ref || !ref->ptr || !ref->ptr->HasSave(FarmSlotName(slot))) return {};
-	return ref->ptr->ReadSave(FarmSlotName(slot));
+	return save::Read(world, FarmSlotName(slot));
 }
 
 std::string SaveFarmSlot(const flecs::world& world, const int slot) {
 	if (!SlotInRange(slot)) return {};
-	const auto* ref = world.try_get<platform::PlatformRef>();
-	if (!ref || !ref->ptr) return {};
 
 	// Start from the registry's serialization (FarmSession seed/player pos, GameTime, farm.tiles),
 	// then inject the world identity (seed + full params) from the authoritative CurrentWorld so a
@@ -152,7 +146,7 @@ std::string SaveFarmSlot(const flecs::world& world, const int slot) {
 	}
 
 	const std::string name = FarmSlotName(slot);
-	ref->ptr->WriteSave(name, doc.dump());
+	save::Write(world, name, doc.dump());
 	WriteLastPlayedSlot(world, slot);
 	engine::ecs::Log(world).info("[FarmSave] Saved farm world to slot '{}'", name);
 	return name;
@@ -160,26 +154,21 @@ std::string SaveFarmSlot(const flecs::world& world, const int slot) {
 
 void DeleteFarmSlot(const flecs::world& world, const int slot) {
 	if (!SlotInRange(slot)) return;
-	const auto* ref = world.try_get<platform::PlatformRef>();
-	if (!ref || !ref->ptr) return;
 	const bool wasLastPlayed = ReadLastPlayedSlot(world) == slot; // check while the slot is still occupied
-	ref->ptr->DeleteSave(FarmSlotName(slot));
-	if (wasLastPlayed) ref->ptr->DeleteSave(kLastPlayedKey);
+	save::Delete(world, FarmSlotName(slot));
+	if (wasLastPlayed) save::Delete(world, kLastPlayedKey);
 	engine::ecs::Log(world).info("[FarmSave] Deleted farm world save slot '{}'", FarmSlotName(slot));
 }
 
 void WriteLastPlayedSlot(const flecs::world& world, const int slot) {
 	if (!SlotInRange(slot)) return;
-	const auto* ref = world.try_get<platform::PlatformRef>();
-	if (!ref || !ref->ptr) return;
-	ref->ptr->WriteSave(kLastPlayedKey, nlohmann::json{{"slot", slot}}.dump());
+	save::Write(world, kLastPlayedKey, nlohmann::json{{"slot", slot}}.dump());
 }
 
 int ReadLastPlayedSlot(const flecs::world& world) {
-	const auto* ref = world.try_get<platform::PlatformRef>();
-	if (!ref || !ref->ptr || !ref->ptr->HasSave(kLastPlayedKey)) return -1;
+	if (!save::Has(world, kLastPlayedKey)) return -1;
 	const nlohmann::json doc =
-		nlohmann::json::parse(ref->ptr->ReadSave(kLastPlayedKey), nullptr, /*allow_exceptions=*/false);
+		nlohmann::json::parse(save::Read(world, kLastPlayedKey), nullptr, /*allow_exceptions=*/false);
 	if (doc.is_discarded() || !doc.is_object()) return -1;
 	const int slot = doc.value("slot", -1);
 	return (SlotInRange(slot) && FarmSlotOccupied(world, slot)) ? slot : -1;

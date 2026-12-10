@@ -44,7 +44,7 @@ public:
 	std::function<void()> onBackPressed;
 
 	/// Headless path: builds WorldData + tilemap + player entities without file I/O.
-	/// Suitable for unit-test harnesses that have no asset directory (e.g. NullPlatform).
+	/// Suitable for unit-test harnesses that have no asset directory (a headless world).
 	/// Registers GameTime and PlayerInventory before calling if they are not already set.
 	void LoadHeadless(flecs::world& world, int seed = 42);
 
@@ -61,13 +61,12 @@ private:
 	WorldData worldData_{};
 
 	// ── Map / minimap ──────────────────────────────────────────────────────────────
-	int mapTexture_{-1}; // full-world map texture handle (baked once)
-	int hudTexture_{-1}; // HUD local-area texture handle (updated on player movement)
-	int mapPxW_{0};      // full-world map texture width in pixels
-	int mapPxH_{0};      // full-world map texture height in pixels
+	flecs::entity mapImage_; // full-world map image Asset (baked once), a child of sceneRoot_
+	flecs::entity hudImage_; // HUD local-area image Asset (updated on player movement), a child of sceneRoot_
+	int mapPxW_{0};          // full-world map image width in pixels
+	int mapPxH_{0};          // full-world map image height in pixels
 
-	std::vector<uint8_t> hudPixels_{}; // pre-sized RGBA buffer for HUD minimap
-	glm::ivec2 lastPlayerPos_{-1, -1}; // position at last hudTexture upload
+	glm::ivec2 lastPlayerPos_{-1, -1}; // position hudImage_ was last drawn for
 
 	flecs::entity mapModal_{};        // full-screen map Modal entity (toggled with M)
 	flecs::entity minimapScroll_{};   // ScrollRect inside the map modal
@@ -109,9 +108,6 @@ private:
 	void RefreshVisibleObjects(const engine::tilemap::TilemapViewport& vp);
 	[[nodiscard]] std::vector<size_t> FindPlayerOccluders(float tileSize) const;
 	void RebuildObjectMeshes(const flecs::world& world, float tileSize);
-	static void ReplaceObjectMesh(
-		engine::platform::Platform& platform, flecs::entity target, const engine::tilemap::TilemapMeshData& mesh
-	);
 	void BuildUI(flecs::world& world);
 	void BuildMapUI(flecs::world& world);
 	void UpdateIndicators(const flecs::world& world);

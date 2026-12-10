@@ -33,6 +33,9 @@ constexpr glm::vec3 kOutsideCenter{0.0F, 0.0F, -80.0F};
 
 constexpr float kWindowSeconds = 1.0F;
 
+constexpr float kLookRadiansPerPixel = 0.0025F;
+constexpr float kMaxPitch = glm::radians(85.0F);
+
 // The light count each number key picks.
 constexpr std::array<std::pair<int, int>, 5> kCountKeys{{
 	{input::KeyCode::Key1, 4},
@@ -116,16 +119,41 @@ void LightsScene::HandleInput(const flecs::world& world, const input::InputState
 	}
 	if (input.keys[input::KeyCode::O].pressed) demo.outside_lights = demo.outside_lights > 0 ? 0 : kOutsideCount;
 	if (input.keys[input::KeyCode::U].pressed) demo.uncapped = !demo.uncapped;
+	if (input.keys[input::KeyCode::M].pressed) {
+		auto& lock = world.get_mut<input::CursorLock>();
+		lock.wanted = !lock.wanted;
+	}
+}
+
+void LightsScene::Mouselook(const flecs::world& world) const {
+	// The lock the window holds, not the one asked for: a browser grants it late and drops it on Esc.
+	const auto& motion = world.get<input::InputState>().mouse.raw_relative;
+	if (!world.get<input::InputSample>().cursor_locked || (motion.x == 0.0F && motion.y == 0.0F)) return;
+	const auto camera = sceneRoot_.lookup("Camera");
+	const auto focus = sceneRoot_.lookup("Focus");
+	if (!camera || !focus) return;
+
+	const glm::vec3 eye = camera.get<spatial::Transform>().position;
+	auto target = focus.get<spatial::Transform>();
+	const glm::vec3 aim = target.position - eye;
+	const float distance = glm::length(aim);
+	const float yaw = std::atan2(aim.x, aim.z) - motion.x * kLookRadiansPerPixel;
+	const float pitch =
+		std::clamp(std::asin(aim.y / distance) - motion.y * kLookRadiansPerPixel, -kMaxPitch, kMaxPitch);
+	target.position =
+		eye + distance * glm::vec3{std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw)};
+	focus.set<spatial::Transform>(target);
 }
 
 void LightsScene::Tick(const flecs::world& world, const float deltaTime) {
 	auto& demo = world.get_mut<LightsDemo>();
 	if (demo.lights != applied_.lights || demo.outside_lights != applied_.outside_lights) SpawnLights(world, demo);
 	if (demo.uncapped != applied_.uncapped) {
-		const auto mode = demo.uncapped ? platform::FrameRateMode::Uncapped : platform::FrameRateMode::Capped;
-		world.get<platform::PlatformRef>().ptr->SetFrameRate({.mode = mode});
+		world.get_mut<window::WindowSettings>().frame_rate.mode =
+			demo.uncapped ? window::FrameRateMode::Uncapped : window::FrameRateMode::Capped;
 	}
 	applied_ = demo;
+	Mouselook(world);
 
 	windowSeconds_ += deltaTime;
 	++windowFrames_;
@@ -136,8 +164,7 @@ void LightsScene::Tick(const flecs::world& world, const float deltaTime) {
 	}
 }
 
-void LightsScene::DrawUI(const flecs::world& world, const input::InputState&) {
-	auto* platform = world.get<platform::PlatformRef>().ptr;
+void LightsScene::DrawUI(const flecs::world& world, const input::InputState&, ui::UIDrawList& list) {
 	const auto& demo = world.get<LightsDemo>();
 	const auto& stats = world.get<render::RenderStats>();
 	const std::string counts = std::format(
@@ -149,10 +176,11 @@ void LightsScene::DrawUI(const flecs::world& world, const input::InputState&) {
 	);
 	const std::string timing =
 		std::format("Frame {:.2f} ms   cluster build {:.2f} ms", demo.frame_ms, stats.light_cluster_ms);
-	platform->DrawText(counts, 16.0F, 14.0F, 20.0F, core::colors::Title);
-	platform->DrawText(timing, 16.0F, 40.0F, 20.0F, core::colors::Title);
-	platform->DrawText(
-		"1-5: 4, 64, 256, 512, 1024 lights   O: 2000 lights out of view   U: uncap the frame rate   Esc: back",
+	list.PushText(counts, 16.0F, 14.0F, 20.0F, core::colors::Title);
+	list.PushText(timing, 16.0F, 40.0F, 20.0F, core::colors::Title);
+	list.PushText(
+		"1-5: 4, 64, 256, 512, 1024 lights   O: 2000 lights out of view   U: uncap the frame rate   M: mouselook   "
+		"Esc: back",
 		16.0F,
 		66.0F,
 		16.0F,
@@ -161,7 +189,8 @@ void LightsScene::DrawUI(const flecs::world& world, const input::InputState&) {
 }
 
 void LightsScene::Unload(flecs::world& world) {
-	if (applied_.uncapped) world.get<platform::PlatformRef>().ptr->SetFrameRate({});
+	if (applied_.uncapped) world.get_mut<window::WindowSettings>().frame_rate = {};
+	world.set<input::CursorLock>({.wanted = false});
 	if (sceneRoot_) {
 		sceneRoot_.destruct();
 		sceneRoot_ = flecs::entity{};

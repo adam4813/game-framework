@@ -4,9 +4,9 @@
 #include <fstream>
 #include <string>
 
-#include "engine/platform/shader_source.hpp"
+#include "engine/render/shader_source.hpp"
 
-using engine::platform::LoadShaderSource;
+using engine::render::LoadShaderSource;
 
 namespace {
 

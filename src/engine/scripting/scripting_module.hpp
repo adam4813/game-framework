@@ -1,6 +1,7 @@
 #pragma once
 
 #include "script_backend.hpp"
+#include "script_context.hpp"
 #include "script_method_factory.hpp"
 
 #include <flecs.h>
@@ -69,16 +70,13 @@ void RegisterComponentMethodForScripts(const flecs::world& world, std::string na
 
 // Free helper — expose a global (free) script function visible to all scripts.
 // `sig` describes the function signature; `thunk` is called with the active ScriptCallContext
-// and the world each time the function is invoked. Capture any context needed (e.g. a platform
-// pointer) in the thunk lambda. Call once per function after the backend is initialised.
+// and the world each time the function is invoked. Reach services through that world. Call
+// once per function after the backend is initialized.
 //
 //   RegisterGlobalFunctionForScripts(world,
 //       {.name="PlaySoundHandle", .return_type=ScriptValueType::MakeVoid(),
 //        .params={{ScriptValueType::MakeInt(), false, "handle"}}},
-//       [platform](ScriptCallContext& ctx, flecs::world&) {
-//           const int h = ctx.GetArgInt(0);
-//           if (platform && h >= 0) platform->PlaySound(h);
-//       });
+//       [](ScriptCallContext& ctx, const flecs::world& w) { audio::PlaySound(w, ctx.GetArgInt(0)); });
 inline void RegisterGlobalFunctionForScripts(
 	const flecs::world& world,
 	const ScriptMethodSignature& sig,
@@ -210,6 +208,28 @@ inline void RegisterComponentMethodForScripts(
 	if (ecs::HasSingleton<ScriptBackendSingleton>(world)) {
 		world.get_mut<ScriptBackendSingleton>().backend->RegisterComponentMethod(component_entity, sig, thunk);
 	}
+}
+
+// Free helper — register a method on the script `Entity` type itself (`self.GetMesh()`). The thunk reads the entity it
+// was called on with ScriptReceiver. Two methods may share a name when their parameters differ.
+inline void RegisterEntityMethodForScripts(
+	const flecs::world& world,
+	const ScriptMethodSignature& sig,
+	const ScriptGenericThunk thunk
+) {
+	RegisterComponentMethodForScripts(world, world.component<ScriptEntityRef>(), sig, thunk);
+}
+
+// The entity an Entity method was called on; invalid for a null Entity or a destroyed one.
+[[nodiscard]] inline flecs::entity ScriptReceiver(const ScriptCallContext& ctx) {
+	const auto* ref = static_cast<const ScriptEntityRef*>(ctx.GetObject());
+	return ref != nullptr && ref->GetEntity().is_valid() ? ref->GetEntity() : flecs::entity{};
+}
+
+// The entity passed as Entity argument `index`; invalid for a null Entity or a destroyed one.
+[[nodiscard]] inline flecs::entity ScriptEntityArg(const ScriptCallContext& ctx, const int index) {
+	const auto* ref = static_cast<const ScriptEntityRef*>(ctx.GetArgObject(index));
+	return ref != nullptr && ref->GetEntity().is_valid() ? ref->GetEntity() : flecs::entity{};
 }
 
 // ScriptingModule — Flecs module that drives the scripting system.

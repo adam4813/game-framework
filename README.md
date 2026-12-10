@@ -1,8 +1,9 @@
 # Game Framework — C++23 / Raylib / Flecs 4.x ECS
 
-A small, data-driven game engine built on **Flecs 4.x** (ECS), **Raylib** (platform/rendering), **Jolt** (physics),
-**AngelScript** (scripting), and **nlohmann_json** (data). Everything is a module that registers into a single Flecs
-world; game behavior is expressed as **components + systems + data**, not hardcoded branches.
+A small, data-driven game engine built on **Flecs 4.x** (ECS), **Raylib** (window, input and rendering), **miniaudio**
+(audio), **Jolt** (physics), **AngelScript** (scripting), and **nlohmann_json** (data). Everything is a module that
+registers into a single Flecs world; game behavior is expressed as **components + systems + data**, not hardcoded
+branches.
 
 - **Cross-platform**: Desktop (Windows/macOS/Linux) and WebAssembly
 - **Modular architecture**: Each subsystem (scene, assets, audio, input, physics, render, UI, etc.) is a Flecs module
@@ -166,7 +167,7 @@ page (`tools/wasm_shell.html`) says so instead of starting the game.
 3. A header-only port with no CMake package (`cgltf`) is just `#include`d: vcpkg's include directory is already on the
    path. Define its `*_IMPLEMENTATION` macro in exactly one engine `.cpp`. Raylib compiles its own copy of cgltf, and
    the two clashed at link time in the **wasm** build only (desktop linked fine), so build the `wasm` preset before
-   calling a header-only dependency done. `src/engine/platform/cgltf_prefixed.hpp` holds the symbol-prefix workaround:
+   calling a header-only dependency done. `src/engine/assets/cgltf_prefixed.hpp` holds the symbol-prefix workaround:
    include it, not `<cgltf.h>`
    (`gltf_geometry.cpp` defines the implementation).
 
@@ -223,6 +224,7 @@ Start with the **framework reference** in the `docs/` folder:
 | **[docs/systems-reference.md](docs/systems-reference.md)** | Every system and observer, by module                  |
 | **[docs/scripting-api.md](docs/scripting-api.md)**         | AngelScript integration, component accessors, globals |
 | **[docs/ui.md](docs/ui.md)**                               | Data-driven UI components, layout, interaction        |
+| **[docs/render-migration.md](docs/render-migration.md)**   | Render rework API changes, old form to new            |
 
 Each engine module (e.g., `src/engine/physics/`) includes a `README.md` with deep-dive details.
 
@@ -300,10 +302,12 @@ before interaction systems run, before PostUpdate clears it).
 Pausing is **data**, not a branch in every system. Systems that should pause carry the `Pausable` tag. The scene module
 toggles pause by switching the active pipeline (one that includes `Pausable` systems, one that doesn't).
 
-### Platform Abstraction
+### Backends
 
-All Raylib calls go through the `platform::Platform` interface. Game code never calls Raylib directly. This makes WASM
-and desktop backends interchangeable.
+Library calls live in adapters behind the module they serve: `window::Window`, `render::Renderer`,
+`debug::IDebugUiBackend` and `audio::IAudioBackend`. Game code never calls Raylib or miniaudio: it reads and writes data such as
+`window::Canvas` and `window::WindowSettings` (`src/engine/window/README.md`), and calls module functions such as
+`audio::PlaySound`.
 
 ### Transform and WorldTransform
 
@@ -346,7 +350,8 @@ If you're starting a new game:
    `project(<target> VERSION ...)` and `setup_game_target(<target>)`, a top-level module that registers scenes,
    `tests/` with an `add_<target>_test` helper that adds each test to a `<target>_tests` target and the `<target>`
    CTest label, optionally `assets/`). `<target>` is a CMake name, so `games/signal-room/` declares
-   `signal_room`; the root `CMakeLists.txt` picks up every `games/*/CMakeLists.txt` on its own. A test
+   `signal_room`; the root `CMakeLists.txt` picks up every `games/*/CMakeLists.txt` on its own, except a folder
+   holding `OUT_OF_BUILD.md`, which the build and CI skip until the file is deleted. A test
    harness that presses keys sets the `KeyOverride` singleton (`src/engine/input/README.md`) rather than writing
    `InputState`, which `InputPoll` overwrites every frame
 4. **Use the scripting API** — wire up AngelScript bindings for fast iteration (`docs/scripting-api.md`)
@@ -523,7 +528,7 @@ cmake --build --preset desktop-profile-relwithdebinfo
 What the profiling preset enables:
 
 - **`ENABLE_TRACY=ON`** — Flecs OS API hooks feed every system/observer into Tracy zones automatically; explicit
-  zones wrap `BeginFrame`, `EndFrame`, `BeginMode3D`, `EndMode3D`, and `SubmitBatch`; draw-call and instance counts
+  zones wrap the window's poll and present and the Renderer's passes; draw-call and instance counts
   are emitted as live `TracyPlot` graphs.
 - **`ENABLE_PROFILE_LOGGING=ON`** — `stats-telemetry.jsonl` is created and written from frame 1 (no in-game
   toggle needed).
@@ -554,11 +559,13 @@ system and observer, plus the outer render calls, so you can spot hitches at fra
 | Zone                          | Description                                              |
 |-------------------------------|----------------------------------------------------------|
 | All Flecs systems + observers | Automatic via `perf_trace_push_`/`pop_` OS API hooks     |
-| `Platform::BeginFrame`        | Frame setup + clear (including any vsync stall)          |
-| `Platform::EndFrame`          | GPU present — the dominant frame-time contributor        |
-| `Platform::BeginMode3D`       | Camera + shader setup                                    |
-| `Platform::EndMode3D`         | Closing the 3D pass                                      |
-| `Platform::SubmitBatch`       | Batch grouping + instanced draw calls                    |
+| `Window::Poll`                | The window's event poll and the Frame's input            |
+| `Window::Present`             | GPU present — the dominant frame-time contributor        |
+| `Renderer::Render`            | The whole Frame's drawing                                |
+| `Renderer::SyncAssets`        | Uploading new and newer Assets, freeing gone ones        |
+| `Renderer::Lighting`          | The light clusters' build and upload                     |
+| `Renderer::Batch`             | Batch grouping + instanced draw calls                    |
+| `Renderer::Canvas`            | The 2D list                                              |
 | `draw_calls` plot             | Live draw-call count per frame (graph in Tracy timeline) |
 | `instances` plot              | Live instanced-primitive count per frame                 |
 
@@ -623,11 +630,12 @@ Use the sidebar to select which systems are plotted; **Top 8** picks the 8 highe
 
 All dependencies are managed by VCPKG and specified in `vcpkg.json`:
 
-- **raylib** — Platform abstraction, rendering, windowing
+- **raylib** — Window, input, rendering (built without its audio, from the overlay port `vcpkg-ports/raylib`)
+- **miniaudio** — Audio playback and mixing
 - **flecs** — Entity-Component-System framework
 - **joltphysics** — Physics simulation (desktop; omitted for WASM due to size)
 - **glm** — Math library
-- **stb** — Image/font utilities
+- **stb** — Image/font utilities, Ogg Vorbis decoding
 - **imgui** — Debug UI toolkit
 - **nlohmann_json** — JSON parsing & serialization
 - **spdlog** — Logging

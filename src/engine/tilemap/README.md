@@ -31,6 +31,7 @@ entities enter, occupy, or leave tiles.
 | `GridPosition`      | Entity's current tile column (`x`) and row (`z`)                                                                                                   |
 | `TileCallbackState` | Internal: last-seen tile coordinates for transition detection                                                                                      |
 | `TilemapViewport`   | Optional: viewport-sized ring-buffer configuration for efficient streaming                                                                         |
+| `TilemapMesh`       | Internal, comes with `Tilemap`: the runtime mesh Asset the grid was baked into, which the tilemap destroys on a re-bake and when the Tilemap goes  |
 
 ## Spec / baked-data split
 
@@ -59,8 +60,7 @@ auto registry = world.entity("BasicRegistry").child_of(sceneRoot)
     .set<engine::tilemap::TileSet>(/* ... */);
 
 auto atlas = world.entity("BasicSheet").child_of(sceneRoot)
-    .set<engine::render::SpriteAtlas>(/* ... */)
-    .set<engine::render::AlbedoMap>(/* ... */)
+    .set<engine::render::SpriteAtlas>(/* ... */)  // its observer adds Material and the Albedo texture pair
     .set<engine::render::Material>(/* ... */);
 
 world.entity("Tilemap").child_of(sceneRoot)
@@ -87,8 +87,11 @@ view still renders.
 
 Observer that fires on `OnSet<Tilemap>`. Composes the tilemap with its resolved `TileSet` (via `UseRegistry` ref)
 and its `SpriteAtlas` (via `UseSpriteAtlas` ref), then bakes the grid into CPU mesh data (positions, indices,
-per-vertex tint, UVs from the atlas image) and uploads it as a `render::DynamicMesh`. It only builds geometry — the
-render module draws it.
+per-vertex tint, UVs from the atlas image), made into a runtime mesh Asset (`assets::CreateMesh`) the tilemap points
+at through `render::UseMesh`. The tilemap made the Asset, so it destroys it (`TilemapMesh` remembers which): a re-bake
+replaces it, and the `DestroyTilemapMesh` observer destroys it when the `Tilemap` goes. It only builds geometry — the
+render module draws it. `TilemapStreamingUpdate` streams a viewport tilemap by writing the Asset's UVs and colors
+(`assets::UpdateMesh`, one version per step), never by calling the renderer.
 
 ### TileCallbackSystem (PostUpdate)
 
@@ -121,12 +124,7 @@ atlas, and the tilemap itself:
           "image_width_px": 128,
           "image_height_px": 256
         },
-        "shader": {
-          "stages": [
-            {"type": "vertex", "path": "tilemap.vs"},
-            {"type": "fragment", "path": "tilemap.fs"}
-          ]
-        }
+        "material": {"color": [255, 255, 255, 255], "unlit": true, "cast_shadow": false}
       }
     },
     {
@@ -176,9 +174,9 @@ auto atlas = world.entity("BasicSheet").child_of(sceneRoot);
 // 1. Load gameplay data into the registry entity.
 engine::tilemap::LoadTileSetIntoEntity(registry, assetDir + "/data/tilesets/basic.json");
 
-// 2. Load rendering data (SpriteAtlas, AlbedoMap, Material, ShaderMap) into the atlas entity.
+// 2. Load rendering data (SpriteAtlas, the Albedo texture pair, Material) into the atlas entity.
 atlas.set<engine::render::SpriteAtlas>({/* ... */})
-    .set<engine::render::AlbedoMap>({/* ... */})
+    .add<engine::render::Albedo>(engine::assets::LoadTexture(world, atlasPath))
     .set<engine::render::Material>({/* ... */});
 
 // 3. Parse map ops into a TilemapSpec (names resolved via the loaded TileSet).
@@ -247,7 +245,7 @@ registry's tile callbacks just before the AngelScript engine is released.
 tilemap_module.hpp / .cpp       Module entry point; component + system + script registration
 tilemap_components.hpp          All component structs (plain data)
 tilemap_callbacks.hpp / .cpp    TileCallbackSystem
-tilemap_mesh_builder.hpp / .cpp TilemapMeshBuilder (bakes the grid into a DynamicMesh)
+tilemap_mesh_builder.hpp / .cpp TilemapMeshBuilder (bakes the grid into a runtime mesh Asset)
 tilemap.hpp                     Public convenience header
 README.md                        This file
 ```

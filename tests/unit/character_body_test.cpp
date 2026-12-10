@@ -37,7 +37,7 @@ struct CharacterWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	explicit CharacterWorld(const char* const level = kLevel) {
-		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		ctx = std::make_unique<engine::EngineContext>();
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
 		engine::level::LoadLevelFromSource(World(), level);
 	}
@@ -104,7 +104,7 @@ TEST(CharacterBody, UnderZeroGravityHoldsStillWithoutACharacterMoveRatherThanDri
 
 // The floor's entity origin is at y = 0, and its offset moves the box down so its top face is at y = 0, not 0.25.
 TEST(CharacterBody, LandsOnAPrimitiveColliderAtItsAuthoredOffset) {
-	const auto ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+	const auto ctx = std::make_unique<engine::EngineContext>();
 	auto& world = *ctx->GetWorld();
 	ctx->GetModuleRegistry().Import(world, {"physics"});
 	engine::level::LoadLevelFromSource(world, R"({"entities": [
@@ -171,7 +171,7 @@ struct InnerBodyWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	explicit InnerBodyWorld(const bool blocker_inner_body) {
-		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		ctx = std::make_unique<engine::EngineContext>();
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
 		engine::level::LoadLevelFromSource(World(), InnerBodyLevel(blocker_inner_body));
 	}

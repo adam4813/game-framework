@@ -83,8 +83,9 @@ world.system<BehaviorTree, Blackboard>("BTExecution")
   the template list and give that term `.src<T>()`. In 4.1.0 there is no `.singleton()` term method and no
   `flecs::Singleton` trait; `EcsSingleton` is `#define`d to `EcsVariable`, so `.add(EcsSingleton)` compiles and does
   nothing useful.
-- **The platform comes from the world**: `it.world().get<platform::PlatformRef>().ptr`, never a captured raw pointer
-  that outlives the context.
+- **Window data comes from singletons**: `window::Canvas`, `window::FrameClock`, `window::AssetRoot`. The debug UI is
+  `debug::GetDebugUi(it.world())`, and a sound is `audio::PlaySound(it.world(), handle)`. Fetch them from the world each
+  time; never capture a backend pointer.
 - **State lives in components or singletons**, not `static` locals or captures. Systems are stateless
   (`CODING_STANDARDS.md`); a static is shared across every world in the process, so two test worlds or a client and
   server world corrupt each other. A per-entity timer is a field (`BehaviorTree::tick_timer` above); a global one is a singleton.
@@ -107,8 +108,9 @@ registration order.
 | `flecs::OnUpdate` | gameplay, AI, physics, UI interaction, debug panels |
 | `flecs::PostUpdate` | per-frame cleanup |
 | `flecs::OnStore` | 3D rendering |
-| `ecs::OnUI` (`.kind<ecs::OnUI>()`) | 2D overlays and HUD; depends on `OnStore` |
-| `ecs::OnDebugUI` | the debug UI; depends on `OnUI` |
+| `ecs::OnUI` (`.kind<ecs::OnUI>()`) | push 2D overlays onto `ui::UIDrawList`; depends on `OnStore` |
+| `ecs::OnUIFlush` | the UI module draws the 2D list (nothing else draws in 2D); depends on `OnUI` |
+| `ecs::OnDebugUI` | the debug UI; depends on `OnUIFlush` |
 | `flecs::PostFrame` | end-of-frame bookkeeping (stats emitters, physics debug draw) |
 
 Tags on the system entity pick which pipelines run it (`engine/ecs/pipelines.hpp`):
@@ -161,7 +163,7 @@ world.observer<const KeyOverride>("KeyOverrideNameCheck")
   (`world.import<core::CoreModule>()` registers `std::string`, which reflected string members need), calls the game's
   `RegisterXComponents`, and registers the stray engine types the code touches (`world.component<tilemap::GridPosition>()`)
   when importing their module would drag in too much.
-- **A full engine world** is `EngineContext` with a `HeadlessPlatform`, plus
+- **A full engine world** is an `EngineContext` with no arguments (headless), plus
   `ctx->GetModuleRegistry().Import(world, {"physics", "tilemap", ...})` for optional modules (`HeadlessWorld` in
   `games/farm/tests/`, `test_support::EngineWorld` in `tests/support/engine_world.hpp`).
 - **Release tests catch registration misses** (`FLECS_KEEP_ASSERT`), so the `desktop-test-release` suite is enough; a

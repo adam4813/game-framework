@@ -61,7 +61,7 @@ struct RaycastWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	RaycastWorld() {
-		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		ctx = std::make_unique<engine::EngineContext>();
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
 		engine::level::LoadLevelFromSource(World(), kLevel);
 		// A few Ticks so the characters reach their authored spots and settle on the floor.

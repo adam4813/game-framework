@@ -35,7 +35,7 @@ private:
 	flecs::entity imagePanel_;
 	flecs::entity seedSlider_;
 	flecs::entity seedValueLabel_;
-	int noiseTexture_{-1};
+	flecs::entity noiseTexture_; // a runtime image Asset: this scene destroys it in Unload
 	bool dirty_{true};
 
 	float scale_{0.025F};

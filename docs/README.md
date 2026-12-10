@@ -1,8 +1,8 @@
 # Game Engine — Framework Documentation
 
 The engine is a small, data-driven C++23 game engine built on **Flecs 4.x** (ECS), **Raylib**
-(platform/rendering), **Jolt** (physics), **AngelScript** (scripting) and **nlohmann_json**
-(data). Everything is a module that a single `EngineContext` imports into one Flecs world; game behaviour is expressed
+(window, input, audio and rendering), **Jolt** (physics), **AngelScript** (scripting) and **nlohmann_json**
+(data). Everything is a module that a single `EngineContext` imports into one Flecs world; game behavior is expressed
 as **components + systems + data**, not hardcoded branches.
 
 This folder is the framework-level reference. It consolidates and cross-links the per-module
@@ -21,18 +21,19 @@ This folder is the framework-level reference. It consolidates and cross-links th
 | [scripting-api.md](scripting-api.md)               | The backend-agnostic **scripting API**: component accessors, singletons, globals, key codes, and the script lifecycle.                                         |
 | [script-api-reference.md](script-api-reference.md) | **Complete catalogue** of every type, global, component method, and constant exposed to scripts, grouped by module.                                            |
 | [ui.md](ui.md)                                     | The data-driven **UI components**, factories, layout/interaction/render systems, and scripting/tooling hooks.                                                  |
+| [render-migration.md](render-migration.md)         | Every game-facing API change of render phases 1 to 4, old form to new, for a game out of the build. Deleted once phase 4 is done.                              |
 
 ## Directory structure
 
 ```
 src/engine/
 ├── engine_context.{hpp,cpp}  # Owns the world and imports all modules (dependency injection)
-├── app/                      # Frame loop: platform begin/end, fixed_step::RunFrame() step
+├── app/                      # Frame loop: the window's poll and present, fixed_step::RunFrame() step
 ├── engine.hpp                # Public header: #include "engine/engine.hpp" for all modules
 │
 ├── core/                     # Shared utilities (math, hashing, etc.)
 ├── ecs/                      # ECS metadata (components, phases, pausable and fixed-step tags, pipeline builders)
-├── platform/                 # Platform abstraction interface (Raylib, WASM target)
+├── window/                   # The Window: input, frame pacing and the Canvas (raylib adapter in window/raylib/)
 │
 └── <moduleA>/, <moduleB>/, …  # Flecs modules (each imports via world.import<T>())
     ├── <module>_module.{hpp,cpp}   # Module entry point; registers systems & observers
@@ -49,8 +50,8 @@ task queue.
 | Module        | Kind         | Registers                                                                                              | README                                                                                                        |
 |---------------|--------------|--------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|
 | `ai`          | simulation   | general-purpose AI subsystems (behaviour trees, etc.)                                                  | [ai](../src/engine/ai/README.md)                                                                              |
-| `assets`      | data/service | `AssetRegistry` singleton; free `Acquire/Get/Release` API                                              | [assets](../src/engine/assets/README.md)                                                                      |
-| `audio`       | simulation   | `SoundEffect`/`Music`, resolve observers, playback system                                              | *(no README yet)*                                                                                             |
+| `assets`      | data/service | Asset entities (ADR 0012): `Load*` by path, Asset Role pairs, runtime images and meshes                | [assets](../src/engine/assets/README.md)                                                                      |
+| `audio`       | simulation   | `SoundEffect`/`Music`, `UseSound`/`UseMusic` Asset Roles, playback systems                             | [audio](../src/engine/audio/README.md)                                                                        |
 | `core`        | foundation   | foundational math and value types used throughout the engine                                           | [core](../src/engine/core/README.md)                                                                          |
 | `fixed_step`  | management   | `FixedStepConfig`/`FixedStepState` singletons; `RunFrame`/`RunTick`; fixed-step and sample pipelines | [fixed_step](../src/engine/fixed_step/README.md) |
 | `graph`       | data/service | directed-graph and rooted-tree data structures (C++ value types + ECS entity components)               | [graph](../src/engine/graph/README.md)                                                                        |
@@ -63,11 +64,12 @@ task queue.
 | `profiling`   | tooling      | backend-agnostic instrumentation (plots, zones, frame marks); Tracy backend                            | [profiling](../src/engine/profiling/README.md)                                                                |
 | `save`        | data/service | `SaveRegistry` singleton; schema-driven JSON save/load                                                 | [save](../src/engine/save/README.md)                                                                          |
 | `settings`    | data/service | reflected singletons registered as sections of a save slot (`AudioSettings` built in); settings modal  | [settings](../src/engine/settings/README.md)                                                                  |
-| `scene`       | management   | scene lifecycle observers + tick/input/UI systems                                                      | *(no README yet)*                                                                                             |
+| `scene`       | management   | scene lifecycle observers + tick/input/UI systems                                                      | [audio](../src/engine/audio/README.md)                                                                         |
 | `scripting`   | runtime      | backend singleton, script lifecycle observers + tick systems                                           | [scripting](../src/engine/scripting/README.md) · [angelscript](../src/engine/scripting/angelscript/README.md) |
 | `spatial`     | simulation   | `Transform`/`WorldTransform`, transform propagation system                                             | [spatial](../src/engine/spatial/README.md)                                                                    |
 | `tilemap`     | simulation   | `TileMap`/`Tile`, tilemap update system                                                                | [tilemap](../src/engine/tilemap/README.md)                                                                    |
 | `timer`       | simulation   | `Timer`/`Cooldown`/`Tween`, three advance systems                                                      | [timer](../src/engine/timer/README.md)                                                                        |
+| `window`      | runtime      | `FrameClock`/`Canvas`/`WindowSettings` singletons, window events, the event poll      | [window](../src/engine/window/README.md) |
 | `render`      | simulation   | primitives, lights, camera, draw systems, resolve observers                                            | [render](../src/engine/render/README.md)                                                                      |
 | `ui`          | simulation   | UI components, layout/interaction/render systems                                                       | [ui](../src/engine/ui/README.md)                                                                              |
 
@@ -84,7 +86,8 @@ task queue.
   it to keep running (input, rendering, audio, UI).
 - **Entity linkage** — use relationships (e.g., `RenderWith`, `LookAt`) in JSON with `"link"` and `"refs"` fields to
   declare parent-child and cross-entity relationships; the level loader resolves them after building the tree.
-- **Platform abstraction** — game/engine logic calls the `platform::Platform` interface, never Raylib directly.
+- **Library seams** — game/engine logic uses data and module functions (`window::Canvas`, `save::Write`), never Raylib
+  directly; each library sits behind its module's adapter (ADR 0001).
 - **Game code includes** — import `#include "engine/engine.hpp"` to access all engine modules, components, and
   singletons. The one-way dependency (engine never includes game code) is maintained, making this safe and convenient.
 - **Naming** — `snake_case` files, `PascalCase` types/methods/functions, `camelCase` locals/fields.

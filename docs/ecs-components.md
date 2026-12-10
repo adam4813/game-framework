@@ -19,11 +19,19 @@ engine. Hand-authoring `WorldTransform` is error-prone and will be overwritten.
 | Singleton                           | Module    | Purpose                                                                                                       |
 |-------------------------------------|-----------|---------------------------------------------------------------------------------------------------------------|
 | `ecs::RngState`                     | ecs       | Deterministic splitmix64 RNG (`Next`, `NextFloat`, `NextRange`, `NextFloatRange`, `Chance`, `WeightedIndex`). |
-| `platform::PlatformRef`             | platform  | Non-owning `Platform*` for any system.                                                                        |
+| `window::FrameClock`                | window    | `dt`, `time` and `fps` as the Window measured them.                                                           |
+| `window::Canvas`                    | window    | The Canvas `width` and `height`, fixed when the Window opens.                                                 |
+| `window::AssetRoot`                 | window    | The directory asset paths resolve against.                                                                    |
+| `window::WindowState`               | window    | The window's size in pixels and its focus; the window events are raised on it.                                |
+| `window::WindowSettings`            | window    | Fullscreen and Frame rate a game asks for; applied at the next poll.                                          |
+| `window::QuitRequest`               | window    | Ends the main loop while `wanted`; a `CloseRequested` handler clears it to stay open.                         |
+| `audio::AudioBackendSingleton`      | audio     | Owns the audio backend, never null; games call `audio::PlaySound` and friends.                                |
+| `debug::DebugUiSingleton`           | debug     | Owns the debug UI, never null; panels reach it with `debug::GetDebugUi(world)`.                               |
+| `render::RendererRef`               | render    | Non-owning `Renderer*`, null in a world nothing draws; gates drawing-only setup.                              |
 | `EngineContextRef`                  | engine    | Non-owning `EngineContext*` for world-only module ctors.                                                      |
 | `input::InputState`                 | input     | Full keyboard/mouse state for the current frame.                                                              |
 | `render::AmbientLight`              | render    | Global ambient term for the lit shader.                                                                       |
-| `assets::AssetRegistry`             | assets    | Ref-counted asset ownership (textures/sounds/meshes).                                                         |
+| `assets::AssetRegistry`             | assets    | Path-to-Asset map and the `assets` root (ADR 0012).                                                           |
 | `save::SaveRegistry`                | save      | Schema of what persists and how.                                                                              |
 | `level::LevelRegistry`              | level     | Component/singleton JSON loader callbacks.                                                                    |
 | `scripting::ScriptBackendSingleton` | scripting | Owns the active scripting backend.                                                                            |
@@ -50,28 +58,35 @@ Deep field-level docs live in each module's README; this is the map of *which co
 
 ### render (`src/engine/render/render_components.hpp`)
 
-Shapes: `CubePrimitive`, `SpherePrimitive`, `QuadPrimitive`, `CapsulePrimitive`, `MeshPrimitive`
-(its `path`/`handle` resolve via the templated `RegisterPathAsset<T>()` observer). Material/appearance:
-`Material`, `AlbedoMap`, `ShaderMap` (all three use `RegisterPathAsset<T>()` for path→handle resolution). Sprite
-atlases: `SpriteAtlas` (texture path + pixel dimensions; an atlas entity also carries `AlbedoMap`, `Material`,
-and `ShaderMap` directly so it serves as a material source). Lights: `AmbientLight` (singleton), `DirectionalLight`,
+Shapes: `CubePrimitive`, `SpherePrimitive`, `QuadPrimitive`, `CapsulePrimitive`, and the `UseMesh` Asset Role (an
+exclusive pair to a mesh Asset, see `src/engine/assets/README.md`). Material/appearance: `Material`, the `UseShader`
+Asset Role (a pair to a Surface Shader Asset), and the texture Asset Roles `Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap`
+(exclusive pairs to texture Assets); the Renderer keeps the GPU copies of those Assets itself (a Surface Shader is data
+only for now). Sprite atlases: `SpriteAtlas` (texture path + pixel dimensions; an atlas entity also
+carries an `Albedo` pair and `Material` directly so it serves as a material source). Lights: `AmbientLight` (singleton), `DirectionalLight`,
 `PointLight` (any number; clustered).
 View: `Camera` (+ an `ecs::Transform` as the eye). `CameraFollow` + `(FollowTarget, entity)` moves the camera to track an entity.
 
 **Relationships & linkage**:
 
 - `RenderWith` — relationship from a renderable entity to a **material entity**. The material entity carries `Material`,
-  `AlbedoMap`, `ShaderMap`, and is resolved transparently via scripts (see `ScriptTraversal` below).
+  its texture and shader pairs (`Albedo`, ..., `UseShader`), and is resolved transparently via scripts (see `ScriptTraversal`
+  below).
+- `Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap`, `UseShader` — Asset Roles: exclusive relationships from a material
+  to a texture or shader Asset, inherited by prefab instances. Each pair is one user of the Asset, destroyed with its
+  last user. `UseMesh` (render) and `UseAnimationSet` (animation) are the same for a model and its clips.
 - `UseSpriteAtlas` — relationship from a sprite consumer (e.g., a tilemap) to a `SpriteAtlas` entity. An observer
   automatically wires `RenderWith` from the consumer to the atlas entity, so the consumer's mesh render uses the
   atlas as its material source.
-- `LookAt` — relationship from a camera to a target entity. `Render3DBegin` reads the target's `WorldTransform` to aim
+- `LookAt` — relationship from a camera to a target entity. `ExtractView` reads the target's `WorldTransform` to aim
   the camera; if unset, falls back to the camera's forward vector.
 
-**ScriptTraversal**: Material-related components (`Material`, `AlbedoMap`, `ShaderMap`) are tagged with
-`(ScriptTraversal, RenderWith)`. This tells the scripting backend to navigate through `RenderWith` when `GetMaterial()`/
-`GetAlbedoMap()` are called from a script and the component is not found directly on the host entity — allowing scripts
-to work transparently regardless of whether material data lives on the entity or its linked material child.
+**ScriptTraversal**: Material-related components (`Material`) are tagged with
+`(ScriptTraversal, RenderWith)`. This tells the scripting backend to navigate through `RenderWith` when `GetMaterial()`
+is called from a script and the component is not found directly on the host entity — allowing scripts
+to work transparently regardless of whether material data lives on the entity or its linked material child. A material's
+Asset Roles are reached the same way, with `entity.GetAlbedo()` / `entity.SetAlbedo(path)` and their like for the other
+roles.
 
 ### physics (`src/engine/physics/physics_components.hpp`)
 
@@ -87,8 +102,9 @@ to work transparently regardless of whether material data lives on the entity or
 
 ### audio (`src/engine/audio/audio_components.hpp`)
 
-`SoundEffect` (`path`/`handle`/`playing`, `Fire()`), `Music` (`path`/`handle`/`loop`). Handles are resolved via `OnSet`
-observers through the asset registry. Singleton `AudioMix` (`music_gain`/`effects_gain`): each channel's master gain.
+`SoundEffect` (`playing`/`min_gap`/`pitch_spread`, `Fire()`), `Music` (`loop`/`volume`/`playing`), each naming its sound /
+music Asset through a `(UseSound, sound)` / `(UseMusic, music)` pair. The module keeps each Asset's backend handle on it
+(`SoundHandle` / `MusicHandle`). Singleton `AudioMix` (`music_gain`/`effects_gain`): each channel's master gain.
 
 ### timer (`src/engine/timer/timer_components.hpp`)
 
@@ -130,7 +146,7 @@ README](../src/engine/tilemap/README.md).
 
 **Rendering**: Tilemaps compose a `TileSet` (via `UseRegistry` ref) and a sprite atlas (via `UseSpriteAtlas` ref,
 pointing to a render module `SpriteAtlas` entity). The `TilemapMeshBuilder` observer watches for `Tilemap` and bakes
-the grid geometry + UVs into a `DynamicMesh`, using the tileset descriptors for tile properties and the sprite atlas
+the grid geometry + UVs into a runtime mesh Asset it points at through `UseMesh`, using the tileset descriptors for tile properties and the sprite atlas
 for texture coordinates.
 
 ## Registering a new component

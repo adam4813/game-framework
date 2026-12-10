@@ -24,7 +24,7 @@ struct MaskWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	explicit MaskWorld(const std::string& floor_fields, const std::string& extra_entities) {
-		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		ctx = std::make_unique<engine::EngineContext>();
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
 		const std::string level = R"({"entities": [
 			{"name": "Floor", "components": {

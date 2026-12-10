@@ -9,7 +9,6 @@
 #include "character_step.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/input/input.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/render/render.hpp"
 #include "engine/scene/scene.hpp"
 #include "engine/spatial/spatial.hpp"
@@ -66,8 +65,8 @@ void InstallDebugRenderer(const flecs::world& world, JoltBackend& physics) {
 
 	// === SYSTEM: Queue the physics debug lines ===
 	// Body wireframes and recorded raycasts go onto the LineQueue as depth-tested lines. PreStore: once per Frame and
-	// single-threaded, before Render3DLines draws the queue in OnStore. Not scoped to GameScene: it must also drain
-	// the rays a menu scene casts while debug drawing is on.
+	// single-threaded, before ExtractLines moves the queue into the RenderFrame in OnStore. Not scoped to GameScene: it
+	// must also drain the rays a menu scene casts while debug drawing is on.
 	std::ignore = world.system<const JoltBackend>("PhysicsDebugRender")
 					  .kind(flecs::PreStore)
 					  .term_at<JoltBackend>()
@@ -463,7 +462,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 #ifdef ENGINE_PHYSICS_DEBUG_RENDERER
 	// Jolt's debug renderer is one process-global (DebugRenderer::sInstance), so only a world that draws installs it.
 	// A headless world (a server beside a client) never creates one, so it never clears the one another world set.
-	if (world.get<platform::PlatformRef>().ptr->HasWindow()) {
+	if (world.get<render::RendererRef>().ptr != nullptr) {
 		InstallDebugRenderer(world, physics);
 	}
 #endif

@@ -17,7 +17,7 @@ See [scripting-api.md](scripting-api.md) for the registration conventions and li
 | `vec2` | `float x, y`       | `vec2(float x, float y)`                   |
 | `vec3` | `float x, y, z`    | `vec3(float x, float y, float z)`          |
 | `vec4` | `float x, y, z, w` | `vec4(float x, float y, float z, float w)` |
-| `Rgba` | `uint8 r, g, b, a` | —                                          |
+| `Rgba` | `uint8 r, g, b, a` | `Rgba(int r, int g, int b, int a)`, each clamped to 0..255 |
 | `Rect` | `float x, y, w, h` | —                                          |
 
 ### Constants
@@ -27,6 +27,17 @@ See [scripting-api.md](scripting-api.md) for the registration conventions and li
 | `Vec3_Right`   | `vec3(1, 0, 0)`  |
 | `Vec3_Up`      | `vec3(0, 1, 0)`  |
 | `Vec3_Forward` | `vec3(0, 0, -1)` |
+
+---
+
+## Window (`window_module.cpp`)
+
+| Global                       | Returns      | Description                                                                     |
+|------------------------------|--------------|---------------------------------------------------------------------------------|
+| `GetFrameClock()`            | `FrameClock` | `float dt`, `double time`, `int fps` as the window measured them.               |
+| `GetCanvas()`                | `Canvas`     | `int width, height`: the Canvas size, which a resized window doesn't change.    |
+| `SetFullscreen(bool wanted)` | `void`       | Asks for fullscreen or a window, from the next frame.                           |
+| `SetQuit(bool wanted)`       | `void`       | Quits after this frame, or takes back a quit not yet acted on. No-op in a browser. |
 
 ---
 
@@ -45,6 +56,13 @@ See [scripting-api.md](scripting-api.md) for the registration conventions and li
 | `IsKeyDown(int key)`     | `bool`  | Key held down this frame.       |
 | `WasKeyPressed(int key)` | `bool`  | Key just pressed (rising edge). |
 | `IsKeyUp(int key)`       | `bool`  | Key just released.              |
+
+### Cursor lock
+
+| Global                       | Returns | Description                                                                  |
+|------------------------------|---------|------------------------------------------------------------------------------|
+| `SetCursorLock(bool wanted)` | `void`  | Asks the window to hide and capture the cursor for mouselook, or to free it. |
+| `IsCursorLocked()`           | `bool`  | Whether the window holds the lock. A browser grants it on a click and drops it on Esc. |
 
 ### Key constants (`Key_*`)
 
@@ -68,10 +86,14 @@ All keyboard codes are available as `Key_<Name>` int constants, e.g. `Key_Space`
 
 ### Components
 
-| Component     | Key fields                                    |
-|---------------|-----------------------------------------------|
-| `SoundEffect` | `string path`, `bool playing`, `float min_gap`, `float pitch_spread` |
-| `Music`       | `string path`, `bool playing`, `bool looping` |
+| Component     | Key fields                                                 |
+|---------------|------------------------------------------------------------|
+| `SoundEffect` | `bool playing`, `float min_gap`, `float pitch_spread`      |
+| `Music`       | `bool loop`, `float volume`, `bool playing`                |
+
+The file a `SoundEffect` or `Music` plays is not a field: it is the entity's `UseSound` or `UseMusic` Asset, read and
+set with the `Sound` and `MusicTrack` roles ([Asset Roles](#asset-roles-asset_role_scriptshpp)). A new track starts from
+the beginning.
 
 ### Methods on `SoundEffect`
 
@@ -84,8 +106,65 @@ All keyboard codes are available as `Key_<Name>` int constants, e.g. `Key_Space`
 | Global                   | Returns | Description                                       |
 |--------------------------|---------|---------------------------------------------------|
 | `PlaySoundHandle(int h)` | `void`  | Play a loaded sound by its asset handle directly. |
+| `PlaySound(int h, float pitch, float volume)` | `void` | Play a handle at a pitch (and speed) multiplier and a volume 0..1, scaled by the effects gain; 1 and 1 play it as recorded. |
 | `PlaySoundOptions(int h, float min_gap, float pitch_spread)` | `void` | Play a handle with a minimum gap (seconds of world time since its last play; a play inside it is dropped) and a pitch drawn from 1 +/- `pitch_spread`. |
 | `FindSound(const string &in name)` | `int` | The handle of the `SoundEffect` entity registered under `name` (its level JSON `name`, else its entity name); -1 when none. |
+
+---
+
+## Asset Roles (`asset_role_scripts.hpp`)
+
+The Asset an entity uses in each role, as methods on `Entity`. Every role has the same three:
+
+| Method                             | Returns  | Description |
+|------------------------------------|----------|-------------|
+| `Get<Role>()`                      | `string` | The asset path of the Asset in that role, inherited from a prefab too; `""` for none or a runtime Asset. |
+| `Set<Role>(const string &in path)` | `void`   | Points the role at the Asset for `path` (an asset path as the level loader resolves it), or removes the entity's own for `""`; a role inherited from a prefab stays. |
+| `Set<Role>(Entity asset)`          | `void`   | Points the role at a runtime Asset (below), or removes it for a null `Entity`. An entity that is no Asset is refused with a warning, except in `PostTick` and callbacks, where it can't be told from an Asset just made. The kind isn't checked: an image used as a mesh draws nothing. |
+
+| Role            | What it is                                                                                  | Acts on      |
+|-----------------|---------------------------------------------------------------------------------------------|--------------|
+| `Albedo`        | The material's base color texture.                                                          | the material |
+| `NormalMap`, `OrmMap`, `EmissiveMap` | The material's other textures. Data only for now: drawing ignores them. | the material |
+| `SurfaceShader` | The material's Surface Shader. Data only for now: drawing ignores it.                       | the material |
+| `Mesh`          | The model the entity draws.                                                                 | the entity   |
+| `AnimationSet`  | The clips it plays. Beside a mesh, the model draws skinned.                                 | the entity   |
+| `Sound`         | What its `SoundEffect` plays.                                                               | the entity   |
+| `MusicTrack`    | What its `Music` streams. `GetMusic()` is the component.                                    | the entity   |
+| `Font`          | Its text's font; with none, the world's default font.                                       | the entity   |
+| `PanelTexture`  | Its `Panel`'s background; with none, the solid fill.                                        | the entity   |
+| `ImageTexture`  | What its `Image` draws; with none, nothing.                                                 | the entity   |
+| `ButtonTexture` | Its `Button`'s background; with none, the solid fill.                                       | the entity   |
+| `ButtonIcon`    | Its `Button`'s icon.                                                                        | the entity   |
+
+"The material" is the entity the renderer takes the material from: the entity itself when it has its own `Material`, else
+its `RenderWith` target, else its parent's, else the entity itself. Several entities may share one, so setting a role through it changes
+how all of them look.
+
+---
+
+## Runtime Assets (`runtime_asset_scripts.cpp`)
+
+Images and meshes a script makes, held as an `Entity` and used through a role (`self.SetAlbedo(image)`,
+`self.SetMesh(mesh)`).
+
+| Method on the owner                                                        | Returns  | Description |
+|----------------------------------------------------------------------------|----------|-------------|
+| `CreateImage(int width, int height, const array<Rgba> &in pixels)`         | `Entity` | An image of `width * height` pixels, row by row from the top, read unfiltered (nearest) and repeating. |
+| `CreateMesh(const array<vec3> &in positions, const array<int> &in indices)` | `Entity` | A mesh of triangles, three indices each, with up to 65536 vertices; white, with every UV at (0, 0), until written. Its shape is fixed: a new shape is a new mesh. |
+
+| Method on the Asset                                                        | Returns | Description |
+|----------------------------------------------------------------------------|---------|-------------|
+| `UpdateImage(const array<Rgba> &in pixels)`                                | `void`  | Replaces an image's pixels; same size. |
+| `UpdateMeshUVs(const array<vec2> &in uvs)`                                 | `void`  | Replaces a mesh's texture coordinates, one per vertex. |
+| `UpdateMeshColors(const array<vec4> &in colors)`                           | `void`  | Replaces a mesh's vertex colors (RGBA, 0..1), one per vertex. |
+| `UpdateMesh(const array<vec2> &in uvs, const array<vec4> &in colors)`      | `void`  | Replaces both in one write. |
+| `DestroyAsset()`                                                           | `void`  | Destroys it now, removing it from every entity that uses it. |
+
+The entity an Asset was made on owns it: destroying that entity destroys it. A wrong size, an index past the vertices,
+or a write to an Asset no script or game made at runtime changes nothing and logs a warning; `CreateImage` and
+`CreateMesh` then return a null `Entity` (`GetId() == 0`). In `PostTick` and callbacks, an Asset made there takes writes
+only from the next frame.
 
 ---
 
@@ -275,9 +354,8 @@ body is built.
 
 ### Components (via GetMaterial/MutMaterial etc.)
 
-`Camera`, `CameraFollow`, `CubePrimitive`, `SpherePrimitive`, `QuadPrimitive`, `CapsulePrimitive`, `MeshPrimitive`,
-`AmbientLight`, `DirectionalLight`, `PointLight`, `Material`, `SpriteAtlas`, `AlbedoMap`, `SkeletalAnimationSet`,
-`AnimationPlayer`
+`Camera`, `CameraFollow`, `CubePrimitive`, `SpherePrimitive`, `QuadPrimitive`, `CapsulePrimitive`,
+`AmbientLight`, `DirectionalLight`, `PointLight`, `Material`, `SpriteAtlas`, `AnimationPlayer`
 
 `PointLight.range` is where the light ends, in world units; it falls off smoothly to zero there. 0 (the default) derives
 it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small range when a scene has many.
@@ -287,6 +365,35 @@ it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small 
 | Global                                                         | Returns | Description                                                                                                          |
 |----------------------------------------------------------------|---------|----------------------------------------------------------------------------------------------------------------------|
 | `DrawLine3D(const vec3 &in from, const vec3 &in to, const Rgba &in color)` | `void`  | Draws a one-pixel world-space line this frame, depth-tested so geometry in front hides it. Call it every `Tick` to keep it shown. |
+| `SetHidden(Entity entity, bool hidden)`                        | `void`  | Adds (`true`) or removes (`false`) the `Hidden` tag: `entity` and everything under it stop drawing, their lights included. Systems, physics and audio carry on. |
+
+---
+
+## Font (`font_module.cpp`)
+
+### Globals
+
+| Global                                                     | Returns  | Description |
+|------------------------------------------------------------|----------|-------------|
+| `MeasureText(Entity entity, const string &in text, float size)` | `float` | The width in pixels of `text` (UTF-8) at `size` pixels in `entity`'s font: its `UseFont` font Asset, else the world's default font. Real widths headless too. |
+
+---
+
+## Save (`save_module.cpp`)
+
+### Globals
+
+The save slots (`save_slots.hpp`): a string kept under a name, through the world's save backend (a file per slot on
+desktop, a `localStorage` entry on the web, nowhere in a headless world). A slot name must not be empty or hold `/`,
+`\` or `..`: an invalid name writes nothing and reads as missing.
+
+| Global                                                | Returns          | Description |
+|-------------------------------------------------------|------------------|-------------|
+| `WriteSave(const string &in name, const string &in data)` | `void`       | Keeps `data` (usually JSON) under the slot `name`, replacing what was there. |
+| `ReadSave(const string &in name)`                     | `string`         | The slot's contents; `""` for a missing slot. |
+| `HasSave(const string &in name)`                      | `bool`           | Whether the slot exists. |
+| `DeleteSave(const string &in name)`                   | `void`           | Removes the slot; a missing one is a no-op. |
+| `ListSaves()`                                         | `array<string>@` | Every slot's name, sorted. |
 
 ---
 
@@ -306,6 +413,9 @@ it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small 
 | `FitMode_Fit`    | 1     |
 | `FitMode_Fill`   | 2     |
 | `FitMode_Tile`   | 3     |
+
+A UI texture is an Asset Role of the element: `PanelTexture`, `ImageTexture`, `ButtonTexture` or `ButtonIcon`
+([Asset Roles](#asset-roles-asset_role_scriptshpp)).
 
 ### Callback globals
 

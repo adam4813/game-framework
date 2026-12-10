@@ -1,6 +1,6 @@
 ﻿# Game Engine Framework
 
-A small, data-driven C++23 game engine built on Flecs 4.x (ECS), Raylib (platform/rendering), Jolt (physics), and AngelScript (scripting). Everything is a Module; game behaviour is expressed as components + systems + data, not hardcoded branches.
+A small, data-driven C++23 game engine built on Flecs 4.x (ECS), Raylib (window, input and rendering), miniaudio (audio), Jolt (physics), and AngelScript (scripting). Everything is a Module; game behavior is expressed as components + systems + data, not hardcoded branches.
 
 ## Language
 
@@ -19,6 +19,10 @@ _Avoid_: core module, base module
 **Game Target**:
 An independent cmake executable under `games/<name>/` that links `engine_lib` and provides all game-specific Modules, Scenes, and tests in one self-contained subtree. Each Game Target has its own entry point, its own Flecs top-level Module, and its own test suite.
 _Avoid_: game project, game executable
+
+**Out of Build**:
+A Game Target whose folder holds `OUT_OF_BUILD.md`. The root CMake and CI skip it until the file is deleted, and the file says why and how to bring it back. Used while engine changes break a game that migrates later.
+_Avoid_: disabled game, excluded game
 
 **Sandbox**:
 The `sandbox` Game Target built from `games/sandbox/src/game/`. It contains engine demonstration Scenes (CubeScene, NoiseScene, TilemapScene, TitleScene) used for engine feature development and manual testing. Not a production game.
@@ -49,7 +53,7 @@ A Tag applied to a System that samples the outside world (input) once per Frame,
 _Avoid_: pre-tick system, input phase
 
 **Phase**:
-An execution slot within a Pipeline that determines *when* a system runs relative to others. The engine uses the Flecs built-in phases (`PreUpdate`, `OnUpdate`, `OnStore`, `PostUpdate`) plus two custom phases: `ecs::OnUI` runs after `OnStore` and guarantees 2D overlays composite on top of 3D, and `ecs::OnDebugUI` runs after `OnUI` to render the debug UI on top of everything. Systems are assigned a phase via `.kind(phase)`.
+An execution slot within a Pipeline that determines *when* a system runs relative to others. The engine uses the Flecs built-in phases (`PreUpdate`, `OnUpdate`, `OnStore`, `PostUpdate`) plus three custom phases: `ecs::OnUI` runs after `OnStore`, where 2D overlays push onto the one 2D list (`ui::UIDrawList`); `ecs::OnUIFlush` runs after `OnUI` and draws that list on top of 3D; and `ecs::OnDebugUI` runs after `OnUIFlush` to render the debug UI on top of everything. Systems are assigned a phase via `.kind(phase)`.
 _Avoid_: stage, step, tick phase
 
 **Cluster**:
@@ -82,7 +86,15 @@ _Avoid_: pausable flag, pause-aware
 
 **Window**:
 The surface a game is shown in, and its link to the OS: its size and fullscreen state, how often Frames are paced, and each Frame's input, which it hands over as a sample. A headless world's Window has no surface. The Window doesn't draw (ADR 0001).
-_Avoid_: Platform (the old name for everything outside the game), display, screen
+_Avoid_: platform, display, screen
+
+**Input Sample**:
+One Frame's input as the Window read it: the keys and mouse buttons down, the mouse's position and movement, the typed text, and whether the Window holds the Cursor Lock. The input Module copies it into the state games read, leaving out what the UI captured. A headless world's is empty.
+_Avoid_: input event, raw input (`RawInput` is the UI's copy, with key presses worked out)
+
+**Cursor Lock**:
+The Window hiding the mouse cursor and reporting its movement without bounds, for mouselook. A game asks for it, and the Input Sample says whether the Window holds it: a browser may refuse it or drop it.
+_Avoid_: cursor capture, mouse grab (the UI capturing input is something else)
 
 **Canvas**:
 The fixed-size surface a game lays out its 2D drawing and UI on, measured in its own units (1280 by 720 in every game today). It's fitted into the Window at its own aspect ratio, with bars filling the rest, and the mouse is reported in Canvas units. Its size doesn't change when the Window does.
@@ -114,6 +126,7 @@ _Avoid_: disabled (a disabled entity is skipped by Systems, and its children are
 
 **Asset**:
 Something loaded or made once and used by many entities: an image, mesh, shader, animation set, font, sound or music. It's an entity holding the data on the CPU, found by its file path when it came from one. The Renderer keeps its own GPU copy, which it can always rebuild (ADR 0012).
+A **runtime Asset** is one made in code rather than loaded from a file (a texture a game draws into, a tilemap's baked mesh): it has no path, isn't shared, and whoever made it destroys it; one a script makes is owned by the entity it was made on and goes with it. It changes by writing its data and bumping its version.
 _Avoid_: resource, handle (a handle is how code used to point at one)
 
 **Asset Role**:
@@ -147,6 +160,10 @@ _Avoid_: material reference, material link
 **Surface Shader**:
 A material's own description of how its surface looks before any light reaches it: color, opacity, glow, bumps, roughness and metalness, and optionally how its vertices sway. It never sees lights, shadows, the camera or the screen, so the engine can light it, shadow it and capture its color for bounced light. A material without one uses the standard surface (ADR 0013).
 _Avoid_: custom shader, `ShaderMap`, material shader
+
+**Alpha Cutoff**:
+A `Material` field that cuts holes in a surface, after glTF's MASK mode: above 0, a texel whose texture alpha is below it isn't drawn, nor its shadow. 0 is off. Unlike glTF, only the texture's alpha is tested, so color and vertex alpha stay plain opacity. It replaces naming a cutout shader, and with `unlit` covers sprite sheets and tilemaps.
+_Avoid_: cutout shader, alpha test threshold, mask
 
 **Translucent Pass**:
 The render pass that draws `Translucent`-tagged entities after all opaque geometry: alpha-blended by their `Material` alpha, depth test on and depth write off, sorted back to front.

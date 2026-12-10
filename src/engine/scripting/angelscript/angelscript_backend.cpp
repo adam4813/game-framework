@@ -143,6 +143,8 @@ std::optional<std::pair<flecs::entity, uintptr_t>> ResolveEntityAndComponent(asI
 	return {{entity_ref->GetEntity(), component_id}};
 }
 
+void ConstructNullEntity(asIScriptGeneric* gen) { new (gen->GetObject()) ScriptEntityRef{flecs::entity{}}; }
+
 void PrintFn(const std::string& msg) { spdlog::info("[Script] {}", msg); }
 
 // Adapts AngelScript's generic-call context to the backend-neutral ScriptCallContext so a
@@ -170,6 +172,15 @@ public:
 	}
 	[[nodiscard]] void* GetArgObject(const int index) const override {
 		return gen_->GetArgObject(static_cast<asUINT>(index));
+	}
+
+	[[nodiscard]] std::vector<const void*> GetArgArray(const int index) const override {
+		const auto* array = static_cast<const CScriptArray*>(gen_->GetArgObject(static_cast<asUINT>(index)));
+		std::vector<const void*> elements(array != nullptr ? array->GetSize() : 0U);
+		for (size_t i = 0; i < elements.size(); ++i) {
+			elements[i] = array->At(static_cast<asUINT>(i));
+		}
+		return elements;
 	}
 
 	void SetReturnBool(const bool value) override { gen_->SetReturnByte(value ? 1 : 0); }
@@ -201,6 +212,22 @@ public:
 				static_cast<asUINT>(i),
 				const_cast<std::byte*>(bytes + i * static_cast<size_t>(type_info->size))
 			);
+		}
+		// SetReturnObject takes its own reference to a handle return; drop the one Create gave us.
+		gen_->SetReturnObject(array);
+		array->Release();
+	}
+
+	void SetReturnStringArray(const std::vector<std::string>& values) override {
+		asIScriptEngine* engine = gen_->GetEngine();
+		asITypeInfo* array_type = engine->GetTypeInfoByDecl("array<string>");
+		if (!array_type) {
+			EngineLog(engine).error("[AngelScript] SetReturnStringArray: no array<string> type");
+			return;
+		}
+		CScriptArray* array = CScriptArray::Create(array_type, static_cast<asUINT>(values.size()));
+		for (size_t i = 0; i < values.size(); ++i) {
+			array->SetValue(static_cast<asUINT>(i), const_cast<std::string*>(&values[i]));
 		}
 		// SetReturnObject takes its own reference to a handle return; drop the one Create gave us.
 		gen_->SetReturnObject(array);
@@ -424,6 +451,15 @@ void AngelScriptBackend::RegisterEntityType() {
 	// (world ptr + entity id), so copy semantics work perfectly and avoid the
 	// handle-vs-temporary lifetime mismatch that crashes with asOBJ_REF | asOBJ_NOCOUNT.
 	engine_->RegisterObjectType("Entity", sizeof(ScriptEntityRef), asOBJ_VALUE | asOBJ_POD | asOBJ_APP_CLASS_CDAK);
+
+	// `Entity e;` is a null Entity, so a script's global is safe to read before it is assigned.
+	engine_->RegisterObjectBehaviour(
+		"Entity",
+		asBEHAVE_CONSTRUCT,
+		"void f()",
+		asFUNCTION(ConstructNullEntity),
+		asCALL_GENERIC
+	);
 
 	// All methods are bound with asCALL_GENERIC via the autowrapper (WRAP_MFN).
 

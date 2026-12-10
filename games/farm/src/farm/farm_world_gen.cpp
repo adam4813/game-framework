@@ -44,12 +44,10 @@ WorldGenParams CanonicalFarmParams() {
 
 BuildingCatalog LoadFarmBuildingCatalog(const flecs::world& world) {
 	BuildingCatalog catalog = DefaultBuildingCatalog();
-	if (const auto* pref = world.try_get<platform::PlatformRef>(); pref && pref->ptr) {
-		const std::string path = pref->ptr->AssetDirectory() + "/data/buildings.json";
-		if (const auto doc = core::LoadJsonFile(path, "BuildingCatalog")) {
-			if (BuildingCatalog loaded = ParseBuildingCatalog(*doc); !loaded.defs.empty()) {
-				catalog = std::move(loaded);
-			}
+	const std::string path = assets::ResolveAsset(world, "data/buildings.json");
+	if (const auto doc = core::LoadJsonFile(path, "BuildingCatalog")) {
+		if (BuildingCatalog loaded = ParseBuildingCatalog(*doc); !loaded.defs.empty()) {
+			catalog = std::move(loaded);
 		}
 	}
 	return catalog;
@@ -57,23 +55,19 @@ BuildingCatalog LoadFarmBuildingCatalog(const flecs::world& world) {
 
 CreatureCatalog LoadFarmCreatureCatalog(const flecs::world& world) {
 	CreatureCatalog catalog = DefaultCreatureCatalog();
-	if (const auto* pref = world.try_get<platform::PlatformRef>(); pref && pref->ptr) {
-		const std::string path = pref->ptr->AssetDirectory() + "/data/creatures.json";
-		if (const auto doc = core::LoadJsonFile(path, "CreatureCatalog")) {
-			if (CreatureCatalog loaded = ParseCreatureCatalog(*doc); !loaded.defs.empty()) {
-				catalog = std::move(loaded);
-			}
+	const std::string path = assets::ResolveAsset(world, "data/creatures.json");
+	if (const auto doc = core::LoadJsonFile(path, "CreatureCatalog")) {
+		if (CreatureCatalog loaded = ParseCreatureCatalog(*doc); !loaded.defs.empty()) {
+			catalog = std::move(loaded);
 		}
 	}
 	return catalog;
 }
 
 TownStyleTable LoadFarmTownStyles(const flecs::world& world) {
-	if (const auto* pref = world.try_get<platform::PlatformRef>(); pref && pref->ptr) {
-		const std::string path = pref->ptr->AssetDirectory() + "/data/town_styles.json";
-		if (const auto doc = core::LoadJsonFile(path, "TownStyleTable")) {
-			return ParseTownStyleTable(*doc);
-		}
+	const std::string path = assets::ResolveAsset(world, "data/town_styles.json");
+	if (const auto doc = core::LoadJsonFile(path, "TownStyleTable")) {
+		return ParseTownStyleTable(*doc);
 	}
 	return DefaultTownStyleTable();
 }

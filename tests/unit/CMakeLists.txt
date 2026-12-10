@@ -43,7 +43,7 @@ add_engine_test(animation_playback_test
     animation_playback_test.cpp
 )
 
-# Point lights: the range a light derives from its attenuation, and what the render module hands the platform
+# Point lights: the range a light derives from its attenuation, and what the render module hands the Renderer
 add_engine_test(point_light_test
     point_light_test.cpp
 )
@@ -73,6 +73,11 @@ add_engine_test(gltf_materials_test
     gltf_materials_test.cpp
 )
 
+# Font Assets and MeasureText: real widths headless, per font, used by UI layout and scripts
+add_engine_test(font_test
+    font_test.cpp
+)
+
 # Render command batching: double-sided and culled draws split, tint doesn't
 add_engine_test(render_batch_test
     render_batch_test.cpp
@@ -88,9 +93,34 @@ add_engine_test(render_no_camera_test
     render_no_camera_test.cpp
 )
 
+# Extraction: the RenderFrame holds every draw (unculled), its materials, skins, lights, view and assets each Frame
+add_engine_test(render_extraction_test
+    render_extraction_test.cpp
+)
+
+# The Renderer's GPU cache diff: upload what is new, update what moved, evict what is gone
+add_engine_test(asset_cache_test
+    asset_cache_test.cpp
+)
+
+# The Renderer's CPU half over a RenderFrame: draw projection, the directional light, and which pass draws each item
+add_engine_test(render_passes_test
+    render_passes_test.cpp
+)
+
 # UI Image: fit modes, atlas sub-rect, tint, fill overlay resolved into the draw list, under ScrollRect and Modal, and JSON
 add_engine_test(ui_image_test
     ui_image_test.cpp
+)
+
+# The one 2D list: scene overlays, UI and debug overlays reach the RenderFrame through one flush, in layer order
+add_engine_test(ui_draw_list_test
+    ui_draw_list_test.cpp
+)
+
+# Debug UI: the null adapter a headless world gets, input capture, and the frame App opens and closes
+add_engine_test(debug_ui_test
+    debug_ui_test.cpp
 )
 
 if (ENABLE_DEBUG_UI)
@@ -144,15 +174,77 @@ add_engine_test(body_gravity_test
     body_gravity_test.cpp
 )
 
-# Path assets: an empty path keeps a runtime handle, a path acquires, and removal frees only what the registry loaded
-add_engine_test(path_asset_test
-    path_asset_test.cpp
+# Sound and music Assets: shared by path, loaded once by the audio module, and unloaded with the last pair naming them
+add_engine_test(sound_asset_test
+    sound_asset_test.cpp
+)
+
+# Texture Assets: one entity per path shared through Asset Role pairs, refcounted, with real sizes headless
+add_engine_test(texture_asset_test
+    texture_asset_test.cpp
+)
+
+# The drawing side of texture Assets: uploads by Asset and version, frees what is gone, and finds the albedo
+# through RenderWith and IsA
+add_engine_test(texture_draw_test
+    texture_draw_test.cpp
+)
+
+# Mesh and animation-set Assets: shared through their Asset Roles, refcounted, with real bounds and clip metadata
+# headless
+add_engine_test(model_asset_test
+    model_asset_test.cpp
+)
+
+# The drawing side of mesh and animation-set Assets: loads by Asset, frees what is gone, draws with the handle a
+# pair's target maps to and the material's fields
+add_engine_test(model_draw_test
+    model_draw_test.cpp
+)
+
+# Material data: alpha_cutoff and the surface shader load from level JSON; a sprite atlas keeps its authored material
+add_engine_test(material_data_test
+    material_data_test.cpp
+)
+
+# Runtime Assets: an image or mesh made in code has no path, lives until its maker destroys it, and changes by
+# writing its data and bumping its version
+add_engine_test(runtime_asset_test
+    runtime_asset_test.cpp
+)
+
+# Runtime Assets from scripts: an entity makes an image or mesh, writes its data, points a role at it and takes it along
+# when it is destroyed
+add_engine_test(runtime_asset_script_test
+    runtime_asset_script_test.cpp
+)
+
+# The drawing side of runtime mesh Assets: uploads once, rewrites colors and UVs by version, frees what is gone, and
+# draws every UseMesh user, translucent ones in the translucent pass
+add_engine_test(runtime_mesh_draw_test
+    runtime_mesh_draw_test.cpp
+)
+
+# A tilemap's baked grid: a runtime mesh Asset the tilemap owns, replaced on a re-bake, destroyed with the Tilemap,
+# and streamed by writing its UVs and colors
+add_engine_test(tilemap_mesh_test
+    tilemap_mesh_test.cpp
 )
 
 # Settings: registered sections round-trip through a save slot, bad slots keep defaults, the audio section drives the
 # mix, and the modal lists every section
 add_engine_test(settings_test
     settings_test.cpp
+)
+
+# Audio backend: plays (C++ and script) and the synth reach it, and a headless world gets the null one
+add_engine_test(audio_backend_test
+    audio_backend_test.cpp
+)
+
+# The miniaudio backend with no device: levels, pitch, replays, streamed music and the synth, checked in the mix itself
+add_engine_test(miniaudio_audio_test
+    miniaudio_audio_test.cpp
 )
 
 # Audio play options: min_gap drops repeats, pitch_spread jitters from a seedable stream that leaves RngState alone
@@ -166,16 +258,26 @@ add_engine_test(line_queue_test
     line_queue_test.cpp
 )
 
-# Two physics worlds in one process: shared Jolt globals survive either teardown order; only a windowed world installs
+# Two physics worlds in one process: shared Jolt globals survive either teardown order; only a world with a Renderer installs
 # the debug renderer
 add_engine_test(two_physics_worlds_test
     two_physics_worlds_test.cpp
 )
 
-# HeadlessPlatform: asset paths resolve against its directory, a world created without a Platform gets one, and
-# saves are files in its save directory, written atomically
-add_engine_test(headless_platform_test
-    headless_platform_test.cpp
+# Window: a headless world's clock, Canvas and asset root, WindowSettings applied, and the events raised after the poll
+add_engine_test(window_test
+    window_test.cpp
+)
+
+# Save slots: save:: functions round-trip through a temp-directory FileSaveStore, written atomically; a world with no
+# backend set saves nowhere
+add_engine_test(save_slots_test
+    save_slots_test.cpp
+)
+
+# Save slot script globals, headless: WriteSave / ReadSave / HasSave / DeleteSave / ListSaves through the save backend
+add_engine_test(save_script_test
+    save_script_test.cpp
 )
 
 # File References: "@file:" strings resolve relative to their own file; missing files and cycles fail cleanly
@@ -302,9 +404,9 @@ add_engine_test(ui_pointer_capture_test
     ui_pointer_capture_test.cpp
 )
 
-# mouse.raw_relative: the unscaled look delta doesn't follow canvas scale; mouse.relative still does
-add_engine_test(input_raw_mouse_delta_test
-    input_raw_mouse_delta_test.cpp
+# InputSample -> InputState, and the CursorLock request and report through the window poll
+add_engine_test(input_sample_test
+    input_sample_test.cpp
 )
 
 # UICapture.keyboard: a focused text field takes the keyboard from gameplay but still edits from RawInput

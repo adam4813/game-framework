@@ -8,17 +8,17 @@
 #include <string_view>
 #include <vector>
 
+#include "debug_ui_backend.hpp"
 #include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/profiling/profiling.hpp"
 #include "engine/render/render.hpp"
+#include "engine/window/window.hpp"
 
 namespace engine::debug {
 
 namespace {
 
-using platform::DebugUi;
 using profiling::SampleWindow;
 using profiling::Severity;
 using profiling::SystemStats;
@@ -96,7 +96,7 @@ std::vector<ModuleRow> GroupByModule(const SystemStats& stats) {
 
 // Order rows by the column the user clicked; name ascending when no column is picked.
 template<typename Row>
-void SortRows(std::vector<Row>& rows, const DebugUi::TableSort sort) {
+void SortRows(std::vector<Row>& rows, const IDebugUiBackend::TableSort sort) {
 	std::ranges::stable_sort(rows, [sort](const Row& a, const Row& b) {
 		switch (sort.column) {
 		case kMsColumn: return sort.descending ? a.ms > b.ms : a.ms < b.ms;
@@ -106,11 +106,11 @@ void SortRows(std::vector<Row>& rows, const DebugUi::TableSort sort) {
 	});
 }
 
-void Sparkline(DebugUi& ui, const SampleWindow& window, const float height) {
+void Sparkline(IDebugUiBackend& ui, const SampleWindow& window, const float height) {
 	ui.PlotLines("##history", window.values, window.Offset(), {}, height);
 }
 
-void DrawWorld(DebugUi& ui, const SystemStats& stats) {
+void DrawWorld(IDebugUiBackend& ui, const SystemStats& stats) {
 	if (!ui.BeginTable("world", 3, false)) {
 		return;
 	}
@@ -138,31 +138,24 @@ void DrawWorld(DebugUi& ui, const SystemStats& stats) {
 	ui.EndTable();
 }
 
-// The render module's counters for the last frame, when it is present.
-void DrawRenderStats(DebugUi& ui, const flecs::world& world) {
+// What the Renderer did in the last Frame, when the render module is present.
+void DrawRenderStats(IDebugUiBackend& ui, const flecs::world& world) {
 	if (!ecs::HasSingleton<render::RenderStats>(world)) {
 		return;
 	}
 	const auto& stats = world.get<render::RenderStats>();
-	const int fps = world.get<platform::PlatformRef>().ptr->Fps();
+	const int fps = world.get<window::FrameClock>().fps;
 	ui.Text(
 		std::format(
-			"FPS {}   enqueued {}  culled {}   draws {}  inst {}",
+			"FPS {}   batched {}  culled {}   draws {}  inst {}",
 			fps,
-			stats.queued,
+			stats.batched,
 			stats.culled,
 			stats.draw_calls,
 			stats.instances
 		)
 	);
-	ui.Text(
-		std::format(
-			"render CPU: enq {:.2f}  grp {:.2f}  draw {:.2f} ms",
-			stats.enqueue_ms,
-			stats.group_ms,
-			stats.draw_ms
-		)
-	);
+	ui.Text(std::format("render CPU: grp {:.2f}  draw {:.2f} ms", stats.group_ms, stats.draw_ms));
 	if (stats.lights > 0) {
 		ui.Text(
 			std::format(
@@ -176,7 +169,7 @@ void DrawRenderStats(DebugUi& ui, const flecs::world& world) {
 	}
 }
 
-void DrawSystemRow(DebugUi& ui, const SystemRow& row) {
+void DrawSystemRow(IDebugUiBackend& ui, const SystemRow& row) {
 	ui.TableNextRow();
 	ui.TableNextColumn();
 	ui.Text(row.name);
@@ -190,7 +183,7 @@ void DrawSystemRow(DebugUi& ui, const SystemRow& row) {
 	ui.PopId();
 }
 
-void DrawSystems(DebugUi& ui, const SystemStats& stats) {
+void DrawSystems(IDebugUiBackend& ui, const SystemStats& stats) {
 	if (!ui.BeginTable("systems", 4, true)) {
 		return;
 	}
@@ -200,7 +193,7 @@ void DrawSystems(DebugUi& ui, const SystemStats& stats) {
 	ui.TableSetupColumn("history", kGraphColumnWidth, false);
 	ui.TableHeadersRow();
 
-	const DebugUi::TableSort sort = ui.TableSorting();
+	const IDebugUiBackend::TableSort sort = ui.TableSorting();
 	std::vector<ModuleRow> modules = GroupByModule(stats);
 	SortRows(modules, sort);
 	for (ModuleRow& module : modules) {
@@ -234,7 +227,7 @@ void RegisterSystemStatsPanel(const flecs::world& world) {
 		if (!ecs::HasSingleton<SystemStats>(world)) {
 			return;
 		}
-		DebugUi& ui = world.get<platform::PlatformRef>().ptr->GetDebugUi();
+		auto& ui = GetDebugUi(world);
 		ui.SetNextPanelRect(kPanelRect);
 		if (ui.BeginPanel("System Stats")) {
 			auto& stats = world.get_mut<SystemStats>();

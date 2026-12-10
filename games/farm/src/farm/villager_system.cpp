@@ -609,14 +609,10 @@ static void SpawnVillagersFromDoc(
 }
 
 void SpawnVillagers(flecs::world& world, flecs::entity sceneRoot, const WorldData& data, int startVillageTownId) {
-	const auto* ref = world.try_get<platform::PlatformRef>();
-	const std::string path = (ref && ref->ptr) ? (ref->ptr->AssetDirectory() + "/data/villagers.json") : "";
-
-	if (!path.empty()) {
-		if (const auto doc = core::LoadJsonFile(path, "VillagerSystem")) {
-			SpawnVillagersFromDoc(world, sceneRoot, data, startVillageTownId, *doc);
-			return;
-		}
+	const std::string path = assets::ResolveAsset(world, "data/villagers.json");
+	if (const auto doc = core::LoadJsonFile(path, "VillagerSystem")) {
+		SpawnVillagersFromDoc(world, sceneRoot, data, startVillageTownId, *doc);
+		return;
 	}
 
 	engine::ecs::Log(world).warn("[VillagerSystem] villagers.json unavailable; using inline headless catalog");

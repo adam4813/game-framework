@@ -1,0 +1,56 @@
+#pragma once
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+#include <flecs.h>
+#include <glm/glm.hpp>
+
+#include "frustum.hpp"
+#include "render_frame.hpp"
+
+// The Renderer's CPU half: what to draw in which pass, worked out from a RenderFrame by pure functions, so it is tested
+// without a GPU (ADR 0010). The RaylibRenderer issues the draws.
+namespace engine::render {
+
+// The projection `view` is drawn with: the shape of its `proj` (field of view or size, and aspect), between the clip
+// planes kClipNear and kClipFar.
+[[nodiscard]] glm::mat4 DrawProjection(const View& view);
+
+// Where a view's eye is and the way it looks, in world space.
+struct ViewEye {
+	glm::vec3 position{0.0F};
+	glm::vec3 forward{0.0F, 0.0F, -1.0F};
+};
+[[nodiscard]] ViewEye EyeOf(const View& view);
+
+// The directional light the lit shaders take ("first DirectionalLight wins"): the first Directional entry of `lights`,
+// or one with a default DirectionalLight's fields when there is none.
+[[nodiscard]] RenderLight MainDirectionalLight(std::span<const RenderLight> lights);
+
+// How much a drawn item's bounding sphere grows before the cull test, so an item at the edge doesn't pop.
+inline constexpr float kCullMargin = 1.1F;
+
+// The Frame's draws sorted into the passes they are drawn in, as indices into RenderFrame::draws.
+struct DrawPasses {
+	// Opaque items drawn one at a time before the batch, in this order: wireframe model parts, skinned parts, then
+	// runtime-mesh parts, each kind in Frame order.
+	std::vector<uint32_t> direct;
+	// Opaque shapes and model parts for the instanced batch, in Frame order.
+	std::vector<uint32_t> batched;
+	// Translucent items, farthest from the eye first; items at equal distance keep their Frame order.
+	std::vector<uint32_t> translucent;
+	int culled{0}; // items left out because the view can't see them
+
+	std::vector<flecs::entity_t> runtime_meshes; // scratch: the Frame's runtime mesh Assets, sorted
+	std::vector<uint32_t> skinned;               // scratch
+	std::vector<uint32_t> runtime;               // scratch
+};
+
+// Sorts the draws of `frame` into `out` for a view seen through `frustum` from `eye`. An item whose bounds (grown by
+// kCullMargin) the frustum misses is culled, except a skinned one, whose pose can leave its bind-pose bounds. The
+// translucent order measures from each item's origin (its transform's translation).
+void SplitDrawPasses(const RenderFrame& frame, const Frustum& frustum, glm::vec3 eye, DrawPasses& out);
+
+} // namespace engine::render

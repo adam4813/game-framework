@@ -22,6 +22,19 @@ inline spdlog::logger& EngineLog(const asIScriptEngine* engine) {
 	return world ? ecs::Log(*world) : *spdlog::default_logger();
 }
 
+// The AngelScript name of an array type (`array<vec3>`), with no handle or reference. Empty when the element type has no
+// registered name.
+inline std::string ArrayTypeName(const flecs::world& world, const ScriptValueType& type) {
+	if (type.object_type == 0) {
+		return "array<string>";
+	}
+	if (type.object_type == flecs::I32) {
+		return "array<int>";
+	}
+	const char* name = world.entity(type.object_type).name();
+	return name && *name != '\0' ? "array<" + std::string{name} + ">" : std::string{};
+}
+
 // Resolve the AngelScript type name for a value slot.
 // Returns an empty string when the object type has no registered name.
 inline std::string ScriptTypeName(const flecs::world& world, const ScriptValueType& type) {
@@ -41,22 +54,20 @@ inline std::string ScriptTypeName(const flecs::world& world, const ScriptValueTy
 	}
 	case ScriptValueKind::Array:
 	{
-		const char* name = world.entity(type.object_type).name();
-		if (!name || *name == '\0') {
-			return {};
-		}
-		return "array<" + std::string{name} + ">@";
+		const std::string name = ArrayTypeName(world, type);
+		return name.empty() ? name : name + "@";
 	}
 	}
 	return {};
 }
 
 // Format a single parameter as its AngelScript declaration fragment, honoring handle/reference:
-//   handle → "T@";  by-reference → "const T &in";  by-value → "T".
+//   handle → "T@";  by-reference, and any array → "const T &in";  by-value → "T".
 // Appends " name" when the param is named and include_name is true. Returns empty if unresolved.
 inline std::string
 FormatParam(const flecs::world& world, const ScriptMethodParam& param, const bool include_name = true) {
-	const std::string type_name = ScriptTypeName(world, param.type);
+	const bool is_array = param.type.kind == ScriptValueKind::Array;
+	const std::string type_name = is_array ? ArrayTypeName(world, param.type) : ScriptTypeName(world, param.type);
 	if (type_name.empty()) {
 		return {};
 	}
@@ -65,7 +76,7 @@ FormatParam(const flecs::world& world, const ScriptMethodParam& param, const boo
 		frag = type_name;
 	}
 	else {
-		frag = param.by_reference ? "const " + type_name + " &in" : type_name;
+		frag = param.by_reference || is_array ? "const " + type_name + " &in" : type_name;
 	}
 	if (include_name && !param.name.empty()) {
 		frag += " " + param.name;

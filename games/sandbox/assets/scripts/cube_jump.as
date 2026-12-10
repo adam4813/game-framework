@@ -6,7 +6,8 @@
 //   - input.WasKeyPressed(key)       native method on the singleton value
 //   - self.AddPhysicsImpulse()       ensures the component exists, returns a PhysicsImpulse@
 //   - self.GetSoundEffect().Fire()   read-only access without marking modified
-//   - self.MutAlbedoMap()            mutable access that triggers OnSet observers when modified
+//   - self.GetSound()                 the entity's sound effect, by asset path
+//   - self.GetAlbedo() / SetAlbedo()  the albedo texture of the entity's material, by asset path
 
 const float JUMP_FORCE = 5.0f;
 const float MAX_Y_TO_JUMP = 1.2f; // only jump when near the ground
@@ -15,11 +16,11 @@ const float MAX_Y_TO_JUMP = 1.2f; // only jump when near the ground
 string g_texturePath = "";
 
 void OnInit(Entity self) {
-    // Prove that the string member of SoundEffect is accessible from script.
-    Print("[OnInit] SoundEffect.path = '" + self.GetSoundEffect().path + "'");
+    // The sound the jump plays, by asset path.
+    Print("[OnInit] Sound path      = '" + self.GetSound() + "'");
     // Cache the cube's initial texture path for the T-key toggle.
-    g_texturePath = self.GetAlbedoMap().path;
-    Print("[OnInit] AlbedoMap.path  = '" + g_texturePath + "'");
+    g_texturePath = self.GetAlbedo();
+    Print("[OnInit] Albedo path     = '" + g_texturePath + "'");
 }
 
 void Tick(Entity self, float dt) {
@@ -39,15 +40,13 @@ void Tick(Entity self, float dt) {
     }
 
     // T key: toggle the cube's checker texture on/off.
-    // Setting path = "" triggers ResolveAlbedoMap (via modified()) which clears texture_handle.
-    // Setting path = original triggers ResolveAlbedoMap which reloads the texture handle.
+    // self.SetAlbedo("") removes the material's albedo; the original path points it back at the texture.
     if (input.WasKeyPressed(Key_T)) {
-        AlbedoMap@ tmap = self.MutAlbedoMap();
-        if (tmap.path != "") {
-            tmap.path = "";
+        if (self.GetAlbedo() != "") {
+            self.SetAlbedo("");
             Print("[T] Texture removed");
         } else {
-            tmap.path = g_texturePath;
+            self.SetAlbedo(g_texturePath);
             Print("[T] Texture restored: " + g_texturePath);
         }
     }

@@ -1,5 +1,8 @@
 #include "core_module.hpp"
 
+#include <algorithm>
+#include <cstdint>
+
 #include <flecs.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -60,6 +63,19 @@ CoreModule::CoreModule(const flecs::world& world) {
 		[](scripting::ScriptCallContext& ctx) {
 			new (ctx.GetObject())
 				glm::vec4(ctx.GetArgFloat(0), ctx.GetArgFloat(1), ctx.GetArgFloat(2), ctx.GetArgFloat(3));
+		}
+	);
+
+	// Channels are clamped to 0..255.
+	scripting::RegisterObjectConstructorForScripts(
+		world,
+		world.component<Rgba>(),
+		"int r, int g, int b, int a",
+		[](scripting::ScriptCallContext& ctx) {
+			const auto channel = [&ctx](const int index) {
+				return static_cast<std::uint8_t>(std::clamp(ctx.GetArgInt(index), 0, 255));
+			};
+			new (ctx.GetObject()) Rgba{.r = channel(0), .g = channel(1), .b = channel(2), .a = channel(3)};
 		}
 	);
 

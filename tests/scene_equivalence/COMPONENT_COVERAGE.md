@@ -35,14 +35,15 @@ Legend:
 | `CapsulePrimitive` | radius, height                                                                                                            | ✅     |                                                                                      |
 | `PointLight` | color(Rgba), intensity, constant, linear, quadratic, range | ✅     |                                                                                      |
 | `DirectionalLight` | direction(vec3), color(Rgba), intensity, specular_strength, shininess, casts_shadows, shadow_ground_y, shadow_color(Rgba) | ✅     |                                                                                      |
-| `Material`         | color(Rgba), wireframe, cast_shadow, unlit, double_sided                                                                  | ✅     | Tested standalone; RenderWith relationship not compared                              |
-| `MeshPrimitive`    | path(string), handle(int)                                                                                                 | ✅     | handle skipped (runtime); path compared via direct property assignment               |
-| `AlbedoMap`        | path(string), handle(int)                                                                                                 | ✅     | handle skipped (runtime); path compared; tested standalone (not as RenderWith child) |
-| `SpriteAtlas`      | texture_path(string), image_width_px(int), image_height_px(int)                                                           | ✅     | Atlas entity carries SpriteAtlas, AlbedoMap, Material, and ShaderMap                 |
-| `ShaderMap`        | handle(int)                                                                                                               | 🚫     | Only meta field is runtime handle                                                    |
-| `DynamicMesh`      | handle(int)                                                                                                               | 🚫     | GPU-uploaded mesh; runtime handle only                                               |
+| `Material`         | color(Rgba), wireframe, cast_shadow, unlit, double_sided, alpha_cutoff                                                    | ✅     | Tested standalone; RenderWith relationship not compared                              |
+| `UseMesh`          | path (target AssetPath)                                                                                                   | ✅     | pair to a mesh Asset, serialized as its AssetPath; script uses `SetMesh`             |
+| `Albedo`           | path (target AssetPath)                                                                                                   | ✅     | pair to a texture Asset, serialized as its AssetPath; standalone                     |
+| `SpriteAtlas`      | texture_path(string), image_width_px(int), image_height_px(int)                                                           | ✅     | Atlas entity carries SpriteAtlas, Albedo pair and Material                           |
+| `UseFont`          | path (target AssetPath)                                                                                                   | ✅     | pair to a font Asset, serialized as its AssetPath; script uses `SetFont`             |
+| `UseShader`        | path (target AssetPath)                                                                                                   | ✅     | pair to a Surface Shader Asset, serialized as its AssetPath; script uses `SetSurfaceShader` |
 | `AmbientLight`     | color(Rgba), intensity                                                                                                    | 🔧     | **World singleton**, not per-entity — needs `SerializeSingletons()` helper           |
-| `Translucent`      | (tag)                                                                                                                     | 🚫     | Tag with no data (`"translucent": {}`); nothing to compare                           |
+| `Translucent`      | (tag)                                                                                                                     | 🔧     | Tag (`"translucent": {}`); not in the fixture yet, tags compare by presence          |
+| `Hidden`           | (tag)                                                                                                                     | ✅     | Tag (`"hidden": {}`, `SetHidden`); compared by presence                              |
 | `RenderWith`       | (relationship)                                                                                                            | 🚫     | Relationship, not a data component                                                   |
 | `UseSpriteAtlas`   | (relationship)                                                                                                            | 🚫     | Relationship, not a data component                                                   |
 | `FollowTarget`     | (relationship)                                                                                                            | 🚫     | Relationship, not a data component                                                   |
@@ -54,9 +55,8 @@ Legend:
 
 | Component              | Meta fields                                                 | Status | Notes                                                                    |
 |------------------------|-------------------------------------------------------------|--------|--------------------------------------------------------------------------|
-| `SkeletalAnimationSet` | path(string), handle(int)                                   | ✅     | handle skipped (runtime); path compared                                  |
-| `AnimationPlayer`      | clip, clip_index, clip_duration, time, speed, loop, playing | ✅     | authored in all three paths; HeadlessPlatform never binds it             |
-| `SkeletalPose`         |                                                             | 🚫     | value struct passed to `Platform::DrawSkinnedMesh`, not a component      |
+| `UseAnimationSet`      | path (target AssetPath)                                     | ✅     | pair to an animation-set Asset, serialized as its AssetPath              |
+| `AnimationPlayer`      | clip, clip_index, clip_duration, time, speed, loop, playing | ✅     | authored in all three paths; a headless world never binds it             |
 
 ---
 
@@ -111,10 +111,12 @@ Legend:
 
 ## audio
 
-| Component     | Meta fields                              | Status | Notes                                   |
-|---------------|------------------------------------------|--------|-----------------------------------------|
-| `SoundEffect` | path(string), handle(int), playing(bool) | ✅     | handle skipped (runtime); path compared |
-| `Music`       | path(string), handle(int), loop(bool)    | ✅     | handle skipped (runtime); path compared |
+| Component     | Meta fields                                 | Status | Notes                                                                        |
+|---------------|---------------------------------------------|--------|------------------------------------------------------------------------------|
+| `SoundEffect` | playing(bool), min_gap, pitch_spread        | ✅     |                                                                              |
+| `Music`       | loop(bool), volume, playing(bool)           | ✅     |                                                                              |
+| `UseSound`    | path (target AssetPath)                     | ✅     | pair to a sound Asset, serialized as its AssetPath; script uses `SetSound`   |
+| `UseMusic`    | path (target AssetPath)                     | ✅     | pair to a music Asset, serialized as its AssetPath; script uses `SetMusicTrack` |
 
 ---
 
@@ -153,7 +155,7 @@ Legend:
 | `TilemapViewport`   | buffer_width(int), buffer_height(int), origin_tile_x(int), origin_tile_z(int)                                         | ✅     | Optional viewport streaming configuration; tested in JSON/C++                         |
 | `TileCallbackState` | current_tile_x(int), current_tile_z(int)                                                                              | 🚫     | Runtime state; set by the tilemap system, not authored                                |
 | `TileDescriptor`    | id(int), name(string), color(vec4), tex_coords(Rect), walkable(bool)                                                  | 🚫     | A registry entry, not a per-entity component; part of TileSet                         |
-| `TilemapMeshData`   | (none registered)                                                                                                     | 🚫     | Internal CPU-side mesh buffer; cleared after GPU upload                               |
+| `TilemapMesh`       | mesh(entity)                                                                                                          | 🚫     | Runtime: the baked mesh Asset; set by the mesh builder, not authored                 |
 
 ---
 
@@ -172,11 +174,15 @@ reflected fields are compared.
 |---------------|-------------------------------------------------------------------------------------------------------------------------------------------------|--------|-----------------------------------------------------------------|
 | `UIRect`      | rect(Rect)                                                                                                                                      | ✅     | `core::Rect` value type; set via `.rect.x` etc. in AS           |
 | `UIElement`   | z_index(int), visible(bool)                                                                                                                     | ✅     |                                                                 |
-| `Panel`       | color(Rgba), border_color(Rgba), border_thickness, roundness, nine_slice(NineSlice)                                                                                 | ✅     | `texture` (int handle) not meta-reflected                       |
+| `Panel`       | color(Rgba), border_color(Rgba), border_thickness, roundness, nine_slice(NineSlice)                                                                                 | ✅     | texture is the `PanelTexture` pair (row below)                  |
 | `Button`      | label(string), font_size, normal/hover/pressed/border/text colors(Rgba), roundness, nine_slice(NineSlice), icon(Image), icon_placement, hovered, pressed, clicked       | ✅     | `hovered`/`pressed`/`clicked` runtime; default-match            |
 | `ProgressBar` | value, min, max, fill_color/track_color/border_color(Rgba), border_thickness, roundness, nine_slice(NineSlice)                                                      | ✅     |                                                                 |
 | `Spinner`     | color(Rgba), radius, dot_radius, dots(int), speed, phase                                                                                        | ✅     | `phase` runtime; default-match (no systems run)                 |
-| `Image`       | texture(int), fit(FitMode), source(Rect), tint(Rgba), fill(float), fill_mode(FillMode), overlay_color(Rgba)                                                                                            | ✅     | `texture` left -1 (no file loads headless); `fit` via `FitMode_*` |
+| `Image`       | fit(FitMode), source(Rect), tint(Rgba), fill(float), fill_mode(FillMode), overlay_color(Rgba)                                                                                            | ✅     | texture is the `ImageTexture` pair (row below); `fit` via `FitMode_*` |
+| `ImageTexture` | path (target AssetPath)                                                                                                                       | ✅     | pair to a texture Asset, serialized as its AssetPath; script uses `SetImageTexture` |
+| `PanelTexture` | path (target AssetPath)                                                                                                                       | ✅     | on `TestUIPanel`; JSON `"panel": {"texture": ...}`, script `SetPanelTexture` |
+| `ButtonTexture` | path (target AssetPath)                                                                                                                      | ✅     | on `TestUIButton`; JSON `"button": {"texture": ...}`, script `SetButtonTexture` |
+| `ButtonIcon`  | path (target AssetPath)                                                                                                                         | ✅     | on `TestUIButton`; JSON `"button": {"icon": {"texture": ...}}`, script `SetButtonIcon` |
 | `Stack`       | direction(StackDirection), spacing, padding, stretch                                                                                            | ✅     | Scripts name `direction` with `StackDirection_*`                |
 | `UIAnchor`    | anchor(vec2), pivot(vec2), offset(vec2)                                                                                                         | ✅     | `pivot` default -1 (= anchor)                                   |
 | `ScrollRect`  | scroll(vec2), content_size(vec2), vertical, horizontal, scrollbar_thickness, wheel_speed, track_color/thumb_color(Rgba), dragging_v, dragging_h | ✅     | `scroll`/`content_size`/`dragging_*` runtime; default-match     |
@@ -207,7 +213,18 @@ reflected fields are compared.
 
 | Component    | Meta fields                    | Status | Notes                                         |
 |--------------|--------------------------------|--------|-----------------------------------------------|
-| `InputState` | (complex keyboard/mouse state) | 🚫     | Runtime; populated each frame by the platform |
+| `InputState` | (complex keyboard/mouse state) | 🚫     | Runtime; `InputPoll` fills it each frame       |
+| `InputSample` | (the window's poll)           | 🚫     | Runtime; filled by the window's poll each frame |
+| `CursorLock` | wanted                         | 🚫     | Runtime request, set by game code or a script |
+
+---
+
+## window *(not covered)*
+
+| Component                                          | Meta fields | Status | Notes                                         |
+|----------------------------------------------------|-------------|--------|-----------------------------------------------|
+| `FrameClock`, `Canvas`, `AssetRoot`, `WindowState` | all         | 🚫     | Runtime; filled from the Window               |
+| `WindowSettings`, `QuitRequest`                    | all         | 🚫     | Runtime request, set by game code or a script |
 
 ---
 

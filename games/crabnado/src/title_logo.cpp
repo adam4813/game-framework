@@ -121,18 +121,17 @@ void RegisterTitleLogo(const flecs::world& world) {
 		.each([](const flecs::iter& it, size_t, TitleLogo& logo) {
 			logo.time += it.delta_time();
 			const flecs::world world = it.world();
-			const auto& platform = *world.get<platform::PlatformRef>().ptr;
 			auto& list = world.get_mut<ui::UIDrawList>();
 			list.SetLayer(0);
 
 			const std::string title(constants::kWindowTitle);
 			const float size = logo.font_size;
-			const float width = platform.MeasureText(title, size);
-			const float left = (static_cast<float>(platform.Width()) - width) / 2.0F;
+			const float width = font::MeasureText(world, {}, title, size);
+			const float left = (static_cast<float>(world.get<window::Canvas>().width) - width) / 2.0F;
 			const float middle = logo.top + size / 2.0F;
 
 			// The claw stands in for the C, so it fills that glyph's box; the label draws the rest of the title.
-			const float glyphC = platform.MeasureText(title.substr(0, 1), size);
+			const float glyphC = font::MeasureText(world, {}, title.substr(0, 1), size);
 			const float phase = std::fmod(logo.time, kSnapPeriod);
 			const float gap = phase > kSnapPeriod - kSnapShut ? kClawClosed : kClawOpen;
 			PushClaw(list, {left + glyphC * 0.5F, middle + size * 0.04F}, size * 0.26F, gap);
@@ -140,8 +139,8 @@ void RegisterTitleLogo(const flecs::world& world) {
 			for (std::size_t i = 0; i < kPerches.size(); ++i) {
 				const Perch& perch = kPerches[i];
 				const auto letter = static_cast<std::size_t>(perch.letter);
-				const float start = platform.MeasureText(title.substr(0, letter), size);
-				const float glyph = platform.MeasureText(title.substr(letter, 1), size);
+				const float start = font::MeasureText(world, {}, title.substr(0, letter), size);
+				const float glyph = font::MeasureText(world, {}, title.substr(letter, 1), size);
 				const float bob = std::sin(logo.time * kBobRate + static_cast<float>(i) * 1.7F) * kBobHeight;
 				PushShell(list, {left + start + glyph / 2.0F, logo.top + size * perch.drop + bob}, perch.radius);
 			}

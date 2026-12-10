@@ -55,7 +55,7 @@ inline constexpr std::array<std::string_view, 2> kStartingModifiers{
 };
 
 // ── Persistence ──
-inline constexpr std::string_view kHighScoreSlot = "football_high_score"; // platform save slot for HighScore
+inline constexpr std::string_view kHighScoreSlot = "football_high_score"; // save slot for HighScore
 
 // ── Flow state ids (consumed by engine::flow::StateMachine) ──
 namespace states {

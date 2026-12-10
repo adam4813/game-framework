@@ -2,11 +2,30 @@
 
 Manages keyboard and mouse input state for the engine, exposing input data through a Flecs ECS singleton.
 
+Input has no backend (ADR 0001). The window's per-Frame poll fills the `InputSample` singleton, and `InputPoll` copies it
+into the singletons the UI and gameplay read:
+
+```text
+window poll (App::Tick) -> InputSample -> InputPoll -> RawInput (the UI) and InputState, TypedText (gameplay)
+game -> CursorLock{wanted} -> window poll -> InputSample::cursor_locked
+```
+
 ## Components
+
+### `InputSample` (Singleton)
+
+One Frame's input as the window read it, with no gate or edge detection: `keys_down` and `key_presses` (bitsets by
+`KeyCode`; a press or an OS auto-repeat), `left_down` / `right_down` / `middle_down`, `position`, `delta`, `raw_delta`,
+`wheel`, `text` and `cursor_locked`. A headless world's sample stays empty. A test drives input by writing it before
+each `fixed_step::RunFrame`; it keeps its value until it is written again.
+
+### `CursorLock` (Singleton)
+
+`{ wanted }`: the game's request for the cursor lock (see "Cursor lock" below).
 
 ### `InputState` (Singleton)
 
-The main input singleton that contains the complete input state for the current frame. Populated by the platform layer.
+The main input singleton that contains the complete input state for the current frame. `InputPoll` fills it.
 
 ```cpp
 struct InputState {
@@ -28,9 +47,9 @@ Represents the state of a single key:
 Represents mouse input:
 
 - `left`, `right`, `middle` - Button states (KeyState)
-- `window_position` - Mouse position in window coordinates
+- `window_position` - Mouse position in Canvas pixels
 - `relative` - Mouse motion this frame in canvas pixels, so a given hand movement scales with the window.
-- `raw_relative` - The same motion in window pixels, unaffected by canvas scale. Use it for look input (`Platform::MouseDeltaRaw()`; 0 on headless).
+- `raw_relative` - The same motion in window pixels, unaffected by canvas scale. Use it for look input.
 - `view` - View-space coordinates (populated by camera system if needed)
 - `scroll` - Scroll wheel delta (cleared each frame)
 
@@ -59,7 +78,7 @@ Can be used to filter systems that should only run when input is available.
 
 ### `KeyOverride` (Singleton)
 
-Keys held from outside the platform. `held` is a space-separated list of KeyCode names (`"D LeftShift"`); `InputPoll`
+Keys held from outside the window. `held` is a space-separated list of KeyCode names (`"D LeftShift"`); `InputPoll`
 treats each as physically held, so game code sees an ordinary press. The Remote API drives the keyboard through it
 (`node tools/flecs-api.js press-keys "D LeftShift" 400`). Unknown names are logged and ignored.
 
@@ -138,23 +157,33 @@ KeyCode::Backspace, KeyCode::Delete, KeyCode::Pause, KeyCode::PrintScreen
 
 Runs first in the Frame, before the Frame's Ticks (it carries `ecs::FrameSample`, so `fixed_step::RunFrame` runs it
 and a Frame pipeline never does), so every Tick and the rest of the Frame see this Frame's input. A game can still act
-on it in `PostLoad` or `PreUpdate`. Polls input from the platform layer and updates the InputState singleton with current
-keyboard and mouse state.
+on it in `PostLoad` or `PreUpdate`. Copies the `InputSample` into the InputState singleton.
 
 **What it does:**
 
-- Updates key states from platform
+- Updates key states from the sample
 - Updates mouse button states
 - Tracks "pressed" events (transitions from up to down)
 - Updates mouse position and delta
 - Updates scroll wheel state
 - Fills `RawInput` and applies `UICapture` to `InputState` (above)
 
-**Cursor lock:** `Platform::SetCursorLocked(bool)` hides and captures the cursor for mouselook, and `IsCursorLocked()`
-reports it. Nothing locks it by default. While locked, `mouse.relative` carries relative motion (canvas-scaled) and
-the debug UI's mouse-capture gate is skipped, so buttons, delta and scroll flow even with a panel open under the hidden
-cursor. Check `IsCursorLocked()` rather than assuming: the browser drops the lock on Esc. Web caveats: raylib keeps
-only the last `mousemove` per frame, and Firefox may defer the lock to the next click.
+### Cursor lock
+
+`world.set<input::CursorLock>({.wanted = true})` (script: `SetCursorLock(true)`) asks the window to hide and capture the
+cursor for mouselook; `{.wanted = false}` frees it. Nothing locks it by default. The window applies the request at its
+next poll and reports the lock it actually holds in `InputSample::cursor_locked` (script: `IsCursorLocked()`).
+
+While locked, `mouse.relative` (canvas-scaled) and `mouse.raw_relative` (window pixels) carry unbounded relative motion,
+and the mouse gates of the debug UI and `UICapture` are skipped, so buttons, delta and scroll flow even with a panel
+open under the hidden cursor.
+
+Read `cursor_locked` rather than assuming the request held: a browser grants the lock only on a user gesture and drops
+it on Esc. While `wanted` stays true the window asks again on the next mouse press (off the debug UI), so a game that
+opens a menu when the lock goes sets `wanted` to false. Other web caveats: raylib keeps only the last `mousemove` per frame, and Firefox may
+defer the lock to the next click.
+
+Working example: `games/sandbox/src/game/lights_scene.cpp` (`Mouselook`).
 
 ### `InputResetFrameState` (PostUpdate)
 
@@ -187,15 +216,12 @@ bool left_click = input.mouse.left.pressed;
 float scroll_y = input.mouse.scroll.y;
 ```
 
-## Platform Requirements
+## What a window adapter does
 
-The InputModule expects the platform layer to implement:
-
-- `IsKeyDown(int key_code)` - Returns true if key is held down
-- `IsMouseButtonDown(int button)` - Returns true if mouse button is held (0=left, 1=right, 2=middle)
-- `GetMousePosition()` - Returns (x, y) in window coordinates
-- `MouseDelta()` / `MouseDeltaRaw()` - (dx, dy) relative movement, canvas-scaled / in window pixels
-- `GetMouseWheel()` - Returns (scroll_x, scroll_y)
+Its poll (`Window::Poll`, see `engine/window/README.md`) is handed the `CursorLock` and returns an `InputSample`: map the
+library's key codes to `KeyCode`, report the mouse in Canvas pixels (`position`, `delta`) and its movement in window
+pixels too (`raw_delta`), leave out the keys the engine reserves (the debug UI toggle), and report the lock the OS or
+browser actually holds.
 
 ## Integration
 

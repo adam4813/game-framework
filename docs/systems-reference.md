@@ -19,6 +19,7 @@ every Frame, before the Ticks, paused or not.
 | `InputPoll`            | system `.run()` | `OnLoad`     | all   | Sample   |
 | `InputResetFrameState` | system `.run()` | `PostUpdate` | all   | ✘       |
 
+`InputPoll` copies the `InputSample`, which the window's poll (`window::PollWindow`) filled before the Frame's systems.
 Input polls before everything, the Frame's Ticks included (so systems see fresh state), and clears per-frame flags
 after everything (so a key "pressed" edge survives exactly one Frame, and every Tick in it).
 
@@ -27,9 +28,9 @@ after everything (so a key "pressed" edge survives exactly one Frame, and every 
 | Name               | Kind            | Phase       | Scope | Pausable |
 |--------------------|-----------------|-------------|-------|----------|
 | `EngineDebugPanel` | system `.run()` | `OnUpdate`  | all   | ✘       |
-| `DebugUiDraw`      | system `.run()` | `OnDebugUI` | all   | ✘       |
+| `DebugUiFinish`    | system `.run()` | `OnDebugUI` | all   | ✘       |
 
-`InputPoll` withholds input the debug UI captured (`DebugUi::CapturesMouse`/`CapturesKeyboard`).
+`InputPoll` withholds input the debug UI captured (`IDebugUiBackend::CapturesMouse` / `CapturesKeyboard`).
 
 ## scripting (`src/engine/scripting/scripting_module.cpp`)
 
@@ -93,31 +94,29 @@ The simulation runs on the Tick: each Tick applies the per-entity request compon
 then `Impulse` after the step, for the next one), steps the characters and the world once by the fixed dt, and writes
 the result back. `PhysicsCollisionEvents` runs per Frame and delivers the events of every Tick since the last Frame.
 Jolt is kept in sync via `OnSet`/`OnRemove` observers.
-`PhysicsDebugRender` and `PhysicsDebugRenderSync` exist only in a world whose Platform has a window, and only when
+`PhysicsDebugRender` and `PhysicsDebugRenderSync` exist only in a world with a Renderer, and only when
 `ENABLE_PHYSICS_DEBUG_RENDERER` is ON and Jolt was built with its debug renderer (not on WASM).
 
 ## render (`src/engine/render/render_module.cpp`)
 
 | Name                                                                                            | Kind             | Phase / Event      | Scope     | Pausable |
 |-------------------------------------------------------------------------------------------------|------------------|--------------------|-----------|----------|
-| `RegisterPathAsset<T>` observers (AlbedoMap, MeshPrimitive, SoundEffect, Music)                 | observer         | `OnSet`/`OnRemove` | —         | —        |
-| `Render3DBegin`                                                                                 | system `.run()`  | `OnStore`          | GameScene | ✘       |
-| `RenderLightingUpload`                                                                          | system           | `OnStore`          | GameScene | ✘       |
-| `RegisterPrimitiveRenderer<T>` systems (Cubes, Spheres, Quads, Capsules, Meshes, DynamicMeshes) | system `.each()` | `OnStore`          | GameScene | ✘       |
-| `Render3DEnd`                                                                                   | system `.run()`  | `OnStore`          | GameScene | ✘       |
+| `Count<Role>Users` / `Release<Role>Users` (Albedo, NormalMap, OrmMap, EmissiveMap, UseMesh, UseShader) | observer | `OnAdd`/`OnRemove` | —  | —        |
+| `ClearRenderFrame`                                                                              | system `.run()`  | `OnStore` (first)  | —         | ✘       |
+| `ExtractView`, `ExtractLights`                                                                  | system `.run()`  | `OnStore`          | GameScene | ✘       |
+| Extraction (Cubes, Spheres, Quads, Capsules, Meshes)                                            | system           | `OnStore`          | GameScene | ✘       |
+| `ExtractAssets`, `ExtractLines`                                                                 | system `.run()`  | `OnStore`          | —         | ✘       |
 
-**Path-asset resolution**: `RegisterPathAsset<T>(world, AssetType)` is a unified template for any component with a
-`std::string path` + `int handle`. It registers `OnSet` (acquire via asset registry) and `OnRemove` (release) observers.
-An empty `path` keeps the `handle` it was set with and is never released: the caller owns that handle (e.g. an
-uploaded texture as a runtime albedo). Used for `AlbedoMap`, `MeshPrimitive`, `SoundEffect`, `Music` and
-`SkeletalAnimationSet`.
+**Texture Assets**: `assets::RegisterAssetRole<Role>` registers the `Count<Role>Users` / `Release<Role>Users` observers
+that refcount a texture Asset by the pairs targeting it; a path Asset is destroyed at zero. `ExtractAssets` lists every
+live Asset in the `RenderFrame`, and the Renderer pulls from that list (ADR 0012): it uploads Assets it hasn't seen,
+rewrites those whose `version` moved, and frees those that have left it.
 
-**Primitive rendering**: `RegisterPrimitiveRenderer<T>(world, name, draw)` is a template that registers a system for
-shape `T`. Each system queries `(RenderWith, *)` with `.self().up()` to resolve the material entity, then issues the
-draw call.
+**Extraction**: the systems fill the `RenderFrame` singleton with plain data (ADR 0010) and draw nothing; App hands the
+frame to `Renderer::Render` once per Frame. Every drawable entity is extracted, seen or not; the Renderer culls.
 
-**Camera**: Camera matrices (`view_matrix`, `projection_matrix`) are **computed on-demand** in `Render3DBegin` from the
-camera's `WorldTransform` and its optional `LookAt` target.
+**Camera**: Camera matrices are **computed on-demand** in `ExtractView` from the camera's `WorldTransform` and its
+optional `LookAt` target.
 
 ## ui (`src/engine/ui/ui_module.cpp`)
 
@@ -129,23 +128,30 @@ camera's `WorldTransform` and its optional `LookAt` target.
 | `UIModalInteraction`   | system          | `OnUpdate`  | all   | ✘       |
 | `UIButtonInteraction`  | system          | `OnUpdate`  | all   | ✘       |
 | `UIButtonClickRequest` | system          | `OnUpdate`  | all   | ✘       |
-| `UIBuildDrawList`      | system `.run()` | `OnUI`      | all   | ✘       |
-| `UIRenderDrawList`     | system `.run()` | `OnUI`      | all   | ✘       |
+| `UIBuildDrawList`      | system `.run()` | `PreStore`  | all   | ✘       |
+| `UIExtractDrawList`    | system `.run()` | `OnUIFlush` | all   | ✘       |
 
-UI is untagged and non-pausable so menus keep working while the game is paused. Layout → interaction → render spread
-across `PreUpdate`/`OnUpdate`/`OnUI`. See [ui.md](ui.md).
+UI is untagged and non-pausable so menus keep working while the game is paused. Layout → interaction → build → extract
+spread across `PreUpdate`/`OnUpdate`/`PreStore`/`OnUIFlush`; overlays push onto the 2D list in `OnUI` between build and
+extraction, and the Renderer draws the list. See [ui.md](ui.md).
 
 ## audio (`src/engine/audio/audio_module.cpp`)
 
 | Name                  | Kind             | Phase / Event | Scope | Pausable |
 |-----------------------|------------------|---------------|-------|----------|
-| `ResolveSoundEffect`  | observer         | `OnSet`       | —     | —        |
-| `ResolveMusic`        | observer         | `OnSet`       | —     | —        |
+| `LoadUsedSound`       | observer         | `OnAdd`       | —     | —        |
+| `LoadUsedMusic`       | observer         | `OnAdd`       | —     | —        |
+| `UnloadSound`         | observer         | `OnRemove`    | —     | —        |
+| `UnloadMusic`         | observer         | `OnRemove`    | —     | —        |
+| `StopRemovedMusic`    | observer         | `OnRemove`    | —     | —        |
 | `SoundEffectPlayback` | system `.each()` | `OnUpdate`    | all   | ✘       |
+| `MusicPlayback`       | system `.each()` | `OnUpdate`    | all   | ✘       |
 
-`SoundEffect::Fire()` sets `playing`; `SoundEffectPlayback` plays once and resets it (one-shot trigger). Handles resolve
-through the asset registry on `OnSet`. `MusicPlayback` (not Pausable) plays each track at `Music::volume` times
-`AudioMix::music_gain`; every sound effect plays at `AudioMix::effects_gain`.
+`SoundEffect::Fire()` sets `playing`; `SoundEffectPlayback` plays once and resets it (one-shot trigger). A sound or
+track is an Asset named by a `(UseSound, sound)` / `(UseMusic, music)` pair; `LoadUsedSound` / `LoadUsedMusic` load its
+file when a pair first names it and keep the handle on the Asset, and `UnloadSound` / `UnloadMusic` free it with the
+Asset. `MusicPlayback` (not Pausable) plays each track at `Music::volume` times
+`AudioMix::music_gain`; every sound effect's volume is scaled by `AudioMix::effects_gain`.
 
 ## timer (`src/engine/timer/timer_module.cpp`)
 
@@ -176,16 +182,20 @@ section): setting or modifying the singleton applies and saves it.
 | Name                 | Kind             | Phase / Event | Scope     | Pausable |
 |----------------------|------------------|---------------|-----------|----------|
 | `TilemapMeshBuilder` | observer         | `OnSet`       | —         | —        |
+| `DestroyTilemapMesh` | observer         | `OnRemove`    | —         | —        |
 | `TileCallbackSystem` | system `.each()` | `PostUpdate`  | GameScene | ✔       |
 
 `TilemapMeshBuilder` observes when `Tilemap` is set and composes it with the resolved `TileSet` (via `UseRegistry`
-ref) and `SpriteAtlas` (via `UseSpriteAtlas` ref), baking the grid geometry and UV data into a `DynamicMesh`.
+ref) and `SpriteAtlas` (via `UseSpriteAtlas` ref), baking the grid geometry and UV data into a runtime mesh Asset the tilemap points at through `UseMesh`.
+`DestroyTilemapMesh` destroys that Asset when the `Tilemap` goes.
 `TileCallbackSystem` detects tile transitions for entities with `GridPosition` and fires `onenter`/`onleave`/`within`
 callbacks from tile descriptors.
 
 ## Service modules (no systems)
 
 `assets`, `level`, and `save` register **no systems** — they own a singleton registry and expose free functions.
+`window` registers none either: `App::Tick` calls `window::PollWindow`, which raises the window events
+([window](../src/engine/window/README.md)).
 See [assets](../src/engine/assets/README.md),
 [level](../src/engine/level/README.md), [save](../src/engine/save/README.md).
 

@@ -21,44 +21,40 @@ namespace game::farm {
 void LoadCropRegistry(flecs::world& world) {
 	CropRegistry registry;
 
-	const auto* ref = world.try_get<platform::PlatformRef>();
-	const std::string path = (ref && ref->ptr) ? (ref->ptr->AssetDirectory() + "/data/crops.json") : "";
+	const std::string path = assets::ResolveAsset(world, "data/crops.json");
+	const auto j = core::LoadJsonFile(path, "CropRegistry");
+	if (j) {
+		for (const auto& crop : j->at("crops")) {
+			CropDef def{
+				.typeId = crop.value("typeId", ""),
+				.name = crop.value("name", ""),
+				.harvestTool = crop.value("harvestTool", ""),
+				.seedItemId = crop.value("seedItemId", ""),
+				.requiresWatering = crop.value("requiresWatering", true),
+				.sellPrice = crop.value("sellPrice", 1),
+			};
 
-	if (!path.empty()) {
-		const auto j = core::LoadJsonFile(path, "CropRegistry");
-		if (j) {
-			for (const auto& crop : j->at("crops")) {
-				CropDef def{
-					.typeId = crop.value("typeId", ""),
-					.name = crop.value("name", ""),
-					.harvestTool = crop.value("harvestTool", ""),
-					.seedItemId = crop.value("seedItemId", ""),
-					.requiresWatering = crop.value("requiresWatering", true),
-					.sellPrice = crop.value("sellPrice", 1),
-				};
+			if (crop.contains("stageDays") && crop["stageDays"].is_array()) {
+				const auto& arr = crop["stageDays"];
+				for (size_t i = 0; i < 3 && i < arr.size(); ++i) def.stageDays[i] = arr[i].get<int>();
+			}
 
-				if (crop.contains("stageDays") && crop["stageDays"].is_array()) {
-					const auto& arr = crop["stageDays"];
-					for (size_t i = 0; i < 3 && i < arr.size(); ++i) def.stageDays[i] = arr[i].get<int>();
-				}
-
-				if (crop.contains("seasonsValid")) {
-					for (const auto& sv : crop["seasonsValid"]) {
-						const std::string s = sv.get<std::string>();
-						if (s == "spring") def.seasonsValid.push_back(Season::Spring);
-						else if (s == "summer") def.seasonsValid.push_back(Season::Summer);
-						else if (s == "autumn") def.seasonsValid.push_back(Season::Autumn);
-						else if (s == "winter") def.seasonsValid.push_back(Season::Winter);
-					}
-				}
-
-				if (!def.typeId.empty()) {
-					if (!def.seedItemId.empty()) registry.seedToCropId[def.seedItemId] = def.typeId;
-					registry.defs[def.typeId] = std::move(def);
+			if (crop.contains("seasonsValid")) {
+				for (const auto& sv : crop["seasonsValid"]) {
+					const std::string s = sv.get<std::string>();
+					if (s == "spring") def.seasonsValid.push_back(Season::Spring);
+					else if (s == "summer") def.seasonsValid.push_back(Season::Summer);
+					else if (s == "autumn") def.seasonsValid.push_back(Season::Autumn);
+					else if (s == "winter") def.seasonsValid.push_back(Season::Winter);
 				}
 			}
-			engine::ecs::Log(world).info("[CropRegistry] Loaded {} crop type(s)", registry.defs.size());
+
+			if (!def.typeId.empty()) {
+				if (!def.seedItemId.empty()) registry.seedToCropId[def.seedItemId] = def.typeId;
+				registry.defs[def.typeId] = std::move(def);
+			}
 		}
+		engine::ecs::Log(world).info("[CropRegistry] Loaded {} crop type(s)", registry.defs.size());
 	}
 
 	RegisterFarmComponents(world);
@@ -338,12 +334,9 @@ void RegisterWorldInteractionSystems(flecs::world& world, flecs::entity sceneRoo
 			const auto& hint = w.get<InteractionHint>();
 			if (!hint.visible) return;
 
-			const auto* ref = w.try_get<platform::PlatformRef>();
-			if (!ref || !ref->ptr) return;
-			auto* platform = ref->ptr;
-
-			const float screenW = static_cast<float>(platform->Width());
-			const float screenH = static_cast<float>(platform->Height());
+			const auto& canvas = w.get<window::Canvas>();
+			const float screenW = static_cast<float>(canvas.width);
+			const float screenH = static_cast<float>(canvas.height);
 			constexpr float kFontSize = 22.0F;
 			constexpr core::Rgba kHintBg = {.r = 0, .g = 0, .b = 0, .a = 140};
 			constexpr core::Rgba kHintColor = {.r = 255, .g = 240, .b = 100, .a = 255};
@@ -352,11 +345,10 @@ void RegisterWorldInteractionSystems(flecs::world& world, flecs::entity sceneRoo
 			const float textX = (screenW - textW) * 0.5F;
 			const float textY = screenH - 120.0F;
 
-			platform->DrawRect(
-				{.x = textX - 8.0F, .y = textY - 4.0F, .w = textW + 16.0F, .h = kFontSize + 8.0F},
-				kHintBg
-			);
-			platform->DrawText(hint.label, textX, textY, kFontSize, kHintColor);
+			auto& list = w.get_mut<ui::UIDrawList>();
+			list.SetLayer(ui::kDebugOverlayLayer); // over the whole UI
+			list.PushRect({.x = textX - 8.0F, .y = textY - 4.0F, .w = textW + 16.0F, .h = kFontSize + 8.0F}, kHintBg);
+			list.PushText(hint.label, textX, textY, kFontSize, kHintColor);
 		}
 	});
 	hintHud.child_of(sceneRoot);

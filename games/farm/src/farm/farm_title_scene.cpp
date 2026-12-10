@@ -38,9 +38,9 @@ void FarmTitleScene::InitializePipeline(const flecs::world& world) {
 }
 
 void FarmTitleScene::Load(flecs::world& world) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
-	const auto h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
+	const auto h = static_cast<float>(canvas.height);
 
 	uiRoot_ = world.entity("FarmTitleUI");
 	uiRoot_.set<ui::UIRect>({{.x = 0.0f, .y = 0.0f, .w = w, .h = h}});
@@ -104,9 +104,9 @@ void FarmTitleScene::Unload(flecs::world&) {
 void FarmTitleScene::RefreshContinue(const flecs::world& world) {
 	const bool has = ReadLastPlayedSlot(world) >= 0;
 	if (has && !continueButton_.is_valid()) {
-		const auto* platform = world.get<platform::PlatformRef>().ptr;
-		const auto w = static_cast<float>(platform->Width());
-		const auto h = static_cast<float>(platform->Height());
+		const auto& canvas = world.get<window::Canvas>();
+		const auto w = static_cast<float>(canvas.width);
+		const auto h = static_cast<float>(canvas.height);
 		continueButton_ = ui::CreateButton(
 							   world,
 							   {.x = w / 2.0f - 110.0f, .y = h / 2.0f - 90.0f, .w = 220.0f, .h = 52.0f},
@@ -147,9 +147,9 @@ void FarmTitleScene::RebuildSlotRows(const flecs::world& world) {
 	}
 	slotRowEntities_.clear();
 
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const float w = static_cast<float>(platform->Width());
-	const float h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const float w = static_cast<float>(canvas.width);
+	const float h = static_cast<float>(canvas.height);
 	const float mx = w / 2.0f - kModalW / 2.0f;
 	const float my = h / 2.0f - kModalH / 2.0f;
 

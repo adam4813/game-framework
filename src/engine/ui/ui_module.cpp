@@ -7,6 +7,7 @@
 #include <flecs.h>
 #include <glm/glm.hpp>
 
+#include "engine/assets/assets.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "ui_binding.hpp"
@@ -19,12 +20,31 @@
 
 namespace engine::ui {
 
+namespace {
+
+// The UI's texture Asset Roles, each with its Get<name> / Set<name> script methods.
+template<typename Role>
+void RegisterTextureRole(const flecs::world& world, const std::string& name) {
+	assets::RegisterAssetRole<Role>(world);
+	scripting::RegisterAssetRoleForScripts<Role>(world, name);
+}
+
+void RegisterTextureRoles(const flecs::world& world) {
+	RegisterTextureRole<PanelTexture>(world, "PanelTexture");
+	RegisterTextureRole<ImageTexture>(world, "ImageTexture");
+	RegisterTextureRole<ButtonTexture>(world, "ButtonTexture");
+	RegisterTextureRole<ButtonIcon>(world, "ButtonIcon");
+}
+
+} // namespace
+
 UIModule::UIModule(const flecs::world& world) {
 	// (1) Singletons.
 	world.component<UIDrawList>();
 	world.set<UIDrawList>({});
 	world.component<UIConfig>();
 	world.set<UIConfig>({});
+	RegisterTextureRoles(world);
 	world.component<UIModalState>();
 	world.set<UIModalState>({});
 	world.component<UIFocus>();
@@ -56,7 +76,6 @@ UIModule::UIModule(const flecs::world& world) {
 		fit_mode.constant(std::string{entry.name}.c_str(), entry.mode);
 	}
 	world.component<Image>()
-		.member<int>("texture")
 		.member<FitMode>("fit")
 		.member<core::Rect>("source")
 		.member<core::Rgba>("tint")
@@ -316,7 +335,7 @@ UIModule::UIModule(const flecs::world& world) {
 		}
 	);
 
-	// (3) Systems — split across phases (PreUpdate layout, OnUpdate interaction, OnUI render).
+	// (3) Systems — split across phases (PreUpdate layout, OnUpdate interaction, PreStore build, OnUIFlush render).
 	RegisterUISystems(world);
 	RegisterUIBindings(world);
 	RegisterUILevelLoaders(world);

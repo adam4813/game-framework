@@ -31,7 +31,7 @@ std::string ClockText(const float seconds) {
 } // namespace
 
 void DrawShiftSection(const flecs::world& world, const flecs::entity roomRoot, ShiftPanelState& choice) {
-	auto& ui = world.get<platform::PlatformRef>().ptr->GetDebugUi();
+	auto& ui = debug::GetDebugUi(world);
 	if (!ui.CollapsingHeader("Shift") || !world.has<ShiftWindow>() || !world.has<TicketRules>()) {
 		return;
 	}

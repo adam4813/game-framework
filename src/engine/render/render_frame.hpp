@@ -1,0 +1,168 @@
+#pragma once
+
+#include <cstdint>
+#include <limits>
+#include <string>
+#include <vector>
+
+#include <flecs.h>
+#include <glm/glm.hpp>
+
+#include "engine/assets/assets_components.hpp"
+#include "engine/core/core.hpp"
+#include "engine/ui/ui.hpp"
+#include "line_queue.hpp"
+#include "render_components.hpp"
+
+struct ImDrawData; // Dear ImGui's draw lists for one frame; only the debug UI and the Renderer look inside
+
+// The whole Frame as plain data (ADR 0010). Each Frame, extraction rebuilds the RenderFrame singleton from the world, and
+// App hands it to Renderer::Render, the one call that crosses the seam. Extraction never culls: every drawable entity is in `draws`, seen
+// or not, so a pass with another view (a shadow) still finds an off-screen caster.
+namespace engine::render {
+
+// What a DrawItem draws. The analytic shapes keep their own size in DrawItem::shape_size, out of the transform.
+enum class DrawShape { Mesh, Cube, Sphere, Quad, Capsule };
+
+// DrawItem::flags bits.
+namespace draw_flags {
+inline constexpr uint32_t kCastsShadow = 1U << 0U;
+inline constexpr uint32_t kDoubleSided = 1U << 1U;
+inline constexpr uint32_t kTranslucent = 1U << 2U; // the Translucent tag: blended, sorted by the Renderer
+inline constexpr uint32_t kUnlit = 1U << 3U;
+inline constexpr uint32_t kWireframe = 1U << 4U;
+} // namespace draw_flags
+
+// DrawItem::extra when the item has no skins entry.
+inline constexpr uint32_t kNoExtra = std::numeric_limits<uint32_t>::max();
+
+// A world-space bounding sphere.
+struct DrawBounds {
+	glm::vec3 center{0.0F};
+	float radius{0.0F};
+};
+
+// One thing to draw: a shape, or one part of a mesh, with its material, placed in the world, belonging to one entity.
+struct DrawItem {
+	DrawShape shape{DrawShape::Mesh};
+	// The shape's own size, applied before `transform`: a Cube's full extents; a Sphere's radius on every axis; a
+	// Quad's width and depth as (x, 0, z); a Capsule's (radius, height, radius). Zero for a Mesh.
+	glm::vec3 shape_size{0.0F};
+	flecs::entity_t mesh{0};   // the UseMesh target (a mesh Asset, with generation) when shape is Mesh, else 0
+	uint32_t material{0};      // index into RenderFrame::materials
+	glm::mat4 transform{1.0F}; // the entity's WorldTransform matrix; mirroring is read from it
+	DrawBounds bounds{};       // around the shape or the mesh part, in world space
+	uint32_t flags{0};         // draw_flags bits
+	flecs::entity_t entity{0}; // the drawn entity, with generation
+	uint32_t part{0};          // the mesh part (sub-mesh) in raylib's mesh order; 0 for a shape
+	uint32_t extra{kNoExtra};  // index into RenderFrame::skins for a skinned model, else kNoExtra
+};
+
+// A material as the Renderer reads it: the Material fields and the Asset ids of its roles (0 for none).
+struct RenderMaterial {
+	Material fields{};
+	flecs::entity_t albedo{0};
+	flecs::entity_t normal_map{0};
+	flecs::entity_t orm_map{0};
+	flecs::entity_t emissive_map{0};
+	flecs::entity_t surface_shader{0};
+};
+
+// A skinned model's pose, as raylib takes it this phase: which clip of which animation set, and how far into it.
+struct SkinPose {
+	flecs::entity_t animation_set{0}; // the UseAnimationSet target
+	int clip{0};
+	float time{0.0F};
+};
+
+// The depths every Renderer draws a view between, for either projection, whatever planes the Camera component gives
+// (those bound only what the view's `proj` was built with).
+constexpr float kClipNear = 0.01F;
+constexpr float kClipFar = 1000.0F;
+
+// A camera's viewpoint. `id` is the camera entity, stable from Frame to Frame.
+struct View {
+	flecs::entity_t id{0};
+	glm::mat4 view{1.0F};
+	glm::mat4 proj{1.0F};
+	Projection projection{Projection::Perspective};
+	glm::ivec4 viewport{0};    // x, y, width, height in pixels of the target
+	flecs::entity_t target{0}; // what the view draws into; 0 is the Canvas
+};
+
+enum class LightKind { Directional, Point };
+
+// One light, in the units it was authored in. A point light's `range` is EffectiveRange (its authored range, or the
+// one derived from its attenuation when that is 0). The directional-only fields carry today's Phong and planar shadow.
+struct RenderLight {
+	LightKind kind{LightKind::Point};
+	flecs::entity_t id{0};
+	glm::vec3 position{0.0F};  // point lights
+	glm::vec3 direction{0.0F}; // directional lights: the direction the light travels
+	core::Rgba color{};
+	float intensity{1.0F};
+	float range{0.0F};           // point lights
+	glm::vec3 attenuation{0.0F}; // point lights: constant, linear, quadratic
+	bool casts_shadows{false};
+	float specular_strength{0.0F}; // directional
+	float shininess{0.0F};         // directional
+	float shadow_ground_y{0.0F};   // directional
+	core::Rgba shadow_color{};     // directional
+};
+
+// The light every surface gets: the world's AmbientLight, or its defaults when the world sets none.
+struct RenderEnvironment {
+	core::Rgba ambient_color{AmbientLight{}.color};
+	float ambient_intensity{AmbientLight{}.intensity};
+};
+
+// One live Asset. `data` points at the kind's CPU data, valid only until the Frame's next extraction: ImageData for a
+// Texture, MeshData for a runtime Mesh (null for a model file, loaded by `path`), AnimationClips for an Animation,
+// FontMetrics for a Font, null for the rest. `path` is null for a runtime Asset. `version` is ImageData's or
+// MeshData's, else 0.
+struct FrameAsset {
+	flecs::entity_t id{0};
+	assets::AssetType kind{assets::AssetType::Texture};
+	uint32_t version{0};
+	const void* data{nullptr};
+	const std::string* path{nullptr};
+};
+
+// What the Frame is drawn with beyond its items. Kept from Frame to Frame (Clear leaves it); the Renderer clears the
+// Canvas to `clear_color`.
+struct FrameSettings {
+	core::Rgba clear_color{core::colors::Background};
+};
+
+// Singleton: the Frame. Reused from Frame to Frame (vectors cleared, capacity kept). The first OnStore system clears it,
+// and it fills in this order: the 3D extraction systems (OnStore) in query order, `lines` moved from LineQueue (OnStore),
+// `canvas` moved from the UIDrawList (OnUIFlush), and `debug_ui` (OnDebugUI). Lights are complete and unsorted; `views`
+// holds the first Camera's only. Not reflected: it is a per-Frame buffer of thousands of items, not state to inspect.
+struct RenderFrame {
+	std::vector<View> views;
+	std::vector<DrawItem> draws;
+	std::vector<RenderMaterial> materials;
+	std::vector<SkinPose> skins;
+	std::vector<RenderLight> lights;
+	RenderEnvironment environment{};
+	std::vector<FrameAsset> assets;
+	std::vector<Line3D> lines;             // world-space lines, depth-tested in the first view
+	std::vector<ui::UIDrawCommand> canvas; // the 2D list in paint order: (layer, seq) ascending
+	const ImDrawData* debug_ui{nullptr};   // the debug UI's frame, null while it is hidden or compiled out
+	FrameSettings settings{};
+
+	void Clear() {
+		views.clear();
+		draws.clear();
+		materials.clear();
+		skins.clear();
+		lights.clear();
+		environment = {};
+		assets.clear();
+		lines.clear();
+		canvas.clear();
+		debug_ui = nullptr;
+	}
+};
+
+} // namespace engine::render

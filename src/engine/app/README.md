@@ -9,14 +9,16 @@ module: it registers no components or systems.
   tasks.
 - **deferred_task_queue.hpp** — `DeferredTaskQueue`, a FIFO of `std::function<void()>`. `EngineContext` owns one.
 
-- **run_app.hpp / run_app.cpp** � `RunApp(AppConfig, setup)`, the whole Game Target entry point.
+- **run_app.hpp / run_app.cpp** — `RunApp(AppConfig, setup)`, the whole Game Target entry point.
 
 ## Entry point
 
 Every Game Target's `main()` is one call. `RunApp` installs the spdlog console and file sinks, routes the Flecs log
 to spdlog (`[Flecs]` prefix), installs the Flecs system zones, opens the Raylib window, creates the `EngineContext`,
-starts the Remote API and worker threads (desktop only), runs `setup`, then drives the frame loop (the browser main
-loop on WASM) and shuts down.
+sets the ImGui debug UI (unless it is compiled out; `src/engine/debug/README.md`) and the save backend (`FileSaveStore`
+in `saves/` beside the executable on desktop, `LocalStorageSaveStore` on the web; `src/engine/save/README.md`), starts
+the Remote API and worker threads (desktop only), runs `setup`, then drives the frame loop (the browser main loop on
+WASM) and shuts down.
 
 ```cpp
 int main() {
@@ -39,15 +41,15 @@ The loop `RunApp` runs, for reference:
 ```cpp
 engine::App app(context.get());
 
-while (!context->GetPlatform()->ShouldClose()) {
-    app.Tick();      // BeginFrame -> fixed_step::RunFrame(world, dt) -> EndFrame
+while (!app.QuitRequested()) { // window::QuitRequest
+    app.Tick();      // PollWindow (fills the InputSample) -> fixed_step::RunFrame(world, dt) -> Render -> Present
     app.PostTick();  // runs the queued deferred tasks
 }
 ```
 
 The WASM build calls the same two methods from the `emscripten_set_main_loop` callback.
 
-`Tick()` takes `dt` from `Platform::DeltaTime()` and hands the frame to `fixed_step::RunFrame`
+`Tick()` takes `dt` from `window::FrameClock` and hands the frame to `fixed_step::RunFrame`
 (see `engine/fixed_step/README.md`); it does no simulation of its own.
 
 ### Deferring work past the frame
@@ -59,7 +61,7 @@ changes the active scene or destroys the entity running the callback:
 world.get<EngineContextRef>().ptr->GetDeferredTaskQueue().Enqueue([this]() { SetupPathfindingAgent(); });
 ```
 
-- Tasks run in enqueue order during the next `PostTick()`, after `EndFrame`.
+- Tasks run in enqueue order during the next `PostTick()`, after the Frame is presented.
 - `ProcessTasks()` drains until the queue is empty, so a task that enqueues another runs it in the same `PostTick()`.
 - The queue is not thread-safe. Enqueue from the main thread, not from a multithreaded system.
 

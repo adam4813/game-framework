@@ -50,7 +50,7 @@ struct QueryDebugWorld {
 	std::unique_ptr<JoltDebugRendererAdapter> debug;
 
 	QueryDebugWorld() {
-		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		ctx = std::make_unique<engine::EngineContext>();
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
 		engine::level::LoadLevelFromSource(World(), kLevel);
 		engine::fixed_step::RunFrame(World(), 1.0F / 60.0F);

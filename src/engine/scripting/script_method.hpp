@@ -29,7 +29,8 @@ namespace engine::scripting {
 // The set of value kinds a method signature can reference.
 //   Object — a flecs-meta-reflected value type (identified by its component/type id).
 //   String — std::string.
-//   Array  — a script-owned array of a reflected value type (return values only; see SetReturnArray).
+//   Array  — a script-owned array. A return value holds a reflected value type or strings (SetReturnArray,
+//            SetReturnStringArray); a parameter holds a reflected value type or ints (ReadScriptArray).
 enum class ScriptValueKind : uint8_t {
 	Void,
 	Bool,
@@ -43,8 +44,9 @@ enum class ScriptValueKind : uint8_t {
 // A single type slot in a method signature (return type or a parameter type).
 struct ScriptValueType {
 	ScriptValueKind kind{ScriptValueKind::Void};
-	flecs::entity_t object_type{0}; // flecs component/type id: the type (Object) or the element type (Array)
-	bool is_handle{false};          // Object only: exposed as a reference handle (`T@`) rather than a value
+	// Flecs component/type id: the type (Object) or the element type (Array, where 0 means string).
+	flecs::entity_t object_type{0};
+	bool is_handle{false}; // Object only: exposed as a reference handle (`T@`) rather than a value
 
 	[[nodiscard]] static ScriptValueType MakeVoid() { return {.kind = ScriptValueKind::Void, .object_type = 0}; }
 	[[nodiscard]] static ScriptValueType MakeBool() { return {.kind = ScriptValueKind::Bool, .object_type = 0}; }
@@ -58,9 +60,14 @@ struct ScriptValueType {
 	[[nodiscard]] static ScriptValueType MakeObjectHandle(const flecs::entity_t type_id) {
 		return {.kind = ScriptValueKind::Object, .object_type = type_id, .is_handle = true};
 	}
-	// A new array of a reflected value type, handed to the script (AngelScript: `array<T>@`). Return type only.
+	// An array of a reflected value type, or of ints for `flecs::I32`. As a return type, a new array handed to the
+	// script (AngelScript: `array<T>@`); as a parameter, the script's array, read-only (`const array<T> &in`).
 	[[nodiscard]] static ScriptValueType MakeArray(const flecs::entity_t element_type_id) {
 		return {.kind = ScriptValueKind::Array, .object_type = element_type_id};
+	}
+	// A new array of strings, handed to the script (AngelScript: `array<string>@`). Return type only.
+	[[nodiscard]] static ScriptValueType MakeStringArray() {
+		return {.kind = ScriptValueKind::Array, .object_type = 0};
 	}
 };
 
@@ -93,6 +100,8 @@ public:
 	[[nodiscard]] virtual float GetArgFloat(int index) const = 0;
 	[[nodiscard]] virtual std::string GetArgString(int index) const = 0;
 	[[nodiscard]] virtual void* GetArgObject(int index) const = 0;
+	// A pointer to each element of an array argument, in order, valid during the call. ReadScriptArray copies them.
+	[[nodiscard]] virtual std::vector<const void*> GetArgArray(int index) const = 0;
 
 	// Return-value writers for primitive and string kinds.
 	virtual void SetReturnBool(bool value) = 0;
@@ -110,7 +119,22 @@ public:
 	// Return a new script-owned array (a `ScriptValueType::MakeArray` return) holding copies of `count` contiguous
 	// values of the reflected value type `element_type`, which must already be registered with the backend.
 	virtual void SetReturnArray(flecs::entity_t element_type, const void* elements, size_t count) = 0;
+
+	// Return a new script-owned array of copies of `values` (a `ScriptValueType::MakeStringArray` return).
+	virtual void SetReturnStringArray(const std::vector<std::string>& values) = 0;
 };
+
+// The elements of array argument `index`, whose declared element type must be T's (int for `flecs::I32`).
+template<typename T>
+[[nodiscard]] std::vector<T> ReadScriptArray(const ScriptCallContext& ctx, const int index) {
+	std::vector<T> values;
+	const std::vector<const void*> elements = ctx.GetArgArray(index);
+	values.reserve(elements.size());
+	for (const void* element : elements) {
+		values.push_back(*static_cast<const T*>(element));
+	}
+	return values;
+}
 
 // A compile-time-generated thunk that marshals one component method through a ScriptCallContext.
 // The backend invokes it from its generic dispatcher; it is never called through a native ABI.
@@ -125,9 +149,7 @@ struct ScriptMethodSignature {
 };
 
 // Thunk for a global (free) script function. The backend creates a ScriptCallContext for the
-// active call frame and passes the world alongside it, so thunks can access world singletons
-// or platform pointers as needed (the common case: capture the platform pointer directly in the
-// lambda to avoid re-fetching it on every call).
+// active call frame and passes the world alongside it, so thunks can access world singletons.
 using GlobalFunctionThunk = std::function<void(ScriptCallContext&, flecs::world&)>;
 
 // A language-agnostic named constant to inject into every script's global namespace.

@@ -53,14 +53,6 @@ struct TileDescriptor {
 	TileCallback onleave; // Fire when entity leaves the tile
 };
 
-// Internal: CPU-side mesh data for tilemap rendering (cleared after upload)
-struct TilemapMeshData {
-	std::vector<glm::vec3> vertices;
-	std::vector<uint32_t> indices;
-	std::vector<glm::vec4> colors;
-	std::vector<glm::vec2> uvs;
-};
-
 // TileSet: global registry of tile descriptors
 struct TileSet {
 	std::map<uint32_t, TileDescriptor> tiles;             // Tile ID -> Descriptor mapping
@@ -143,6 +135,14 @@ struct Tilemap {
 	// terrain tile underneath. Empty means "no overrides" (zero cost); when populated it is sized to
 	// width*height.
 	std::vector<uint8_t> blocked_override;
+};
+
+// The runtime mesh Asset the tilemap baked its grid into (0 before the first bake), which it also points at through
+// render::UseMesh. Comes with Tilemap (flecs::With). The tilemap made the Asset, so it destroys it: when it bakes
+// again and when the Tilemap goes. Written in place rather than read back from the pair, so two bakes in one deferred
+// batch still find each other's mesh.
+struct TilemapMesh {
+	flecs::entity_t mesh{0};
 };
 
 // World-space size of one tile in `tm` — the single source of truth both the renderer mesh and the

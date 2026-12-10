@@ -12,10 +12,10 @@ using namespace engine;
 
 namespace {
 
-// The full engine stack on a headless platform, with Crabnado imported as the game does it.
+// The full engine stack in a headless world, with Crabnado imported as the game does it.
 struct CrabnadoWorld {
 	std::unique_ptr<EngineContext> ctx =
-		std::make_unique<EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>(CRABNADO_TEST_ASSET_DIR));
+		std::make_unique<EngineContext>(std::make_unique<window::Window>(CRABNADO_TEST_ASSET_DIR));
 
 	CrabnadoWorld() { World().import<crabnado::CrabnadoModule>(); }
 

@@ -38,18 +38,23 @@ constexpr float kRestingCrateY = 0.5F;
 constexpr float kRestTolerance = 0.05F;
 constexpr int kFramesToSettle = 120;
 
-// A headless Platform that claims a window, so its world installs the debug renderer like a game's would.
-class WindowedPlatform final : public engine::platform::HeadlessPlatform {
+// A Renderer that draws nothing, so its world installs the debug renderer like a game's would.
+class BlankRenderer final : public engine::render::Renderer {
 public:
-	[[nodiscard]] bool HasWindow() const override { return true; }
+	void Render(const engine::render::RenderFrame&) override {}
+	[[nodiscard]] const engine::render::RenderStats& Stats() const override { return stats_; }
+
+private:
+	engine::render::RenderStats stats_;
 };
 
-// One world with physics and the crate level. With no Platform it runs on the EngineContext's HeadlessPlatform.
+// One headless world with physics and the crate level, drawn by `renderer` when there is one.
 struct PhysicsWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
-	explicit PhysicsWorld(std::unique_ptr<engine::platform::Platform> platform = nullptr) :
-			ctx(std::make_unique<engine::EngineContext>(std::move(platform))) {
+	explicit PhysicsWorld(std::unique_ptr<engine::render::Renderer> renderer = nullptr) :
+			ctx(std::make_unique<engine::EngineContext>()) {
+		ctx->SetRenderer(std::move(renderer));
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
 		engine::level::LoadLevelFromSource(World(), kCrateLevel);
 	}
@@ -131,7 +136,7 @@ TEST(TwoPhysicsWorlds, AHeadlessWorldInstallsNoDebugRenderer) {
 }
 
 TEST(TwoPhysicsWorlds, AHeadlessWorldLeavesTheRenderingWorldsDebugRendererInstalled) {
-	const PhysicsWorld rendering{std::make_unique<WindowedPlatform>()};
+	const PhysicsWorld rendering{std::make_unique<BlankRenderer>()};
 	const JPH::DebugRenderer* installed = JPH::DebugRenderer::sInstance;
 	ASSERT_NE(installed, nullptr);
 
@@ -147,7 +152,7 @@ TEST(TwoPhysicsWorlds, AHeadlessWorldLeavesTheRenderingWorldsDebugRendererInstal
 
 // ENABLE_PHYSICS_DEBUG_RENDERER=OFF: Jolt still has its debug renderer, but the engine never installs one.
 TEST(TwoPhysicsWorlds, AWindowedWorldInstallsNoDebugRendererWhenTheEngineCompilesItOut) {
-	const PhysicsWorld rendering{std::make_unique<WindowedPlatform>()};
+	const PhysicsWorld rendering{std::make_unique<BlankRenderer>()};
 	EXPECT_EQ(JPH::DebugRenderer::sInstance, nullptr);
 }
 

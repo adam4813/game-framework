@@ -4,11 +4,11 @@
 
 #include <gtest/gtest.h>
 
-#include "engine/platform/render_batch.hpp"
+#include "engine/render/render_batch.hpp"
 
-using engine::platform::DrawMaterial;
-using engine::platform::GroupRenderCommands;
-using engine::platform::RenderCommand;
+using engine::render::DrawMaterial;
+using engine::render::GroupRenderCommands;
+using engine::render::RenderCommand;
 
 TEST(RenderBatch, DoubleSidedAndCulledDrawsOfOneMeshDrawSeparately) {
 	// Culling is set per draw call, so a double-sided quad must not ride in a culled quad's instanced draw.
@@ -41,9 +41,36 @@ TEST(RenderBatch, DifferentlyTintedCopiesStillShareOneDraw) {
 	EXPECT_EQ(GroupRenderCommands(commands, order).size(), 1U);
 }
 
-TEST(RenderBatch, WireframeAndCustomShaderDrawsSkipInstancing) {
-	// Instancing draws the default lit path only: wire mode and a custom shader are set per mesh draw.
-	EXPECT_TRUE(engine::platform::IsInstanceable(DrawMaterial{}));
-	EXPECT_FALSE(engine::platform::IsInstanceable(DrawMaterial{.wireframe = true}));
-	EXPECT_FALSE(engine::platform::IsInstanceable(DrawMaterial{.shader = 3}));
+TEST(RenderBatch, CopiesWithDifferentAlphaCutoffsDrawSeparately) {
+	// The cutoff is one uniform per draw call, so a cutout quad must not ride in a solid quad's instanced draw.
+	const std::vector<RenderCommand> commands{
+		{.mesh = 2, .material = DrawMaterial{.alpha_cutoff = 0.0F}},
+		{.mesh = 2, .material = DrawMaterial{.alpha_cutoff = 0.5F}},
+	};
+	std::vector<uint32_t> order;
+
+	EXPECT_EQ(GroupRenderCommands(commands, order).size(), 2U);
+}
+
+TEST(RenderBatch, WireframeDrawsSkipInstancing) {
+	// Instancing draws filled faces only: wire mode is set per mesh draw. A cutout instances like any other draw.
+	EXPECT_TRUE(engine::render::IsInstanceable(DrawMaterial{}));
+	EXPECT_TRUE(engine::render::IsInstanceable(DrawMaterial{.alpha_cutoff = 0.5F}));
+	EXPECT_FALSE(engine::render::IsInstanceable(DrawMaterial{.wireframe = true}));
+}
+
+TEST(RenderBatch, EachPartOfAModelDrawsOnItsOwn) {
+	// A part is one sub-mesh with its own geometry, so copies batch per part, not per model.
+	const std::vector<RenderCommand> commands{
+		{.model = 4, .part = 0},
+		{.model = 4, .part = 1},
+		{.model = 4, .part = 0},
+	};
+	std::vector<uint32_t> order;
+
+	const auto groups = GroupRenderCommands(commands, order);
+
+	ASSERT_EQ(groups.size(), 2U);
+	EXPECT_EQ(groups[0].count, 2U);
+	EXPECT_EQ(groups[1].count, 1U);
 }

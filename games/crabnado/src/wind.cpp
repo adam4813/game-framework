@@ -51,9 +51,15 @@ float WrapAround(const float value, const float center) {
 	return center + std::remainder(value - center, 2.0F * kStreakSpread);
 }
 
-void PushCenteredText(ui::UIDrawList& list, const platform::Platform& platform, const std::string& text,
-	const glm::vec2 center, const float size, const core::Rgba color) {
-	const float width = platform.MeasureText(text, size);
+void PushCenteredText(
+	ui::UIDrawList& list,
+	const flecs::world& world,
+	const std::string& text,
+	const glm::vec2 center,
+	const float size,
+	const core::Rgba color
+) {
+	const float width = font::MeasureText(world, {}, text, size);
 	list.PushText(text, center.x - width / 2.0F, center.y - size / 2.0F, size, color);
 }
 
@@ -149,7 +155,6 @@ void RegisterWind(const flecs::world& world) {
 		.each([](const flecs::iter& it, size_t, const WindCompass& compass) {
 			const flecs::world world = it.world();
 			const auto& wind = world.get<Wind>();
-			const auto& platform = *world.get<platform::PlatformRef>().ptr;
 			auto& list = world.get_mut<ui::UIDrawList>();
 			list.SetLayer(0);
 
@@ -157,7 +162,7 @@ void RegisterWind(const flecs::world& world) {
 			const float r = compass.radius;
 			list.PushCircle(c, r, kCompassRim);
 			list.PushCircle(c, r - 3.0F, kCompassFace);
-			PushCenteredText(list, platform, "N", {c.x, c.y - r + 13.0F}, 14.0F, kCompassNorth);
+			PushCenteredText(list, world, "N", {c.x, c.y - r + 13.0F}, 14.0F, kCompassNorth);
 
 			const glm::vec2 direction = WindDirection(wind);
 			const float t = std::clamp((wind.strength - kCalmestWind) / (kStrongestWind - kCalmestWind), 0.0F, 1.0F);
@@ -172,7 +177,7 @@ void RegisterWind(const flecs::world& world) {
 
 			// Below the arena's sea-state label.
 			if (wind.warning) {
-				PushCenteredText(list, platform, "Wind shifting!", {c.x, c.y + r + 72.0F}, 20.0F, kWarnColor);
+				PushCenteredText(list, world, "Wind shifting!", {c.x, c.y + r + 72.0F}, 20.0F, kWarnColor);
 			}
 		})
 		.add<scene::GameScene>();

@@ -65,21 +65,15 @@ void StoryComic::Build(
 
 	const float left = (width - kPageWidth) / 2.0F;
 	const float top = (height - kPageHeight) / 2.0F;
-	const auto texture = [&](const std::string_view path) {
-		std::string resolved = assets::ResolveAsset(world, path);
-		const int handle = assets::LoadTexture(world, resolved);
-		textures_.push_back(std::move(resolved));
-		return handle;
-	};
 	// A textured panel tinted fully transparent, so it starts hidden and fades in through its alpha.
-	const auto picture = [&](const char* name, const flecs::entity owner, const core::Rect rect, const std::string& path) {
-		return world.entity(name)
-			.child_of(owner)
-			.set<ui::UIRect>({rect})
-			.set<ui::Panel>(
-				{.color = {.r = 255, .g = 255, .b = 255, .a = 0}, .border_thickness = 0.0F, .texture = texture(path)}
-			);
-	};
+	const auto picture =
+		[&](const char* name, const flecs::entity owner, const core::Rect rect, const std::string& path) {
+			return world.entity(name)
+				.child_of(owner)
+				.set<ui::UIRect>({rect})
+				.set<ui::Panel>({.color = {.r = 255, .g = 255, .b = 255, .a = 0}, .border_thickness = 0.0F})
+				.add<ui::PanelTexture>(assets::LoadTexture(world, assets::ResolveAsset(world, path)));
+		};
 
 	root_ = world.entity("StoryComic")
 				.child_of(parent)
@@ -119,11 +113,7 @@ void StoryComic::Build(
 					  .child_of(root_);
 }
 
-void StoryComic::Release(const flecs::world& world) {
-	for (const std::string& path : textures_) {
-		assets::Release(world, assets::AssetType::Texture, path);
-	}
-	textures_.clear();
+void StoryComic::Release() {
 	// An arena comic is built again per page, so its entities can't wait for a parent's destruct.
 	if (root_ && root_.is_alive()) {
 		root_.destruct();

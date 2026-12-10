@@ -9,17 +9,17 @@
 #include "engine/dialog/dialog.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/fixed_step/fixed_step.hpp"
+#include "engine/font/font.hpp"
 #include "engine/graph/graph.hpp"
 #include "engine/input/input.hpp"
 #include "engine/level/level.hpp"
 #include "engine/noise/noise.hpp"
 #include "engine/particles/particles.hpp"
 #include "engine/pathfinding/pathfinding.hpp"
-#include "engine/platform/headless_platform.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/profiling/profiling.hpp"
 #include "engine/spatial/spatial.hpp"
 #include "engine/tilemap/tilemap.hpp"
+#include "engine/window/window.hpp"
 #include "physics/physics.hpp"
 #include "render/render.hpp"
 #include "save/save.hpp"
@@ -33,12 +33,12 @@
 
 namespace engine {
 
-EngineContext::EngineContext(std::unique_ptr<platform::Platform> platform) :
-		platform_(platform ? std::move(platform) : std::make_unique<platform::HeadlessPlatform>()) {
-	world_.component<platform::PlatformRef>();
+EngineContext::EngineContext(std::unique_ptr<window::Window> window) :
+		window_(window ? std::move(window) : std::make_unique<window::Window>()) {
+	world_.component<window::WindowRef>();
 	world_.component<EngineContextRef>();
 	world_.component<ecs::RngState>();
-	world_.set<platform::PlatformRef>({platform_.get()});
+	world_.set<window::WindowRef>({window_.get()});
 	world_.set<EngineContextRef>({this});
 	world_.set<ecs::RngState>({});
 	// Registered up front because Log looks it up from systems, even on a world never given a logger.
@@ -57,9 +57,11 @@ EngineContext::EngineContext(std::unique_ptr<platform::Platform> platform) :
 	world_.import<level::LevelModule>();
 	scripting::ScriptingModule::Import<scripting::angelscript::AngelScriptBackend>(world_);
 	world_.import<core::CoreModule>();
+	world_.import<window::WindowModule>(); // before assets: AssetRoot comes from it
 	world_.import<spatial::SpatialModule>();
 	world_.import<scene::SceneManagementModule>();
 	world_.import<assets::AssetModule>();
+	world_.import<font::FontModule>(); // after assets: fonts are Assets
 	world_.import<audio::AudioModule>();
 	world_.import<input::InputModule>();
 	world_.import<fixed_step::FixedStepModule>(); // after scene and input: it runs their systems each Frame
@@ -68,7 +70,7 @@ EngineContext::EngineContext(std::unique_ptr<platform::Platform> platform) :
 	world_.import<ui::UIModule>();
 	world_.import<timer::TimerModule>();
 	world_.import<profiling::ProfilerModule>();
-	world_.import<debug::DebugUiModule>(); // after SceneManagementModule: OnDebugUI follows OnUI
+	world_.import<debug::DebugUiModule>(); // after SceneManagementModule: OnDebugUI follows OnUIFlush
 
 	// ── Optional modules ─────────────────────────────────────────────────────────────────────
 	// Register but do not import. Call GetModuleRegistry().Import(world, {...}) in GameModule
@@ -100,10 +102,19 @@ EngineContext::EngineContext(std::unique_ptr<platform::Platform> platform) :
 	moduleRegistry_.Register("particles", [](flecs::world& w) { w.import<particles::ParticlesModule>(); });
 	moduleRegistry_.Register("settings", [](flecs::world& w) { w.import<settings::SettingsModule>(); });
 
-	// Load the per-module profiling filter — runs after platform is ready so AssetDirectory() is valid.
-	profiling::LoadModuleFilter(platform_->AssetDirectory() + "/config/profiling.json");
+	// Load the per-module profiling filter.
+	profiling::LoadModuleFilter(window_->AssetDirectory() + "/config/profiling.json");
 }
 
-EngineContext::~EngineContext() = default;
+EngineContext::~EngineContext() {
+	// The audio thread reads a SynthSource a scene may own, and the world frees its scenes and its audio backend in no
+	// set order.
+	audio::StopSynth(world_);
+}
+
+void EngineContext::SetRenderer(std::unique_ptr<render::Renderer> renderer) {
+	renderer_ = std::move(renderer);
+	world_.set<render::RendererRef>({renderer_.get()});
+}
 
 } // namespace engine

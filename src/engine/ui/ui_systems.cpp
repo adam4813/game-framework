@@ -6,16 +6,20 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <flecs.h>
 #include <glm/glm.hpp>
 #include <spdlog/spdlog.h>
 
+#include "engine/assets/assets.hpp"
 #include "engine/audio/audio.hpp"
 #include "engine/ecs/ecs.hpp"
+#include "engine/font/font.hpp"
 #include "engine/input/input.hpp"
-#include "engine/platform/platform.hpp"
+#include "engine/render/render.hpp"
+#include "engine/window/window.hpp"
 #include "ui_components.hpp"
 #include "ui_draw_list.hpp"
 #include "ui_events.hpp"
@@ -107,11 +111,15 @@ bool ElementInteractable(const flecs::entity entity, const glm::vec2 mouse, cons
 // audibly.
 void PlayElementSound(const flecs::entity entity) {
 	if (const auto* sfx = entity.try_get<audio::SoundEffect>(); sfx != nullptr) {
-		audio::PlaySound(entity.world(), sfx->handle, {.min_gap = sfx->min_gap, .pitch_spread = sfx->pitch_spread});
+		audio::PlaySound(
+			entity.world(),
+			audio::SoundHandleOf(entity),
+			{.min_gap = sfx->min_gap, .pitch_spread = sfx->pitch_spread}
+		);
 	}
 }
 
-// Run a button's click reactions: play its SoundEffect immediately (direct platform call, not via
+// Run a button's click reactions: play its SoundEffect immediately (through audio::PlaySound, not via
 // the SoundEffectPlayback system) then invoke its OnClick handler. Sound is played BEFORE the
 // callback so that a callback that triggers a scene switch (which will destroy this entity and its
 // SoundEffect at the next deferred-command flush) doesn't silence the click.
@@ -126,15 +134,16 @@ void DispatchClick(const flecs::entity entity) {
 constexpr float kButtonIconPadding = 6.0F;
 constexpr float kButtonIconGap = 6.0F;
 
-// Centre `text` horizontally within `r` for the given alignment and vertically in all cases.
+// Center `text` (in `font`) horizontally within `r` for the given alignment and vertically in all cases.
 glm::vec2 PlaceText(
-	const platform::Platform* platform,
+	const flecs::world& world,
+	const flecs::entity font,
 	const core::Rect r,
 	const std::string_view text,
 	const float font_size,
 	const TextAlign align
 ) {
-	const float text_width = platform->MeasureText(text, font_size);
+	const float text_width = font::MeasureText(world, font, text, font_size);
 	float x = r.x;
 	switch (align) {
 	case TextAlign::Left: x = r.x; break;
@@ -147,8 +156,13 @@ glm::vec2 PlaceText(
 // Split `text` into lines that fit within `max_width` (in pixels at `font_size`), breaking on spaces
 // and honouring explicit '\n'. A single word wider than max_width is left on its own (overflowing)
 // line rather than dropped. Used by wrapped Labels.
-std::vector<std::string>
-WrapText(const platform::Platform* platform, const std::string& text, const float max_width, const float font_size) {
+std::vector<std::string> WrapText(
+	const flecs::world& world,
+	const flecs::entity font,
+	const std::string& text,
+	const float max_width,
+	const float font_size
+) {
 	std::vector<std::string> lines;
 	std::string line;
 	std::string word;
@@ -157,7 +171,7 @@ WrapText(const platform::Platform* platform, const std::string& text, const floa
 			return;
 		}
 		const std::string trial = line.empty() ? word : line + ' ' + word;
-		if (line.empty() || platform->MeasureText(trial, font_size) <= max_width) {
+		if (line.empty() || font::MeasureText(world, font, trial, font_size) <= max_width) {
 			line = trial;
 		}
 		else {
@@ -186,23 +200,38 @@ WrapText(const platform::Platform* platform, const std::string& text, const floa
 	return lines;
 }
 
-// A Panel or Button background texture: a nine-slice when insets are set and the texture's size is known,
-// otherwise tiled 1:1 into `r`.
+// The image Asset `entity`'s `Role` points at (inherited pairs included), when it has pixels. An invalid entity for
+// none, and for a file that failed to load, so that element draws as if it had no texture.
+template<typename Role>
+flecs::entity TextureOf(const flecs::entity entity) {
+	const flecs::entity texture = entity.target<Role>();
+	if (!texture.is_valid()) {
+		return {};
+	}
+	const auto* image = texture.try_get<assets::ImageData>();
+	return image != nullptr && image->width > 0 && image->height > 0 ? texture : flecs::entity{};
+}
+
+// The size of image Asset `texture` in texels, from its CPU data, so a headless world knows it.
+glm::vec2 TextureSize(const flecs::entity texture) {
+	const auto& image = texture.get<assets::ImageData>();
+	return {static_cast<float>(image.width), static_cast<float>(image.height)};
+}
+
+// A Panel or Button background texture: a nine-slice when insets are set, otherwise tiled 1:1 into `r`.
 void PushTextureBackground(
 	UIDrawList& list,
-	const platform::Platform* platform,
-	const int texture,
+	const flecs::entity texture,
 	const NineSlice& nine,
 	const core::Rect r,
 	const core::Rgba tint
 ) {
-	const glm::vec2 size = nine.Active() ? platform->TextureSize(texture) : glm::vec2{0.0F};
-	if (size.x <= 0.0F || size.y <= 0.0F) {
-		list.PushTexturedRect(texture, r, tint);
+	if (!nine.Active()) {
+		list.PushTexturedRect(texture.id(), r, tint);
 		return;
 	}
-	ForEachNineSliceRect(nine, r, size, [&](const ImageRects& piece) {
-		list.PushTexturedRect(texture, piece.dest, piece.src, tint);
+	ForEachNineSliceRect(nine, r, TextureSize(texture), [&](const ImageRects& piece) {
+		list.PushTexturedRect(texture.id(), piece.dest, piece.src, tint);
 	});
 }
 
@@ -212,7 +241,7 @@ void PushTextureBackground(
 void EmitElement(
 	const flecs::entity entity,
 	UIDrawList& list,
-	const platform::Platform* platform,
+	const window::Canvas& canvas,
 	const glm::vec2 offset,
 	const int z
 ) {
@@ -222,20 +251,26 @@ void EmitElement(
 	}
 	list.SetLayer(z);
 	const core::Rect r = Translate(ui->rect, offset);
+	// The element's text is drawn and measured in its font (its UseFont, else the world's default).
+	const flecs::world world = entity.world();
+	const flecs::entity font = font::FontOf(entity);
+	const auto measure = [&world, &font](const std::string_view text, const float size) {
+		return font::MeasureText(world, font, text, size);
+	};
+	const auto push_text =
+		[&list, &font](std::string text, const float x, const float y, const float size, const core::Rgba color) {
+			list.PushText(std::move(text), x, y, size, color, font.id());
+		};
 
 	if (const auto* modal = entity.try_get<Modal>()) {
-		const core::Rect full{
-			.x = 0.0F,
-			.y = 0.0F,
-			.w = static_cast<float>(platform->Width()),
-			.h = static_cast<float>(platform->Height())
-		};
+		const core::Rect
+			full{.x = 0.0F, .y = 0.0F, .w = static_cast<float>(canvas.width), .h = static_cast<float>(canvas.height)};
 		list.PushRect(full, modal->backdrop_color);
 	}
 
 	if (const auto* panel = entity.try_get<Panel>()) {
-		if (panel->texture >= 0) {
-			PushTextureBackground(list, platform, panel->texture, panel->nine_slice, r, panel->color);
+		if (const flecs::entity texture = TextureOf<PanelTexture>(entity)) {
+			PushTextureBackground(list, texture, panel->nine_slice, r, panel->color);
 			if (panel->border_thickness > 0.0F) {
 				if (panel->roundness > 0.0F) {
 					list.PushRoundedRectLines(r, panel->roundness, panel->border_thickness, panel->border_color);
@@ -259,9 +294,10 @@ void EmitElement(
 		}
 	}
 
-	if (const auto* image = entity.try_get<Image>(); image != nullptr && image->texture >= 0) {
-		const auto [src, dest] = ResolveImageRects(image->fit, r, image->source, platform->TextureSize(image->texture));
-		list.PushTexturedRect(image->texture, dest, src, image->tint);
+	const auto* image = entity.try_get<Image>();
+	if (const flecs::entity texture = image != nullptr ? TextureOf<ImageTexture>(entity) : flecs::entity{}) {
+		const auto [src, dest] = ResolveImageRects(image->fit, r, image->source, TextureSize(texture));
+		list.PushTexturedRect(texture.id(), dest, src, image->tint);
 		if (image->fill < 1.0F || std::isnan(image->fill)) {
 			const core::Rect overlay = FillOverlayRect(image->fill_mode, dest, image->fill);
 			if (overlay.w > 0.0F && overlay.h > 0.0F) {
@@ -330,20 +366,21 @@ void EmitElement(
 	if (const auto* button = entity.try_get<Button>()) {
 		const core::Rgba fill =
 			button->pressed ? button->pressed_color : (button->hovered ? button->hover : button->normal);
-		if (button->texture >= 0) {
+		if (const flecs::entity texture = TextureOf<ButtonTexture>(entity)) {
 			// Tint the texture by brightness for hover/press feedback, decoupled from the color fields
 			// so any button art reads consistently.
 			const core::Rgba tint = button->pressed
 										? core::Rgba{.r = 170, .g = 170, .b = 170, .a = 255}
 										: (button->hovered ? core::Rgba{.r = 255, .g = 255, .b = 255, .a = 255}
 														   : core::Rgba{.r = 225, .g = 225, .b = 225, .a = 255});
-			PushTextureBackground(list, platform, button->texture, button->nine_slice, r, tint);
+			PushTextureBackground(list, texture, button->nine_slice, r, tint);
 		}
 		else {
 			list.PushRoundedRect(r, button->roundness, fill);
 		}
 		list.PushRoundedRectLines(r, button->roundness, button->border_thickness, button->border_color);
-		const bool has_icon = button->icon.texture >= 0;
+		const flecs::entity icon = TextureOf<ButtonIcon>(entity);
+		const bool has_icon = icon.is_valid();
 		const bool icon_only = has_icon && button->icon_placement == IconPlacement::IconOnly;
 		const bool has_label = !button->label.empty() && !icon_only;
 		// Content area inside the border/padding; the icon and label are placed within it.
@@ -354,13 +391,8 @@ void EmitElement(
 			.h = std::max(0.0F, r.h - 2.0F * kButtonIconPadding)
 		};
 		const auto push_icon = [&](const core::Rect box) {
-			const auto [src, dest] = ResolveImageRects(
-				button->icon.fit,
-				box,
-				button->icon.source,
-				platform->TextureSize(button->icon.texture)
-			);
-			list.PushTexturedRect(button->icon.texture, dest, src, button->icon.tint);
+			const auto [src, dest] = ResolveImageRects(button->icon.fit, box, button->icon.source, TextureSize(icon));
+			list.PushTexturedRect(icon.id(), dest, src, button->icon.tint);
 		};
 		if (icon_only) {
 			push_icon(inner);
@@ -368,20 +400,21 @@ void EmitElement(
 		else if (has_icon) {
 			// A square icon box the height of the content, then the label, centered together.
 			const float side = inner.h;
-			const float text_width = has_label ? platform->MeasureText(button->label, button->font_size) : 0.0F;
+			const float text_width = has_label ? measure(button->label, button->font_size) : 0.0F;
 			const float gap = has_label ? kButtonIconGap : 0.0F;
 			const float group_w = side + gap + text_width;
 			const float x0 = r.x + (r.w - group_w) / 2.0F;
 			push_icon({.x = x0, .y = inner.y, .w = side, .h = side});
 			if (has_label) {
 				const core::Rect text_box{.x = x0 + side + gap, .y = r.y, .w = text_width, .h = r.h};
-				const glm::vec2 pos = PlaceText(platform, text_box, button->label, button->font_size, TextAlign::Left);
-				list.PushText(button->label, pos.x, pos.y, button->font_size, button->text_color);
+				const glm::vec2 pos =
+					PlaceText(world, font, text_box, button->label, button->font_size, TextAlign::Left);
+				push_text(button->label, pos.x, pos.y, button->font_size, button->text_color);
 			}
 		}
 		else if (has_label) {
-			const glm::vec2 pos = PlaceText(platform, r, button->label, button->font_size, TextAlign::Center);
-			list.PushText(button->label, pos.x, pos.y, button->font_size, button->text_color);
+			const glm::vec2 pos = PlaceText(world, font, r, button->label, button->font_size, TextAlign::Center);
+			push_text(button->label, pos.x, pos.y, button->font_size, button->text_color);
 		}
 	}
 
@@ -392,7 +425,7 @@ void EmitElement(
 				const int steps = label->outline <= 2.0F ? 8 : 16;
 				for (int i = 0; i < steps; ++i) {
 					const float angle = kTwoPi * static_cast<float>(i) / static_cast<float>(steps);
-					list.PushText(
+					push_text(
 						text,
 						x + std::cos(angle) * label->outline,
 						y + std::sin(angle) * label->outline,
@@ -401,15 +434,15 @@ void EmitElement(
 					);
 				}
 			}
-			list.PushText(text, x, y, label->font_size, label->color);
+			push_text(text, x, y, label->font_size, label->color);
 		};
 		if (!label->text.empty()) {
 			if (label->wrap) {
 				const float line_height = label->font_size + label->line_spacing;
 				float ly = r.y;
-				for (const auto& line : WrapText(platform, label->text, r.w, label->font_size)) {
+				for (const auto& line : WrapText(world, font, label->text, r.w, label->font_size)) {
 					if (!line.empty()) {
-						const float tw = platform->MeasureText(line, label->font_size);
+						const float tw = measure(line, label->font_size);
 						float lx = r.x;
 						switch (label->align) {
 						case TextAlign::Left: lx = r.x; break;
@@ -422,7 +455,7 @@ void EmitElement(
 				}
 			}
 			else {
-				const glm::vec2 pos = PlaceText(platform, r, label->text, label->font_size, label->align);
+				const glm::vec2 pos = PlaceText(world, font, r, label->text, label->font_size, label->align);
 				push_label_text(label->text, pos.x, pos.y);
 			}
 		}
@@ -439,7 +472,7 @@ void EmitElement(
 		}
 		if (!cb->label.empty()) {
 			const float tx = box.x + box.w + 8.0F;
-			list.PushText(cb->label, tx, r.y + (r.h - cb->font_size) / 2.0F, cb->font_size, cb->text_color);
+			push_text(cb->label, tx, r.y + (r.h - cb->font_size) / 2.0F, cb->font_size, cb->text_color);
 		}
 	}
 
@@ -452,7 +485,7 @@ void EmitElement(
 		}
 		if (!rb->label.empty()) {
 			const float tx = center.x + rb->radius + 8.0F;
-			list.PushText(rb->label, tx, r.y + (r.h - rb->font_size) / 2.0F, rb->font_size, rb->text_color);
+			push_text(rb->label, tx, r.y + (r.h - rb->font_size) / 2.0F, rb->font_size, rb->text_color);
 		}
 	}
 
@@ -465,13 +498,13 @@ void EmitElement(
 		list.PushBeginClip(inner);
 		const float ty = r.y + (r.h - ti->font_size) / 2.0F;
 		if (!ti->text.empty()) {
-			list.PushText(ti->text, inner.x, ty, ti->font_size, ti->text_color);
+			push_text(ti->text, inner.x, ty, ti->font_size, ti->text_color);
 		}
 		else if (!focused && !ti->placeholder.empty()) {
-			list.PushText(ti->placeholder, inner.x, ty, ti->font_size, ti->placeholder_color);
+			push_text(ti->placeholder, inner.x, ty, ti->font_size, ti->placeholder_color);
 		}
 		if (focused && std::fmod(ti->caret_blink, 1.0F) < 0.5F) {
-			const float caret_x = inner.x + platform->MeasureText(ti->text, ti->font_size) + 1.0F;
+			const float caret_x = inner.x + measure(ti->text, ti->font_size) + 1.0F;
 			list.PushLine({caret_x, r.y + r.h * 0.2F}, {caret_x, r.y + r.h * 0.8F}, 1.5F, ti->caret_color);
 		}
 		list.PushEndClip();
@@ -486,19 +519,19 @@ void EmitElement(
 		list.PushBeginClip(inner);
 		const float line_height = ta->font_size + ta->line_spacing;
 		if (ta->text.empty() && !focused && !ta->placeholder.empty()) {
-			list.PushText(ta->placeholder, inner.x, inner.y, ta->font_size, ta->placeholder_color);
+			push_text(ta->placeholder, inner.x, inner.y, ta->font_size, ta->placeholder_color);
 		}
 		else {
-			const std::vector<std::string> lines = WrapText(platform, ta->text, inner.w, ta->font_size);
+			const std::vector<std::string> lines = WrapText(world, font, ta->text, inner.w, ta->font_size);
 			float ly = inner.y;
 			for (const auto& line : lines) {
 				if (!line.empty()) {
-					list.PushText(line, inner.x, ly, ta->font_size, ta->text_color);
+					push_text(line, inner.x, ly, ta->font_size, ta->text_color);
 				}
 				ly += line_height;
 			}
 			if (focused && std::fmod(ta->caret_blink, 1.0F) < 0.5F) {
-				const float last_w = lines.empty() ? 0.0F : platform->MeasureText(lines.back(), ta->font_size);
+				const float last_w = lines.empty() ? 0.0F : measure(lines.back(), ta->font_size);
 				const float caret_x = inner.x + last_w + 1.0F;
 				const float caret_y = ly - line_height;
 				list.PushLine({caret_x, caret_y}, {caret_x, caret_y + ta->font_size}, 1.5F, ta->caret_color);
@@ -512,7 +545,7 @@ void EmitElement(
 		list.PushRoundedRectLines(r, dd->roundness, 2.0F, dd->hovered ? core::colors::Accent : dd->border_color);
 		constexpr float pad = 8.0F;
 		const core::Rgba label_color = dd->selected >= 0 ? dd->text_color : core::colors::Subtle;
-		list.PushText(dd->DisplayText(), r.x + pad, r.y + (r.h - dd->font_size) / 2.0F, dd->font_size, label_color);
+		push_text(dd->DisplayText(), r.x + pad, r.y + (r.h - dd->font_size) / 2.0F, dd->font_size, label_color);
 		const float ax = r.x + r.w - 20.0F;
 		const float ay = r.y + r.h / 2.0F - 2.0F;
 		list.PushLine({ax, ay}, {ax + 5.0F, ay + 5.0F}, 2.0F, dd->text_color);
@@ -530,7 +563,7 @@ void EmitElement(
 					.h = dd->row_height
 				};
 				list.PushRect(row, i == dd->hover_index ? dd->hover_color : dd->panel_color);
-				list.PushText(
+				push_text(
 					dd->options[static_cast<size_t>(i)],
 					row.x + pad,
 					row.y + (dd->row_height - dd->font_size) / 2.0F,
@@ -598,7 +631,7 @@ void EmitScrollbar(const core::Rect viewport, const ScrollRect& sr, UIDrawList& 
 void EmitTree(
 	const flecs::entity entity,
 	UIDrawList& list,
-	platform::Platform* platform,
+	const window::Canvas& canvas,
 	const glm::vec2 offset,
 	const int inherited_z
 ) {
@@ -614,7 +647,7 @@ void EmitTree(
 		z = std::max(z, el->z_index);
 	}
 
-	EmitElement(entity, list, platform, offset, z);
+	EmitElement(entity, list, canvas, offset, z);
 
 	if (const auto* sr = entity.try_get<ScrollRect>()) {
 		const auto* ui = entity.try_get<UIRect>();
@@ -622,9 +655,9 @@ void EmitTree(
 		list.SetLayer(z);
 		list.PushBeginClip(viewport);
 		const glm::vec2 child_offset = offset - sr->scroll;
-		entity.children([&list, platform, child_offset, z](const flecs::entity child) {
+		entity.children([&list, &canvas, child_offset, z](const flecs::entity child) {
 			if (child.has<UIRect>()) {
-				EmitTree(child, list, platform, child_offset, z);
+				EmitTree(child, list, canvas, child_offset, z);
 			}
 		});
 		list.SetLayer(z);
@@ -632,9 +665,9 @@ void EmitTree(
 		EmitScrollbar(viewport, *sr, list, z);
 	}
 	else {
-		entity.children([&list, platform, offset, z](const flecs::entity child) {
+		entity.children([&list, &canvas, offset, z](const flecs::entity child) {
 			if (child.has<UIRect>()) {
-				EmitTree(child, list, platform, offset, z);
+				EmitTree(child, list, canvas, offset, z);
 			}
 		});
 	}
@@ -718,13 +751,13 @@ void LayoutNode(const flecs::entity entity, const core::Rect& canvas) {
 
 void RegisterUISystems(const flecs::world& world) {
 	// Systems — split across phases like ordinary simulation, and splitting "view" (tree/layout +
-	// draw-command construction) from "presentation" (submitting those commands to the platform):
+	// draw-command construction) from "presentation" (moving those commands into the RenderFrame):
 	//   PreUpdate  — UILayout: position stack children so hit-test rects are final.
 	//   OnUpdate   — interaction/logic (reads input polled in PreUpdate, before PostUpdate resets).
 	//   PreStore   — UIBuildDrawList: walk the resolved UI tree into the ordered draw list (the
 	//                "view"), after all OnUpdate mutation (interaction + scene Tick) has settled.
-	//   OnUI       — UIRenderDrawList: submit the draw list to the platform (after 3D in OnStore so
-	//                2D composites on top).
+	//   OnUIFlush  — UIExtractDrawList: move the 2D list into the RenderFrame, after 3D (OnStore) and after the OnUI
+	//                overlays (a scene's DrawUI, the path debug draw) have pushed onto it.
 	// Registration order sets execution order within a phase. None are Pausable (UI runs while
 	// paused) and none are scene-scoped (UI works in every scene pipeline).
 
@@ -734,13 +767,8 @@ void RegisterUISystems(const flecs::world& world) {
 	const auto layout_query = world.query_builder<const UIRect>().build();
 	world.system("UILayout").kind(flecs::PreUpdate).run([layout_query](const flecs::iter& it) {
 		// The canvas is the fixed logical size (never the window), the reference for an unparented UIAnchor.
-		const auto* platform = it.world().get<platform::PlatformRef>().ptr;
-		const core::Rect canvas{
-			.x = 0.0F,
-			.y = 0.0F,
-			.w = static_cast<float>(platform->Width()),
-			.h = static_cast<float>(platform->Height())
-		};
+		const auto [width, height] = it.world().get<window::Canvas>();
+		const core::Rect canvas{.x = 0.0F, .y = 0.0F, .w = static_cast<float>(width), .h = static_cast<float>(height)};
 		layout_query.each([&canvas](const flecs::entity entity, const UIRect&) {
 			if (const flecs::entity parent = entity.parent(); parent && parent.has<UIRect>()) {
 				return; // laid out via its parent's recursion
@@ -1222,74 +1250,40 @@ void RegisterUISystems(const flecs::world& world) {
 	world.system("UIBuildDrawList").kind(flecs::PreStore).run([ui_query](const flecs::iter& it) {
 		const flecs::world ecs_world = it.world();
 		auto& list = ecs_world.get_mut<UIDrawList>();
-		auto* platform = ecs_world.get<platform::PlatformRef>().ptr;
+		const window::Canvas canvas = ecs_world.get<window::Canvas>();
 		list.Clear();
-		ui_query.each([&list, platform](const flecs::entity entity, const UIRect&) {
+		ui_query.each([&list, &canvas](const flecs::entity entity, const UIRect&) {
 			if (const flecs::entity parent = entity.parent(); parent && parent.has<UIRect>()) {
 				return; // drawn via its parent's recursion
 			}
-			EmitTree(entity, list, platform, glm::vec2{0.0F}, 0);
+			EmitTree(entity, list, canvas, glm::vec2{0.0F}, 0);
 		});
+		// The OnUI overlays push next: each starts from layer 0, not the last element's z_index.
+		list.SetLayer(0);
 	});
 
-	// === SYSTEM: Flush the draw list (OnUI) ===
-	// The "presentation" pass: sorts by (layer, seq) — a total order fixed by the build walk, not by
-	// iteration order — then issues the platform 2D draw calls, maintaining a clip stack for
-	// ScrollRect regions. Runs in OnUI (after 3D in OnStore) so 2D composites on top.
-	world.system("UIRenderDrawList").kind<ecs::OnUI>().run([](const flecs::iter& it) {
+	// === SYSTEM: Hand the draw list to the RenderFrame (OnUIFlush) ===
+	// The "presentation" pass: sorts by (layer, seq), a total order fixed by the pushes, not by iteration order, then
+	// moves the list into RenderFrame::canvas, which the Renderer draws. Runs in OnUIFlush, after 3D (OnStore) and after
+	// every OnUI system has pushed its overlay. The list is empty afterward, so it never grows, with or without a
+	// Renderer. Swapping keeps both vectors' capacity from Frame to Frame.
+	world.system("UIExtractDrawList").kind<ecs::OnUIFlush>().run([](const flecs::iter& it) {
 		const flecs::world ecs_world = it.world();
 		auto& list = ecs_world.get_mut<UIDrawList>();
-		auto* platform = ecs_world.get<platform::PlatformRef>().ptr;
-
 		std::ranges::stable_sort(list.commands, [](const UIDrawCommand& a, const UIDrawCommand& b) {
 			if (a.layer != b.layer) {
 				return a.layer < b.layer;
 			}
 			return a.seq < b.seq;
 		});
-
-		std::vector<core::Rect> clip_stack;
-		const auto intersect = [](const core::Rect a, const core::Rect b) {
-			const float x0 = std::max(a.x, b.x);
-			const float y0 = std::max(a.y, b.y);
-			const float x1 = std::min(a.x + a.w, b.x + b.w);
-			const float y1 = std::min(a.y + a.h, b.y + b.h);
-			return core::Rect{.x = x0, .y = y0, .w = std::max(0.0F, x1 - x0), .h = std::max(0.0F, y1 - y0)};
-		};
-
-		for (const auto& cmd : list.commands) {
-			switch (cmd.kind) {
-			case UIDrawKind::Rect: platform->DrawRect(cmd.rect, cmd.color); break;
-			case UIDrawKind::RoundedRect: platform->DrawRoundedRect(cmd.rect, cmd.roundness, cmd.color); break;
-			case UIDrawKind::RectLines: platform->DrawRectLines(cmd.rect, cmd.thickness, cmd.color); break;
-			case UIDrawKind::RoundedRectLines:
-				platform->DrawRoundedRectLines(cmd.rect, cmd.roundness, cmd.thickness, cmd.color);
-				break;
-			case UIDrawKind::Text: platform->DrawText(cmd.text, cmd.p0.x, cmd.p0.y, cmd.font_size, cmd.color); break;
-			case UIDrawKind::Line: platform->DrawLine(cmd.p0, cmd.p1, cmd.thickness, cmd.color); break;
-			case UIDrawKind::Circle: platform->DrawCircle(cmd.p0, cmd.radius, cmd.color); break;
-			case UIDrawKind::TexturedRect: platform->DrawTexturedRect(cmd.texture, cmd.src, cmd.rect, cmd.color); break;
-			case UIDrawKind::BeginClip:
-			{
-				const core::Rect region = clip_stack.empty() ? cmd.rect : intersect(clip_stack.back(), cmd.rect);
-				clip_stack.push_back(region);
-				platform->BeginScissor(region);
-				break;
-			}
-			case UIDrawKind::EndClip:
-				if (!clip_stack.empty()) {
-					clip_stack.pop_back();
-				}
-				if (clip_stack.empty()) {
-					platform->EndScissor();
-				}
-				else {
-					platform->BeginScissor(clip_stack.back());
-				}
-				break;
-			}
+		// Text with no font of its own names the world's default font, so the Renderer needs no world to find it.
+		const flecs::entity_t default_font = font::DefaultFontOf(ecs_world).id();
+		for (UIDrawCommand& cmd : list.commands) {
+			if (cmd.kind == UIDrawKind::Text && cmd.font == 0) cmd.font = default_font;
 		}
-
+		if (ecs::HasSingleton<render::RenderFrame>(ecs_world)) {
+			std::swap(ecs_world.get_mut<render::RenderFrame>().canvas, list.commands);
+		}
 		list.Clear();
 	});
 

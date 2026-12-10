@@ -41,7 +41,7 @@ TEST(UprightMeshBuilderTest, SingleTileObjectProducesOneUprightQuad) {
 
 	const auto mesh = BuildUprightObjectMesh({obj}, ObjectKindRegistry{}, cfg, kNoSprite);
 
-	ASSERT_EQ(mesh.vertices.size(), 4U);
+	ASSERT_EQ(mesh.positions.size(), 4U);
 	ASSERT_EQ(mesh.indices.size(), 6U);
 	ASSERT_EQ(mesh.colors.size(), 4U);
 	ASSERT_EQ(mesh.uvs.size(), 4U);
@@ -53,10 +53,10 @@ TEST(UprightMeshBuilderTest, SingleTileObjectProducesOneUprightQuad) {
 	constexpr float h = 2.0F * 0.5F; // height 2.0 tiles × tileSize 0.5 = 1.0 world units
 
 	// Vertex order: BL, BR, TR, TL.
-	EXPECT_EQ(mesh.vertices[0], (glm::vec3{cx - hw, 0.0F, cz})); // BL
-	EXPECT_EQ(mesh.vertices[1], (glm::vec3{cx + hw, 0.0F, cz})); // BR
-	EXPECT_EQ(mesh.vertices[2], (glm::vec3{cx + hw, h, cz}));    // TR
-	EXPECT_EQ(mesh.vertices[3], (glm::vec3{cx - hw, h, cz}));    // TL
+	EXPECT_EQ(mesh.positions[0], (glm::vec3{cx - hw, 0.0F, cz})); // BL
+	EXPECT_EQ(mesh.positions[1], (glm::vec3{cx + hw, 0.0F, cz})); // BR
+	EXPECT_EQ(mesh.positions[2], (glm::vec3{cx + hw, h, cz}));    // TR
+	EXPECT_EQ(mesh.positions[3], (glm::vec3{cx - hw, h, cz}));    // TL
 
 	// Two triangles with reversed winding (CCW from the oblique camera at Pz-10 looking in +Z).
 	const std::vector<uint32_t> expectedIndices{0, 2, 1, 0, 3, 2};
@@ -68,12 +68,12 @@ TEST(UprightMeshBuilderTest, FrontFacePointsTowardPositiveZ) {
 	const UprightMeshConfig cfg{};
 	const auto mesh = BuildUprightObjectMesh({obj}, ObjectKindRegistry{}, cfg, kNoSprite);
 
-	ASSERT_EQ(mesh.vertices.size(), 4U);
+	ASSERT_EQ(mesh.positions.size(), 4U);
 	// Normal of the first triangle (v0,v1,v2) via the right-hand rule must point toward -Z so the
 	// fixed oblique camera (sitting at Pz-10, looking in +Z) sees the front face in its CCW
 	// convention and the quads are not back-face culled.
-	const glm::vec3 e1 = mesh.vertices[mesh.indices[1]] - mesh.vertices[mesh.indices[0]];
-	const glm::vec3 e2 = mesh.vertices[mesh.indices[2]] - mesh.vertices[mesh.indices[0]];
+	const glm::vec3 e1 = mesh.positions[mesh.indices[1]] - mesh.positions[mesh.indices[0]];
+	const glm::vec3 e2 = mesh.positions[mesh.indices[2]] - mesh.positions[mesh.indices[0]];
 	const glm::vec3 normal = glm::cross(e1, e2);
 	EXPECT_LT(normal.z, 0.0F);
 	EXPECT_FLOAT_EQ(normal.x, 0.0F);
@@ -84,20 +84,20 @@ TEST(UprightMeshBuilderTest, HeightComesFromObjectNotFootprint) {
 	const auto obj = MakeObject({glm::ivec2{1, 1}}, "tree", 3.5F);
 	const auto mesh = BuildUprightObjectMesh({obj}, ObjectKindRegistry{}, UprightMeshConfig{}, kNoSprite);
 
-	ASSERT_EQ(mesh.vertices.size(), 4U);
+	ASSERT_EQ(mesh.positions.size(), 4U);
 	// Base vertices sit on the ground; top vertices rise to height × tileSize world units.
 	// UprightMeshConfig{} has tileSize = 0.5F, so 3.5 tiles × 0.5 = 1.75 world units.
-	EXPECT_FLOAT_EQ(mesh.vertices[0].y, 0.0F);
-	EXPECT_FLOAT_EQ(mesh.vertices[1].y, 0.0F);
-	EXPECT_FLOAT_EQ(mesh.vertices[2].y, 3.5F * 0.5F);
-	EXPECT_FLOAT_EQ(mesh.vertices[3].y, 3.5F * 0.5F);
+	EXPECT_FLOAT_EQ(mesh.positions[0].y, 0.0F);
+	EXPECT_FLOAT_EQ(mesh.positions[1].y, 0.0F);
+	EXPECT_FLOAT_EQ(mesh.positions[2].y, 3.5F * 0.5F);
+	EXPECT_FLOAT_EQ(mesh.positions[3].y, 3.5F * 0.5F);
 }
 
 TEST(UprightMeshBuilderTest, ZeroOrNegativeHeightObjectIsSkipped) {
 	const auto flush = MakeObject({glm::ivec2{2, 2}}, "flat", 0.0F);
 	const auto negative = MakeObject({glm::ivec2{5, 5}}, "flat", -1.0F);
 	const auto mesh = BuildUprightObjectMesh({flush, negative}, ObjectKindRegistry{}, UprightMeshConfig{}, kNoSprite);
-	EXPECT_TRUE(mesh.vertices.empty());
+	EXPECT_TRUE(mesh.positions.empty());
 	EXPECT_TRUE(mesh.indices.empty());
 }
 
@@ -106,10 +106,10 @@ TEST(UprightMeshBuilderTest, QuadWidthTilesScalesHorizontalSpan) {
 	const UprightMeshConfig cfg{.tileSize = 0.5F, .quadWidthTiles = 2.0F};
 	const auto mesh = BuildUprightObjectMesh({obj}, ObjectKindRegistry{}, cfg, kNoSprite);
 
-	ASSERT_EQ(mesh.vertices.size(), 4U);
+	ASSERT_EQ(mesh.positions.size(), 4U);
 	// Tile (0,0) centre at 0.25; half-width = (2 * 0.5) / 2 = 0.5 -> spans [-0.25, 0.75].
-	EXPECT_FLOAT_EQ(mesh.vertices[0].x, -0.25F);
-	EXPECT_FLOAT_EQ(mesh.vertices[1].x, 0.75F);
+	EXPECT_FLOAT_EQ(mesh.positions[0].x, -0.25F);
+	EXPECT_FLOAT_EQ(mesh.positions[1].x, 0.75F);
 }
 
 // ── Multi-tile footprints and multiple objects ──────────────────────────────────
@@ -119,15 +119,15 @@ TEST(UprightMeshBuilderTest, MultiTileFootprintEmitsOneQuadPerTile) {
 	const UprightMeshConfig cfg{.tileSize = 0.5F};
 	const auto mesh = BuildUprightObjectMesh({building}, ObjectKindRegistry{}, cfg, kNoSprite);
 
-	ASSERT_EQ(mesh.vertices.size(), 8U);
+	ASSERT_EQ(mesh.positions.size(), 8U);
 	ASSERT_EQ(mesh.indices.size(), 12U);
 
 	// First quad anchored to tile (1,1): centre X = (1+0.5)*0.5 = 0.75.
-	EXPECT_FLOAT_EQ(mesh.vertices[0].x, 0.75F - 0.25F);
-	EXPECT_FLOAT_EQ(mesh.vertices[0].z, 0.75F);
+	EXPECT_FLOAT_EQ(mesh.positions[0].x, 0.75F - 0.25F);
+	EXPECT_FLOAT_EQ(mesh.positions[0].z, 0.75F);
 	// Second quad anchored to tile (2,1): centre X = (2+0.5)*0.5 = 1.25; indices offset by 4.
-	EXPECT_FLOAT_EQ(mesh.vertices[4].x, 1.25F - 0.25F);
-	EXPECT_FLOAT_EQ(mesh.vertices[4].z, 0.75F);
+	EXPECT_FLOAT_EQ(mesh.positions[4].x, 1.25F - 0.25F);
+	EXPECT_FLOAT_EQ(mesh.positions[4].z, 0.75F);
 
 	const std::vector<uint32_t> expectedIndices{0, 2, 1, 0, 3, 2, 4, 6, 5, 4, 7, 6};
 	EXPECT_EQ(mesh.indices, expectedIndices);
@@ -138,10 +138,10 @@ TEST(UprightMeshBuilderTest, MultipleObjectsConcatenateInFootprintOrder) {
 	const auto b = MakeObject({glm::ivec2{4, 4}}, "b", 1.0F);
 	const auto mesh = BuildUprightObjectMesh({a, b}, ObjectKindRegistry{}, UprightMeshConfig{}, kNoSprite);
 
-	ASSERT_EQ(mesh.vertices.size(), 8U);
+	ASSERT_EQ(mesh.positions.size(), 8U);
 	// Object a at tile (0,0): z = 0.25; object b at tile (4,4): z = (4+0.5)*0.5 = 2.25.
-	EXPECT_FLOAT_EQ(mesh.vertices[0].z, 0.25F);
-	EXPECT_FLOAT_EQ(mesh.vertices[4].z, 2.25F);
+	EXPECT_FLOAT_EQ(mesh.positions[0].z, 0.25F);
+	EXPECT_FLOAT_EQ(mesh.positions[4].z, 2.25F);
 }
 
 // ── Sprite / UV mapping ──────────────────────────────────────────────────────────
@@ -204,7 +204,7 @@ TEST(UprightMeshBuilderTest, UnknownKindFallsBackToKindAsSpriteName) {
 
 TEST(UprightMeshBuilderTest, EmptyObjectCollectionProducesEmptyMesh) {
 	const auto mesh = BuildUprightObjectMesh({}, ObjectKindRegistry{}, UprightMeshConfig{}, kNoSprite);
-	EXPECT_TRUE(mesh.vertices.empty());
+	EXPECT_TRUE(mesh.positions.empty());
 	EXPECT_TRUE(mesh.indices.empty());
 	EXPECT_TRUE(mesh.uvs.empty());
 	EXPECT_TRUE(mesh.colors.empty());
@@ -221,18 +221,18 @@ TEST(UprightMeshBuilderTest, TileUnitScalingContract) {
 		const auto obj = MakeObject({glm::ivec2{0, 0}}, "tree", 3.0F);
 		const UprightMeshConfig cfg{.tileSize = 0.5F};
 		const auto mesh = BuildUprightObjectMesh({obj}, ObjectKindRegistry{}, cfg, kNoSprite);
-		ASSERT_GE(mesh.vertices.size(), 4U);
-		EXPECT_FLOAT_EQ(mesh.vertices[2].y, 1.5F) << "3.0 tiles × 0.5 tileSize = 1.5 WU";
-		EXPECT_FLOAT_EQ(mesh.vertices[3].y, 1.5F);
+		ASSERT_GE(mesh.positions.size(), 4U);
+		EXPECT_FLOAT_EQ(mesh.positions[2].y, 1.5F) << "3.0 tiles × 0.5 tileSize = 1.5 WU";
+		EXPECT_FLOAT_EQ(mesh.positions[3].y, 1.5F);
 	}
 	// height=3.0 tiles, tileSize=1.0 → vertex Y = 3.0 WU
 	{
 		const auto obj = MakeObject({glm::ivec2{0, 0}}, "tree", 3.0F);
 		const UprightMeshConfig cfg{.tileSize = 1.0F};
 		const auto mesh = BuildUprightObjectMesh({obj}, ObjectKindRegistry{}, cfg, kNoSprite);
-		ASSERT_GE(mesh.vertices.size(), 4U);
-		EXPECT_FLOAT_EQ(mesh.vertices[2].y, 3.0F) << "3.0 tiles × 1.0 tileSize = 3.0 WU";
-		EXPECT_FLOAT_EQ(mesh.vertices[3].y, 3.0F);
+		ASSERT_GE(mesh.positions.size(), 4U);
+		EXPECT_FLOAT_EQ(mesh.positions[2].y, 3.0F) << "3.0 tiles × 1.0 tileSize = 3.0 WU";
+		EXPECT_FLOAT_EQ(mesh.positions[3].y, 3.0F);
 	}
 }
 

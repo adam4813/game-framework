@@ -21,7 +21,7 @@ struct LightsDemo {
 // Demo of clustered point lights: any number of small lights over a floor of primitives, instanced and skinned models
 // and translucent shapes, with keys to change the count and a readout of what the frame costs. Over the visible budget
 // (1024) only the most important lights are kept. The set is authored in assets/levels/lights_demo.level.json; the
-// lights are spawned here because their number changes. Escape returns to the title.
+// lights are spawned here because their number changes. M locks the cursor for mouselook. Escape returns to the title.
 class LightsScene : public engine::scene::SceneBase {
 public:
 	// Registers LightsDemo. Call once, before the scene is activated.
@@ -31,11 +31,14 @@ public:
 	void Load(flecs::world& world) override;
 	void HandleInput(const flecs::world& world, const engine::input::InputState& input) override;
 	void Tick(const flecs::world& world, float deltaTime) override;
-	void DrawUI(const flecs::world& world, const engine::input::InputState& input) override;
+	void
+	DrawUI(const flecs::world& world, const engine::input::InputState& input, engine::ui::UIDrawList& list) override;
 	void Unload(flecs::world& world) override;
 
 private:
 	void SpawnLights(const flecs::world& world, const LightsDemo& demo);
+	// Turns the camera with the mouse while the window holds the cursor lock, by moving its look_at target around it.
+	void Mouselook(const flecs::world& world) const;
 
 	flecs::entity sceneRoot_;
 	flecs::entity lightsRoot_;

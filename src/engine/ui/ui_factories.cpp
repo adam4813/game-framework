@@ -17,13 +17,11 @@ void SetDefaultClickSound(const flecs::world& world, std::string path) {
 	if (!ecs::HasSingleton<UIConfig>(world)) {
 		return;
 	}
-	// Pin one permanent reference to the click sound so it stays cached even as buttons — each
-	// carrying their own ref-counted SoundEffect — are created and destroyed during UI rebuilds.
-	// Without this pin, destroying the last button drops the asset's ref count to zero and unloads
-	// it, forcing a disk reload on the very next button/click.
-	if (!path.empty()) {
-		(void) assets::LoadSound(world, path); // intentionally never released (app lifetime)
-	}
+	// The UIConfig component entity holds the click sound's pair for the app's lifetime, so the sound stays loaded
+	// even as buttons, each another user of it, are created and destroyed during UI rebuilds. Without this pin,
+	// destroying the last button would free the sound and force a disk reload on the very next click. An empty path
+	// removes the pin.
+	assets::UsePath<audio::UseSound>(world.component<UIConfig>(), path);
 	world.get_mut<UIConfig>().default_click_sound_path = std::move(path);
 }
 
@@ -42,12 +40,10 @@ flecs::entity CreateButton(
 	const flecs::world& world,
 	const core::Rect rect,
 	std::string label,
-	std::function<void(flecs::entity)> on_click,
-	const int texture
+	std::function<void(flecs::entity)> on_click
 ) {
 	Button button = ecs::HasSingleton<UIConfig>(world) ? world.get<UIConfig>().button : Button{};
 	button.label = std::move(label);
-	button.texture = texture;
 	button.nine_slice = NineSlice{};
 	button.icon = Image{};
 	button.icon_placement = IconPlacement::Beside;
@@ -59,7 +55,8 @@ flecs::entity CreateButton(
 	// Auto-attach the default click sound so every factory-created button sounds consistent.
 	if (ecs::HasSingleton<UIConfig>(world)) {
 		if (const auto& cfg = world.get<UIConfig>(); !cfg.default_click_sound_path.empty()) {
-			entity.set<audio::SoundEffect>({.path = cfg.default_click_sound_path});
+			entity.set<audio::SoundEffect>({});
+			assets::UsePath<audio::UseSound>(entity, cfg.default_click_sound_path);
 		}
 	}
 	return entity;

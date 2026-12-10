@@ -5,12 +5,15 @@
 namespace engine::render {
 
 /// Rendering module for Flecs ECS integration.
-/// Registers primitive render components (cube, sphere, quad, capsule, mesh) and the systems
-/// that draw entities carrying those components plus a spatial::WorldTransform through the
-/// platform layer's 3D API.
+/// Registers the render components (shapes, models, materials, cameras, lights) and the extraction systems that fill
+/// the RenderFrame from them each Frame. It draws nothing: the Renderer draws the frame (renderer.hpp, ADR 0010).
 class RenderModule {
 public:
 	explicit RenderModule(const flecs::world& world);
 };
+
+/// The entity whose Material, textures and shader `e` draws with: `e` itself when it has an inline Material, else its
+/// RenderWith target, else its parent's RenderWith target (an overflow chunk under its carrier). Invalid when none.
+[[nodiscard]] flecs::entity MaterialSourceOf(flecs::entity e);
 
 } // namespace engine::render

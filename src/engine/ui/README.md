@@ -5,8 +5,9 @@ with one or more visual components (`Panel`, `Label`, `Button`, `ProgressBar`, `
 components (`Stack`, `ScrollRect`, `Modal`, `OnClick`, `audio::SoundEffect`).
 
 The module separates **view** (constructing the UI tree / resolving layout + building ordered draw
-commands) from **presentation** (submitting those commands to the platform). The build walk runs in
-`PreStore` and fills the `UIDrawList` singleton; a flush system submits it in `OnUI`. Draw order is
+commands) from **presentation** (handing those commands to the Renderer in the `RenderFrame`). The build walk runs in
+`PreStore` and fills the `UIDrawList` singleton, the Frame's one 2D list: scene overlays and debug overlays push onto
+it in `OnUI` too (see "The 2D list" below), and one flush system draws it in `OnUIFlush`. Draw order is
 a total order over `(layer, seq)`: `layer` is the inherited `UIElement.z_index` (so a `Modal`
 composites above base UI), and `seq` is the tree pre-order position stamped on each pushed command.
 The walk is depth-first — a parent paints before its children, and siblings paint in the parent's
@@ -64,8 +65,8 @@ world.import<engine::ui::UIModule>();
 UI is treated like any other simulation, split across the standard pipeline phases: **layout** in
 `PreUpdate`, **interaction/logic** in `OnUpdate` (reading input polled in `PreUpdate`, before it is reset in
 `PostUpdate`), **draw-list build** in `PreStore` (the "view": walking the settled tree into ordered draw
-commands), and **rendering** in `engine::ecs::OnUI` (the "presentation": submitting the commands after 3D in
-`OnStore`, so 2D composites on top). All UI systems are untagged (run in every scene pipeline) and non-Pausable (UI
+commands), and **rendering** in `engine::ecs::OnUIFlush` (the "presentation": submitting the commands after 3D in
+`OnStore` and after the `OnUI` overlays have pushed theirs, so 2D composites on top). All UI systems are untagged (run in every scene pipeline) and non-Pausable (UI
 keeps working while the game is paused).
 
 ## Adding UI to an Entity
@@ -96,15 +97,16 @@ for (int i = 0; i < 10; ++i)
 
 The `UIConfig` singleton is the theme the factories build from. `CreateButton` copies `UIConfig::button`'s style,
 `CreateModal` takes `modal_panel` and `modal_backdrop`, and `CreateLabel` takes `label_color`. Set it once at startup,
-before any UI is built (it doesn't restyle existing widgets). Pair it with `Platform::SetTextFont` to swap the font
-every UI label and button draws with.
+before any UI is built (it doesn't restyle existing widgets). Pair it with `font::SetDefaultFont` to swap the font
+every UI label and button draws with, or give one widget its own font with a `(font::UseFont, font)` pair (see
+`src/engine/font/README.md`).
 
 ```cpp
 auto& theme = world.get_mut<ui::UIConfig>();
 theme.button = {.font_size = 26.0F, .normal = coral, .border_color = navy, .roundness = 0.4F, .border_thickness = 4.0F};
 theme.modal_panel = {.color = sand, .border_color = navy, .border_thickness = 5.0F, .roundness = 0.08F};
 theme.label_color = navy;
-platform->SetTextFont(assets::ResolveAsset(world, "fonts/my_game/Display.ttf"));
+font::SetDefaultFont(world, font::LoadFont(world, assets::ResolveAsset(world, "fonts/my_game/Display.ttf")));
 ```
 
 > **Deferred context:** a scene's `Load()` runs inside the scene-activation observer, so component
@@ -139,24 +141,47 @@ ui::BindToBlackboard(ui::CreateProgressBar(world, {x, y + 30, 200, 18}), state, 
 
 ## Image
 
-`Image` draws a texture into its element's `UIRect`: an icon, a crosshair, a portrait. Fields:
+`Image` draws a texture into its element's `UIRect`: an icon, a crosshair, a portrait. The texture is the entity's
+`(ImageTexture, image)` pair (see "Textures" below); with none, or one whose file failed to load, it draws nothing.
+Fields:
 
 | Field     | Meaning                                                                                                   |
 |-----------|-----------------------------------------------------------------------------------------------------------|
-| `texture` | Handle from `assets::LoadTexture` (deduped by path, so sharing one is cheap). `-1` draws nothing.        |
-| `fit`     | `Stretch` (fill, distorting), `Fit` (uniform scale, letterboxed), `Fill` (uniform scale, cropped), `Tile` (1:1 texel-to-pixel repeat, what `Panel.texture`/`Button.texture` do). Default `Stretch`. |
+| `fit`     | `Stretch` (fill, distorting), `Fit` (uniform scale, letterboxed), `Fill` (uniform scale, cropped), `Tile` (1:1 texel-to-pixel repeat, what a Panel's and a Button's texture do). Default `Stretch`. |
 | `source`  | Texel sub-rectangle, for an atlas cell. A zero width or height means the whole texture. `Fit` and `Fill` use its aspect ratio. |
 | `tint`    | Multiplies the texels; white (the default) leaves them unchanged.                                         |
 
 The fit mode is resolved into a source and destination rectangle when the draw list is built
-(`ResolveImageRects`, `ui_image.hpp`), so the `TexturedRect` draw command and `Platform::DrawTexturedRect(texture,
-src, dest, tint)` carry the final rects and tests can assert on them headlessly. An `Image` clips under a `ScrollRect`
-and paints on a `Modal`'s layer like any other element. `UIDrawList::PushTexturedRect(texture, dest, tint)` keeps its
-tiling behavior; an overload takes an explicit `src`.
+(`ResolveImageRects`, `ui_image.hpp`) from the texture's size in its `assets::ImageData`, so the `TexturedRect` draw
+command (which carries the image Asset) and the `RenderFrame`'s 2D list carry the final
+rects and tests can assert on them headlessly. An `Image` clips under a `ScrollRect` and paints on a `Modal`'s layer
+like any other element. `UIDrawList::PushTexturedRect(texture, dest, tint)`, with `texture` the image Asset's id, keeps
+its tiling behavior; an overload takes an explicit `src`.
 
 JSON: `"image": {"texture": "ui/icons.png", "fit": "fit", "source": [32, 0, 32, 32], "tint": [255, 255, 255, 255]}`
 (`fit` is `stretch`, `fit`, `fill` or `tile`; `texture` resolves like Panel and Button textures). Scripts read and write
-`Image` fields; `fit` is an int named by `FitMode_Stretch`, `FitMode_Fit`, `FitMode_Fill` and `FitMode_Tile`.
+`Image` fields; `fit` is an int named by `FitMode_Stretch`, `FitMode_Fit`, `FitMode_Fill` and `FitMode_Tile`. Scripts
+reach the texture with `e.GetImageTexture()` / `e.SetImageTexture(path)`.
+
+### Textures
+
+A UI texture is an image Asset (`engine/assets`), named by an Asset Role pair on the element, one role per use:
+
+| Role            | Drawn by                                            | JSON                          | Scripts                                   |
+|-----------------|-----------------------------------------------------|-------------------------------|-------------------------------------------|
+| `PanelTexture`  | `Panel`, in place of its solid fill, tinted `color` | `"panel": {"texture": ...}`   | `GetPanelTexture` / `SetPanelTexture`     |
+| `ImageTexture`  | `Image`                                             | `"image": {"texture": ...}`   | `GetImageTexture` / `SetImageTexture`     |
+| `ButtonTexture` | `Button`, in place of its solid fill                | `"button": {"texture": ...}`  | `GetButtonTexture` / `SetButtonTexture`   |
+| `ButtonIcon`    | `Button`, as its icon                               | `"button": {"icon": {"texture": ...}}` | `GetButtonIcon` / `SetButtonIcon` |
+
+```cpp
+assets::UsePath<ui::ImageTexture>(icon, assets::ResolveAsset(world, "ui/icons.png")); // "" removes it
+panel.add<ui::PanelTexture>(assets::CreateImage(world, w, h, rgba)); // a runtime image: its maker destroys it
+```
+
+A path texture is shared and refcounted by its pairs, and freed with the last one. Its size is CPU data, so layout and
+fit modes resolve headless. A file that fails to load still gets its Asset, with no pixels: the element draws as if it
+had no texture.
 
 ### Fill overlay
 
@@ -178,7 +203,7 @@ with a `binding_source` ref to the entity holding the `Cooldown`. Scripts name t
 ### Nine-slice
 
 `Panel.nine_slice` and `Button.nine_slice` (a `NineSlice`: `left`, `top`, `right`, `bottom` insets in texels, plus
-`tile`) draw the element's `texture` as a nine-slice: the four corners keep their native size, and the edges and
+`tile`) draw the element's texture as a nine-slice: the four corners keep their native size, and the edges and
 center stretch to fill the rest (or repeat 1:1 with `tile`, the last repeat cropped). All insets zero (the default)
 leaves the texture tiling at 1:1, so existing panels and buttons draw unchanged. The pieces are plain
 `TexturedRect` commands (`ForEachNineSliceRect`, `ui_image.hpp`), up to nine when stretching. A target smaller than
@@ -191,8 +216,9 @@ JSON: `"panel": {"texture": "ui/frame.png", "nine_slice": [8, 8, 8, 8]}` or
 
 ### Button icon
 
-`Button.icon` is an `Image` (texture, fit, source rect, tint) drawn by the same path as a standalone `Image`; a
-texture of `-1` (the default) means no icon, and the button draws exactly as before. `Button.icon_placement` picks the
+`Button.icon` is an `Image` (fit, source rect, tint) drawn by the same path as a standalone `Image`, with the texture of
+the button's `(ButtonIcon, image)` pair. With no pair (the default) there is no icon, and the button draws exactly as
+before. `Button.icon_placement` picks the
 layout:
 
 - `Beside` (default): a square icon box the height of the padded button, left of the label, the pair centered together.
@@ -204,7 +230,7 @@ Padding and gap are 6 px. Hit-testing and the click, hover and press state still
 JSON: `"button": {"label": "Go", "icon_placement": "icon_only", "icon": {"texture": "ui/icons.png", "fit": "fit",
 "source": [32, 0, 32, 32], "tint": [255, 255, 255, 255]}}` (`icon_placement` is `beside` or `icon_only`). Scripts reach
 the placement as an int named by `IconPlacement_Beside` / `IconPlacement_IconOnly`. `CreateButton` ignores the theme's
-icon like its label and texture.
+icon like its label.
 
 ## Authoring UI in JSON
 
@@ -251,6 +277,29 @@ SetOnClick(ok, @OnOk);
 Available factory globals: `CreatePanel`, `CreateLabel`, `CreateButton`, `CreateCheckbox`, `CreateRadio`,
 `CreateTextInput`, `CreateTextArea`, `CreateSlider`, `CreateProgressBar`, `CreateStack`, `CreateSpinner`.
 
+## The 2D list
+
+`UIDrawList` is the Frame's only 2D list: every 2D draw is a command pushed onto it, and nothing else draws in 2D. The
+UI tree's commands are built in `PreStore`. Overlays drawn from outside the tree push in `OnUI` at a layer, and
+`UIExtractDrawList` hands the whole list to the Renderer in `OnUIFlush`:
+
+| Pushed by                          | Layer                     | Paints                          |
+|------------------------------------|---------------------------|---------------------------------|
+| a scene's `SceneBase::DrawUI`      | `ui::kSceneOverlayLayer`  | under every UI element          |
+| the UI tree                        | `UIElement.z_index`       | by `z_index`, then tree order   |
+| the path debug draw (pathfinding)  | `ui::kDebugOverlayLayer`  | over all of it                  |
+
+A scene's `DrawUI` is handed the list already at its layer:
+
+```cpp
+void DrawUI(const flecs::world& world, const input::InputState&, ui::UIDrawList& list) override {
+    list.PushText(std::format("Lights {}", count), 16.0F, 14.0F, 20.0F, core::colors::Title); // the default font
+}
+```
+
+Other code pushes in its own `OnUI` system after `list.SetLayer(layer)`. A `Text` command takes a font Asset (`0` for
+the world's default), a `TexturedRect` an image Asset.
+
 ## Driving the UI from tools
 
 `tools/flecs-api.js` can trigger buttons over the Flecs REST API by adding the `UIClickRequest` tag:
@@ -286,12 +335,16 @@ clears the per-frame flags)
 
 - `UIBuildDrawList` — walks UI roots and recurses through children in `children()` order (tree pre-order
   determines layering, plus scroll offset, `z_index` inheritance into `layer`, and clip regions), stamping each
-  emitted command with `(layer, seq)`.
+  emitted command with `(layer, seq)`. Text is measured with `font::MeasureText` in the element's font
+  (`font::FontOf`: its `UseFont`, else the world's default), and each `Text` command carries that font.
 
-**`OnUI` — rendering** (the "presentation", after 3D in `OnStore`)
+**`OnUIFlush` — extraction** (the "presentation", after the 3D extraction in `OnStore` and the overlays pushed in `OnUI`)
 
-- `UIRenderDrawList` — sorts by `(layer, seq)`, issues the platform 2D draw calls, and maintains a clip stack for
-  `ScrollRect` scissor regions.
+- `UIExtractDrawList` — sorts by `(layer, seq)`, names the default font on a `Text` command with none, and moves the
+  list into `RenderFrame::canvas`, which empties it (a world with no Renderer doesn't grow it). The Renderer draws the
+  commands after the 3D pass, keeping a clip stack for `ScrollRect` scissor regions. A `TexturedRect` draws the GPU
+  copy of its image Asset; a `Text` command draws in its font Asset's GPU font. The engine's own font has no file and
+  draws in raylib's built-in font until the render swap, so its drawn widths only approximate the measured ones.
 
 Button state components (`hovered`/`pressed`/`clicked`) are written in `OnUpdate` and read by the `PreStore`
 build, so the draw list reflects the same-frame interaction with no lag.

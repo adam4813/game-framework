@@ -1,4 +1,4 @@
-# Crabnado unit tests. Each links crabnado_lib and runs headless on the engine's HeadlessPlatform, with
+# Crabnado unit tests. Each links crabnado_lib and runs a headless engine world, with
 # the game's own assets as its asset directory. CI's Build Games workflow builds `crabnado_tests` and runs
 # `ctest -L crabnado`, so every test registered here joins both.
 add_custom_target(crabnado_tests)
@@ -37,4 +37,9 @@ add_crabnado_test(crabnado_campaign_director_test
 # doesn't compile, the Remote API's event hook, and the shipped scripts' handlers against the event table
 add_crabnado_test(crabnado_campaign_script_test
     campaign_script_test.cpp
+)
+
+# The shipped Ogg Vorbis tracks decode and loop on the engine's audio backend
+add_crabnado_test(crabnado_music_test
+    music_test.cpp
 )

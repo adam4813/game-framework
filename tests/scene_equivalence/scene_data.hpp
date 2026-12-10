@@ -261,7 +261,8 @@ inline constexpr std::string_view kTestSceneJson = R"json(
           "color": [200, 100, 50, 255],
           "wireframe": false,
           "cast_shadow": true,
-          "double_sided": true
+          "double_sided": true,
+          "alpha_cutoff": 0.5
         }
       }
     },
@@ -357,6 +358,28 @@ inline constexpr std::string_view kTestSceneJson = R"json(
       }
     },
     {
+      "name": "TestSurfaceShader",
+      "components": {
+        "shader": {
+          "path": "shaders/water.wgsl"
+        }
+      }
+    },
+    {
+      "name": "TestHidden",
+      "components": {
+        "hidden": {}
+      }
+    },
+    {
+      "name": "TestFont",
+      "components": {
+        "font": {
+          "path": "fonts/display.ttf"
+        }
+      }
+    },
+    {
       "name": "TestMusic",
       "components": {
         "music": {
@@ -444,7 +467,7 @@ inline constexpr std::string_view kTestSceneJson = R"json(
       "components": {
         "ui_rect": [10.0, 20.0, 200.0, 100.0],
         "ui_element": {"z_index": 5, "visible": true},
-        "panel": {"color": [40, 46, 40, 255], "border_color": [90, 100, 90, 255], "border_thickness": 2.0, "roundness": 0.1}
+        "panel": {"color": [40, 46, 40, 255], "border_color": [90, 100, 90, 255], "border_thickness": 2.0, "roundness": 0.1, "texture": "textures/checker.png"}
       }
     },
     {
@@ -459,7 +482,9 @@ inline constexpr std::string_view kTestSceneJson = R"json(
           "pressed_color": [40, 46, 40, 255],
           "border_color": [90, 100, 90, 255],
           "text_color": [220, 225, 220, 255],
-          "roundness": 0.25
+          "roundness": 0.25,
+          "texture": "textures/checker.png",
+          "icon": {"texture": "textures/checker.png"}
         }
       }
     },
@@ -490,7 +515,7 @@ inline constexpr std::string_view kTestSceneJson = R"json(
       "name": "TestUIImage",
       "components": {
         "ui_rect": [70.0, 240.0, 48.0, 48.0],
-        "image": {"fit": "fill", "source": [32.0, 0.0, 32.0, 32.0], "tint": [255, 128, 64, 200]}
+        "image": {"texture": "textures/checker.png", "fit": "fill", "source": [32.0, 0.0, 32.0, 32.0], "tint": [255, 128, 64, 200]}
       }
     },
     {
@@ -756,6 +781,7 @@ void OnInit(Entity self) {
     mat.wireframe = false;
     mat.cast_shadow = true;
     mat.double_sided = true;
+    mat.alpha_cutoff = 0.5f;
 
     Entity velocity = CreateNamedEntity("TestVelocity");
     Transform@ vt = velocity.AddTransform();
@@ -794,16 +820,14 @@ void OnInit(Entity self) {
     grav.acceleration = vec3(0.0f, -5.0f, 0.0f);
 
     Entity audio = CreateNamedEntity("TestAudio");
-    SoundEffect@ sfx = audio.AddSoundEffect();
-    sfx.path = "./audio/sfx/jump.wav";
+    audio.AddSoundEffect();
+    audio.SetSound("./audio/sfx/jump.wav");
 
     Entity mesh_ent = CreateNamedEntity("TestMesh");
-    MeshPrimitive@ mp = mesh_ent.AddMeshPrimitive();
-    mp.path = "./models/cube.glb";
+    mesh_ent.SetMesh("./models/cube.glb");
 
     Entity anim_ent = CreateNamedEntity("TestAnimated");
-    SkeletalAnimationSet@ sas = anim_ent.AddSkeletalAnimationSet();
-    sas.path = "./models/character.glb";
+    anim_ent.SetAnimationSet("./models/character.glb");
     AnimationPlayer@ ap = anim_ent.AddAnimationPlayer();
     ap.clip = "Walk";
     ap.speed = 1.5f;
@@ -811,13 +835,21 @@ void OnInit(Entity self) {
     ap.playing = true;
 
     Entity albedo_ent = CreateNamedEntity("TestAlbedo");
-    AlbedoMap@ am = albedo_ent.AddAlbedoMap();
-    am.path = "./textures/checker.png";
+    albedo_ent.SetAlbedo("./textures/checker.png");
+
+    Entity surface_shader_ent = CreateNamedEntity("TestSurfaceShader");
+    surface_shader_ent.SetSurfaceShader("./shaders/water.wgsl");
+
+    Entity hidden_ent = CreateNamedEntity("TestHidden");
+    SetHidden(hidden_ent, true);
+
+    Entity font_ent = CreateNamedEntity("TestFont");
+    font_ent.SetFont("./fonts/display.ttf");
 
     Entity music_ent = CreateNamedEntity("TestMusic");
     Music@ mus = music_ent.AddMusic();
-    mus.path = "./audio/music/theme.ogg";
     mus.loop = true;
+    music_ent.SetMusicTrack("./audio/music/theme.ogg");
 
     Entity tm_registry = CreateNamedEntity("TestTilemapRegistry");
     tm_registry.AddTileSet();
@@ -862,6 +894,7 @@ void OnInit(Entity self) {
     panel.border_color = MakeRgba(90, 100, 90, 255);
     panel.border_thickness = 2.0f;
     panel.roundness = 0.1f;
+    ui_panel.SetPanelTexture("./textures/checker.png");
 
     Entity ui_button = CreateNamedEntity("TestUIButton");
     UIRect@ button_rect = ui_button.AddUIRect();
@@ -878,6 +911,8 @@ void OnInit(Entity self) {
     button.border_color = MakeRgba(90, 100, 90, 255);
     button.text_color = MakeRgba(220, 225, 220, 255);
     button.roundness = 0.25f;
+    ui_button.SetButtonTexture("./textures/checker.png");
+    ui_button.SetButtonIcon("./textures/checker.png");
 
     Entity ui_progress = CreateNamedEntity("TestUIProgressBar");
     UIRect@ progress_rect = ui_progress.AddUIRect();
@@ -921,6 +956,7 @@ void OnInit(Entity self) {
     image.source.w = 32.0f;
     image.source.h = 32.0f;
     image.tint = MakeRgba(255, 128, 64, 200);
+    ui_image.SetImageTexture("./textures/checker.png");
 
     Entity ui_stack = CreateNamedEntity("TestUIStack");
     UIRect@ stack_rect = ui_stack.AddUIRect();

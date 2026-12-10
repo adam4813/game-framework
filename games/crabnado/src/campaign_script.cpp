@@ -246,7 +246,7 @@ std::span<const scripting::ScriptEvent> CampaignEvents() { return kEvents; }
 
 std::string ScriptPath(const flecs::world& world, const std::string_view id) {
 	const std::string& directory = world.get<CampaignSource>().scripts_path;
-	return std::format("{}{}.as", ResolveSourcePath(world.get<platform::PlatformRef>().ptr->AssetDirectory(), directory), id);
+	return std::format("{}{}.as", ResolveSourcePath(world.get<window::AssetRoot>().path, directory), id);
 }
 
 void RegisterCampaignScripts(const flecs::world& world) {

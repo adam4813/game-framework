@@ -2,17 +2,18 @@
 
 ## The `EngineContext`
 
-`engine::EngineContext` (`src/engine/engine_context.{hpp,cpp}`) owns the three things every subsystem needs and wires
-them together in a fixed order:
+`engine::EngineContext` (`src/engine/engine_context.{hpp,cpp}`) owns what every subsystem needs and wires it
+together in a fixed order:
 
-- a `platform::Platform` (the Raylib backend on desktop/WASM),
-- the single `flecs::world`,
+- the `window::Window` (`RaylibWindow` on desktop/WASM, the null one headless), which outlives the rest,
+- the `render::Renderer`,
+- the single `flecs::world`, whose singletons own the audio, debug UI and save backends,
 - a `DeferredTaskQueue` for work that must run *outside* the ECS progress step.
 
 It publishes non-owning handles as Flecs singletons so world-only code can reach them without a global:
 
 ```cpp
-world.set<platform::PlatformRef>({platform.get()});   // platform->... from any system
+world.set<window::WindowRef>({window.get()});          // engine code only; games read Canvas, FrameClock, ...
 world.set<EngineContextRef>({this});                  // context->... from a world-only module ctor
 world.set<ecs::RngState>({});                          // deterministic RNG (splitmix64)
 ```
@@ -36,14 +37,15 @@ It reads `EngineContextRef`, registers the save schema, registers scenes, and ac
 ## The frame loop
 
 `engine::App` (`src/engine/app/app.cpp`) is intentionally tiny — the whole Frame is one `fixed_step::RunFrame`
-bracketed by the platform's frame begin/end:
+bracketed by the window's poll and present:
 
 ```cpp
 void App::Tick() const {
-    const float dt = platform->DeltaTime();
-    platform->BeginFrame(platform::colors::Background);
-    fixed_step::RunFrame(*world, dt); // sample input, run 0..N Ticks, then the Frame pipeline
-    platform->EndFrame();
+    window::PollWindow(world);           // settings, FrameClock, InputSample, window events
+    debug_ui.BeginFrame(canvas_size, dt);
+    fixed_step::RunFrame(world, dt); // sample input, run 0..N Ticks, then the Frame pipeline
+    renderer->Render(world.get<render::RenderFrame>());
+    window.Present();
 }
 void App::PostTick() const { context_->GetDeferredTaskQueue().ProcessTasks(); }
 ```
@@ -56,12 +58,13 @@ void App::PostTick() const { context_->GetDeferredTaskQueue().ProcessTasks(); }
 3. `world->progress(dt)`: whichever Frame **pipeline** is currently active (see [scenes.md](scenes.md) for how the
    active scene selects its pipeline).
 
-The Frame rate (`Platform::SetFrameRate`: a cap, vsync or uncapped) and the Tick rate (`FixedStepConfig::tick_rate`)
+The Frame rate (`WindowSettings::frame_rate`: a cap, vsync or uncapped) and the Tick rate (`FixedStepConfig::tick_rate`)
 are separate levers. `PostTick()` drains the deferred task queue for actions that cannot safely run mid-progress.
 
 ## Pipeline phases
 
-Systems are ordered by the Flecs built-in phases plus two engine-defined phases, `ecs::OnUI` and `ecs::OnDebugUI`.
+Systems are ordered by the Flecs built-in phases plus three engine-defined phases, `ecs::OnUI`, `ecs::OnUIFlush` and
+`ecs::OnDebugUI`.
 Within a phase, registration order and explicit dependencies decide ordering. A FixedStep system keeps its phase, which
 orders it within the Tick's own pipeline; the table names the Tick's systems in their phase too.
 
@@ -70,25 +73,33 @@ orders it within the Tick's own pipeline; the table names the Tick's systems in 
 | `flecs::OnLoad`        | Sample inputs (before the Ticks) | `InputPoll` (FrameSample)                                                                                                                |
 | `flecs::PreUpdate`     | Lay out UI                     | `UILayout`, `ScriptPreTick`                                                                                                                |
 | `flecs::OnUpdate`      | Simulation + interaction/logic | physics step (on the Tick), `TimerAdvance`, `ParticleEmit/Update`, UI interaction, `SoundEffectPlayback`, `ActiveSceneTick/Input`, `ScriptOnTick` |
-| `flecs::OnStore`       | 3D rendering, debug draw       | `Render3DBegin` → lighting → primitives → `Render3DLines` (incl. `PhysicsDebugRender`'s, queued in `PreStore`) → `Render3DEnd`              |
-| `ecs::OnUI` *(custom)* | 2D overlays on top of 3D       | `UIBuildDrawList`, `UIRenderDrawList`, `ActiveSceneDebugUI`, `ActiveSceneUI`                                                               |
-| `ecs::OnDebugUI` *(custom)* | ImGui debug UI on top of all | `DebugUiDraw` (panels themselves run in `OnUpdate`, e.g. `EngineDebugPanel`)                                                       |
+| `flecs::OnStore`       | Fill the RenderFrame           | `ClearRenderFrame` → `ExtractView` → `ExtractLights` → shapes and meshes → `ExtractAssets` → `ExtractLines` (incl. `PhysicsDebugRender`'s, queued in `PreStore`) |
+| `flecs::PreStore`      | Build the UI's 2D commands     | `UIBuildDrawList`                                                                                                                          |
+| `ecs::OnUI` *(custom)* | Push 2D overlays onto the 2D list | `ActiveSceneUI` (a scene's `DrawUI`), `PathDebugDrawSystem`, `ActiveSceneDebugUI`                                                       |
+| `ecs::OnUIFlush` *(custom)* | Hand the 2D list to the frame | `UIExtractDrawList` moves it into `RenderFrame::canvas`, drawn on top of 3D                                                         |
+| `ecs::OnDebugUI` *(custom)* | ImGui debug UI on top of all | `DebugUiFinish` sets `RenderFrame::debug_ui` (panels themselves run in `OnUpdate`, e.g. `EngineDebugPanel`)                        |
 | `flecs::PostUpdate`    | Clear per-frame state          | `InputResetFrameState`, `ScriptPostTick`                                                                                                   |
 
-`ecs::OnUI` is registered in the scene module as a real Flecs phase that **depends on**
-`flecs::OnStore`, guaranteeing 2D composites on top of 3D regardless of module import order:
+`ecs::OnUI` and `ecs::OnUIFlush` are registered in the scene module as real Flecs phases, `OnUI` **depending on**
+`flecs::OnStore` and `OnUIFlush` on `OnUI`, guaranteeing 2D composites on top of 3D and the 2D list is drawn after
+every overlay has pushed onto it, regardless of module import order:
 
 ```cpp
 world.component<ecs::OnUI>().add(flecs::Phase).add(flecs::DependsOn, flecs::OnStore);
+world.component<ecs::OnUIFlush>().add(flecs::Phase).add(flecs::DependsOn, world.component<ecs::OnUI>());
 ```
 
+All 2D drawing goes through one list, `ui::UIDrawList`: the UI tree, a scene's overlay and debug overlays push
+commands at a layer, and `UIExtractDrawList` hands them to the frame in `(layer, seq)` order. See
+[`src/engine/ui/README.md`](../src/engine/ui/README.md#the-2d-list).
+
 The deliberate split of UI across phases — **layout** in `PreUpdate`, **interaction** in `OnUpdate`
-(reading input sampled in `PreUpdate`, before `PostUpdate` clears it), **render** in `OnUI` — means UI behaves like
+(reading input sampled in `OnLoad`, before `PostUpdate` clears it), **render** in `OnUIFlush` — means UI behaves like
 ordinary simulation with no one-frame input lag.
 
-`ecs::OnDebugUI` (registered by `debug::DebugUiModule`) depends on `ecs::OnUI`. The ImGui frame opens in
-`Platform::BeginFrame`, before any phase, so debug panels call widgets from `OnUpdate`, and `InputPoll` can withhold
-input the debug UI captured. See [`src/engine/debug/README.md`](../src/engine/debug/README.md).
+`ecs::OnDebugUI` (registered by `debug::DebugUiModule`) depends on `ecs::OnUIFlush`. The ImGui frame opens in
+`App::Tick`, before any phase, so debug panels call widgets from `OnUpdate`, and `InputPoll` can withhold
+input the debug UI captured. The module owns the debug UI, the null one until `RunApp` sets the ImGui adapter. See [`src/engine/debug/README.md`](../src/engine/debug/README.md).
 
 See [systems-reference.md](systems-reference.md) for the full per-module system/observer table.
 
