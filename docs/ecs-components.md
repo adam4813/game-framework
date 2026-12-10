@@ -26,6 +26,7 @@ engine. Hand-authoring `WorldTransform` is error-prone and will be overwritten.
 | `window::WindowSettings`            | window    | Fullscreen and Frame rate a game asks for; applied at the next poll.                                          |
 | `window::QuitRequest`               | window    | Ends the main loop while `wanted`; a `CloseRequested` handler clears it to stay open.                         |
 | `platform::PlatformRef`             | platform  | Non-owning `Platform*` (audio, the debug UI) for any system.                                                  |
+| `render::RendererRef`               | render    | Non-owning `Renderer*`, null in a world nothing draws; gates drawing-only setup.                              |
 | `EngineContextRef`                  | engine    | Non-owning `EngineContext*` for world-only module ctors.                                                      |
 | `input::InputState`                 | input     | Full keyboard/mouse state for the current frame.                                                              |
 | `render::AmbientLight`              | render    | Global ambient term for the lit shader.                                                                       |

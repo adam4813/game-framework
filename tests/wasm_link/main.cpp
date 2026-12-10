@@ -26,10 +26,8 @@ int main() {
 	auto window = std::make_unique<engine::window::RaylibWindow>();
 	window->Init(640, 360, "engine_wasm_link");
 
-	const auto context = std::make_unique<engine::EngineContext>(
-		std::move(window),
-		std::make_unique<engine::platform::RaylibBackend>()
-	);
+	const auto context =
+		std::make_unique<engine::EngineContext>(std::move(window), std::make_unique<engine::platform::RaylibBackend>());
 	engine::App app(context.get());
 
 	g_app = &app;

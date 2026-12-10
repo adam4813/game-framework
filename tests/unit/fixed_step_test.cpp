@@ -19,8 +19,7 @@ constexpr float kTick = 1.0F / 60.0F;
 
 // A headless world with two FixedStep systems, A then B, logging each run, and a per-Frame system counting Frames.
 struct FixedStepWorld {
-	std::unique_ptr<engine::EngineContext> ctx =
-		std::make_unique<engine::EngineContext>();
+	std::unique_ptr<engine::EngineContext> ctx = std::make_unique<engine::EngineContext>();
 	flecs::world& world = *ctx->GetWorld();
 	std::vector<std::string> log;
 	std::vector<float> tick_dts;

@@ -19,6 +19,15 @@ public:
 protected:
 	void SetFullscreen(bool fullscreen) override;
 	void SetFrameRate(const FrameRate& rate) override;
+
+private:
+	// Passes the game's lock request on to raylib when it changes. A browser can refuse the lock or drop it later (Esc),
+	// so a lock that is wanted but not held is asked for again on a mouse press, the gesture the browser needs, unless
+	// the press is on a debug panel. On desktop the lock holds once asked for. Leaves raylib's mouse offset and scale at
+	// none.
+	void ApplyCursorLock(bool wanted, bool press_on_debug_ui);
+
+	bool cursor_lock_asked_{false}; // the last request passed on to raylib
 };
 
 } // namespace engine::window

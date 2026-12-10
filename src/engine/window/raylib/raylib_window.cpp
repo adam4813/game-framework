@@ -8,6 +8,7 @@
 #include <rlgl.h>
 
 #if defined(__EMSCRIPTEN__)
+#include <emscripten.h>
 #include <emscripten/html5.h>
 #endif
 
@@ -21,14 +22,11 @@ namespace engine::window {
 
 namespace {
 
-// The last CursorLock request passed on to raylib.
-bool g_cursor_lock_asked = false;
-
 // The logical canvas everything is drawn into, sized at Init. The RaylibRenderer draws into it (RaylibCanvas) and
 // Present scales it to fit the window, so the game keeps its fixed-pixel layout at any window size.
 RenderTexture2D g_canvas{};
 
-// Where the canvas lands in the window: as large as fits at its own aspect ratio, centred.
+// Where the canvas lands in the window: as large as fits at its own aspect ratio, centered.
 Rectangle CanvasDest() {
 	const auto canvas_w = static_cast<float>(g_canvas.texture.width);
 	const auto canvas_h = static_cast<float>(g_canvas.texture.height);
@@ -202,35 +200,6 @@ int KeyCodeToRay(const int key_code) {
 	}
 }
 
-// Passes the game's lock request on to raylib when it changes. A browser can refuse the lock or drop it later (Esc), so
-// a lock that is wanted but not held is asked for again on a mouse press, the gesture the browser needs, unless the
-// press is on a debug panel. On desktop the lock holds once asked for. Leaves raylib's mouse offset and scale at none.
-void ApplyCursorLock(const bool wanted, const bool press_on_debug_ui) {
-	const bool held = IsCursorHidden();
-	const bool pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
-	const bool ask_again = wanted && !held && pressed && !press_on_debug_ui;
-	if (wanted == g_cursor_lock_asked && !ask_again) {
-		return;
-	}
-	g_cursor_lock_asked = wanted;
-
-	// With no offset or scale, raylib reports the position in the units SetMousePosition takes.
-	SetMouseOffset(0, 0);
-	SetMouseScale(1.0F, 1.0F);
-	const Vector2 position = GetMousePosition();
-	if (wanted) {
-		DisableCursor();
-	}
-	else {
-		EnableCursor();
-	}
-	// raylib moved the mouse to the window's center. Put it back when the lock wasn't held, or this press and every one
-	// until the mouse next moves would land there, whether or not the browser grants the lock.
-	if (!held) {
-		SetMousePosition(static_cast<int>(position.x), static_cast<int>(position.y));
-	}
-}
-
 // The printable characters of `chars`, plus newline and tab.
 std::string PrintableText(const std::vector<int>& chars) {
 	std::string text;
@@ -283,6 +252,15 @@ std::string AssetDirectoryPath() {
 #endif
 }
 
+// Asks the page on the web: Emscripten's GLFW never calls the focus callback raylib relies on.
+bool HasFocus() {
+#if defined(__EMSCRIPTEN__)
+	return EM_ASM_INT({ return document.hasFocus() ? 1 : 0; }) != 0;
+#else
+	return IsWindowFocused();
+#endif
+}
+
 // raylib clears the request each time it polls, so it reads true for one Frame. A browser page has no close button of
 // its own, and raylib's web version of this call would sleep.
 bool CloseRequestedSinceLastPoll() {
@@ -321,7 +299,7 @@ void RaylibWindow::Init(const int width, const int height, const std::string_vie
 void RaylibWindow::SetFullscreen(const bool fullscreen) {
 #if defined(__EMSCRIPTEN__)
 	// Straight to the browser: raylib's ToggleFullscreen needs a Module method the build doesn't export. A request made
-	// outside a click or key (a saved setting, at load) waits for the next one, and leaving cancels one still waiting.
+	// outside a click or key (a saved setting, at load) waits for the next click, and leaving cancels one still waiting.
 	if (fullscreen) {
 		emscripten_request_fullscreen("#canvas", EM_TRUE);
 	}
@@ -347,6 +325,32 @@ void RaylibWindow::SetFrameRate(const FrameRate& rate) {
 #endif
 	// A target of 0 leaves the Frame unthrottled: vsync paces it, or nothing does.
 	SetTargetFPS(rate.mode == FrameRateMode::Capped ? rate.cap : 0);
+}
+
+void RaylibWindow::ApplyCursorLock(const bool wanted, const bool press_on_debug_ui) {
+	const bool held = IsCursorHidden();
+	const bool pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
+	const bool ask_again = wanted && !held && pressed && !press_on_debug_ui;
+	if (wanted == cursor_lock_asked_ && !ask_again) {
+		return;
+	}
+	cursor_lock_asked_ = wanted;
+
+	// With no offset or scale, raylib reports the position in the units SetMousePosition takes.
+	SetMouseOffset(0, 0);
+	SetMouseScale(1.0F, 1.0F);
+	const Vector2 position = GetMousePosition();
+	if (wanted) {
+		DisableCursor();
+	}
+	else {
+		EnableCursor();
+	}
+	// raylib moved the mouse to the window's center. Put it back when the lock wasn't held, or this press and every one
+	// until the mouse next moves would land there, whether or not the browser grants the lock.
+	if (!held) {
+		SetMousePosition(static_cast<int>(position.x), static_cast<int>(position.y));
+	}
 }
 
 WindowPoll RaylibWindow::Poll(const input::CursorLock& cursor_lock, platform::DebugUi& debug_ui) {
@@ -381,7 +385,7 @@ WindowPoll RaylibWindow::Poll(const input::CursorLock& cursor_lock, platform::De
 	}
 #endif
 	return {
-		.state = {.width = GetScreenWidth(), .height = GetScreenHeight(), .focused = IsWindowFocused()},
+		.state = {.width = GetScreenWidth(), .height = GetScreenHeight(), .focused = HasFocus()},
 		.clock = {.dt = GetFrameTime(), .time = GetTime(), .fps = GetFPS()},
 		.input = SampleInput(chars),
 		.close_requested = CloseRequestedSinceLastPoll(),

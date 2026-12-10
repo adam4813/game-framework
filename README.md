@@ -526,7 +526,7 @@ cmake --build --preset desktop-profile-relwithdebinfo
 What the profiling preset enables:
 
 - **`ENABLE_TRACY=ON`** — Flecs OS API hooks feed every system/observer into Tracy zones automatically; explicit
-  zones wrap `BeginFrame`, `EndFrame` and the Renderer's passes; draw-call and instance counts
+  zones wrap the window's poll and present and the Renderer's passes; draw-call and instance counts
   are emitted as live `TracyPlot` graphs.
 - **`ENABLE_PROFILE_LOGGING=ON`** — `stats-telemetry.jsonl` is created and written from frame 1 (no in-game
   toggle needed).

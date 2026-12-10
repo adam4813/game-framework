@@ -20,8 +20,7 @@ struct ScriptProbe {
 
 // A world with a "Host" entity carrying a ScriptProbe and one script child running `source`.
 struct ScriptWorld {
-	std::unique_ptr<engine::EngineContext> ctx =
-		std::make_unique<engine::EngineContext>();
+	std::unique_ptr<engine::EngineContext> ctx = std::make_unique<engine::EngineContext>();
 	flecs::entity script;
 	// Callbacks scripts bound through SetPing, in binding order. Declared after ctx so it is released first.
 	std::shared_ptr<std::vector<std::shared_ptr<engine::scripting::ScriptFunctionHandle>>> pings =

@@ -30,8 +30,7 @@ private:
 struct FindSceneWorld {
 	// Declared before ctx so it outlives the world: world teardown removes Active, which runs Unload into this log.
 	std::vector<std::string> log;
-	std::unique_ptr<engine::EngineContext> ctx =
-		std::make_unique<engine::EngineContext>();
+	std::unique_ptr<engine::EngineContext> ctx = std::make_unique<engine::EngineContext>();
 	flecs::world& world = *ctx->GetWorld();
 	flecs::entity decoy;
 	flecs::entity scene;

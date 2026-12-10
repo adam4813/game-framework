@@ -263,12 +263,8 @@ void EmitElement(
 		};
 
 	if (const auto* modal = entity.try_get<Modal>()) {
-		const core::Rect full{
-			.x = 0.0F,
-			.y = 0.0F,
-			.w = static_cast<float>(canvas.width),
-			.h = static_cast<float>(canvas.height)
-		};
+		const core::Rect
+			full{.x = 0.0F, .y = 0.0F, .w = static_cast<float>(canvas.width), .h = static_cast<float>(canvas.height)};
 		list.PushRect(full, modal->backdrop_color);
 	}
 
@@ -772,12 +768,7 @@ void RegisterUISystems(const flecs::world& world) {
 	world.system("UILayout").kind(flecs::PreUpdate).run([layout_query](const flecs::iter& it) {
 		// The canvas is the fixed logical size (never the window), the reference for an unparented UIAnchor.
 		const auto [width, height] = it.world().get<window::Canvas>();
-		const core::Rect canvas{
-			.x = 0.0F,
-			.y = 0.0F,
-			.w = static_cast<float>(width),
-			.h = static_cast<float>(height)
-		};
+		const core::Rect canvas{.x = 0.0F, .y = 0.0F, .w = static_cast<float>(width), .h = static_cast<float>(height)};
 		layout_query.each([&canvas](const flecs::entity entity, const UIRect&) {
 			if (const flecs::entity parent = entity.parent(); parent && parent.has<UIRect>()) {
 				return; // laid out via its parent's recursion

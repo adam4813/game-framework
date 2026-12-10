@@ -40,13 +40,11 @@ flecs::entity EnsureRoot(const flecs::world& world) {
 	auto& ui = world.get_mut<DialogUI>();
 	if (ui.root.is_valid()) return ui.root;
 	const auto& canvas = world.get<window::Canvas>();
-	ui.root = world.entity("DialogUIRoot")
-				  .set<ui::UIRect>(
-					  {{.x = 0.0F,
-						.y = 0.0F,
-						.w = static_cast<float>(canvas.width),
-						.h = static_cast<float>(canvas.height)}}
-				  );
+	ui.root =
+		world.entity("DialogUIRoot")
+			.set<ui::UIRect>(
+				{{.x = 0.0F, .y = 0.0F, .w = static_cast<float>(canvas.width), .h = static_cast<float>(canvas.height)}}
+			);
 	return ui.root;
 }
 

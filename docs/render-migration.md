@@ -397,7 +397,7 @@ Used by: Crabnado.
 
 The window applies it at its next poll. The field holds what was asked for, so it stays true after a browser's Esc
 leaves fullscreen. Fullscreen now works in a browser, where the old call threw; a saved setting takes effect at the
-first click or key press.
+first click.
 
 ### `Platform::SetFrameRate`, `platform::FrameRate`, `FrameRateMode` → `window::WindowSettings::frame_rate` (#226)
 

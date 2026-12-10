@@ -22,8 +22,7 @@ struct GameTestScene {};
 class GameLikeScene final : public engine::scene::SceneBase {};
 
 struct World {
-	std::unique_ptr<engine::EngineContext> ctx =
-		std::make_unique<engine::EngineContext>();
+	std::unique_ptr<engine::EngineContext> ctx = std::make_unique<engine::EngineContext>();
 	flecs::world& world = *ctx->GetWorld();
 
 	World() {

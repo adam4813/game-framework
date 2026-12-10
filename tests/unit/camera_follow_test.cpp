@@ -19,8 +19,7 @@ using engine::spatial::WorldTransform;
 constexpr float kStep = 1.0F / 60.0F;
 
 struct FollowWorld {
-	std::unique_ptr<engine::EngineContext> ctx =
-		std::make_unique<engine::EngineContext>();
+	std::unique_ptr<engine::EngineContext> ctx = std::make_unique<engine::EngineContext>();
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
 

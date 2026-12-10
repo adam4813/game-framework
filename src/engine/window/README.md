@@ -33,7 +33,7 @@ world.get_mut<window::WindowSettings>().frame_rate = {.mode = window::FrameRateM
 
 The window applies what changed at its next poll. `WindowSettings` is what the game asked for, not what the window
 holds: in a browser the player can leave fullscreen with Esc, and a request made outside a click or key press (a saved
-setting, at load) takes effect at the next one.
+setting, at load) takes effect at the next click.
 
 ## Events
 
@@ -50,6 +50,9 @@ world.observer<const window::WindowState>("PauseOnFocusLoss")
 ```
 
 Take the iterator by non-const reference: `param()` isn't const.
+
+A minimized desktop window runs no Frames (raylib waits for it to be restored), so what happens meanwhile is raised
+afterward: a close from the taskbar waits for the restore, and focus lost and regained in between isn't reported.
 
 ## Quitting
 

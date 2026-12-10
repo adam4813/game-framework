@@ -164,9 +164,7 @@ TEST(WindowEvents, LosingAndRegainingFocusIsRaised) {
 	WindowWorld w;
 	std::vector<bool> focus;
 	w.world.observer<const WindowState>().event<FocusChanged>().each(
-		[&focus](flecs::iter& it, size_t, const WindowState&) {
-			focus.push_back(it.param<FocusChanged>()->focused);
-		}
+		[&focus](flecs::iter& it, size_t, const WindowState&) { focus.push_back(it.param<FocusChanged>()->focused); }
 	);
 	w.app.Tick();
 	w.window.next.state.focused = false;

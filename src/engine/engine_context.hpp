@@ -8,7 +8,7 @@
 #include "app/deferred_task_queue.hpp"
 #include "core/module_registry.hpp"
 #include "platform/platform.hpp"
-#include "window/window_backend.hpp"
+#include "window/window.hpp"
 
 namespace engine::render {
 class Renderer;
