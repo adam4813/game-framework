@@ -248,21 +248,32 @@ int KeyCodeToRay(const int key_code) {
 	}
 }
 
-// Passes the game's lock request on to raylib when it changes. raylib recenters the mouse on each call, so it isn't
-// repeated every Frame. A browser can refuse the lock or drop it later (Esc), so a lock that is wanted but not held is
-// asked for again on a mouse press, the gesture the browser needs. On desktop the lock holds once asked for.
-void ApplyCursorLock(const bool wanted) {
+// Passes the game's lock request on to raylib when it changes. A browser can refuse the lock or drop it later (Esc), so
+// a lock that is wanted but not held is asked for again on a mouse press, the gesture the browser needs, unless the
+// press is on a debug panel. On desktop the lock holds once asked for. Leaves raylib's mouse offset and scale at none.
+void ApplyCursorLock(const bool wanted, const bool press_on_debug_ui) {
+	const bool held = IsCursorHidden();
 	const bool pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
-	const bool ask_again = wanted && !IsCursorHidden() && pressed;
+	const bool ask_again = wanted && !held && pressed && !press_on_debug_ui;
 	if (wanted == g_cursor_lock_asked && !ask_again) {
 		return;
 	}
 	g_cursor_lock_asked = wanted;
+
+	// With no offset or scale, raylib reports the position in the units SetMousePosition takes.
+	SetMouseOffset(0, 0);
+	SetMouseScale(1.0F, 1.0F);
+	const Vector2 position = GetMousePosition();
 	if (wanted) {
 		DisableCursor();
 	}
 	else {
 		EnableCursor();
+	}
+	// raylib moved the mouse to the window's center. Put it back when the lock wasn't held, or this press and every one
+	// until the mouse next moves would land there, whether or not the browser grants the lock.
+	if (!held) {
+		SetMousePosition(static_cast<int>(position.x), static_cast<int>(position.y));
 	}
 }
 
@@ -407,6 +418,8 @@ std::string RaylibBackend::AssetDirectory() const {
 
 input::InputSample RaylibBackend::BeginFrame(const input::CursorLock& cursor_lock) {
 	profiling::Zone _zone{"Platform::BeginFrame"};
+	ApplyCursorLock(cursor_lock.wanted, GetDebugUi().CapturesMouse());
+
 	// Map the mouse from window pixels to canvas pixels, for the game and the debug UI alike. raylib computes
 	// (raw + offset) * scale, so the web correction folds into both terms.
 	const Rectangle dest = CanvasDest();
@@ -416,8 +429,6 @@ input::InputSample RaylibBackend::BeginFrame(const input::CursorLock& cursor_loc
 	SetMouseScale(to_canvas * raw.x, to_canvas * raw.y);
 
 	BeginDrawing(); // starts raylib's frame timing; the Renderer draws into the Canvas before EndFrame
-
-	ApplyCursorLock(cursor_lock.wanted);
 
 	// Drained once, so the debug UI and the game both see them.
 	std::vector<int> chars;

@@ -266,10 +266,10 @@ New: nothing to call. Make the entity drawable (shape or `UseMesh`, `Material`, 
 Used by: no game in the build. A test that faked these calls asserts on `RenderFrame` instead, or hands it to a
 recording Renderer (`tests/support/recording_renderer.hpp`).
 
-### `Platform::BeginFrame(clear_color)` → `BeginFrame()` (#222)
+### `Platform::BeginFrame(clear_color)` → no clear color (#222)
 
 Old: `platform->BeginFrame(world.get<render::RenderFrame>().settings.clear_color)`
-New: `platform->BeginFrame()`; the Renderer clears the Canvas to `RenderFrame::settings.clear_color`.
+New: no color argument (the signature changed again in #225, below); the Renderer clears the Canvas to `RenderFrame::settings.clear_color`.
 Used by: App only.
 
 ### `Platform::DrawDebugUi` → `DebugUi::FinishFrame` and `RenderFrame::debug_ui` (#222)

@@ -88,6 +88,14 @@ _Avoid_: pausable flag, pause-aware
 The surface a game is shown in, and its link to the OS: its size and fullscreen state, how often Frames are paced, and each Frame's input, which it hands over as a sample. A headless world's Window has no surface. The Window doesn't draw (ADR 0001).
 _Avoid_: Platform (the old name for everything outside the game), display, screen
 
+**Input Sample**:
+One Frame's input as the Window read it: the keys and mouse buttons down, the mouse's position and movement, the typed text, and whether the Window holds the Cursor Lock. The input Module copies it into the state games read, leaving out what the UI captured. A headless world's is empty.
+_Avoid_: input event, raw input (`RawInput` is the UI's copy, with key presses worked out)
+
+**Cursor Lock**:
+The Window hiding the mouse cursor and reporting its movement without bounds, for mouselook. A game asks for it, and the Input Sample says whether the Window holds it: a browser may refuse it or drop it.
+_Avoid_: cursor capture, mouse grab (the UI capturing input is something else)
+
 **Canvas**:
 The fixed-size surface a game lays out its 2D drawing and UI on, measured in its own units (1280 by 720 in every game today). It's fitted into the Window at its own aspect ratio, with bars filling the rest, and the mouse is reported in Canvas units. Its size doesn't change when the Window does.
 _Avoid_: screen, window size, resolution (the Window's pixels, which the Canvas is scaled to)

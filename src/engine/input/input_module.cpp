@@ -41,6 +41,13 @@ std::vector<std::string_view> OverrideKeyNames(const KeyOverride& keyOverride) {
 	return names;
 }
 
+// Moves a key or button to `down`, setting `pressed` on the Frame it goes down.
+void UpdateKeyState(KeyState& state, const bool down) {
+	state.pressed = !state.state && down;
+	state.state = down;
+	state.current = down;
+}
+
 // The key codes the KeyOverride singleton holds down (unknown names are skipped; OnSet reports them).
 std::vector<int> OverrideKeys(const KeyOverride& keyOverride) {
 	std::vector<int> codes;
@@ -181,23 +188,13 @@ InputModule::InputModule(const flecs::world& world) {
 			// Poll keyboard input; keys the KeyOverride holds count as physically down.
 			const auto overridden = OverrideKeys(it.world().get<KeyOverride>());
 			for (size_t i = 0; i < keys.size(); ++i) {
-				auto& key_state = keys[i];
-				const bool was_pressed = key_state.state;
 				const bool held = std::ranges::contains(overridden, static_cast<int>(i));
-				const bool now_pressed = (keyboard_free && sample.keys_down[i]) || held;
-
-				// Track press events (transition from unpressed to pressed)
-				key_state.pressed = !was_pressed && now_pressed;
-				key_state.state = now_pressed;
-				key_state.current = now_pressed;
-				key_state.repeat = keyboard_free && sample.key_presses[i];
+				UpdateKeyState(keys[i], (keyboard_free && sample.keys_down[i]) || held);
+				keys[i].repeat = keyboard_free && sample.key_presses[i];
 
 				// The UI's view: only the debug UI's gate applies, so a focused text field still gets its editing keys.
 				auto& raw_key = raw_state.keys[i];
-				const bool raw_now = (debug_keyboard_free && sample.keys_down[i]) || held;
-				raw_key.pressed = !raw_key.state && raw_now;
-				raw_key.state = raw_now;
-				raw_key.current = raw_now;
+				UpdateKeyState(raw_key, (debug_keyboard_free && sample.keys_down[i]) || held);
 				raw_key.repeat = debug_keyboard_free && sample.key_presses[i];
 			}
 
@@ -223,17 +220,12 @@ InputModule::InputModule(const flecs::world& world) {
 			const bool ui_has_pointer = !sample.cursor_locked && (any_down ? capture.pointer_latched : capture.pointer);
 			const bool game_mouse_free = !ui_has_pointer;
 
-			const auto update_button = [](KeyState& state, const bool down) {
-				state.pressed = !state.state && down;
-				state.state = down;
-				state.current = down;
-			};
-			update_button(raw.left, left_down);
-			update_button(raw.right, right_down);
-			update_button(raw.middle, middle_down);
-			update_button(mouse.left, game_mouse_free && left_down);
-			update_button(mouse.right, game_mouse_free && right_down);
-			update_button(mouse.middle, game_mouse_free && middle_down);
+			UpdateKeyState(raw.left, left_down);
+			UpdateKeyState(raw.right, right_down);
+			UpdateKeyState(raw.middle, middle_down);
+			UpdateKeyState(mouse.left, game_mouse_free && left_down);
+			UpdateKeyState(mouse.right, game_mouse_free && right_down);
+			UpdateKeyState(mouse.middle, game_mouse_free && middle_down);
 
 			// Mouse position: always flows, for hover and picking.
 			raw.window_position = mouse.window_position = sample.position;

@@ -93,7 +93,7 @@ commands at a layer, and `UIExtractDrawList` hands them to the frame in `(layer,
 [`src/engine/ui/README.md`](../src/engine/ui/README.md#the-2d-list).
 
 The deliberate split of UI across phases — **layout** in `PreUpdate`, **interaction** in `OnUpdate`
-(reading input sampled in `PreUpdate`, before `PostUpdate` clears it), **render** in `OnUIFlush` — means UI behaves like
+(reading input sampled in `OnLoad`, before `PostUpdate` clears it), **render** in `OnUIFlush` — means UI behaves like
 ordinary simulation with no one-frame input lag.
 
 `ecs::OnDebugUI` (registered by `debug::DebugUiModule`) depends on `ecs::OnUIFlush`. The ImGui frame opens in

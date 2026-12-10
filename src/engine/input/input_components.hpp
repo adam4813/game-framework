@@ -25,7 +25,7 @@ struct MouseState {
 	KeyState left;              // Left button state
 	KeyState right;             // Right button state
 	KeyState middle;            // Middle button state
-	MouseCoord window_position; // Window-space coordinates
+	MouseCoord window_position; // Canvas pixels
 	MouseCoord relative;        // Canvas-pixel movement this frame
 	MouseCoord raw_relative;    // Window-pixel movement, no canvas scale (look)
 	MouseCoord view;            // View-space coordinates
@@ -62,9 +62,9 @@ struct InputState {
 };
 
 // Singleton: this Frame's input as the window read it, before any gate or edge detection. The window's poll
-// (Platform::BeginFrame) fills it at the start of each Frame, and InputPoll copies it into InputState and RawInput, which
-// is where the UI and gameplay read input. A headless world has no window, so its sample stays empty unless a test or
-// tool writes one.
+// (Platform::BeginFrame) fills it at the start of each Frame, and InputPoll copies it into InputState and RawInput. The
+// UI and gameplay read keys and the mouse from those, and only `cursor_locked` from here. A headless world has no
+// window, so its sample stays empty unless a test or tool writes one.
 struct InputSample {
 	std::bitset<InputState::MaxKeys> keys_down;   // by KeyCode
 	std::bitset<InputState::MaxKeys> key_presses; // went down this Frame, or an OS auto-repeat fired while held
@@ -82,17 +82,17 @@ struct InputSample {
 };
 
 // Singleton: the game's request for the cursor lock (mouselook): the cursor hidden, with unbounded relative motion.
-// The window applies it at its next poll and reports the result in InputSample::cursor_locked. While `wanted` stays true,
-// a lock the browser dropped or refused is asked for again on the next mouse press; a game that opens a menu when the
-// lock goes sets it to false.
+// The window applies it at its next poll and reports the result in InputSample::cursor_locked. While `wanted` stays
+// true, a lock the browser dropped or refused is asked for again on the next mouse press off the debug UI; a game that
+// opens a menu when the lock goes sets it to false.
 struct CursorLock {
 	bool wanted{false};
 };
 
-// Printable text typed this frame (UTF-8, in order), copied from the InputSample by InputPoll and cleared each frame by InputResetFrameState. Kept in its own singleton — not as an
-// InputState member — because InputState is exposed to scripts as a by-value POD type (scripts do
-// `InputState input = GetInputState();`), which requires it to stay trivially copyable; a std::string
-// member would break that. Focused text-input UI reads this singleton via its `text`.
+// Printable text typed this frame (UTF-8, in order), copied from the InputSample by InputPoll and cleared each frame by
+// InputResetFrameState. Kept in its own singleton — not as an InputState member — because InputState is exposed to
+// scripts as a by-value POD type (scripts do `InputState input = GetInputState();`), which requires it to stay trivially
+// copyable; a std::string member would break that. The UI's text fields read RawInput::text instead.
 struct TypedText {
 	std::string text;
 };

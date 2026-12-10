@@ -47,7 +47,7 @@ Represents the state of a single key:
 Represents mouse input:
 
 - `left`, `right`, `middle` - Button states (KeyState)
-- `window_position` - Mouse position in window coordinates
+- `window_position` - Mouse position in Canvas pixels
 - `relative` - Mouse motion this frame in canvas pixels, so a given hand movement scales with the window.
 - `raw_relative` - The same motion in window pixels, unaffected by canvas scale. Use it for look input.
 - `view` - View-space coordinates (populated by camera system if needed)
@@ -179,8 +179,8 @@ and the mouse gates of the debug UI and `UICapture` are skipped, so buttons, del
 open under the hidden cursor.
 
 Read `cursor_locked` rather than assuming the request held: a browser grants the lock only on a user gesture and drops
-it on Esc. While `wanted` stays true the window asks again on the next mouse press, so a game that opens a menu when the
-lock goes sets `wanted` to false. Other web caveats: raylib keeps only the last `mousemove` per frame, and Firefox may
+it on Esc. While `wanted` stays true the window asks again on the next mouse press (off the debug UI), so a game that
+opens a menu when the lock goes sets `wanted` to false. Other web caveats: raylib keeps only the last `mousemove` per frame, and Firefox may
 defer the lock to the next click.
 
 Working example: `games/sandbox/src/game/lights_scene.cpp` (`Mouselook`).
