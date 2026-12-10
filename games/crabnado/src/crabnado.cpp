@@ -207,9 +207,9 @@ void RegisterCrabnado(const flecs::world& world) {
 			if (!player || crabnado.mode != CrabnadoMode::Orbit) {
 				return;
 			}
-			const auto& platform = *world.get<platform::PlatformRef>().ptr;
-			const auto width = static_cast<float>(platform.Width());
-			const auto height = static_cast<float>(platform.Height());
+			const auto& canvas = world.get<window::Canvas>();
+			const auto width = static_cast<float>(canvas.width);
+			const auto height = static_cast<float>(canvas.height);
 			// Project through the follow camera, as the renderer does. The renderer takes the aspect from the live
 			// viewport but ScreenProjector reads Camera::aspect_ratio, so bring that in step first.
 			flecs::entity camera;

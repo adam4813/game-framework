@@ -51,6 +51,10 @@ Crabnado uses the handle for 2D UI (`Panel`, `UIImage`, upgrade icons), and Foot
 `football_scene.cpp` call `Platform::LoadTexture` for theirs. The 2D list and the UI components take image Assets
 (#219, below), so both load with `assets::LoadTexture`.
 
+A table of textures shown only now and then (Crabnado's upgrade icons) needs a user of its own for each, or the first
+one swapped out is freed and the table names a dead entity: `world.entity().add<ui::PanelTexture>(texture)`, kept as
+long as the table.
+
 ### Runtime albedo: `Platform::UploadTexture` + `AlbedoMap` → `assets::CreateImage` (#235)
 
 Old: `tex = platform.UploadTexture(w, h, rgba)`, `e.set<render::AlbedoMap>({.path = "", .handle = tex})`,

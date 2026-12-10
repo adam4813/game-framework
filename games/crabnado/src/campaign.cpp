@@ -422,12 +422,19 @@ std::span<const std::string_view> SpawnerIds() {
 }
 
 void SetCrabnadoPresent(const flecs::world& world, const bool present) {
-	// A disabled entity is skipped by every system and render query, its funnel (its children) with it.
+	// Disabled stops the systems that match the crabnado; Hidden stops it and its funnel (its children) drawing, which
+	// Disabled doesn't.
 	if (present) {
-		world.query_builder().with<Crabnado>().with(flecs::Disabled).build().each([](const flecs::entity crabnado) { crabnado.enable(); });
+		world.query_builder().with<Crabnado>().with(flecs::Disabled).build().each([](const flecs::entity crabnado) {
+			crabnado.enable();
+			crabnado.remove<render::Hidden>();
+		});
 		return;
 	}
-	world.query_builder<Crabnado>().build().each([](const flecs::entity crabnado, Crabnado&) { crabnado.disable(); });
+	world.query_builder<Crabnado>().build().each([](const flecs::entity crabnado, Crabnado&) {
+		crabnado.disable();
+		crabnado.add<render::Hidden>();
+	});
 }
 
 std::string ResolveSourcePath(const std::string_view assetDirectory, const std::string& path) {

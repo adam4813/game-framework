@@ -8,7 +8,6 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/engine.hpp"
-#include "sfx.hpp"
 
 using namespace engine;
 
@@ -27,21 +26,15 @@ float SfxGain(const AudioSettings& settings) {
 	return settings.sfx_muted ? 0.0F : settings.sfx_volume;
 }
 
-// Sets every sound in the bank to the sound-effect volume. The UI click shares the ClawClick handle (the asset cache
-// loads each path once), so it follows too.
-void ApplySfxVolume(const flecs::world& world, const AudioSettings& settings) {
-	auto* platform = world.get<platform::PlatformRef>().ptr;
-	for (const int handle : world.get<SfxBank>().handles) {
-		if (handle >= 0) {
-			platform->SetSoundVolume(handle, SfxGain(settings));
-		}
-	}
+// Sets the engine's mix, which scales every track and every sound played, the UI click included.
+void ApplyAudioSettings(const flecs::world& world, const AudioSettings& settings) {
+	world.set<audio::AudioMix>({.music_gain = MusicGain(settings), .effects_gain = SfxGain(settings)});
 }
 
 // The saved settings, or the defaults when the slot is missing or unreadable. Missing fields keep their default.
 AudioSettings ReadSettings(const flecs::world& world) {
 	AudioSettings settings;
-	const std::string text = world.get<platform::PlatformRef>().ptr->ReadSave(kSaveSlot);
+	const std::string text = save::Read(world, kSaveSlot);
 	if (text.empty()) {
 		return settings;
 	}
@@ -64,12 +57,12 @@ void WriteSettings(const flecs::world& world, const AudioSettings& settings) {
 		{"music_muted", settings.music_muted},
 		{"sfx_muted", settings.sfx_muted},
 	};
-	world.get<platform::PlatformRef>().ptr->WriteSave(kSaveSlot, j.dump());
+	save::Write(world, kSaveSlot, j.dump());
 }
 
 DisplaySettings ReadDisplaySettings(const flecs::world& world) {
 	DisplaySettings settings;
-	const std::string text = world.get<platform::PlatformRef>().ptr->ReadSave(kDisplaySaveSlot);
+	const std::string text = save::Read(world, kDisplaySaveSlot);
 	if (text.empty()) {
 		return settings;
 	}
@@ -91,35 +84,26 @@ void RegisterSettings(const flecs::world& world) {
 		.member<bool>("music_muted")
 		.member<bool>("sfx_muted");
 	world.component<DisplaySettings>().member<bool>("fullscreen");
-	world.component<MusicLevel>().member<float>("volume");
 
 	const AudioSettings settings = ReadSettings(world);
 	world.set<AudioSettings>(settings);
-	ApplySfxVolume(world, settings);
+	ApplyAudioSettings(world, settings);
 
 	const DisplaySettings display = ReadDisplaySettings(world);
 	world.set<DisplaySettings>(display);
-	world.get<platform::PlatformRef>().ptr->SetFullscreen(display.fullscreen);
-
-	// Unscoped and not Pausable, so music follows the setting in every scene, paused or not.
-	world.system<audio::Music, const MusicLevel>("ApplyMusicSettings")
-		.kind(flecs::OnUpdate)
-		.each([](const flecs::iter& it, size_t, audio::Music& music, const MusicLevel& level) {
-			music.volume = level.volume * MusicGain(it.world().get<AudioSettings>());
-		});
+	world.get_mut<window::WindowSettings>().fullscreen = display.fullscreen;
 }
 
 void SetAudioSettings(const flecs::world& world, const AudioSettings& settings) {
 	world.set<AudioSettings>(settings);
-	ApplySfxVolume(world, settings);
+	ApplyAudioSettings(world, settings);
 	WriteSettings(world, settings);
 }
 
 void SetDisplaySettings(const flecs::world& world, const DisplaySettings& settings) {
 	world.set<DisplaySettings>(settings);
-	auto* platform = world.get<platform::PlatformRef>().ptr;
-	platform->SetFullscreen(settings.fullscreen);
-	platform->WriteSave(kDisplaySaveSlot, nlohmann::json{{"fullscreen", settings.fullscreen}}.dump());
+	world.get_mut<window::WindowSettings>().fullscreen = settings.fullscreen;
+	save::Write(world, kDisplaySaveSlot, nlohmann::json{{"fullscreen", settings.fullscreen}}.dump());
 }
 
 } // namespace crabnado

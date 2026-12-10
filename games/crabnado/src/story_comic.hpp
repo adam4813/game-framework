@@ -3,7 +3,6 @@
 #include <array>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include <flecs.h>
 
@@ -26,8 +25,8 @@ public:
 		const flecs::world& world, flecs::entity parent, float width, float height, std::string_view pageId,
 		std::string finishLabel
 	);
-	// Frees the comic's textures. Its entities go with their parent.
-	void Release(const flecs::world& world);
+	// Destroys the comic's entities, and its textures with them.
+	void Release();
 
 	// Fades the page in and shows the first panel. Does nothing once started.
 	void Start();
@@ -47,7 +46,6 @@ private:
 	std::array<flecs::entity, kPanelCount> panels_;
 	flecs::entity nextButton_;
 	flecs::entity skipButton_;
-	std::vector<std::string> textures_;
 	std::string finishLabel_;
 
 	bool started_{false};

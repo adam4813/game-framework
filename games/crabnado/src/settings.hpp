@@ -19,17 +19,11 @@ struct DisplaySettings {
 	bool fullscreen{false};
 };
 
-// A music track's volume before the music setting scales it. Put it beside an audio::Music, and set this instead of
-// Music::volume: the ApplyMusicSettings system writes Music::volume from it every frame.
-struct MusicLevel {
-	float volume{1.0F};
-};
-
-// Registers the components and the ApplyMusicSettings system, loads the saved settings (defaults when there are
-// none) and applies them to the sound bank and the window. Call after LoadSfx.
+// Registers the components, loads the saved settings (defaults when there are none) and applies them to the engine's
+// audio mix and the window. Needs the save module.
 void RegisterSettings(const flecs::world& world);
 
-// Replaces the settings, applies them to the sound bank and saves them.
+// Replaces the settings, applies them to the engine's audio mix and saves them.
 void SetAudioSettings(const flecs::world& world, const AudioSettings& settings);
 
 // Replaces the display settings, applies them to the window and saves them.
