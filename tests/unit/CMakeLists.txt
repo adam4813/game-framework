@@ -414,6 +414,11 @@ add_engine_test(ui_keyboard_capture_test
     ui_keyboard_capture_test.cpp
 )
 
+# A dialog resolved from a system hands its node handlers entities in that system's world
+add_engine_test(dialog_stage_test
+    dialog_stage_test.cpp
+)
+
 # Widget on_change / on_submit: each gets its own widget, whose world is the calling system's stage
 add_engine_test(ui_widget_callbacks_test
     ui_widget_callbacks_test.cpp

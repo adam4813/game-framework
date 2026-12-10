@@ -12,6 +12,10 @@ using namespace engine;
 namespace game {
 namespace {
 
+constexpr float kRowHeight = 32.0F;
+constexpr float kRowGap = 6.0F;
+constexpr float kDeleteWidth = 64.0F;
+
 // Smallest "slotN" name not already present, so the New Save button always makes a fresh slot.
 std::string NextSlotName(const flecs::world& world) {
 	const std::vector<std::string> existing = ListSaveSlots(world);
@@ -22,10 +26,6 @@ std::string NextSlotName(const flecs::world& world) {
 		}
 	}
 }
-
-constexpr float kRowHeight = 32.0F;
-constexpr float kRowGap = 6.0F;
-constexpr float kDeleteWidth = 64.0F;
 
 // Replaces `saveList`'s rows with one per save slot. `world` is the caller's: a button passes its own, so the changes
 // are deferred with the rest of the frame's.

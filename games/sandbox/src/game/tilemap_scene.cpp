@@ -66,7 +66,7 @@ void TilemapScene::Load(flecs::world& world) {
 							   it.system().disable();
 							   return;
 						   }
-						   SetupPathfindingStressTest();
+						   SetupPathfindingStressTest(it.world());
 					   })
 					   .add<ecs::Pausable>()
 					   .add<scene::GameScene>();
@@ -418,9 +418,7 @@ void TilemapScene::SetupPathfindingAgent() {
 	waypoint_cycle_sys.child_of(sceneRoot_);
 }
 
-void TilemapScene::SetupPathfindingStressTest() {
-	auto world = this->sceneRoot_.world();
-
+void TilemapScene::SetupPathfindingStressTest(const flecs::world& world) {
 	if (walkable.empty()) {
 		spdlog::error("[TilemapScene] StressTest: no walkable tiles");
 		return;

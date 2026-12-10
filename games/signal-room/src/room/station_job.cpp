@@ -287,7 +287,7 @@ bool AutoGrabOutput(const flecs::world& world, const flecs::entity station, cons
 		if (op.target<Targets>() != station || op.target<Carries>()) {
 			return false;
 		}
-		PickUpOutput(op, station);
+		PickUpOutput(world.entity(op), station); // `op` belongs to the query's world
 		return true;
 	});
 }

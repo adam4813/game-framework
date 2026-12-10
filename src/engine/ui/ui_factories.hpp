@@ -37,8 +37,11 @@ flecs::entity CreateButton(
 /// Create a determinate progress bar occupying `rect`. Drive it via `entity.get_mut<ProgressBar>()`.
 flecs::entity CreateProgressBar(const flecs::world& world, core::Rect rect, const ProgressBar& bar = {});
 
-/// Create an interactive horizontal slider occupying `rect`. `on_change` is called whenever the
-/// value is modified by the user; capture context in the lambda.
+/// Every `on_change` below gets the widget entity first, then the new value, as OnClick gets the button. Reach the world
+/// through `widget.world()`, never through a captured one: it is the stage of the system making the call.
+
+/// Create an interactive horizontal slider occupying `rect`. `on_change` is called with the
+/// slider and its new value whenever the user changes it.
 flecs::entity CreateSlider(
 	const flecs::world& world,
 	core::Rect rect,
@@ -65,9 +68,6 @@ flecs::entity CreateScrollRect(const flecs::world& world, core::Rect rect, const
 /// The panel and backdrop colour come from UIConfig (`modal.backdrop_color` is replaced); set the
 /// components on the returned entity to override them.
 flecs::entity CreateModal(const flecs::world& world, core::Rect rect, const Modal& modal = {});
-
-/// Every `on_change` below gets the widget entity first, then the new value, as OnClick gets the button. Reach the world
-/// through `widget.world()`, never through a captured one: it is the stage of the system making the call.
 
 /// Create a checkbox occupying `rect`, with `label` drawn to the right of the box. `on_change` is
 /// called with the new checked state when toggled.

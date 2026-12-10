@@ -227,7 +227,7 @@ void RegisterHudUpdate(const flecs::world& world, const flecs::entity roomRoot) 
 				}
 				for (auto at = shown.begin(); static_cast<int>(shown.size()) > rules.rackCap && at != shown.end();) {
 					if (at->get<HudCard>().exiting) {
-						at->destruct();
+						world.entity(*at).destruct();
 						at = shown.erase(at);
 					} else {
 						++at;

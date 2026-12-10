@@ -104,7 +104,7 @@ void RegisterChevrons(const flecs::world& world, const flecs::entity roomRoot) {
 						return !w.seen && w.op == chevron.operator_ && w.station == chevron.station;
 					});
 					if (match == wanted.end()) {
-						e.destruct();
+						world.entity(e).destruct(); // `e` belongs to the query's world
 						return;
 					}
 					match->seen = true;

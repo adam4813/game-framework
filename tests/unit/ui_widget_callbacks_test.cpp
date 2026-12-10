@@ -35,9 +35,9 @@ struct WidgetWorld {
 	[[nodiscard]] InputSample& Sample() const { return World().get_mut<InputSample>(); }
 
 	// What each callback does: records its arguments and makes a structural change through the widget's world.
-	void Record(const flecs::entity called, std::string called_value) {
+	void Record(const flecs::entity called, std::string calledValue) {
 		widget = called;
-		value = std::move(called_value);
+		value = std::move(calledValue);
 		++calls;
 		called.world().entity(called).add<Touched>();
 		landedInCallback = called.has<Touched>();
@@ -51,10 +51,10 @@ struct WidgetWorld {
 		game.Step();
 	}
 
-	void ExpectCalledFor(const flecs::entity expected, const std::string& expected_value) const {
+	void ExpectCalledFor(const flecs::entity expected, const std::string& expectedValue) const {
 		EXPECT_EQ(calls, 1);
 		EXPECT_EQ(widget, expected);
-		EXPECT_EQ(value, expected_value);
+		EXPECT_EQ(value, expectedValue);
 		EXPECT_FALSE(landedInCallback) << "the callback's world is the system's stage, so its change waits";
 		EXPECT_TRUE(expected.has<Touched>()) << "the change lands once the frame is over";
 	}
@@ -93,8 +93,8 @@ TEST(UIWidgetCallbacks, ADropdownPassesItselfAndTheChosenIndex) {
 	const auto dropdown = ui::CreateDropdown(w.World(), kWidget, {"a", "b"}, record);
 	ui::CreateDropdown(w.World(), kOther, {"a", "b"}, record);
 	w.Click(110.0F, 110.0F); // open
-	const float second_row = kWidget.y + kWidget.h + dropdown.get<ui::Dropdown>().row_height * 1.5F;
-	w.Click(110.0F, second_row);
+	const float secondRow = kWidget.y + kWidget.h + dropdown.get<ui::Dropdown>().row_height * 1.5F;
+	w.Click(110.0F, secondRow);
 	w.ExpectCalledFor(dropdown, "1");
 }
 
