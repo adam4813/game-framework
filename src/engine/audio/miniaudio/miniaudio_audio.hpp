@@ -6,6 +6,8 @@
 
 #include "engine/audio/audio_backend.hpp"
 
+struct ma_sound; // miniaudio's
+
 namespace engine::audio {
 
 // Audio on miniaudio, for desktop and the web: it decodes WAV and Ogg Vorbis, streams music on a thread of its own
@@ -42,6 +44,10 @@ public:
 
 private:
 	struct Impl;
+	// The loaded sound or track of `handle`; null when there is none, or no device.
+	[[nodiscard]] ma_sound* Sound(int handle) const;
+	[[nodiscard]] ma_sound* Track(int handle) const;
+
 	std::unique_ptr<Impl> impl_; // null when no device opened
 };
 

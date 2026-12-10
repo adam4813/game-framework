@@ -491,12 +491,14 @@ Old: `std::make_unique<audio::RaylibAudio>()`, and an `UpdateMusic` override in 
 New: `std::make_unique<audio::MiniaudioAudio>()`, from `engine/audio/miniaudio/miniaudio_audio.hpp`; delete the override
 Used by: no game. `RunApp` installs the backend.
 
-Sounds keep their levels, pitches and timing. Three things differ:
+Sounds keep their levels, pitches and timing. Four things differ:
 
 - Only WAV and Ogg Vorbis files play. raylib also read MP3, QOA, XM and MOD; convert such a file.
 - A sound file that can't be read has the handle -1, like a track, so `audio::PlaySound` returns false for it.
+- On the web, the synth and sounds pause with the music while the page is hidden.
 - raylib is built without its audio module, so its own calls (`InitAudioDevice`, `::PlaySound`) don't link. A game in
-  its own repository, with its own `vcpkg.json`, adds `miniaudio` to it.
+  its own repository, with its own `vcpkg.json`, adds `miniaudio` to it, takes raylib with `"default-features": false`,
+  and lists the framework's `vcpkg-ports/` under `overlay-ports`, as our `vcpkg.json` does.
 
 ### `Platform`, `HeadlessPlatform`, `PlatformRef`, `EngineContext::GetPlatform` → removed (#229)
 

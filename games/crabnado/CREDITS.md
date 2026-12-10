@@ -13,5 +13,5 @@ Every asset below is free to redistribute.
 
 The title screen's Credits button shows the same attribution in the game (`src/title_scene.cpp`); keep the two in step.
 
-Libraries credited in game: raylib, Flecs, Dear ImGui, nlohmann/json, spdlog, GLM, GLFW, stb, Jolt Physics, AngelScript.
+Libraries credited in game: raylib, miniaudio, Flecs, Dear ImGui, nlohmann/json, spdlog, GLM, GLFW, stb, Jolt Physics, AngelScript.
 The game was made with the help of Claude Opus and Claude Sonnet (Anthropic).

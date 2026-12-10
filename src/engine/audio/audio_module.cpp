@@ -137,11 +137,12 @@ AudioModule::AudioModule(const flecs::world& world) {
 			const int handle = MusicHandleOf(it.entity(i));
 			if (handle < 0) return;
 			auto& backend = *it.world().get<AudioBackendSingleton>().backend;
+			// First, so a track never starts at the level it last had.
+			backend.SetMusicVolume(handle, music.volume * it.world().get<AudioMix>().music_gain);
 			if (!music.playing) {
 				music.playing = true;
 				backend.PlayMusic(handle, music.loop);
 			}
-			backend.SetMusicVolume(handle, music.volume * it.world().get<AudioMix>().music_gain);
 		});
 
 	// === Script global: PlaySoundHandle(int handle) ===

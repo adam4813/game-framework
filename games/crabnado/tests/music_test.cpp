@@ -19,7 +19,7 @@ using engine::audio::MiniaudioAudio;
 
 constexpr std::size_t kRate = 48000;
 
-// Seconds of `track` heard before it goes silent for good, up to `limit`.
+// Seconds of sound heard from `audio` before it falls silent for good, up to `limit`. Silent passages don't count.
 std::size_t SecondsHeard(MiniaudioAudio& audio, const std::size_t limit) {
 	constexpr std::size_t kBlock = 480;
 	std::vector<float> block(kBlock * 2);

@@ -26,12 +26,14 @@ struct Play {
 struct Log {
 	std::vector<std::string> loads;
 	std::vector<Play> plays;
+	float music_volume{1.0F};
+	std::vector<float> music_starts;            // the volume each track started at
 	engine::audio::SynthSource* synth{nullptr}; // the running source
 	bool synth_freed{false};
 	bool synth_freed_while_running{false};
 };
 
-// Loads every sound as kHandle, and records each play at the pitch and volume last set, and the running synth.
+// Loads every sound and track as kHandle, and records each play at the pitch and volume last set, and the running synth.
 class RecordingAudio final : public engine::audio::IAudioBackend {
 public:
 	explicit RecordingAudio(std::shared_ptr<Log> log) : log_(std::move(log)) {}
@@ -45,6 +47,9 @@ public:
 	void PlaySound(const int handle) override {
 		log_->plays.push_back({.handle = handle, .pitch = pitch_, .volume = volume_});
 	}
+	int LoadMusic(std::string_view) override { return kHandle; }
+	void SetMusicVolume(int, const float volume) override { log_->music_volume = volume; }
+	void PlayMusic(int, bool) override { log_->music_starts.push_back(log_->music_volume); }
 	void StartSynth(engine::audio::SynthSource& source) override { log_->synth = &source; }
 	void StopSynth() override { log_->synth = nullptr; }
 
@@ -123,6 +128,19 @@ TEST(AudioBackend, AScriptPlaysASoundAtAPitchAndVolume) {
 	EXPECT_EQ(w.log->plays[0].handle, kHandle);
 	EXPECT_FLOAT_EQ(w.log->plays[0].pitch, 1.5F);
 	EXPECT_FLOAT_EQ(w.log->plays[0].volume, 0.25F);
+}
+
+TEST(AudioBackend, ATrackIsAlreadyAtItsVolumeWhenItStarts) {
+	const AudioWorld w;
+	w.World().set<engine::audio::AudioMix>({.music_gain = 0.0F}); // a player who muted the music hears no blip
+	w.World()
+		.entity()
+		.set<engine::audio::Music>({.volume = 0.5F})
+		.add<engine::audio::UseMusic>(engine::assets::LoadMusic(w.World(), "audio/theme.ogg"));
+
+	engine::fixed_step::RunFrame(w.World(), kDt);
+
+	EXPECT_EQ(w.log->music_starts, std::vector<float>{0.0F});
 }
 
 TEST(AudioBackend, TheSynthStartsAndStopsOnTheBackend) {

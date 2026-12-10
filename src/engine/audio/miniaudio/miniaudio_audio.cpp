@@ -1,5 +1,6 @@
 #include "miniaudio_audio.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <unordered_map>
@@ -84,7 +85,8 @@ void PlayFromStart(ma_engine& engine, ma_sound& sound) {
 	ma_node_detach_output_bus(&sound, 0);
 	ma_sound_stop(&sound);
 	ma_data_source_seek_to_pcm_frame(ma_sound_get_data_source(&sound), 0);
-	sound.processingCacheFramesRemaining = 0; // samples read ahead at the old position; a seek leaves them queued
+	// Samples read ahead at the old position, which a seek leaves queued. miniaudio (0.11.26) has no call to drop them.
+	sound.processingCacheFramesRemaining = 0;
 	ma_sound_start(&sound);
 	ma_node_attach_output_bus(&sound, 0, ma_engine_get_endpoint(&engine), 0);
 }
@@ -200,6 +202,10 @@ MiniaudioAudio::MiniaudioAudio(const Output output) {
 
 MiniaudioAudio::~MiniaudioAudio() = default;
 
+ma_sound* MiniaudioAudio::Sound(const int handle) const { return impl_ ? impl_->sounds.Find(handle) : nullptr; }
+
+ma_sound* MiniaudioAudio::Track(const int handle) const { return impl_ ? impl_->music.Find(handle) : nullptr; }
+
 // ── Sounds ──
 
 int MiniaudioAudio::LoadSound(const std::string_view path) {
@@ -213,19 +219,19 @@ void MiniaudioAudio::UnloadSound(const int handle) {
 }
 
 void MiniaudioAudio::PlaySound(const int handle) {
-	if (ma_sound* sound = impl_ ? impl_->sounds.Find(handle) : nullptr) {
+	if (ma_sound* sound = Sound(handle)) {
 		PlayFromStart(*impl_->engine, *sound);
 	}
 }
 
 void MiniaudioAudio::SetSoundPitch(const int handle, const float pitch) {
-	if (ma_sound* sound = impl_ ? impl_->sounds.Find(handle) : nullptr) {
+	if (ma_sound* sound = Sound(handle)) {
 		ma_sound_set_pitch(sound, pitch);
 	}
 }
 
 void MiniaudioAudio::SetSoundVolume(const int handle, const float volume) {
-	if (ma_sound* sound = impl_ ? impl_->sounds.Find(handle) : nullptr) {
+	if (ma_sound* sound = Sound(handle)) {
 		ma_sound_set_volume(sound, volume);
 	}
 }
@@ -243,20 +249,20 @@ void MiniaudioAudio::UnloadMusic(const int handle) {
 }
 
 void MiniaudioAudio::PlayMusic(const int handle, const bool loop) {
-	if (ma_sound* track = impl_ ? impl_->music.Find(handle) : nullptr) {
+	if (ma_sound* track = Track(handle)) {
 		ma_sound_set_looping(track, loop ? MA_TRUE : MA_FALSE);
 		PlayFromStart(*impl_->engine, *track);
 	}
 }
 
 void MiniaudioAudio::StopMusic(const int handle) {
-	if (ma_sound* track = impl_ ? impl_->music.Find(handle) : nullptr) {
+	if (ma_sound* track = Track(handle)) {
 		ma_sound_stop(track);
 	}
 }
 
 void MiniaudioAudio::SetMusicVolume(const int handle, const float volume) {
-	if (ma_sound* track = impl_ ? impl_->music.Find(handle) : nullptr) {
+	if (ma_sound* track = Track(handle)) {
 		ma_sound_set_volume(track, volume);
 	}
 }
@@ -277,6 +283,10 @@ void MiniaudioAudio::StopSynth() {
 }
 
 void MiniaudioAudio::Read(const std::span<float> frames) {
+	if (!impl_) {
+		std::ranges::fill(frames, 0.0F);
+		return;
+	}
 	ma_engine_read_pcm_frames(impl_->engine.get(), frames.data(), frames.size() / kChannels, nullptr);
 }
 
