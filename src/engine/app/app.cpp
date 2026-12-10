@@ -3,6 +3,7 @@
 #include "engine/core/core.hpp"
 #include "engine/engine_context.hpp"
 #include "engine/fixed_step/fixed_step.hpp"
+#include "engine/input/input.hpp"
 #include "engine/platform/platform.hpp"
 #include "engine/render/render.hpp"
 
@@ -18,8 +19,9 @@ void App::Tick() const {
 
 	const float dt = platform->DeltaTime();
 
-	// The world fills the RenderFrame, the one call to the Renderer draws it onto the Canvas, then the window shows it.
-	platform->BeginFrame();
+	// The window's poll fills the InputSample, the world runs on it and fills the RenderFrame, the one call to the
+	// Renderer draws that onto the Canvas, then the window shows it.
+	world->get_mut<input::InputSample>() = platform->BeginFrame(world->get<input::CursorLock>());
 	fixed_step::RunFrame(*world, dt);
 	if (auto* renderer = context_->GetRenderer()) {
 		renderer->Render(world->get<render::RenderFrame>());

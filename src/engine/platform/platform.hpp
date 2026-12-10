@@ -9,6 +9,7 @@
 #include <glm/glm.hpp>
 
 #include "engine/core/core.hpp"
+#include "engine/input/input.hpp"
 #include "engine/platform/debug_ui.hpp"
 #include "engine/platform/gltf_clips.hpp"
 #include "engine/platform/gltf_geometry.hpp"
@@ -18,7 +19,7 @@ namespace engine::audio {
 class SynthSource;
 } // namespace engine::audio
 
-// Platform abstraction: the window, input, audio, saves and the debug UI's widgets, so game logic stays engine-agnostic.
+// Platform abstraction: the window, audio and the debug UI's widgets, so game logic stays engine-agnostic.
 // Drawing isn't here: the Renderer draws the whole Frame (render/renderer.hpp, ADR 0010). Implementations: RaylibBackend
 // (platform/raylib/) and HeadlessPlatform (platform/headless_platform.hpp, no window: servers, tools, tests); a new pure
 // virtual here must be added to both. The rest leaves for the modules that use it (render phase 1's Platform split).
@@ -47,8 +48,6 @@ struct TextureSampler {
 
 	bool operator==(const TextureSampler&) const = default;
 };
-
-enum class MouseButton { Left = 0, Right = 1 };
 
 // How a windowed Platform paces Frames, set apart from the simulation's Tick rate (fixed_step::FixedStepConfig): the
 // Frame rate is how often the game renders, never how fast it simulates.
@@ -94,35 +93,12 @@ public:
 	virtual void SetFrameRate(const FrameRate& rate) = 0;
 
 	// ── Frame ──
-	// Opens the Frame: reads this Frame's typed characters and opens the debug UI's frame. Called before the world runs.
-	virtual void BeginFrame() = 0;
+	// Opens the Frame, before the world runs: polls the window's events, applies the cursor lock the game asked for,
+	// opens the debug UI's frame, and returns this Frame's input with the lock the window actually holds. App::Tick
+	// stores it as the InputSample singleton. A headless Platform returns an empty sample.
+	[[nodiscard]] virtual input::InputSample BeginFrame(const input::CursorLock& cursor_lock) = 0;
 	// Shows the Frame: presents the Canvas the Renderer drew, scaled to the window. Called after Renderer::Render.
 	virtual void EndFrame() = 0;
-
-	// ── Input ──
-	[[nodiscard]] virtual glm::vec2 MousePosition() const = 0;
-	[[nodiscard]] virtual glm::vec2 MouseDelta() const = 0;
-	// The same motion before canvas scaling: window pixels, so it is the same for a given hand movement at any window
-	// size. Use it for look input. 0 where there is no pointer (headless).
-	[[nodiscard]] virtual glm::vec2 MouseDeltaRaw() const = 0;
-	[[nodiscard]] virtual glm::vec2 MouseWheel() const = 0;
-	// Captures the cursor for mouselook: hidden, with unbounded relative motion in MouseDelta(). Opt-in:
-	// nothing locks it by default. On the web the browser can drop the lock itself (Esc), so ask
-	// IsCursorLocked() rather than assuming the last request held.
-	virtual void SetCursorLocked(bool locked) = 0;
-	[[nodiscard]] virtual bool IsCursorLocked() const = 0;
-	[[nodiscard]] virtual bool MousePressed(MouseButton button) const = 0;
-	[[nodiscard]] virtual bool MouseReleased(MouseButton button) const = 0;
-	[[nodiscard]] virtual bool MouseDown(MouseButton button) const = 0;
-	[[nodiscard]] virtual bool IsKeyDown(int key_code) const = 0;
-	[[nodiscard]] virtual bool IsKeyPressedRepeat(int key_code) const = 0;
-	[[nodiscard]] virtual bool IsMouseButtonDown(int button) const = 0;
-	// Returns the next character typed this frame (Unicode codepoint), or 0 if none.
-	// Useful for text input boxes. Returns one character per frame even if user holds a key.
-	[[nodiscard]] virtual int CharInput() const = 0;
-	// Returns text typed this frame (may contain multiple characters from repeat/IME).
-	// Clears after the frame is read. Used by UI text input fields.
-	[[nodiscard]] virtual std::string TextInput() const = 0;
 
 	// ── Debug UI ──
 	// The immediate-mode debug overlay. Always valid: a no-op DebugUi when compiled out.

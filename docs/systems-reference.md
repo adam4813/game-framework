@@ -19,6 +19,7 @@ every Frame, before the Ticks, paused or not.
 | `InputPoll`            | system `.run()` | `OnLoad`     | all   | Sample   |
 | `InputResetFrameState` | system `.run()` | `PostUpdate` | all   | ✘       |
 
+`InputPoll` copies the `InputSample`, which the window's poll (`Platform::BeginFrame`) filled before the Frame's systems.
 Input polls before everything, the Frame's Ticks included (so systems see fresh state), and clears per-frame flags
 after everything (so a key "pressed" edge survives exactly one Frame, and every Tick in it).
 

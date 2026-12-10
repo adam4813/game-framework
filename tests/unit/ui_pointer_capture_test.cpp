@@ -4,40 +4,27 @@
 
 #include "engine/engine.hpp"
 
+using engine::input::InputSample;
 using engine::input::InputState;
 using engine::input::UICapture;
 
 namespace {
 
-// A headless platform whose mouse the test drives.
-class MousePlatform : public engine::platform::HeadlessPlatform {
-public:
-	glm::vec2 position{};
-	glm::vec2 wheel{};
-	bool left_down{false};
-	bool d_down{false};
-
-	[[nodiscard]] glm::vec2 MousePosition() const override { return position; }
-	[[nodiscard]] glm::vec2 MouseWheel() const override { return wheel; }
-	[[nodiscard]] bool IsKeyDown(const int key) const override { return key == engine::input::KeyCode::D && d_down; }
-	[[nodiscard]] bool IsMouseButtonDown(const int button) const override { return button == 0 && left_down; }
-};
-
+// A headless world whose mouse and keys the test drives, by writing the InputSample the window's poll would fill.
 struct CaptureWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
-	MousePlatform* platform;
 	flecs::world& world;
 	flecs::entity button;
 	int clicks{0};
 
-	CaptureWorld() :
-			ctx(std::make_unique<engine::EngineContext>(std::make_unique<MousePlatform>())),
-			platform(static_cast<MousePlatform*>(ctx->GetPlatform())), world(*ctx->GetWorld()) {
+	CaptureWorld() : ctx(std::make_unique<engine::EngineContext>()), world(*ctx->GetWorld()) {
 		button =
 			engine::ui::CreateButton(world, {.x = 100.0F, .y = 100.0F, .w = 80.0F, .h = 30.0F}, "Go", [this](auto) {
 				++clicks;
 			});
 	}
+
+	InputSample& Sample() const { return world.get_mut<InputSample>(); }
 
 	// What gameplay (an OnUpdate system after the UI) sees this Frame.
 	InputState Frame() {
@@ -50,8 +37,8 @@ struct CaptureWorld {
 		return seen;
 	}
 
-	void OverButton() { platform->position = {120.0F, 110.0F}; }
-	void Away() { platform->position = {500.0F, 400.0F}; }
+	void OverButton() { Sample().position = {120.0F, 110.0F}; }
+	void Away() { Sample().position = {500.0F, 400.0F}; }
 };
 
 TEST(UIPointerCapture, HoveringAButtonSetsPointerCapture) {
@@ -70,13 +57,13 @@ TEST(UIPointerCapture, ClickingAButtonClicksItWithoutGameplaySeeingThePress) {
 	w.OverButton();
 	w.Frame(); // the hover registers; capture takes effect next Frame
 
-	w.platform->left_down = true;
+	w.Sample().left_down = true;
 	const auto press = w.Frame();
 	EXPECT_FALSE(press.mouse.left.pressed);
 	EXPECT_FALSE(press.mouse.left.state);
 	EXPECT_EQ(press.mouse.window_position.x, 120.0F) << "position still flows";
 
-	w.platform->left_down = false;
+	w.Sample().left_down = false;
 	w.Frame();
 	EXPECT_EQ(w.clicks, 1);
 }
@@ -86,7 +73,7 @@ TEST(UIPointerCapture, HoverZeroesScrollForGameplay) {
 	w.OverButton();
 	w.Frame();
 
-	w.platform->wheel = {0.0F, 3.0F};
+	w.Sample().wheel = {0.0F, 3.0F};
 	EXPECT_EQ(w.Frame().mouse.scroll.y, 0.0F);
 }
 
@@ -95,7 +82,7 @@ TEST(UIPointerCapture, ClickAwayFromUiReachesGameplay) {
 	w.Away();
 	w.Frame();
 
-	w.platform->left_down = true;
+	w.Sample().left_down = true;
 	const auto press = w.Frame();
 	EXPECT_TRUE(press.mouse.left.pressed);
 	EXPECT_EQ(w.clicks, 0);
@@ -105,16 +92,16 @@ TEST(UIPointerCapture, DragStartedOnUiStaysCapturedUntilRelease) {
 	CaptureWorld w;
 	w.OverButton();
 	w.Frame();
-	w.platform->left_down = true;
+	w.Sample().left_down = true;
 	w.Frame();
 
 	w.Away(); // dragged off the button, still held
 	const auto drag = w.Frame();
 	EXPECT_FALSE(drag.mouse.left.state);
 
-	w.platform->left_down = false;
+	w.Sample().left_down = false;
 	w.Frame();
-	w.platform->left_down = true;
+	w.Sample().left_down = true;
 	const auto next_press = w.Frame();
 	EXPECT_TRUE(next_press.mouse.left.pressed) << "a fresh press off the UI is gameplay's";
 }
@@ -123,7 +110,7 @@ TEST(UIPointerCapture, GameDragOntoAButtonIsNotStolen) {
 	CaptureWorld w;
 	w.Away();
 	w.Frame();
-	w.platform->left_down = true;
+	w.Sample().left_down = true;
 	w.Frame();
 
 	w.OverButton();
@@ -149,15 +136,15 @@ TEST(UIPointerCapture, LockedCursorSkipsTheGate) {
 	CaptureWorld w;
 	w.OverButton();
 	w.Frame();
-	w.platform->SetCursorLocked(true);
-	w.platform->left_down = true;
+	w.Sample().cursor_locked = true;
+	w.Sample().left_down = true;
 
 	EXPECT_TRUE(w.Frame().mouse.left.pressed);
 }
 
 TEST(UIPointerCapture, KeyboardCaptureWithholdsKeysFromGameplay) {
 	CaptureWorld w;
-	w.platform->d_down = true;
+	w.Sample().keys_down.set(engine::input::KeyCode::D);
 	w.world.set<UICapture>({.pointer = false, .keyboard = true});
 
 	EXPECT_FALSE(w.Frame().IsKeyDown(engine::input::KeyCode::D));

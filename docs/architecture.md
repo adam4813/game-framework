@@ -41,8 +41,9 @@ bracketed by the platform's frame begin/end:
 ```cpp
 void App::Tick() const {
     const float dt = platform->DeltaTime();
-    platform->BeginFrame(platform::colors::Background);
+    world->get_mut<input::InputSample>() = platform->BeginFrame(world->get<input::CursorLock>()); // poll the window
     fixed_step::RunFrame(*world, dt); // sample input, run 0..N Ticks, then the Frame pipeline
+    renderer->Render(world->get<render::RenderFrame>());
     platform->EndFrame();
 }
 void App::PostTick() const { context_->GetDeferredTaskQueue().ProcessTasks(); }
@@ -92,7 +93,7 @@ commands at a layer, and `UIExtractDrawList` hands them to the frame in `(layer,
 [`src/engine/ui/README.md`](../src/engine/ui/README.md#the-2d-list).
 
 The deliberate split of UI across phases — **layout** in `PreUpdate`, **interaction** in `OnUpdate`
-(reading input sampled in `PreUpdate`, before `PostUpdate` clears it), **render** in `OnUIFlush` — means UI behaves like
+(reading input sampled in `OnLoad`, before `PostUpdate` clears it), **render** in `OnUIFlush` — means UI behaves like
 ordinary simulation with no one-frame input lag.
 
 `ecs::OnDebugUI` (registered by `debug::DebugUiModule`) depends on `ecs::OnUIFlush`. The ImGui frame opens in

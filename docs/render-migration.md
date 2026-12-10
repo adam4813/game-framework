@@ -266,10 +266,10 @@ New: nothing to call. Make the entity drawable (shape or `UseMesh`, `Material`, 
 Used by: no game in the build. A test that faked these calls asserts on `RenderFrame` instead, or hands it to a
 recording Renderer (`tests/support/recording_renderer.hpp`).
 
-### `Platform::BeginFrame(clear_color)` → `BeginFrame()` (#222)
+### `Platform::BeginFrame(clear_color)` → no clear color (#222)
 
 Old: `platform->BeginFrame(world.get<render::RenderFrame>().settings.clear_color)`
-New: `platform->BeginFrame()`; the Renderer clears the Canvas to `RenderFrame::settings.clear_color`.
+New: no color argument (the signature changed again in #225, below); the Renderer clears the Canvas to `RenderFrame::settings.clear_color`.
 Used by: App only.
 
 ### `Platform::DrawDebugUi` → `DebugUi::FinishFrame` and `RenderFrame::debug_ui` (#222)
@@ -329,6 +329,44 @@ New: `engine/save/file/file_save_store.hpp` (`FileSaveStore`, `DefaultSaveDirect
 (`IsValidSaveName`), namespace `engine::save`. `FileSaveStore` is an `ISaveBackend`; it no longer checks slot names,
 which the `save::` functions do.
 Used by: no game in the build.
+
+### `Platform` input queries → `InputState`, or `InputSample` for the ungated values (#225)
+
+Old: `platform->MousePosition()`, `MouseDelta()`, `MouseDeltaRaw()`, `MouseWheel()`, `IsMouseButtonDown(button)`,
+`MouseDown(MouseButton)`, `MousePressed(MouseButton)`, `MouseReleased(MouseButton)`, `IsKeyDown(key)`,
+`IsKeyPressedRepeat(key)`, `CharInput()`, `TextInput()`, and the `platform::MouseButton` enum
+New: `world.get<input::InputState>()`: `mouse.window_position`, `mouse.relative`, `mouse.raw_relative`, `mouse.scroll`,
+`mouse.left` / `right` / `middle` (`.state`, `.pressed`), `IsKeyDown(key)`, `WasKeyPressedOrRepeated(key)`; and
+`world.get<input::TypedText>().text`
+Used by: no game.
+
+`InputState` withholds input the UI or the debug UI captured, which the `Platform` calls did not. The values as the
+window read them are in `world.get<input::InputSample>()`. There is no released flag: compare `.state` with the last
+Frame's.
+
+### `Platform::SetCursorLocked` / `IsCursorLocked` → `input::CursorLock` and `InputSample::cursor_locked` (#225)
+
+Old: `platform->SetCursorLocked(true)`, `platform->IsCursorLocked()`
+New: `world.set<input::CursorLock>({.wanted = true})`, `world.get<input::InputSample>().cursor_locked`; in a script
+`SetCursorLock(true)`, `IsCursorLocked()`
+Used by: no game.
+
+The window applies the request at its next poll, so the sample reports the lock a Frame later. While `wanted` stays true,
+a lock the browser dropped (Esc) is asked for again on the next mouse press, so a game that opens a menu when the lock
+goes sets `wanted` to false. A headless world never reports a lock; it used to echo the request.
+
+### A test `HeadlessPlatform` that overrides input calls → write the `InputSample` (#225)
+
+Old: a `HeadlessPlatform` subclass overriding `MousePosition()`, `IsKeyDown(key)`, ...
+New: `world.get_mut<input::InputSample>()` before each `fixed_step::RunFrame`: `.position`, `.left_down`,
+`.keys_down.set(KeyCode::W)`, `.key_presses`, `.text`, `.cursor_locked`
+Used by: no game. `KeyOverride` (and `test_support::EngineWorld::Hold` / `Tap`) still hold keys by name.
+
+### `Platform::BeginFrame()` → returns the `InputSample` (#225)
+
+Old: `void BeginFrame()`
+New: `input::InputSample BeginFrame(const input::CursorLock&)`; App stores the result as the `InputSample` singleton.
+Used by: App only. A `Platform` subclass that overrides `BeginFrame` returns `{}` for no input.
 
 ## Components
 

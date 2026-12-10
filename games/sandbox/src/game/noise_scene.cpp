@@ -260,8 +260,7 @@ void NoiseScene::BuildUI(const flecs::world& world) {
 
 	// Seed — integer slider (0–9999). Stored as a member so Tick can update it when scripts
 	// change the seed via Noise_SetSeed. Also writes NoiseConfig.seed for script sync.
-	// TODO: add a UITextInput component for direct seed entry (platform TextInput() is available
-	// but no text-input widget exists yet).
+	// TODO: take the seed from a text field too (ui::CreateTextInput).
 	{
 		const auto seed_float = static_cast<float>(seed_);
 		const std::string init_text = std::vformat("{:.0f}", std::make_format_args(seed_float));

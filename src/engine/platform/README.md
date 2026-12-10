@@ -1,6 +1,7 @@
 # Platform
 
-The one seam between the engine and the outside world: window, input and audio. Drawing is the Renderer's
+The one seam between the engine and the outside world: window and audio. Input is data: the window's poll fills the
+input module's `InputSample` (`engine/input/README.md`). Drawing is the Renderer's
 (`engine/render/README.md`, "The Renderer"), and saves are the save module's (`engine/save/README.md`, "Save
 slots"); the Platform presents the Canvas the Renderer draws into. Every
 Raylib (and ImGui) call lives behind `platform::Platform` (ADR 0001), so game and engine logic use only its interface
@@ -13,7 +14,7 @@ reaches it with `world.get<platform::PlatformRef>().ptr`.
 
 | File | Purpose |
 |---|---|
-| `platform.hpp` | The `Platform` interface, `PlatformRef`, and the POD types its calls take (texture samplers, mouse buttons, frame rate). |
+| `platform.hpp` | The `Platform` interface, `PlatformRef`, and the POD types its calls take (texture samplers, frame rate). |
 | `raylib/raylib_backend.hpp/.cpp` | `RaylibBackend`, the windowed Platform for desktop and the web. It owns the Canvas (`raylib_canvas.hpp`), which the RaylibRenderer draws into. |
 | `headless_platform.hpp` | `HeadlessPlatform`, the Platform with no window. |
 | `debug_ui.hpp`, `imgui/` | The debug UI interface and its ImGui implementation (see `engine/debug/README.md`). |
@@ -26,7 +27,8 @@ A new pure virtual on `Platform` must be implemented by both `RaylibBackend` and
 
 ## Frame
 
-`App::Tick` brackets each Frame: `BeginFrame()` (typed characters, the debug UI's frame), the world's `RunFrame`, the
+`App::Tick` brackets each Frame: `BeginFrame()` (polls the window, applies the `CursorLock` request, opens the debug
+UI's frame and returns the `InputSample`), the world's `RunFrame`, the
 Renderer's one `Render` into the Canvas, then `EndFrame()`, which scales the Canvas to the window and presents it.
 
 ## Two Platforms
@@ -37,7 +39,7 @@ Renderer's one `Render` into the Canvas, then `EndFrame()`, which scales the Can
 | `HasWindow()` | `true` | `false` |
 | `AssetDirectory()` | `<exe dir>/assets` (desktop), `/assets` (web) | the directory given at construction (default `.`) |
 | Audio and window calls | real | no-ops |
-| Input | the keyboard and mouse | nothing pressed, mouse at the origin |
+| The `InputSample` | the keyboard, mouse, typed text and cursor lock | empty: nothing pressed, mouse at the origin, no lock |
 | Loads (`LoadSound`, `LoadMusic`) | handles | `-1` |
 | `DeltaTime()` | the measured frame time | a fixed 1/60 s |
 

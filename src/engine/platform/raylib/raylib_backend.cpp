@@ -61,10 +61,8 @@ void SynthTrampoline(void* buffer, const unsigned int frames) {
 	source->Render(out);
 }
 
-// Characters typed this frame, drained from raylib's queue once in BeginFrame so the debug UI and
-// the game (CharInput/TextInput) both see them. g_frame_char_next is the CharInput read cursor.
-std::vector<int> g_frame_chars;
-size_t g_frame_char_next = 0;
+// The last CursorLock request passed on to raylib.
+bool g_cursor_lock_asked = false;
 
 // The logical canvas everything is drawn into, sized at Init. The RaylibRenderer draws into it (RaylibCanvas) and
 // EndFrame scales it to fit the window, so the game keeps its fixed-pixel layout at any window size.
@@ -118,8 +116,6 @@ bool IsReservedKey([[maybe_unused]] const int key_code) {
 	return false;
 #endif
 }
-
-int MouseToRay(const MouseButton b) { return b == MouseButton::Right ? MOUSE_BUTTON_RIGHT : MOUSE_BUTTON_LEFT; }
 
 int KeyCodeToRay(const int key_code) {
 	switch (key_code) {
@@ -251,6 +247,79 @@ int KeyCodeToRay(const int key_code) {
 	default: return 0;
 	}
 }
+
+// Passes the game's lock request on to raylib when it changes. A browser can refuse the lock or drop it later (Esc), so
+// a lock that is wanted but not held is asked for again on a mouse press, the gesture the browser needs, unless the
+// press is on a debug panel. On desktop the lock holds once asked for. Leaves raylib's mouse offset and scale at none.
+void ApplyCursorLock(const bool wanted, const bool press_on_debug_ui) {
+	const bool held = IsCursorHidden();
+	const bool pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT);
+	const bool ask_again = wanted && !held && pressed && !press_on_debug_ui;
+	if (wanted == g_cursor_lock_asked && !ask_again) {
+		return;
+	}
+	g_cursor_lock_asked = wanted;
+
+	// With no offset or scale, raylib reports the position in the units SetMousePosition takes.
+	SetMouseOffset(0, 0);
+	SetMouseScale(1.0F, 1.0F);
+	const Vector2 position = GetMousePosition();
+	if (wanted) {
+		DisableCursor();
+	}
+	else {
+		EnableCursor();
+	}
+	// raylib moved the mouse to the window's center. Put it back when the lock wasn't held, or this press and every one
+	// until the mouse next moves would land there, whether or not the browser grants the lock.
+	if (!held) {
+		SetMousePosition(static_cast<int>(position.x), static_cast<int>(position.y));
+	}
+}
+
+// The printable characters of `chars`, plus newline and tab.
+std::string PrintableText(const std::vector<int>& chars) {
+	std::string text;
+	for (const int ch : chars) {
+		if ((ch >= 32 && ch <= 126) || ch == '\n' || ch == '\t') {
+			text += static_cast<char>(ch);
+		}
+	}
+	return text;
+}
+
+// This Frame's input as raylib reports it. `chars` is the typed characters, already drained from raylib's queue.
+input::InputSample SampleInput(const std::vector<int>& chars) {
+	input::InputSample sample;
+	for (const auto& [name, code] : input::KeyNames()) {
+		if (IsReservedKey(code)) {
+			continue;
+		}
+		const int key = KeyCodeToRay(code);
+		const auto index = static_cast<std::size_t>(code);
+		sample.keys_down[index] = IsKeyDown(key);
+		sample.key_presses[index] = IsKeyPressed(key) || IsKeyPressedRepeat(key);
+	}
+	sample.left_down = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+	sample.right_down = IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
+	sample.middle_down = IsMouseButtonDown(MOUSE_BUTTON_MIDDLE);
+
+	const Vector2 position = GetMousePosition();
+	sample.position = {.x = position.x, .y = position.y};
+	// raylib's mouse scale doesn't reach the delta. Undoing the web's GLFW mouse scaling gives window pixels, the same
+	// at any window size; the Canvas scale on top of that gives Canvas pixels.
+	const Vector2 delta = GetMouseDelta();
+	const Vector2 raw = RawMousePerWindowPixel();
+	const float to_canvas = CanvasPerWindowPixel();
+	sample.raw_delta = {.x = delta.x * raw.x, .y = delta.y * raw.y};
+	sample.delta = {.x = sample.raw_delta.x * to_canvas, .y = sample.raw_delta.y * to_canvas};
+	const Vector2 wheel = GetMouseWheelMoveV();
+	sample.wheel = {.x = wheel.x, .y = wheel.y};
+
+	sample.text = PrintableText(chars);
+	sample.cursor_locked = IsCursorHidden(); // asks raylib: the browser drops the pointer lock on Esc
+	return sample;
+}
 } // namespace
 
 const RenderTexture2D& RaylibCanvas() { return g_canvas; }
@@ -347,8 +416,10 @@ std::string RaylibBackend::AssetDirectory() const {
 #endif
 }
 
-void RaylibBackend::BeginFrame() {
+input::InputSample RaylibBackend::BeginFrame(const input::CursorLock& cursor_lock) {
 	profiling::Zone _zone{"Platform::BeginFrame"};
+	ApplyCursorLock(cursor_lock.wanted, GetDebugUi().CapturesMouse());
+
 	// Map the mouse from window pixels to canvas pixels, for the game and the debug UI alike. raylib computes
 	// (raw + offset) * scale, so the web correction folds into both terms.
 	const Rectangle dest = CanvasDest();
@@ -359,29 +430,30 @@ void RaylibBackend::BeginFrame() {
 
 	BeginDrawing(); // starts raylib's frame timing; the Renderer draws into the Canvas before EndFrame
 
-	g_frame_chars.clear();
-	g_frame_char_next = 0;
+	// Drained once, so the debug UI and the game both see them.
+	std::vector<int> chars;
 	for (int ch = GetCharPressed(); ch != 0; ch = GetCharPressed()) {
-		g_frame_chars.push_back(ch);
+		chars.push_back(ch);
 	}
 
 #ifdef ENGINE_DEBUG_UI
 	// Open the debug UI frame before the world progresses, so panel systems can run in any phase
-	// and InputModule can withhold captured input. The toggle key is reserved (see IsKeyDown); it is
+	// and InputModule can withhold captured input. The toggle key is reserved (see SampleInput); it is
 	// ignored while typing into an ImGui field, and the toggle frame's typed characters are dropped
 	// so it never lands in a text field.
 	if (!g_debug_ui->CapturesKeyboard() && ::IsKeyPressed(KeyCodeToRay(input::kDebugUiToggleKey))) {
 		g_debug_ui->SetVisible(!g_debug_ui->IsVisible());
-		g_frame_chars.clear();
+		chars.clear();
 	}
 	if (g_debug_ui->IsVisible()) {
-		rlimgui::QueueInput(g_frame_chars);
+		rlimgui::QueueInput(chars);
 	}
 	g_debug_ui->BeginFrame(
 		{static_cast<float>(g_canvas.texture.width), static_cast<float>(g_canvas.texture.height)},
 		GetFrameTime()
 	);
 #endif
+	return SampleInput(chars);
 }
 
 void RaylibBackend::EndFrame() {
@@ -418,88 +490,6 @@ DebugUi& RaylibBackend::GetDebugUi() {
 	}
 #endif
 	return g_null_debug_ui;
-}
-
-glm::vec2 RaylibBackend::MousePosition() const {
-	const auto [x, y] = GetMousePosition();
-	return glm::vec2{x, y};
-}
-
-glm::vec2 RaylibBackend::MouseDelta() const {
-	// raylib's mouse scale doesn't reach the delta, so convert it to canvas pixels here.
-	const auto [x, y] = GetMouseDelta();
-	const Vector2 raw = RawMousePerWindowPixel();
-	return glm::vec2{x * raw.x, y * raw.y} * CanvasPerWindowPixel();
-}
-
-glm::vec2 RaylibBackend::MouseDeltaRaw() const {
-	// Window pixels: undo the web's GLFW mouse scaling but skip the canvas scaling, so the value doesn't depend on
-	// the window or canvas size.
-	const auto [x, y] = GetMouseDelta();
-	const Vector2 raw = RawMousePerWindowPixel();
-	return glm::vec2{x * raw.x, y * raw.y};
-}
-
-void RaylibBackend::SetCursorLocked(const bool locked) {
-	if (locked) {
-		DisableCursor();
-	}
-	else {
-		EnableCursor();
-	}
-}
-
-// Asks raylib rather than caching the request: the browser drops the pointer lock on Esc.
-bool RaylibBackend::IsCursorLocked() const { return IsCursorHidden(); }
-
-glm::vec2 RaylibBackend::MouseWheel() const {
-	const auto [x, y] = GetMouseWheelMoveV();
-	return glm::vec2{x, y};
-}
-
-bool RaylibBackend::MousePressed(const MouseButton button) const { return IsMouseButtonPressed(MouseToRay(button)); }
-
-bool RaylibBackend::MouseReleased(const MouseButton button) const { return IsMouseButtonReleased(MouseToRay(button)); }
-
-bool RaylibBackend::MouseDown(const MouseButton button) const { return IsMouseButtonDown(MouseToRay(button)); }
-
-bool RaylibBackend::IsKeyDown(const int key_code) const {
-	// Map our platform-agnostic key codes to Raylib key codes
-	// For now, support ASCII keys and special keys from Raylib
-	return !IsReservedKey(key_code) && ::IsKeyDown(KeyCodeToRay(key_code));
-}
-
-bool RaylibBackend::IsKeyPressedRepeat(const int key_code) const {
-	return !IsReservedKey(key_code)
-		   && (::IsKeyPressed(KeyCodeToRay(key_code)) || ::IsKeyPressedRepeat(KeyCodeToRay(key_code)));
-}
-
-bool RaylibBackend::IsMouseButtonDown(const int button) const {
-	// 0 = left, 1 = right, 2 = middle
-	switch (button) {
-	case 0: return ::IsMouseButtonDown(MOUSE_BUTTON_LEFT);
-	case 1: return ::IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
-	case 2: return ::IsMouseButtonDown(MOUSE_BUTTON_MIDDLE);
-	default: return false;
-	}
-}
-
-int RaylibBackend::CharInput() const {
-	// Returns the next codepoint typed this frame, or 0 once the frame's characters are used up.
-	return g_frame_char_next < g_frame_chars.size() ? g_frame_chars[g_frame_char_next++] : 0;
-}
-
-std::string RaylibBackend::TextInput() const {
-	// Returns the remaining printable characters typed this frame (shares the CharInput cursor).
-	std::string result;
-	int ch;
-	while ((ch = CharInput()) != 0) {
-		// Include all printable characters and common control chars (newline, tab)
-		if ((ch >= 32 && ch <= 126) || ch == '\n' || ch == '\t') {
-			result += static_cast<char>(ch);
-		}
-	}
-	return result;
 }
 
 int RaylibBackend::LoadSound(const std::string_view path) {

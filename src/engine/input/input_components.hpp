@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <bitset>
 #include <string>
 
 namespace engine::input {
@@ -24,14 +25,14 @@ struct MouseState {
 	KeyState left;              // Left button state
 	KeyState right;             // Right button state
 	KeyState middle;            // Middle button state
-	MouseCoord window_position; // Window-space coordinates
+	MouseCoord window_position; // Canvas pixels
 	MouseCoord relative;        // Canvas-pixel movement this frame
 	MouseCoord raw_relative;    // Window-pixel movement, no canvas scale (look)
 	MouseCoord view;            // View-space coordinates
 	MouseCoord scroll;          // Scroll wheel delta
 };
 
-// Main input singleton - populated by platform layer
+// Main input singleton - filled by InputPoll from the InputSample
 // Represents the complete input state for the current frame
 struct InputState {
 	static constexpr size_t MaxKeys = 1600;
@@ -60,11 +61,38 @@ struct InputState {
 	[[nodiscard]] bool IsKeyUp(const int key) const { return !IsKeyDown(key); }
 };
 
-// Printable text typed this frame (UTF-8, in order), drained from the platform character queue by
-// InputPoll and cleared each frame by InputResetFrameState. Kept in its own singleton — not as an
-// InputState member — because InputState is exposed to scripts as a by-value POD type (scripts do
-// `InputState input = GetInputState();`), which requires it to stay trivially copyable; a std::string
-// member would break that. Focused text-input UI reads this singleton via its `text`.
+// Singleton: this Frame's input as the window read it, before any gate or edge detection. The window's poll
+// (Platform::BeginFrame) fills it at the start of each Frame, and InputPoll copies it into InputState and RawInput. The
+// UI and gameplay read keys and the mouse from those, and only `cursor_locked` from here. A headless world has no
+// window, so its sample stays empty unless a test or tool writes one.
+struct InputSample {
+	std::bitset<InputState::MaxKeys> keys_down;   // by KeyCode
+	std::bitset<InputState::MaxKeys> key_presses; // went down this Frame, or an OS auto-repeat fired while held
+	bool left_down{false};
+	bool right_down{false};
+	bool middle_down{false};
+	MouseCoord position;  // Canvas pixels
+	MouseCoord delta;     // movement this Frame, in Canvas pixels
+	MouseCoord raw_delta; // the same movement in window pixels, so it doesn't depend on the Canvas scale
+	MouseCoord wheel;
+	std::string text; // printable text typed this Frame
+	// Whether the window holds the cursor lock now. It can differ from CursorLock::wanted: a browser grants the lock
+	// only on a user gesture, and drops it on Esc.
+	bool cursor_locked{false};
+};
+
+// Singleton: the game's request for the cursor lock (mouselook): the cursor hidden, with unbounded relative motion.
+// The window applies it at its next poll and reports the result in InputSample::cursor_locked. While `wanted` stays
+// true, a lock the browser dropped or refused is asked for again on the next mouse press off the debug UI; a game that
+// opens a menu when the lock goes sets it to false.
+struct CursorLock {
+	bool wanted{false};
+};
+
+// Printable text typed this frame (UTF-8, in order), copied from the InputSample by InputPoll and cleared each frame by
+// InputResetFrameState. Kept in its own singleton — not as an InputState member — because InputState is exposed to
+// scripts as a by-value POD type (scripts do `InputState input = GetInputState();`), which requires it to stay trivially
+// copyable; a std::string member would break that. The UI's text fields read RawInput::text instead.
 struct TypedText {
 	std::string text;
 };
@@ -85,7 +113,7 @@ struct UICapture {
 	bool pointer_latched{false};
 };
 
-// Singleton: the mouse, keys and typed text as the platform reported them, before UICapture gates them (the debug
+// Singleton: the mouse, keys and typed text as the InputSample reported them, before UICapture gates them (the debug
 // UI's gate still applies). InputPoll writes it every Frame beside InputState. The UI reads its clicks, drags, wheel,
 // editing keys and typed text from here, since captured input is hidden from InputState (and the UI is what captured
 // it). Gameplay reads InputState. A std::string member is fine: unlike InputState this isn't exposed to scripts.
@@ -103,7 +131,7 @@ struct RawInput {
 	}
 };
 
-// Keys held down from outside the platform: `held` is a space-separated list of KeyCode constant names
+// Keys held down from outside the window: `held` is a space-separated list of KeyCode constant names
 // (see key_names.hpp), e.g. "D LeftShift". InputPoll treats each as physically held, with the usual
 // rising-edge `pressed` on the first frame. Reflected so the Remote API can press keys
 // (`flecs-api.js press-keys`); an unknown name is logged and ignored. Empty means no override.
