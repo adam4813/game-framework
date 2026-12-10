@@ -151,6 +151,8 @@ void FarmWorldScene::Load(flecs::world& world) {
 	// Serialized generation log (ticket 11): emitted here at the scene boundary — beside the other
 	// per-run exports — so WorldGen::Generate stays a pure value→value function. Keyed by seed and
 	// overwritten on each regeneration with that seed; distinct from the shareable map export.
+	// Skipped on the web: nobody can open the page's in-memory file, and building it runs past the 128 MB memory cap.
+#ifndef __EMSCRIPTEN__
 	{
 		const std::string logPath = "generation_log_seed" + std::to_string(seed_) + ".json";
 		if (WriteGenerationLog(worldData_, logPath)) {
@@ -160,6 +162,7 @@ void FarmWorldScene::Load(flecs::world& world) {
 			engine::ecs::Log(world).warn("[FarmWorldScene] Failed to write generation log to {}", logPath);
 		}
 	}
+#endif
 
 	// Synchronous load: level loads + tilemap generation + player placement must all complete
 	// before RegisterGridMovementSystems can find the tilemap and player entities.
