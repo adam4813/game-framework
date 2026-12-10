@@ -110,9 +110,9 @@ void CubeScene::TickRuntimeAlbedo(const float deltaTime) {
 }
 
 void CubeScene::BuildUI(const flecs::world& world) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
-	const auto h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
+	const auto h = static_cast<float>(canvas.height);
 
 	uiRoot_ = world.entity("GameUI");
 	uiRoot_.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = w, .h = h}});

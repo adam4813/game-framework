@@ -6,8 +6,8 @@
 
 #include "engine/assets/assets.hpp"
 #include "engine/graph/graph.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/ui/ui.hpp"
+#include "engine/window/window.hpp"
 
 #include "dialog_components.hpp"
 #include "dialog_runtime.hpp"
@@ -39,14 +39,12 @@ constexpr float kPortraitSize = 96.0F;
 flecs::entity EnsureRoot(const flecs::world& world) {
 	auto& ui = world.get_mut<DialogUI>();
 	if (ui.root.is_valid()) return ui.root;
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	ui.root = world.entity("DialogUIRoot")
-				  .set<ui::UIRect>(
-					  {{.x = 0.0F,
-						.y = 0.0F,
-						.w = static_cast<float>(platform->Width()),
-						.h = static_cast<float>(platform->Height())}}
-				  );
+	const auto& canvas = world.get<window::Canvas>();
+	ui.root =
+		world.entity("DialogUIRoot")
+			.set<ui::UIRect>(
+				{{.x = 0.0F, .y = 0.0F, .w = static_cast<float>(canvas.width), .h = static_cast<float>(canvas.height)}}
+			);
 	return ui.root;
 }
 
@@ -93,9 +91,9 @@ void BuildDialogBox(const flecs::world& world) {
 						   }});
 	}
 
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const float x = (static_cast<float>(platform->Width()) - kBoxWidth) * 0.5F;
-	const float y = static_cast<float>(platform->Height()) - kBoxHeight - kBoxBottomMargin;
+	const auto& canvas = world.get<window::Canvas>();
+	const float x = (static_cast<float>(canvas.width) - kBoxWidth) * 0.5F;
+	const float y = static_cast<float>(canvas.height) - kBoxHeight - kBoxBottomMargin;
 	const std::string title = line.speaker.empty() ? "Dialog" : line.speaker;
 
 	const flecs::entity root = EnsureRoot(world);

@@ -19,7 +19,7 @@ every Frame, before the Ticks, paused or not.
 | `InputPoll`            | system `.run()` | `OnLoad`     | all   | Sample   |
 | `InputResetFrameState` | system `.run()` | `PostUpdate` | all   | ✘       |
 
-`InputPoll` copies the `InputSample`, which the window's poll (`Platform::BeginFrame`) filled before the Frame's systems.
+`InputPoll` copies the `InputSample`, which the window's poll (`window::PollWindow`) filled before the Frame's systems.
 Input polls before everything, the Frame's Ticks included (so systems see fresh state), and clears per-frame flags
 after everything (so a key "pressed" edge survives exactly one Frame, and every Tick in it).
 
@@ -94,7 +94,7 @@ The simulation runs on the Tick: each Tick applies the per-entity request compon
 then `Impulse` after the step, for the next one), steps the characters and the world once by the fixed dt, and writes
 the result back. `PhysicsCollisionEvents` runs per Frame and delivers the events of every Tick since the last Frame.
 Jolt is kept in sync via `OnSet`/`OnRemove` observers.
-`PhysicsDebugRender` and `PhysicsDebugRenderSync` exist only in a world whose Platform has a window, and only when
+`PhysicsDebugRender` and `PhysicsDebugRenderSync` exist only in a world with a Renderer, and only when
 `ENABLE_PHYSICS_DEBUG_RENDERER` is ON and Jolt was built with its debug renderer (not on WASM).
 
 ## render (`src/engine/render/render_module.cpp`)
@@ -194,6 +194,8 @@ callbacks from tile descriptors.
 ## Service modules (no systems)
 
 `assets`, `level`, and `save` register **no systems** — they own a singleton registry and expose free functions.
+`window` registers none either: `App::Tick` calls `window::PollWindow`, which raises the window events
+([window](../src/engine/window/README.md)).
 See [assets](../src/engine/assets/README.md),
 [level](../src/engine/level/README.md), [save](../src/engine/save/README.md).
 

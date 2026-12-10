@@ -28,7 +28,7 @@ namespace {
 
 using json = nlohmann::json;
 
-// Each authoring path builds its world on test_support::EngineWorld (the full engine stack on a HeadlessPlatform, no
+// Each authoring path builds its world on test_support::EngineWorld (the full engine stack, headless, no
 // window or GPU) with these optional modules imported. The level loader uses nlohmann::ordered_json so JSON component
 // keys are processed in file order (transform before rigid_body), ensuring Jolt observers fire after WorldTransform is
 // already seeded.

@@ -40,8 +40,7 @@ private:
 };
 
 struct CameraWorld {
-	std::unique_ptr<engine::EngineContext> ctx =
-		std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+	std::unique_ptr<engine::EngineContext> ctx = std::make_unique<engine::EngineContext>();
 
 	// Loads one camera entity from a `camera` component body and returns its projection.
 	Projection Load(const std::string& camera_json) const {

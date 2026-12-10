@@ -30,7 +30,7 @@ struct DisplaySettings {
 registry.Import(world, {"settings"});
 world.component<DisplaySettings>().member<bool>("fullscreen");
 engine::settings::RegisterSettings<DisplaySettings>(world, "display", [](const flecs::world& w, const DisplaySettings& d) {
-	w.get<engine::platform::PlatformRef>().ptr->SetFullscreen(d.fullscreen);
+	w.get_mut<engine::window::WindowSettings>().fullscreen = d.fullscreen;
 });
 engine::settings::LoadSettings(world, "mygame_settings"); // the slot: {"audio": {...}, "display": {...}}
 ```

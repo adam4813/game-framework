@@ -18,5 +18,5 @@ Rejected:
 
 Consequences: Frame pipelines (`ecs::FramePipeline`) leave FixedStep systems out, so `world.progress()` alone never
 steps the simulation; code that drives a world calls `fixed_step::RunFrame`. A headless world (a server) calls it with
-real dt and needs no Tick loop of its own. The Frame rate (`Platform::SetFrameRate`) is a separate lever from the Tick
+real dt and needs no Tick loop of its own. The Frame rate (`WindowSettings::frame_rate`) is a separate lever from the Tick
 rate. The fixed step promises a fixed dt and a fixed system order only, not determinism across machines.

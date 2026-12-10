@@ -237,15 +237,15 @@ add_engine_test(line_queue_test
     line_queue_test.cpp
 )
 
-# Two physics worlds in one process: shared Jolt globals survive either teardown order; only a windowed world installs
+# Two physics worlds in one process: shared Jolt globals survive either teardown order; only a world with a Renderer installs
 # the debug renderer
 add_engine_test(two_physics_worlds_test
     two_physics_worlds_test.cpp
 )
 
-# HeadlessPlatform: asset paths resolve against its directory, and a world created without a Platform gets one
-add_engine_test(headless_platform_test
-    headless_platform_test.cpp
+# Window: a headless world's clock, Canvas and asset root, WindowSettings applied, and the events raised after the poll
+add_engine_test(window_test
+    window_test.cpp
 )
 
 # Save slots: save:: functions round-trip through a temp-directory FileSaveStore, written atomically; a world with no

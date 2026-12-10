@@ -5,6 +5,8 @@
 #include <string>
 #include <string_view>
 
+#include <glm/glm.hpp>
+
 #include "engine/core/core.hpp"
 
 struct ImDrawData; // Dear ImGui's draw lists for one frame; the Renderer draws them (RenderFrame::debug_ui)
@@ -14,7 +16,7 @@ namespace engine::platform {
 // Immediate-mode debug UI (tuning panels, debug buttons, editors). Game code draws through this
 // interface so it never includes ImGui or Raylib; reach it via Platform::GetDebugUi().
 //
-// Frame model: the platform opens the debug UI frame in BeginFrame (before any phase), so panel
+// Frame model: App opens the debug UI frame with BeginFrame (before any phase), so panel
 // systems may call widgets from any phase up to and including OnUpdate — run panels whose buttons
 // change game state in OnUpdate so the change lands this frame. The engine renders the result in
 // the ecs::OnDebugUI phase: FinishFrame hands what the widgets draw to the RenderFrame, and the Renderer draws it on
@@ -41,8 +43,12 @@ public:
 	virtual void SetVisible(bool) {}
 
 	// ── Frame ──
+	// Opens the frame when visible, laid out over `display_size`. App calls it once per Frame, after the window's poll
+	// has queued the input and before any system runs.
+	virtual void BeginFrame(glm::vec2 /*display_size*/, float /*dt*/) {}
 	// Ends this frame's widgets and returns what they draw, valid until the next frame opens. Null while hidden,
-	// compiled out, or when the frame was already finished. The engine calls it once per frame, in ecs::OnDebugUI.
+	// compiled out, or when the frame was already finished. ecs::OnDebugUI calls it, then App once
+	// more to close a frame whose pipeline didn't run that phase.
 	virtual const ImDrawData* FinishFrame() { return nullptr; }
 
 	// ── Input capture ──

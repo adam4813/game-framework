@@ -9,11 +9,11 @@
 #include "engine/app/app.hpp"
 #include "engine/ecs/flecs_remote.hpp"
 #include "engine/engine_context.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/platform/raylib/raylib_backend.hpp"
 #include "engine/profiling/profiling_trace.hpp"
 #include "engine/render/raylib/raylib_renderer.hpp"
 #include "engine/save/save.hpp"
+#include "engine/window/raylib/raylib_window.hpp"
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
@@ -66,13 +66,13 @@ void InstallLogging(const std::string& log_file) {
 int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& setup) {
 	InstallLogging(config.log_file);
 
-	auto platform = std::make_unique<platform::RaylibBackend>();
-	platform->Init(config.window_width, config.window_height, config.window_title);
+	auto window = std::make_unique<window::RaylibWindow>();
+	window->Init(config.window_width, config.window_height, config.window_title);
 
 	// Static so the WASM main loop, which never returns here, still sees live objects.
 	static std::unique_ptr<EngineContext> context;
-	context = std::make_unique<EngineContext>(std::move(platform));
-	context->SetRenderer(std::make_unique<render::RaylibRenderer>()); // after Init: it needs the window's GL context
+	context = std::make_unique<EngineContext>(std::move(window), std::make_unique<platform::RaylibBackend>());
+	context->SetRenderer(std::make_unique<render::RaylibRenderer>()); // before setup: physics asks whether one exists
 	auto& world = *context->GetWorld();
 
 	// Before the game's setup imports the save module, so the module keeps this backend.
@@ -105,14 +105,12 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 	g_app = app.get();
 	emscripten_set_main_loop(TickWrapper, 0, 1);
 #else
-	while (!context->GetPlatform()->ShouldClose()) {
+	while (!app->QuitRequested()) {
 		app->Tick();
 		app->PostTick();
 		profiling::MarkFrame();
 	}
-	context->SetRenderer(nullptr); // its GPU resources go before the window does
-	context->GetPlatform()->Shutdown();
-	// Destroy in reverse order here, not at static teardown after the window is gone.
+	// Here, not at static teardown: the context closes the world, the Renderer and the Window in that order.
 	app.reset();
 	context.reset();
 #endif

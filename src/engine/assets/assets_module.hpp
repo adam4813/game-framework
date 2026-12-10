@@ -10,6 +10,7 @@
 
 #include "assets_components.hpp"
 #include "engine/platform/platform.hpp"
+#include "engine/window/window.hpp"
 
 namespace engine::assets {
 
@@ -149,14 +150,14 @@ template<typename Role>
 	return path != nullptr ? path->path : std::string{};
 }
 
-// Resolve a relative asset path to an absolute path by prefixing the platform asset directory.
+// Resolve a relative asset path to an absolute path by prefixing the AssetRoot.
 // Empty paths stay empty. Centralizes asset path resolution to avoid duplicating the pattern
 // across data loaders (level, tilemap) and scene setup code.
 [[nodiscard]] inline std::string ResolveAsset(const flecs::world& world, const std::string_view rel) {
 	if (rel.empty()) {
 		return {};
 	}
-	return world.get<platform::PlatformRef>().ptr->AssetDirectory() + "/" + std::string{rel};
+	return world.get<window::AssetRoot>().path + "/" + std::string{rel};
 }
 
 } // namespace engine::assets

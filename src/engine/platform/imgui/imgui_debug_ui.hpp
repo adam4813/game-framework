@@ -7,7 +7,7 @@
 namespace engine::platform {
 
 // Dear ImGui implementation of DebugUi. Owns the ImGui context but knows nothing about the window
-// backend: the backend queues input on ImGui's IO and calls BeginFrame before the world progresses; FinishFrame hands
+// backend: the window adapter queues input on ImGui's IO and App calls BeginFrame before the world progresses; FinishFrame hands
 // the draw data to the RenderFrame during ecs::OnDebugUI, and the Renderer draws it.
 class ImGuiDebugUi final : public DebugUi {
 public:
@@ -16,15 +16,13 @@ public:
 	ImGuiDebugUi(const ImGuiDebugUi&) = delete;
 	ImGuiDebugUi& operator=(const ImGuiDebugUi&) = delete;
 
-	// ── Frame (driven by the platform backend) ──
-	// Starts an ImGui frame when visible; a no-op while hidden. Input for this frame must already
-	// be queued on ImGui's IO.
-	void BeginFrame(glm::vec2 display_size, float dt);
 	// Finishes the frame. Returns true when ImGui draw data is ready to render; false when hidden or
 	// the frame was already ended (safe to call more than once per frame).
 	bool EndFrame();
 
 	// ── DebugUi ──
+	// Input for this frame must already be queued on ImGui's IO.
+	void BeginFrame(glm::vec2 display_size, float dt) override;
 	const ImDrawData* FinishFrame() override;
 	[[nodiscard]] bool IsVisible() const override { return visible_; }
 	void SetVisible(bool visible) override { visible_ = visible; }

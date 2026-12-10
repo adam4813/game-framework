@@ -81,7 +81,7 @@ engine::level::RegisterRef(world, "look_at", [](flecs::entity self, flecs::entit
 - **`refs`** (on entities) — named-entity relationships, resolved after the whole tree is built (e.g.,
   `"look_at": "Player"` wires `LookAt(self → Player)`).
 
-Asset paths (`albedo`, `mesh`, `sound_effect`, `script`, `shader`) are resolved against the platform asset directory
+Asset paths (`albedo`, `mesh`, `sound_effect`, `script`, `shader`) are resolved against the `AssetRoot`
 automatically.
 
 `transform` automatically seeds the entity's `WorldTransform` once, so authors never duplicate the values.
@@ -124,7 +124,7 @@ engine::level::RegisterComponentLoader(world, "my_component", [](flecs::entity e
 });
 
 // Instantiate a level file into the world (optionally under a parent entity)
-auto level_root = engine::level::LoadLevel(world, platform->AssetDirectory() + "/levels/demo.level.json");
+auto level_root = engine::level::LoadLevel(world, engine::assets::ResolveAsset(world, "levels/demo.level.json"));
 // or:
 auto under_scene = engine::level::LoadLevel(world, path, parent_entity);
 ```

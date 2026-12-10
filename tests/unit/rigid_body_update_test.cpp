@@ -64,7 +64,7 @@ struct UpdateWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	UpdateWorld() {
-		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		ctx = std::make_unique<engine::EngineContext>();
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
 		engine::level::LoadLevelFromSource(World(), kLevel);
 		Ticks(10);

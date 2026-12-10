@@ -9,7 +9,6 @@
 #include "character_step.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/input/input.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/render/render.hpp"
 #include "engine/scene/scene.hpp"
 #include "engine/spatial/spatial.hpp"
@@ -463,7 +462,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 #ifdef ENGINE_PHYSICS_DEBUG_RENDERER
 	// Jolt's debug renderer is one process-global (DebugRenderer::sInstance), so only a world that draws installs it.
 	// A headless world (a server beside a client) never creates one, so it never clears the one another world set.
-	if (world.get<platform::PlatformRef>().ptr->HasWindow()) {
+	if (world.get<render::RendererRef>().ptr != nullptr) {
 		InstallDebugRenderer(world, physics);
 	}
 #endif

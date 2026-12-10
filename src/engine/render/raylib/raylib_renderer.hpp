@@ -18,7 +18,7 @@ namespace engine::render {
 
 class RaylibGpu;
 
-// The Renderer on raylib (ADR 0010): draws each RenderFrame into the RaylibBackend's Canvas with raylib's rlgl, and
+// The Renderer on raylib (ADR 0010): draws each RenderFrame into the RaylibWindow's Canvas with raylib's rlgl, and
 // keeps the GPU copies of the frame's Assets. Its RaylibGpu holds the raylib resources, so raylib headers stay out of
 // this one. Construct it once the window is open (it needs the GL context) and destroy it before the window closes. One
 // per process: raylib has one GL context.

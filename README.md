@@ -303,8 +303,9 @@ toggles pause by switching the active pipeline (one that includes `Pausable` sys
 
 ### Platform Abstraction
 
-All Raylib calls go through the `platform::Platform` interface. Game code never calls Raylib directly. This makes WASM
-and desktop backends interchangeable.
+Raylib calls live in adapters behind the module they serve: `window::Window`, `render::Renderer` and, for audio and the
+debug UI, `platform::Platform`. Game code never calls Raylib: it reads and writes data such as `window::Canvas` and
+`window::WindowSettings` (`src/engine/window/README.md`).
 
 ### Transform and WorldTransform
 
@@ -525,7 +526,7 @@ cmake --build --preset desktop-profile-relwithdebinfo
 What the profiling preset enables:
 
 - **`ENABLE_TRACY=ON`** — Flecs OS API hooks feed every system/observer into Tracy zones automatically; explicit
-  zones wrap `BeginFrame`, `EndFrame` and the Renderer's passes; draw-call and instance counts
+  zones wrap the window's poll and present and the Renderer's passes; draw-call and instance counts
   are emitted as live `TracyPlot` graphs.
 - **`ENABLE_PROFILE_LOGGING=ON`** — `stats-telemetry.jsonl` is created and written from frame 1 (no in-game
   toggle needed).
@@ -556,8 +557,8 @@ system and observer, plus the outer render calls, so you can spot hitches at fra
 | Zone                          | Description                                              |
 |-------------------------------|----------------------------------------------------------|
 | All Flecs systems + observers | Automatic via `perf_trace_push_`/`pop_` OS API hooks     |
-| `Platform::BeginFrame`        | Frame setup (input, the debug UI frame)                  |
-| `Platform::EndFrame`          | GPU present — the dominant frame-time contributor        |
+| `Window::Poll`                | The window's event poll and the Frame's input            |
+| `Window::Present`             | GPU present — the dominant frame-time contributor        |
 | `Renderer::Render`            | The whole Frame's drawing                                |
 | `Renderer::SyncAssets`        | Uploading new and newer Assets, freeing gone ones        |
 | `Renderer::Lighting`          | The light clusters' build and upload                     |

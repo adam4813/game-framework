@@ -29,7 +29,7 @@ struct CascadeWorld {
 	int changed_pushes = 0;
 
 	CascadeWorld() {
-		ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		ctx = std::make_unique<engine::EngineContext>();
 		ctx->GetModuleRegistry().Import(World(), {"physics"});
 		auto& w = World();
 		parent = w.entity("Parent").set<Transform>({.position = {1.0F, 0.0F, 0.0F}});

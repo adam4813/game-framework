@@ -1,7 +1,6 @@
 #include "game.hpp"
 
 #include <memory>
-#include <string>
 
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
@@ -23,9 +22,6 @@ using namespace engine;
 namespace game {
 
 GameModule::GameModule(flecs::world& world) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const std::string sfxDir = platform->AssetDirectory() + "/audio/sfx";
-
 	// Import engine subsystems used by sandbox scenes.
 	auto& registry = world.get<EngineContextRef>().ptr->GetModuleRegistry();
 	registry.Import(
@@ -44,7 +40,7 @@ GameModule::GameModule(flecs::world& world) {
 	RegisterMetaSaveExample(world);
 
 	// Register the default button click sound.
-	ui::SetDefaultClickSound(world, sfxDir + "/click.wav");
+	ui::SetDefaultClickSound(world, assets::ResolveAsset(world, "audio/sfx/click.wav"));
 
 	{
 		const auto titleScene = std::make_shared<TitleScene>();

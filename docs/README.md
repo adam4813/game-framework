@@ -28,7 +28,7 @@ This folder is the framework-level reference. It consolidates and cross-links th
 ```
 src/engine/
 ├── engine_context.{hpp,cpp}  # Owns the world and imports all modules (dependency injection)
-├── app/                      # Frame loop: platform begin/end, fixed_step::RunFrame() step
+├── app/                      # Frame loop: the window's poll and present, fixed_step::RunFrame() step
 ├── engine.hpp                # Public header: #include "engine/engine.hpp" for all modules
 │
 ├── core/                     # Shared utilities (math, hashing, etc.)
@@ -69,6 +69,7 @@ task queue.
 | `spatial`     | simulation   | `Transform`/`WorldTransform`, transform propagation system                                             | [spatial](../src/engine/spatial/README.md)                                                                    |
 | `tilemap`     | simulation   | `TileMap`/`Tile`, tilemap update system                                                                | [tilemap](../src/engine/tilemap/README.md)                                                                    |
 | `timer`       | simulation   | `Timer`/`Cooldown`/`Tween`, three advance systems                                                      | [timer](../src/engine/timer/README.md)                                                                        |
+| `window`      | runtime      | `FrameClock`/`Canvas`/`WindowSettings` singletons, window events, the event poll      | [window](../src/engine/window/README.md) |
 | `render`      | simulation   | primitives, lights, camera, draw systems, resolve observers                                            | [render](../src/engine/render/README.md)                                                                      |
 | `ui`          | simulation   | UI components, layout/interaction/render systems                                                       | [ui](../src/engine/ui/README.md)                                                                              |
 
@@ -85,7 +86,8 @@ task queue.
   it to keep running (input, rendering, audio, UI).
 - **Entity linkage** — use relationships (e.g., `RenderWith`, `LookAt`) in JSON with `"link"` and `"refs"` fields to
   declare parent-child and cross-entity relationships; the level loader resolves them after building the tree.
-- **Platform abstraction** — game/engine logic calls the `platform::Platform` interface, never Raylib directly.
+- **Library seams** — game/engine logic uses data and module functions (`window::Canvas`, `save::Write`), never Raylib
+  directly; each library sits behind its module's adapter (ADR 0001).
 - **Game code includes** — import `#include "engine/engine.hpp"` to access all engine modules, components, and
   singletons. The one-way dependency (engine never includes game code) is maintained, making this safe and convenient.
 - **Naming** — `snake_case` files, `PascalCase` types/methods/functions, `camelCase` locals/fields.

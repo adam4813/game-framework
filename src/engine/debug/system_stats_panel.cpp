@@ -13,6 +13,7 @@
 #include "engine/platform/platform.hpp"
 #include "engine/profiling/profiling.hpp"
 #include "engine/render/render.hpp"
+#include "engine/window/window.hpp"
 
 namespace engine::debug {
 
@@ -144,7 +145,7 @@ void DrawRenderStats(DebugUi& ui, const flecs::world& world) {
 		return;
 	}
 	const auto& stats = world.get<render::RenderStats>();
-	const int fps = world.get<platform::PlatformRef>().ptr->Fps();
+	const int fps = world.get<window::FrameClock>().fps;
 	ui.Text(
 		std::format(
 			"FPS {}   batched {}  culled {}   draws {}  inst {}",

@@ -76,7 +76,7 @@ TEST(TimerEasing, KnownMidpoints) {
 }
 
 TEST(TimerEasing, TweenUsesNewEasingAndIsPausable) {
-	engine::EngineContext ctx(std::make_unique<engine::platform::HeadlessPlatform>());
+	engine::EngineContext ctx;
 	flecs::world& world = *ctx.GetWorld();
 
 	const auto e = world.entity().set<engine::timer::Tween>(
@@ -100,7 +100,7 @@ TEST(TimerEasing, TweenUsesNewEasingAndIsPausable) {
 }
 
 TEST(TimerEasing, EnumConstantsAreReflected) {
-	engine::EngineContext ctx(std::make_unique<engine::platform::HeadlessPlatform>());
+	engine::EngineContext ctx;
 	flecs::world& world = *ctx.GetWorld();
 	const auto type = world.component<EasingType>();
 	EXPECT_TRUE(type.lookup("EaseOutElastic").is_valid());

@@ -44,7 +44,7 @@ private:
 TEST(RenderNoCamera, FramesWithoutACameraLeakNoIteratorAndLogTheMissingCameraOnce) {
 	const CapturedLog log;
 	{
-		auto ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+		auto ctx = std::make_unique<engine::EngineContext>();
 		auto& world = *ctx->GetWorld();
 		world.entity("Floor")
 			.set<engine::spatial::Transform>({.position = {0, 0, 0}})
@@ -61,7 +61,7 @@ TEST(RenderNoCamera, FramesWithoutACameraLeakNoIteratorAndLogTheMissingCameraOnc
 // The warning is armed again once a Camera has been seen, so losing the camera a second time is logged again.
 TEST(RenderNoCamera, LosingTheCameraAgainLogsAgain) {
 	const CapturedLog log;
-	auto ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+	auto ctx = std::make_unique<engine::EngineContext>();
 	auto& world = *ctx->GetWorld();
 	engine::fixed_step::RunFrame(world, 1.0F / 60.0F);
 	const auto camera = world.entity("Camera").set<engine::spatial::Transform>({}).set<engine::render::Camera>({});
@@ -75,7 +75,7 @@ TEST(RenderNoCamera, LosingTheCameraAgainLogsAgain) {
 // The same through whole Frames: extraction has no Camera gate, so the cube is still extracted every Frame, and the
 // Frames log at most one line between them.
 TEST(RenderNoCamera, WholeFramesWithoutACameraStillExtractTheDrawsAndLogAtMostOneLine) {
-	auto ctx = std::make_unique<engine::EngineContext>(std::make_unique<engine::platform::HeadlessPlatform>());
+	auto ctx = std::make_unique<engine::EngineContext>();
 	auto& world = *ctx->GetWorld();
 	const auto floor = world.entity("Floor")
 						   .set<engine::spatial::Transform>({})

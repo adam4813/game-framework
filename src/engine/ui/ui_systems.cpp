@@ -18,8 +18,8 @@
 #include "engine/ecs/ecs.hpp"
 #include "engine/font/font.hpp"
 #include "engine/input/input.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/render/render.hpp"
+#include "engine/window/window.hpp"
 #include "ui_components.hpp"
 #include "ui_draw_list.hpp"
 #include "ui_events.hpp"
@@ -241,7 +241,7 @@ void PushTextureBackground(
 void EmitElement(
 	const flecs::entity entity,
 	UIDrawList& list,
-	const platform::Platform* platform,
+	const window::Canvas& canvas,
 	const glm::vec2 offset,
 	const int z
 ) {
@@ -263,12 +263,8 @@ void EmitElement(
 		};
 
 	if (const auto* modal = entity.try_get<Modal>()) {
-		const core::Rect full{
-			.x = 0.0F,
-			.y = 0.0F,
-			.w = static_cast<float>(platform->Width()),
-			.h = static_cast<float>(platform->Height())
-		};
+		const core::Rect
+			full{.x = 0.0F, .y = 0.0F, .w = static_cast<float>(canvas.width), .h = static_cast<float>(canvas.height)};
 		list.PushRect(full, modal->backdrop_color);
 	}
 
@@ -635,7 +631,7 @@ void EmitScrollbar(const core::Rect viewport, const ScrollRect& sr, UIDrawList& 
 void EmitTree(
 	const flecs::entity entity,
 	UIDrawList& list,
-	platform::Platform* platform,
+	const window::Canvas& canvas,
 	const glm::vec2 offset,
 	const int inherited_z
 ) {
@@ -651,7 +647,7 @@ void EmitTree(
 		z = std::max(z, el->z_index);
 	}
 
-	EmitElement(entity, list, platform, offset, z);
+	EmitElement(entity, list, canvas, offset, z);
 
 	if (const auto* sr = entity.try_get<ScrollRect>()) {
 		const auto* ui = entity.try_get<UIRect>();
@@ -659,9 +655,9 @@ void EmitTree(
 		list.SetLayer(z);
 		list.PushBeginClip(viewport);
 		const glm::vec2 child_offset = offset - sr->scroll;
-		entity.children([&list, platform, child_offset, z](const flecs::entity child) {
+		entity.children([&list, &canvas, child_offset, z](const flecs::entity child) {
 			if (child.has<UIRect>()) {
-				EmitTree(child, list, platform, child_offset, z);
+				EmitTree(child, list, canvas, child_offset, z);
 			}
 		});
 		list.SetLayer(z);
@@ -669,9 +665,9 @@ void EmitTree(
 		EmitScrollbar(viewport, *sr, list, z);
 	}
 	else {
-		entity.children([&list, platform, offset, z](const flecs::entity child) {
+		entity.children([&list, &canvas, offset, z](const flecs::entity child) {
 			if (child.has<UIRect>()) {
-				EmitTree(child, list, platform, offset, z);
+				EmitTree(child, list, canvas, offset, z);
 			}
 		});
 	}
@@ -771,13 +767,8 @@ void RegisterUISystems(const flecs::world& world) {
 	const auto layout_query = world.query_builder<const UIRect>().build();
 	world.system("UILayout").kind(flecs::PreUpdate).run([layout_query](const flecs::iter& it) {
 		// The canvas is the fixed logical size (never the window), the reference for an unparented UIAnchor.
-		const auto* platform = it.world().get<platform::PlatformRef>().ptr;
-		const core::Rect canvas{
-			.x = 0.0F,
-			.y = 0.0F,
-			.w = static_cast<float>(platform->Width()),
-			.h = static_cast<float>(platform->Height())
-		};
+		const auto [width, height] = it.world().get<window::Canvas>();
+		const core::Rect canvas{.x = 0.0F, .y = 0.0F, .w = static_cast<float>(width), .h = static_cast<float>(height)};
 		layout_query.each([&canvas](const flecs::entity entity, const UIRect&) {
 			if (const flecs::entity parent = entity.parent(); parent && parent.has<UIRect>()) {
 				return; // laid out via its parent's recursion
@@ -1259,13 +1250,13 @@ void RegisterUISystems(const flecs::world& world) {
 	world.system("UIBuildDrawList").kind(flecs::PreStore).run([ui_query](const flecs::iter& it) {
 		const flecs::world ecs_world = it.world();
 		auto& list = ecs_world.get_mut<UIDrawList>();
-		auto* platform = ecs_world.get<platform::PlatformRef>().ptr;
+		const window::Canvas canvas = ecs_world.get<window::Canvas>();
 		list.Clear();
-		ui_query.each([&list, platform](const flecs::entity entity, const UIRect&) {
+		ui_query.each([&list, &canvas](const flecs::entity entity, const UIRect&) {
 			if (const flecs::entity parent = entity.parent(); parent && parent.has<UIRect>()) {
 				return; // drawn via its parent's recursion
 			}
-			EmitTree(entity, list, platform, glm::vec2{0.0F}, 0);
+			EmitTree(entity, list, canvas, glm::vec2{0.0F}, 0);
 		});
 		// The OnUI overlays push next: each starts from layer 0, not the last element's z_index.
 		list.SetLayer(0);

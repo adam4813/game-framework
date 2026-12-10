@@ -4,26 +4,13 @@
 
 namespace engine::platform {
 
-// Raylib-backed Platform implementation. Raylib headers are included only in
-// the matching .cpp so raylib types never leak into the rest of the codebase.
+// Audio and the debug UI on raylib. Raylib headers are included only in the matching .cpp so raylib types never leak
+// into the rest of the codebase. Created after the RaylibWindow opens and destroyed before it closes, since the debug
+// UI's font is a texture.
 class RaylibBackend final : public Platform {
 public:
-	void Init(int width, int height, std::string_view title) override;
-	[[nodiscard]] bool ShouldClose() const override;
-	[[nodiscard]] bool HasWindow() const override { return true; }
-	void Shutdown() override;
-	[[nodiscard]] int Width() const override;
-	[[nodiscard]] int Height() const override;
-	void SetFullscreen(bool fullscreen) override;
-	[[nodiscard]] bool IsFullscreen() const override;
-	[[nodiscard]] float DeltaTime() const override;
-	[[nodiscard]] double Time() const override;
-	[[nodiscard]] std::string AssetDirectory() const override;
-	[[nodiscard]] int Fps() const override;
-	void SetFrameRate(const FrameRate& rate) override;
-
-	[[nodiscard]] input::InputSample BeginFrame(const input::CursorLock& cursor_lock) override;
-	void EndFrame() override;
+	RaylibBackend();
+	~RaylibBackend() override;
 
 	[[nodiscard]] DebugUi& GetDebugUi() override;
 

@@ -10,7 +10,7 @@ void RegisterDisplaySettings(const flecs::world& world) {
 		world,
 		"display",
 		[](const flecs::world& w, const DisplaySettings& display) {
-			w.get<engine::platform::PlatformRef>().ptr->SetFullscreen(display.fullscreen);
+			w.get_mut<engine::window::WindowSettings>().fullscreen = display.fullscreen;
 		}
 	);
 }

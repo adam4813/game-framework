@@ -26,7 +26,8 @@ field. Two panels are built in:
 
 ## Frame
 
-1. `Platform::BeginFrame` — toggle key, queue input on ImGui, `ImGui::NewFrame` (only while visible).
+1. `App::Tick` — the window's poll handles the toggle key and queues input on ImGui, then `DebugUi::BeginFrame` calls
+   `ImGui::NewFrame` (only while visible).
 2. `InputPoll` (OnLoad) — withholds input the UI captured (see below).
 3. Panel systems (any phase up to `OnUpdate`) — call widgets. Use `OnUpdate` for panels whose buttons
    change game state so the change lands this frame.

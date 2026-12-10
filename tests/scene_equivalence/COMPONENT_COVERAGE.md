@@ -56,7 +56,7 @@ Legend:
 | Component              | Meta fields                                                 | Status | Notes                                                                    |
 |------------------------|-------------------------------------------------------------|--------|--------------------------------------------------------------------------|
 | `UseAnimationSet`      | path (target AssetPath)                                     | ✅     | pair to an animation-set Asset, serialized as its AssetPath              |
-| `AnimationPlayer`      | clip, clip_index, clip_duration, time, speed, loop, playing | ✅     | authored in all three paths; HeadlessPlatform never binds it             |
+| `AnimationPlayer`      | clip, clip_index, clip_duration, time, speed, loop, playing | ✅     | authored in all three paths; a headless world never binds it             |
 | `SkeletalPose`         |                                                             | 🚫     | value struct passed to `Platform::DrawSkinnedMesh`, not a component      |
 
 ---
@@ -217,6 +217,15 @@ reflected fields are compared.
 | `InputState` | (complex keyboard/mouse state) | 🚫     | Runtime; `InputPoll` fills it each frame       |
 | `InputSample` | (the window's poll)           | 🚫     | Runtime; filled by the window's poll each frame |
 | `CursorLock` | wanted                         | 🚫     | Runtime request, set by game code or a script |
+
+---
+
+## window *(not covered)*
+
+| Component                                          | Meta fields | Status | Notes                                         |
+|----------------------------------------------------|-------------|--------|-----------------------------------------------|
+| `FrameClock`, `Canvas`, `AssetRoot`, `WindowState` | all         | 🚫     | Runtime; filled from the Window               |
+| `WindowSettings`, `QuitRequest`                    | all         | 🚫     | Runtime request, set by game code or a script |
 
 ---
 

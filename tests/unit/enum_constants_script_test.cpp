@@ -23,7 +23,7 @@ struct EnumProbe {
 } // namespace
 
 TEST(EnumConstantsScript, ScriptsSetAndReadEnumMembersByConstant) {
-	engine::EngineContext ctx(std::make_unique<engine::platform::HeadlessPlatform>());
+	engine::EngineContext ctx;
 	flecs::world& world = *ctx.GetWorld();
 	ctx.GetModuleRegistry().Import(world, {"physics", "pathfinding"});
 	world.component<EnumProbe>()
@@ -93,7 +93,7 @@ TEST(EnumConstantsScript, ScriptsSetAndReadEnumMembersByConstant) {
 }
 
 TEST(EnumConstantsScript, ReflectedEnumMembersSerializeRealValues) {
-	engine::EngineContext ctx(std::make_unique<engine::platform::HeadlessPlatform>());
+	engine::EngineContext ctx;
 	flecs::world& world = *ctx.GetWorld();
 	ctx.GetModuleRegistry().Import(world, {"physics", "pathfinding"});
 

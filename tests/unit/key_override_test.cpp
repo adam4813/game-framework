@@ -22,7 +22,7 @@ TEST(KeyNames, KeyCodeConstantNamesResolveToTheirCodes) {
 	EXPECT_FALSE(KeyCodeFromName("Shift").has_value());
 }
 
-// The keyless HeadlessPlatform never reports a key, so anything down came from the override.
+// A headless world has no keys, so anything down came from the override.
 struct OverrideWorld {
 	test_support::EngineWorld engine;
 	flecs::world& world = engine.World();

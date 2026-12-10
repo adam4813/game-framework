@@ -5,7 +5,8 @@
 struct ImDrawData;
 
 // Minimal Raylib <-> Dear ImGui bridge (vendored from the blacksmith prototype's rlImGui, adapted).
-// Used by the RaylibBackend (input, the font atlas) and the RaylibRenderer (drawing); requires a live ImGui context (ImGuiDebugUi) and an open window.
+// Used by the RaylibBackend (the font atlas), the RaylibWindow (input) and the RaylibRenderer (drawing); requires a live
+// ImGui context (ImGuiDebugUi) and an open window.
 // Neither raylib nor ImGui types appear here so the header stays backend-agnostic.
 namespace engine::platform::rlimgui {
 

@@ -62,7 +62,7 @@ struct InputState {
 };
 
 // Singleton: this Frame's input as the window read it, before any gate or edge detection. The window's poll
-// (Platform::BeginFrame) fills it at the start of each Frame, and InputPoll copies it into InputState and RawInput. The
+// (window::PollWindow) fills it at the start of each Frame, and InputPoll copies it into InputState and RawInput. The
 // UI and gameplay read keys and the mouse from those, and only `cursor_locked` from here. A headless world has no
 // window, so its sample stays empty unless a test or tool writes one.
 struct InputSample {

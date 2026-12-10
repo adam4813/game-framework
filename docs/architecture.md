@@ -2,16 +2,18 @@
 
 ## The `EngineContext`
 
-`engine::EngineContext` (`src/engine/engine_context.{hpp,cpp}`) owns the three things every subsystem needs and wires
-them together in a fixed order:
+`engine::EngineContext` (`src/engine/engine_context.{hpp,cpp}`) owns what every subsystem needs and wires it
+together in a fixed order:
 
-- a `platform::Platform` (the Raylib backend on desktop/WASM),
+- the `window::Window` (`RaylibWindow` on desktop/WASM, the null one headless), which outlives the rest,
+- a `platform::Platform` (audio and the debug UI, for now) and the `render::Renderer`,
 - the single `flecs::world`,
 - a `DeferredTaskQueue` for work that must run *outside* the ECS progress step.
 
 It publishes non-owning handles as Flecs singletons so world-only code can reach them without a global:
 
 ```cpp
+world.set<window::WindowRef>({window.get()});          // engine code only; games read Canvas, FrameClock, ...
 world.set<platform::PlatformRef>({platform.get()});   // platform->... from any system
 world.set<EngineContextRef>({this});                  // context->... from a world-only module ctor
 world.set<ecs::RngState>({});                          // deterministic RNG (splitmix64)
@@ -36,15 +38,15 @@ It reads `EngineContextRef`, registers the save schema, registers scenes, and ac
 ## The frame loop
 
 `engine::App` (`src/engine/app/app.cpp`) is intentionally tiny — the whole Frame is one `fixed_step::RunFrame`
-bracketed by the platform's frame begin/end:
+bracketed by the window's poll and present:
 
 ```cpp
 void App::Tick() const {
-    const float dt = platform->DeltaTime();
-    world->get_mut<input::InputSample>() = platform->BeginFrame(world->get<input::CursorLock>()); // poll the window
-    fixed_step::RunFrame(*world, dt); // sample input, run 0..N Ticks, then the Frame pipeline
-    renderer->Render(world->get<render::RenderFrame>());
-    platform->EndFrame();
+    window::PollWindow(world, debug_ui); // settings, FrameClock, InputSample, window events
+    debug_ui.BeginFrame(canvas_size, dt);
+    fixed_step::RunFrame(world, dt); // sample input, run 0..N Ticks, then the Frame pipeline
+    renderer->Render(world.get<render::RenderFrame>());
+    window.Present();
 }
 void App::PostTick() const { context_->GetDeferredTaskQueue().ProcessTasks(); }
 ```
@@ -57,7 +59,7 @@ void App::PostTick() const { context_->GetDeferredTaskQueue().ProcessTasks(); }
 3. `world->progress(dt)`: whichever Frame **pipeline** is currently active (see [scenes.md](scenes.md) for how the
    active scene selects its pipeline).
 
-The Frame rate (`Platform::SetFrameRate`: a cap, vsync or uncapped) and the Tick rate (`FixedStepConfig::tick_rate`)
+The Frame rate (`WindowSettings::frame_rate`: a cap, vsync or uncapped) and the Tick rate (`FixedStepConfig::tick_rate`)
 are separate levers. `PostTick()` drains the deferred task queue for actions that cannot safely run mid-progress.
 
 ## Pipeline phases
@@ -97,7 +99,7 @@ The deliberate split of UI across phases — **layout** in `PreUpdate`, **intera
 ordinary simulation with no one-frame input lag.
 
 `ecs::OnDebugUI` (registered by `debug::DebugUiModule`) depends on `ecs::OnUIFlush`. The ImGui frame opens in
-`Platform::BeginFrame`, before any phase, so debug panels call widgets from `OnUpdate`, and `InputPoll` can withhold
+`App::Tick`, before any phase, so debug panels call widgets from `OnUpdate`, and `InputPoll` can withhold
 input the debug UI captured. See [`src/engine/debug/README.md`](../src/engine/debug/README.md).
 
 See [systems-reference.md](systems-reference.md) for the full per-module system/observer table.
