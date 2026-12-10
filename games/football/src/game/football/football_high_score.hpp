@@ -4,7 +4,7 @@
 
 namespace game::football {
 
-// Registers HighScore with the save schema and restores it from the platform save slot, if one exists.
+// Registers HighScore with the save schema and restores it from its save slot, if one exists.
 // Precondition: the engine "save" module is imported and HighScore is registered (FootballModule).
 void LoadHighScore(flecs::world& world);
 

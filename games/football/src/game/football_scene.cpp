@@ -151,7 +151,7 @@ flecs::entity FootballScene::Btn(
 	std::string label,
 	std::function<void(flecs::entity)> on_click
 ) const {
-	return ui::CreateButton(world, rect, std::move(label), std::move(on_click), texButton_);
+	return ui::CreateButton(world, rect, std::move(label), std::move(on_click)).add<ui::ButtonTexture>(texButton_);
 }
 
 void FootballScene::InitializePipeline(const flecs::world& world) {
@@ -159,26 +159,36 @@ void FootballScene::InitializePipeline(const flecs::world& world) {
 }
 
 void FootballScene::Load(flecs::world& world) {
-	auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
-	const auto h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
+	const auto h = static_cast<float>(canvas.height);
 
 	football::LoadContent(world);
 	football::InitRun(world);
 
-	texField_ = platform->LoadTexture(assets::ResolveAsset(world, "textures/field.png"));
-	texPanel_ = platform->LoadTexture(assets::ResolveAsset(world, "textures/panel.png"));
-	texButton_ = platform->LoadTexture(assets::ResolveAsset(world, "textures/button.png"));
-	texBoard_ = platform->LoadTexture(assets::ResolveAsset(world, "textures/scoreboard.png"));
-	texMenu_ = platform->LoadTexture(assets::ResolveAsset(world, "textures/menu_bg.png"));
+	systemsRoot_ = world.entity("FootballSystems");
+
+	// Each phase's UI is destroyed before the next one is built, which would free the textures it showed: a holder under
+	// systemsRoot_ keeps every one loaded for the scene's lifetime.
+	const auto load = [&](const std::string_view path) {
+		const auto texture = assets::LoadTexture(world, assets::ResolveAsset(world, path));
+		std::ignore = world.entity().child_of(systemsRoot_).add<ui::PanelTexture>(texture);
+		return texture;
+	};
+	texField_ = load("textures/field.png");
+	texPanel_ = load("textures/panel.png");
+	texButton_ = load("textures/button.png");
+	texBoard_ = load("textures/scoreboard.png");
+	texMenu_ = load("textures/menu_bg.png");
 
 	uiRoot_ = world.entity("FootballUI");
 	uiRoot_.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = w, .h = h}});
 	std::ignore = ui::CreatePanel(
 					  world,
 					  {.x = 0.0F, .y = 0.0F, .w = w, .h = h},
-					  {.color = {255, 255, 255, 255}, .border_thickness = 0.0F, .texture = texMenu_}
+					  {.color = {255, 255, 255, 255}, .border_thickness = 0.0F}
 	)
+					  .add<ui::PanelTexture>(texMenu_)
 					  .child_of(uiRoot_);
 
 	resultRevealed_ = false;
@@ -186,7 +196,6 @@ void FootballScene::Load(flecs::world& world) {
 	phaseTime_ = 0.0F;
 	contentRoot_ = flecs::entity{};
 
-	systemsRoot_ = world.entity("FootballSystems");
 	flowEntity_ = world.entity("FootballFlow");
 	RegisterFlowSystems(world);
 
@@ -206,6 +215,7 @@ void FootballScene::Unload(flecs::world& world) {
 	}
 	uiRoot_ = contentRoot_ = systemsRoot_ = flowEntity_ = flecs::entity{};
 	animBall_ = animReceiver_ = animDefender_ = flecs::entity{};
+	texField_ = texPanel_ = texButton_ = texBoard_ = texMenu_ = flecs::entity{};
 }
 
 void FootballScene::RegisterFlowSystems(const flecs::world& world) {
@@ -328,11 +338,13 @@ void FootballScene::RebuildCurrentPhase(const flecs::world& world) {
 	if (contentRoot_) {
 		contentRoot_.destruct();
 	}
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
-	const auto h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
+	const auto h = static_cast<float>(canvas.height);
 
-	contentRoot_ = world.entity().child_of(uiRoot_);
+	// Siblings paint in children() order, which groups them by archetype unless the parent keeps them in creation order:
+	// without it the labels would paint under the plain panels, which no longer share an archetype with the textured ones.
+	contentRoot_ = world.entity().child_of(uiRoot_).add(flecs::OrderedChildren);
 	contentRoot_.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = w, .h = h}});
 	animBall_ = animReceiver_ = animDefender_ = flecs::entity{};
 
@@ -360,9 +372,9 @@ void FootballScene::AnimateResolve(const flecs::world& world, const float raw_t)
 	if (!animBall_ || !animBall_.has<ui::UIRect>()) {
 		return;
 	}
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
-	const auto h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
+	const auto h = static_cast<float>(canvas.height);
 	const auto& outcome = world.get<LastOutcome>();
 	const FieldGeom g = FieldOf(w, h);
 
@@ -399,15 +411,16 @@ void FootballScene::AnimateResolve(const flecs::world& world, const float raw_t)
 }
 
 void FootballScene::BuildHud(const flecs::world& world, flecs::entity parent) const {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
 	const auto& st = world.get<FootballState>();
 
 	std::ignore = ui::CreatePanel(
 					  world,
 					  {.x = 0.0F, .y = 0.0F, .w = w, .h = kHudHeight},
-					  {.color = {255, 255, 255, 255}, .border_color = core::colors::Border, .texture = texBoard_}
+					  {.color = {255, 255, 255, 255}, .border_color = core::colors::Border}
 	)
+					  .add<ui::PanelTexture>(texBoard_)
 					  .child_of(parent);
 	std::ignore = Label(
 					  world,
@@ -443,8 +456,8 @@ void FootballScene::BuildHud(const flecs::world& world, flecs::entity parent) co
 }
 
 void FootballScene::BuildDistanceBar(const flecs::world& world, flecs::entity parent) const {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto h = static_cast<float>(canvas.height);
 	const auto& st = world.get<FootballState>();
 	const auto& segments = world.get<GameMode>().segments;
 	const auto count = static_cast<int>(segments.size());
@@ -524,9 +537,9 @@ void FootballScene::BuildDistanceBar(const flecs::world& world, flecs::entity pa
 }
 
 void FootballScene::BuildHand(const flecs::world& world, flecs::entity parent) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
-	const auto h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
+	const auto h = static_cast<float>(canvas.height);
 	const auto& plays = world.get<PlayRegistry>();
 	const auto& mods = world.get<ModifierRegistry>();
 	const auto& hand = world.get<Hand>();
@@ -598,9 +611,9 @@ void FootballScene::BuildHand(const flecs::world& world, flecs::entity parent) {
 							  {.color = slot.basic ? core::Rgba{225, 225, 235, 255} : core::Rgba{255, 255, 255, 255},
 							   .border_color = selected ? core::colors::Boost : core::colors::Border,
 							   .border_thickness = selected ? 5.0F : 2.0F,
-							   .roundness = 0.08F,
-							   .texture = texPanel_}
+							   .roundness = 0.08F}
 			)
+							  .add<ui::PanelTexture>(texPanel_)
 							  .child_of(parent);
 			std::ignore =
 				Label(world, {.x = x, .y = y + 12.0F, .w = card_w, .h = 26.0F}, name, 21.0F, core::colors::Title)
@@ -658,8 +671,9 @@ void FootballScene::BuildHand(const flecs::world& world, flecs::entity parent) {
 			std::ignore = ui::CreatePanel(
 							  world,
 							  {.x = x, .y = y, .w = card_w, .h = card_h},
-							  {.color = core::Rgba{150, 120, 185, 255}, .roundness = 0.08F, .texture = texPanel_}
+							  {.color = core::Rgba{150, 120, 185, 255}, .roundness = 0.08F}
 			)
+							  .add<ui::PanelTexture>(texPanel_)
 							  .child_of(parent);
 			std::ignore = Label(
 							  world,
@@ -721,9 +735,9 @@ void FootballScene::BuildHand(const flecs::world& world, flecs::entity parent) {
 }
 
 void FootballScene::BuildDeckOverlay(const flecs::world& world, flecs::entity parent) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
-	const auto h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
+	const auto h = static_cast<float>(canvas.height);
 	const auto& deck = world.get<Deck>();
 	const auto& plays = world.get<PlayRegistry>();
 	const auto& mods = world.get<ModifierRegistry>();
@@ -791,9 +805,9 @@ void FootballScene::BuildDeckOverlay(const flecs::world& world, flecs::entity pa
 }
 
 void FootballScene::BuildResult(const flecs::world& world, flecs::entity parent) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
-	const auto h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
+	const auto h = static_cast<float>(canvas.height);
 	const auto& outcome = world.get<LastOutcome>();
 	const FieldGeom g = FieldOf(w, h);
 	const auto flow = flowEntity_;
@@ -801,11 +815,9 @@ void FootballScene::BuildResult(const flecs::world& world, flecs::entity parent)
 	std::ignore = ui::CreatePanel(
 					  world,
 					  {.x = g.x0, .y = g.top, .w = g.x1 - g.x0, .h = g.bottom - g.top},
-					  {.color = {255, 255, 255, 255},
-					   .border_color = {210, 225, 210, 255},
-					   .border_thickness = 3.0F,
-					   .texture = texField_}
+					  {.color = {255, 255, 255, 255}, .border_color = {210, 225, 210, 255}, .border_thickness = 3.0F}
 	)
+					  .add<ui::PanelTexture>(texField_)
 					  .child_of(parent);
 
 	for (int i = 1; i <= 5; ++i) {
@@ -900,9 +912,9 @@ void FootballScene::BuildResult(const flecs::world& world, flecs::entity parent)
 }
 
 void FootballScene::BuildSegmentEnd(const flecs::world& world, flecs::entity parent) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
-	const auto h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
+	const auto h = static_cast<float>(canvas.height);
 	const auto& st = world.get<FootballState>();
 	const SegmentDef seg = CurrentSegment(world);
 	const auto flow = flowEntity_;
@@ -966,9 +978,9 @@ void FootballScene::BuildSegmentEnd(const flecs::world& world, flecs::entity par
 }
 
 void FootballScene::BuildShop(const flecs::world& world, flecs::entity parent) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
-	const auto h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
+	const auto h = static_cast<float>(canvas.height);
 	const auto& plays = world.get<PlayRegistry>();
 	const auto& mods = world.get<ModifierRegistry>();
 	const auto& shop = world.get<ShopState>();
@@ -1003,14 +1015,14 @@ void FootballScene::BuildShop(const flecs::world& world, flecs::entity parent) {
 		const std::string sub = is_play ? (pdef ? fmt::format("~{:.1f} yds", football::PlayAverageYards(*pdef)) : "")
 										: (mdef ? mdef->description : "");
 
-		std::ignore = ui::CreatePanel(
-						  world,
-						  {.x = x, .y = y, .w = card_w, .h = card_h},
-						  {.color = is_play ? core::Rgba{255, 255, 255, 255} : core::Rgba{150, 120, 185, 255},
-						   .roundness = 0.08F,
-						   .texture = texPanel_}
-		)
-						  .child_of(parent);
+		std::ignore =
+			ui::CreatePanel(
+				world,
+				{.x = x, .y = y, .w = card_w, .h = card_h},
+				{.color = is_play ? core::Rgba{255, 255, 255, 255} : core::Rgba{150, 120, 185, 255}, .roundness = 0.08F}
+			)
+				.add<ui::PanelTexture>(texPanel_)
+				.child_of(parent);
 		std::ignore = Label(world, {.x = x, .y = y + 12.0F, .w = card_w, .h = 20.0F}, kind, 14.0F, core::colors::Subtle)
 						  .child_of(parent);
 		std::ignore = Label(world, {.x = x, .y = y + 38.0F, .w = card_w, .h = 28.0F}, name, 23.0F, core::colors::Title)
@@ -1085,9 +1097,9 @@ void FootballScene::BuildShop(const flecs::world& world, flecs::entity parent) {
 }
 
 void FootballScene::BuildResults(const flecs::world& world, flecs::entity parent) {
-	const auto* platform = world.get<platform::PlatformRef>().ptr;
-	const auto w = static_cast<float>(platform->Width());
-	const auto h = static_cast<float>(platform->Height());
+	const auto& canvas = world.get<window::Canvas>();
+	const auto w = static_cast<float>(canvas.width);
+	const auto h = static_cast<float>(canvas.height);
 	const auto& st = world.get<FootballState>();
 	const int normal_segments = std::max(0, static_cast<int>(world.get<GameMode>().segments.size()) - 1);
 	const auto flow = flowEntity_;
