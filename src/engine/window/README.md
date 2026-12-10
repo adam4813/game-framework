@@ -87,5 +87,5 @@ something subclasses `Window` and overrides `Poll` (`tests/unit/window_test.cpp`
 
 ## Ownership
 
-`EngineContext` owns the Window, outside the world, and destroys the world, the Renderer, the Platform and the Window in
-that order. `WindowRef` is the world's non-owning handle.
+`EngineContext` owns the Window, outside the world, and destroys the world, the Renderer and the Window in that order.
+`WindowRef` is the world's non-owning handle.

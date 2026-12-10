@@ -12,7 +12,7 @@ namespace game {
 
 struct SynthSceneTag {};
 
-/// A standalone demo of the procedural audio stream (Platform::StartSynth). Sliders steer a
+/// A standalone demo of the procedural audio stream (audio::StartSynth). Sliders steer a
 /// whistle and a hiss; the Click button or Space fires a relay click.
 class SynthScene : public engine::scene::SceneBase {
 public:

@@ -151,7 +151,7 @@ extraction, and the Renderer draws the list. See [ui.md](ui.md).
 track is an Asset named by a `(UseSound, sound)` / `(UseMusic, music)` pair; `LoadUsedSound` / `LoadUsedMusic` load its
 file when a pair first names it and keep the handle on the Asset, and `UnloadSound` / `UnloadMusic` free it with the
 Asset. `MusicPlayback` (not Pausable) plays each track at `Music::volume` times
-`AudioMix::music_gain`; every sound effect plays at `AudioMix::effects_gain`.
+`AudioMix::music_gain`; every sound effect's volume is scaled by `AudioMix::effects_gain`.
 
 ## timer (`src/engine/timer/timer_module.cpp`)
 

@@ -1,29 +1,10 @@
 #pragma once
 
-#include <string_view>
-
 #include "engine/platform/platform.hpp"
 
 namespace engine::platform {
 
-// The Platform of a headless world (a server, a tool, the tests): every audio call is a no-op and every load
-// returns -1. An EngineContext created without a Platform gets one of these.
-class HeadlessPlatform : public Platform {
-public:
-	int LoadSound(std::string_view) override { return -1; }
-	void UnloadSound(int) override {}
-	void PlaySound(int) override {}
-	void SetSoundPitch(int, float) override {}
-	void SetSoundVolume(int, float) override {}
-	int LoadMusic(std::string_view) override { return -1; }
-	void UnloadMusic(int) override {}
-	void PlayMusic(int, bool) override {}
-	void StopMusic(int) override {}
-	void UpdateMusic(int) override {}
-	void SetMusicVolume(int, float) override {}
-
-	void StartSynth(audio::SynthSource*) override {}
-	void StopSynth() override {}
-};
+// The Platform every world gets until the class goes (#229). It has nothing to do.
+class HeadlessPlatform : public Platform {};
 
 } // namespace engine::platform

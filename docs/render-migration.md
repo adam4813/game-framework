@@ -426,7 +426,7 @@ Old: `EngineContext{std::make_unique<platform::HeadlessPlatform>(assets)}`
 New: `EngineContext{std::make_unique<window::Window>(assets)}`, or `EngineContext{}` for the asset directory `.`
 Used by: Crabnado, Farm and Signal Room (tests).
 
-A test's recording `HeadlessPlatform` (audio) goes second: `EngineContext{nullptr, std::move(platform)}`. A subclass that
+A test's recording `HeadlessPlatform` (audio) becomes an `audio::IAudioBackend` (#228, below). A subclass that
 overrode `Width`, `SetFullscreen` or `BeginFrame` becomes a `window::Window` subclass overriding `Poll`.
 
 ### `Platform::GetDebugUi` → `debug::GetDebugUi(world)` (#227)
@@ -444,6 +444,44 @@ New: `debug::IDebugUiBackend`, from `engine/debug/debug.hpp`, in a helper's sign
 Used by: no game names the type.
 
 A test that needs a panel open sets its own subclass: `debug::SetBackend(world, std::make_unique<MyDebugUi>())`.
+
+### `Platform::PlaySound` / `SetSoundPitch` / `SetSoundVolume` → `audio::PlaySound` (#228)
+
+Old: `platform.SetSoundPitch(handle, p); platform.SetSoundVolume(handle, v); platform.PlaySound(handle);`
+New: `audio::PlaySound(world, handle, {.pitch = p, .volume = v});`, from `engine/audio/audio.hpp`
+Used by: Crabnado (`sfx.cpp`).
+
+Pitch and volume belong to the one play: the next play without them is back at 1. `volume` is scaled by
+`AudioMix::effects_gain`, which `Platform::PlaySound` ignored. `min_gap` and `pitch_spread` go in the same options; the
+spread is now drawn around `pitch`. Scripts get `PlaySound(handle, pitch, volume)`.
+
+### `Platform::LoadSound` / `UnloadSound`, and the music calls → `audio::SoundEffect` and `audio::Music` (#228)
+
+Old: `platform.LoadSound(path)`, `LoadMusic`, `PlayMusic`, `StopMusic`, `UpdateMusic`, `SetMusicVolume`, `UnloadMusic`,
+`UnloadSound`
+New: `e.set<audio::SoundEffect>({}).add<audio::UseSound>(assets::LoadSound(world, path))` and
+`audio::SoundHandleOf(e)` for a handle; `e.set<audio::Music>({.loop = true, .volume = v}).add<audio::UseMusic>(
+assets::LoadMusic(world, path))` for a track
+Used by: no game.
+
+The file is freed with the last pair naming it, and the module feeds a playing track every Frame. Removing `Music` stops
+its track.
+
+### `Platform::StartSynth(source)` / `StopSynth()` → `audio::StartSynth(world, source)` / `audio::StopSynth(world)` (#228)
+
+Old: `world.get<platform::PlatformRef>().ptr->StartSynth(voice.get());`
+New: `audio::StartSynth(world, *voice);`, a reference instead of a pointer
+Used by: Sandbox (`SynthScene`, migrated in #228).
+
+### A test `HeadlessPlatform` that records audio calls → an `audio::IAudioBackend` (#228)
+
+Old: `class Recording : public platform::HeadlessPlatform {...}`, `EngineContext{nullptr, std::make_unique<Recording>()}`
+New: `class Recording : public audio::IAudioBackend {...}` with the same overrides (`StartSynth` takes a
+`SynthSource&`), `EngineContext ctx;` then `audio::SetBackend(*ctx.GetWorld(), std::make_unique<Recording>());` before
+anything loads a sound
+Used by: the engine's own tests.
+
+A headless world is silent with no setup, so a test that doesn't check audio sets nothing.
 
 ## Components
 

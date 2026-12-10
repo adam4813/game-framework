@@ -135,7 +135,8 @@ Flecs code. Decisions with history behind them are in `docs/adr/`.
 
 - **Every Raylib (and ImGui) call lives behind a seam** (ADR 0001): the window behind
   `window::Window` (games read `window::Canvas`, `FrameClock` and `AssetRoot` and write `WindowSettings`), audio
-  behind `platform::Platform`, the debug UI behind `debug::IDebugUiBackend` (panels draw with `debug::GetDebugUi(world)`),
+  behind `audio::IAudioBackend` (games call `audio::PlaySound` and friends), the debug UI behind
+  `debug::IDebugUiBackend` (panels draw with `debug::GetDebugUi(world)`),
   saves behind `save::ISaveBackend` (games call `save::Write` and friends), drawing behind
   `render::Renderer` (ADR 0010; `RaylibRenderer` in `engine/render/raylib/`). Game and engine logic use their interfaces
   and POD types (`Rect`, `Rgba`, glm).

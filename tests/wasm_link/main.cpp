@@ -7,8 +7,8 @@
 #include <memory>
 
 #include "engine/app/app.hpp"
+#include "engine/audio/raylib/raylib_audio.hpp"
 #include "engine/engine.hpp"
-#include "engine/platform/raylib/raylib_backend.hpp"
 #include "engine/window/raylib/raylib_window.hpp"
 
 namespace {
@@ -26,8 +26,8 @@ int main() {
 	auto window = std::make_unique<engine::window::RaylibWindow>();
 	window->Init(640, 360, "engine_wasm_link");
 
-	const auto context =
-		std::make_unique<engine::EngineContext>(std::move(window), std::make_unique<engine::platform::RaylibBackend>());
+	const auto context = std::make_unique<engine::EngineContext>(std::move(window));
+	engine::audio::SetBackend(*context->GetWorld(), std::make_unique<engine::audio::RaylibAudio>());
 	engine::App app(context.get());
 
 	g_app = &app;

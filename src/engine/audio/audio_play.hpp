@@ -8,15 +8,20 @@
 #include <flecs.h>
 
 #include "engine/ecs/singletons.hpp"
+#include "synth_source.hpp"
 
 namespace engine::audio {
 
 // How one play of a sound behaves. A sound fired many times a frame (impacts, pickups, footsteps) would stack into a
 // loud smear, and identical repeats sound mechanical.
 struct PlayOptions {
+	// Pitch (and speed) multiplier; 1 is as recorded.
+	float pitch{1.0F};
+	// 0..1, scaled by AudioMix::effects_gain; 1 is as recorded.
+	float volume{1.0F};
 	// The least world time (seconds) between two plays of the same handle; a play inside the gap is dropped. 0 = none.
 	float min_gap{0.0F};
-	// The play's pitch is drawn uniformly from 1 +/- pitch_spread. 0 = unchanged.
+	// The play's pitch is drawn uniformly from pitch * (1 +/- pitch_spread). 0 = no jitter.
 	float pitch_spread{0.0F};
 };
 
@@ -34,6 +39,12 @@ struct AudioPlayState {
 // Plays `handle` once under `options`. Returns false when nothing played: a negative handle, or a play inside the
 // handle's min_gap.
 bool PlaySound(const flecs::world& world, int handle, const PlayOptions& options = {});
+
+// Starts the world's one synth stream, pulled from `source` on the audio thread, replacing any running one. `source` must
+// outlive the matching StopSynth: once that returns, Render() is guaranteed not to be running. The EngineContext stops
+// the synth before its world goes, so a scene may own the source. Silent when there is no audio device.
+void StartSynth(const flecs::world& world, SynthSource& source);
+void StopSynth(const flecs::world& world);
 
 // Reseeds the pitch jitter stream, so a test (or a replay) hears the same pitches every run.
 void SeedPitchJitter(const flecs::world& world, std::uint64_t seed);

@@ -21,7 +21,7 @@ void SynthScene::InitializePipeline(const flecs::world& world) {
 
 void SynthScene::Load(flecs::world& world) {
 	voice_ = std::make_unique<SynthDemoVoice>();
-	world.get<platform::PlatformRef>().ptr->StartSynth(voice_.get());
+	audio::StartSynth(world, *voice_);
 	BuildUI(world);
 }
 
@@ -33,7 +33,7 @@ void SynthScene::Tick(const flecs::world& world, float) {
 
 void SynthScene::Unload(flecs::world& world) {
 	// Stop the stream before freeing the voice it renders.
-	world.get<platform::PlatformRef>().ptr->StopSynth();
+	audio::StopSynth(world);
 	voice_.reset();
 	if (uiRoot_) {
 		uiRoot_.destruct();

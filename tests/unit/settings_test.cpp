@@ -27,8 +27,8 @@ struct VideoSettings {
 	std::string preset{"high"}; // not a field type: neither saved nor shown
 };
 
-// A headless platform that loads every sound and track as a fresh handle and records what it was told.
-class RecordingPlatform final : public engine::platform::HeadlessPlatform {
+// An audio backend that loads every sound and track as a fresh handle and records what it was told.
+class RecordingAudio final : public engine::audio::IAudioBackend {
 public:
 	int LoadSound(const std::string_view path) override { return Handle(path); }
 	int LoadMusic(const std::string_view path) override { return Handle(path); }
@@ -68,7 +68,7 @@ private:
 	engine::save::FileSaveStore files_;
 };
 
-// An engine world over a RecordingPlatform whose save slots live in a directory of its own.
+// An engine world over a RecordingAudio, whose save slots live in a directory of its own.
 struct SettingsWorld {
 	std::shared_ptr<std::map<int, float>> soundVolumes;
 	std::shared_ptr<std::map<int, float>> musicVolumes;
@@ -77,11 +77,12 @@ struct SettingsWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	explicit SettingsWorld(const std::filesystem::path& saveDir) {
-		auto platform = std::make_unique<RecordingPlatform>();
-		soundVolumes = platform->soundVolumes;
-		musicVolumes = platform->musicVolumes;
-		plays = platform->plays;
-		ctx = std::make_unique<engine::EngineContext>(nullptr, std::move(platform));
+		auto audio = std::make_unique<RecordingAudio>();
+		soundVolumes = audio->soundVolumes;
+		musicVolumes = audio->musicVolumes;
+		plays = audio->plays;
+		ctx = std::make_unique<engine::EngineContext>();
+		engine::audio::SetBackend(World(), std::move(audio));
 		auto saves = std::make_unique<CountingSaveStore>(saveDir);
 		writes = saves->writes;
 		engine::save::SetBackend(World(), std::move(saves));

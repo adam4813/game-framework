@@ -25,7 +25,7 @@ engine. Hand-authoring `WorldTransform` is error-prone and will be overwritten.
 | `window::WindowState`               | window    | The window's size in pixels and its focus; the window events are raised on it.                                |
 | `window::WindowSettings`            | window    | Fullscreen and Frame rate a game asks for; applied at the next poll.                                          |
 | `window::QuitRequest`               | window    | Ends the main loop while `wanted`; a `CloseRequested` handler clears it to stay open.                         |
-| `platform::PlatformRef`             | platform  | Non-owning `Platform*` (audio) for any system.                                                                |
+| `audio::AudioBackendSingleton`      | audio     | Owns the audio backend, never null; games call `audio::PlaySound` and friends.                                |
 | `debug::DebugUiSingleton`           | debug     | Owns the debug UI, never null; panels reach it with `debug::GetDebugUi(world)`.                               |
 | `render::RendererRef`               | render    | Non-owning `Renderer*`, null in a world nothing draws; gates drawing-only setup.                              |
 | `EngineContextRef`                  | engine    | Non-owning `EngineContext*` for world-only module ctors.                                                      |
@@ -103,7 +103,7 @@ way.
 ### audio (`src/engine/audio/audio_components.hpp`)
 
 `SoundEffect` (`playing`/`min_gap`/`pitch_spread`, `Fire()`), `Music` (`loop`/`volume`/`playing`), each naming its sound /
-music Asset through a `(UseSound, sound)` / `(UseMusic, music)` pair. The module keeps each Asset's platform handle on it
+music Asset through a `(UseSound, sound)` / `(UseMusic, music)` pair. The module keeps each Asset's backend handle on it
 (`SoundHandle` / `MusicHandle`). Singleton `AudioMix` (`music_gain`/`effects_gain`): each channel's master gain.
 
 ### timer (`src/engine/timer/timer_components.hpp`)

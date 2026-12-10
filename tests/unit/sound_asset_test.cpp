@@ -21,8 +21,8 @@ constexpr int kMusicHandle = 5;
 constexpr float kDt = 1.0F / 60.0F;
 
 // Loads every sound as kSoundHandle and every track as kMusicHandle (or fails them all), and records each load,
-// unload and stop, so a test can see what the audio module asked of the platform.
-class AudioPlatform final : public engine::platform::HeadlessPlatform {
+// unload and stop, so a test can see what the audio module asked of the backend.
+class RecordingAudio final : public engine::audio::IAudioBackend {
 public:
 	struct Log {
 		bool fail{false};
@@ -49,13 +49,14 @@ public:
 };
 
 struct AudioWorld {
-	std::shared_ptr<AudioPlatform::Log> log;
+	std::shared_ptr<RecordingAudio::Log> log;
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	AudioWorld() {
-		auto platform = std::make_unique<AudioPlatform>();
-		log = platform->log;
-		ctx = std::make_unique<engine::EngineContext>(nullptr, std::move(platform));
+		auto audio = std::make_unique<RecordingAudio>();
+		log = audio->log;
+		ctx = std::make_unique<engine::EngineContext>();
+		engine::audio::SetBackend(World(), std::move(audio));
 	}
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }

@@ -1,4 +1,4 @@
-#include "raylib_backend.hpp"
+#include "raylib_audio.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -9,14 +9,13 @@
 
 #include <raylib.h>
 
-#include "engine/audio/synth_source.hpp"
 #include "engine/profiling/profiling.hpp"
 
-namespace engine::platform {
+namespace engine::audio {
 
 namespace {
 
-// Single-instance sound storage (one RaylibBackend per process). Keeps the
+// Single-instance sound storage (one RaylibAudio per process). Keeps the
 // raylib Sound type out of the header.
 std::vector<Sound> g_sounds;
 // Maps canonical path → sound handle; prevents re-loading the same file from disk.
@@ -30,16 +29,16 @@ std::unordered_map<std::string, int> g_music_paths;
 constexpr unsigned int kSynthSampleBits = 32; // f32 samples
 constexpr unsigned int kSynthChannels = 1;    // mono; raylib's mixer spreads it to the device's channels
 AudioStream g_synth_stream{};
-std::atomic<audio::SynthSource*> g_synth_source{nullptr};
+std::atomic<SynthSource*> g_synth_source{nullptr};
 
 // Runs on the audio thread under raylib's audio lock (on web: the main thread, between frames).
-// Must not lock, allocate, log, or call raylib — see audio::SynthSource.
+// Must not lock, allocate, log, or call raylib — see SynthSource.
 void SynthTrampoline(void* buffer, const unsigned int frames) {
 	static constexpr profiling::ZoneSite
-		kSite{.name = "Platform::SynthCallback", .function = __func__, .file = __FILE__, .line = __LINE__};
+		kSite{.name = "Audio::SynthCallback", .function = __func__, .file = __FILE__, .line = __LINE__};
 	profiling::StaticZone _zone{kSite};
 	const std::span out{static_cast<float*>(buffer), frames};
-	audio::SynthSource* source = g_synth_source.load(std::memory_order_acquire);
+	SynthSource* source = g_synth_source.load(std::memory_order_acquire);
 	if (source == nullptr) {
 		std::ranges::fill(out, 0.0F);
 		return;
@@ -49,9 +48,9 @@ void SynthTrampoline(void* buffer, const unsigned int frames) {
 
 } // namespace
 
-RaylibBackend::RaylibBackend() { InitAudioDevice(); }
+RaylibAudio::RaylibAudio() { InitAudioDevice(); }
 
-RaylibBackend::~RaylibBackend() {
+RaylibAudio::~RaylibAudio() {
 	for (const Sound& s : g_sounds) {
 		if (s.frameCount != 0) {
 			::UnloadSound(s);
@@ -70,7 +69,7 @@ RaylibBackend::~RaylibBackend() {
 	CloseAudioDevice();
 }
 
-int RaylibBackend::LoadSound(const std::string_view path) {
+int RaylibAudio::LoadSound(const std::string_view path) {
 	if (!IsAudioDeviceReady()) {
 		return -1;
 	}
@@ -85,14 +84,14 @@ int RaylibBackend::LoadSound(const std::string_view path) {
 	return handle;
 }
 
-void RaylibBackend::PlaySound(const int handle) {
+void RaylibAudio::PlaySound(const int handle) {
 	if (handle < 0 || handle >= static_cast<int>(g_sounds.size())) {
 		return;
 	}
 	::PlaySound(g_sounds[static_cast<std::size_t>(handle)]);
 }
 
-void RaylibBackend::UnloadSound(const int handle) {
+void RaylibAudio::UnloadSound(const int handle) {
 	if (handle < 0 || handle >= static_cast<int>(g_sounds.size())) {
 		return;
 	}
@@ -105,7 +104,7 @@ void RaylibBackend::UnloadSound(const int handle) {
 	std::erase_if(g_sound_paths, [handle](const auto& kv) { return kv.second == handle; });
 }
 
-void RaylibBackend::SetSoundPitch(const int handle, const float pitch) {
+void RaylibAudio::SetSoundPitch(const int handle, const float pitch) {
 	if (handle < 0 || handle >= static_cast<int>(g_sounds.size())) {
 		return;
 	}
@@ -114,7 +113,7 @@ void RaylibBackend::SetSoundPitch(const int handle, const float pitch) {
 	}
 }
 
-void RaylibBackend::SetSoundVolume(const int handle, const float volume) {
+void RaylibAudio::SetSoundVolume(const int handle, const float volume) {
 	if (handle < 0 || handle >= static_cast<int>(g_sounds.size())) {
 		return;
 	}
@@ -123,7 +122,7 @@ void RaylibBackend::SetSoundVolume(const int handle, const float volume) {
 	}
 }
 
-int RaylibBackend::LoadMusic(const std::string_view path) {
+int RaylibAudio::LoadMusic(const std::string_view path) {
 	if (!IsAudioDeviceReady()) {
 		return -1;
 	}
@@ -141,7 +140,7 @@ int RaylibBackend::LoadMusic(const std::string_view path) {
 	return handle;
 }
 
-void RaylibBackend::UnloadMusic(const int handle) {
+void RaylibAudio::UnloadMusic(const int handle) {
 	if (handle < 0 || handle >= static_cast<int>(g_music.size())) {
 		return;
 	}
@@ -154,7 +153,7 @@ void RaylibBackend::UnloadMusic(const int handle) {
 	std::erase_if(g_music_paths, [handle](const auto& kv) { return kv.second == handle; });
 }
 
-void RaylibBackend::PlayMusic(const int handle, const bool loop) {
+void RaylibAudio::PlayMusic(const int handle, const bool loop) {
 	if (handle < 0 || handle >= static_cast<int>(g_music.size())) {
 		return;
 	}
@@ -166,7 +165,7 @@ void RaylibBackend::PlayMusic(const int handle, const bool loop) {
 	::PlayMusicStream(music);
 }
 
-void RaylibBackend::StopMusic(const int handle) {
+void RaylibAudio::StopMusic(const int handle) {
 	if (handle < 0 || handle >= static_cast<int>(g_music.size())) {
 		return;
 	}
@@ -175,7 +174,7 @@ void RaylibBackend::StopMusic(const int handle) {
 	}
 }
 
-void RaylibBackend::UpdateMusic(const int handle) {
+void RaylibAudio::UpdateMusic(const int handle) {
 	if (handle < 0 || handle >= static_cast<int>(g_music.size())) {
 		return;
 	}
@@ -184,7 +183,7 @@ void RaylibBackend::UpdateMusic(const int handle) {
 	}
 }
 
-void RaylibBackend::SetMusicVolume(const int handle, const float volume) {
+void RaylibAudio::SetMusicVolume(const int handle, const float volume) {
 	if (handle < 0 || handle >= static_cast<int>(g_music.size())) {
 		return;
 	}
@@ -195,15 +194,14 @@ void RaylibBackend::SetMusicVolume(const int handle, const float volume) {
 
 // ── Procedural audio ──
 
-void RaylibBackend::StartSynth(audio::SynthSource* source) {
+void RaylibAudio::StartSynth(SynthSource& source) {
 	StopSynth();
-	if (source == nullptr || !IsAudioDeviceReady()) {
+	if (!IsAudioDeviceReady()) {
 		return;
 	}
 	// Publish the source before the stream can call back into it.
-	g_synth_source.store(source, std::memory_order_release);
-	g_synth_stream =
-		LoadAudioStream(static_cast<unsigned int>(audio::kSynthSampleRate), kSynthSampleBits, kSynthChannels);
+	g_synth_source.store(&source, std::memory_order_release);
+	g_synth_stream = LoadAudioStream(static_cast<unsigned int>(kSynthSampleRate), kSynthSampleBits, kSynthChannels);
 	if (!IsAudioStreamValid(g_synth_stream)) {
 		g_synth_source.store(nullptr, std::memory_order_release);
 		return;
@@ -212,7 +210,7 @@ void RaylibBackend::StartSynth(audio::SynthSource* source) {
 	PlayAudioStream(g_synth_stream);
 }
 
-void RaylibBackend::StopSynth() {
+void RaylibAudio::StopSynth() {
 	if (IsAudioStreamValid(g_synth_stream)) {
 		StopAudioStream(g_synth_stream);
 		// Unloading takes raylib's audio lock, so no callback is mid-flight once it returns.
@@ -222,4 +220,4 @@ void RaylibBackend::StopSynth() {
 	g_synth_source.store(nullptr, std::memory_order_release);
 }
 
-} // namespace engine::platform
+} // namespace engine::audio
