@@ -14,13 +14,11 @@
 namespace signal_room::test {
 
 RoomHarness::RoomHarness() :
-		ctx_(std::make_unique<engine::EngineContext>(
-			std::make_unique<engine::platform::HeadlessPlatform>(SIGNAL_ROOM_ASSET_DIR)
-		)) {
+		ctx_(std::make_unique<engine::EngineContext>(std::make_unique<engine::window::Window>(SIGNAL_ROOM_ASSET_DIR))) {
 	auto& world = World();
 	world.import<SignalRoomModule>();
 
-	// The harness owns InputState: stop InputPoll overwriting it from the (keyless) platform.
+	// The harness owns InputState: stop InputPoll overwriting it from the (keyless) window.
 	std::vector<flecs::entity> pollers;
 	world.query_builder().with(flecs::System).build().each([&](const flecs::entity system) {
 		if (const char* name = system.name(); name && std::string_view{name} == "InputPoll") {
