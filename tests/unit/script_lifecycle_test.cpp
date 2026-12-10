@@ -26,6 +26,9 @@ struct ScriptWorld {
 	std::shared_ptr<std::vector<std::shared_ptr<engine::scripting::ScriptFunctionHandle>>> pings =
 		std::make_shared<std::vector<std::shared_ptr<engine::scripting::ScriptFunctionHandle>>>();
 
+	// The world the script's last NoteWorld() call received.
+	std::shared_ptr<const flecs::world_t*> seenWorld = std::make_shared<const flecs::world_t*>(nullptr);
+
 	explicit ScriptWorld(const char* source) {
 		flecs::world& world = World();
 		engine::scripting::RegisterCallbackFunctionForScripts(
@@ -59,6 +62,11 @@ struct ScriptWorld {
 			  .type = engine::scripting::ScriptValueType::MakeString(),
 			  .value_str = R"(say "hi" \o/)"}}
 		);
+		engine::scripting::RegisterGlobalFunctionForScripts(
+			world,
+			{.name = "NoteWorld", .return_type = engine::scripting::ScriptValueType::MakeVoid(), .params = {}},
+			[seen = seenWorld](engine::scripting::ScriptCallContext&, const flecs::world& w) { *seen = w.c_ptr(); }
+		);
 		const auto host = world.entity("Host").set<ScriptProbe>({});
 		script = world.entity().child_of(host);
 		script.set<engine::scripting::ScriptComponent>({.inline_source = source});
@@ -74,7 +82,7 @@ struct ScriptWorld {
 	void Ping(const int amount) const {
 		for (const auto& handle : *pings) {
 			const void* args[] = {&amount};
-			handle->Invoke(args, 1);
+			handle->Invoke(World(), args, 1);
 		}
 	}
 
@@ -231,6 +239,50 @@ TEST(ScriptLifecycle, ACopiedScriptComponentDoesNotShareItsInstance) {
 	EXPECT_EQ(other_host.get<ScriptProbe>().inits, 1);
 	other.remove<engine::scripting::ScriptComponent>();
 	EXPECT_EQ(other_host.get<ScriptProbe>().destroyed, 1);
+}
+
+// The stage an unthreaded system runs on, which is not the world itself.
+const flecs::world_t* SystemStage(const flecs::world& world) {
+	const flecs::world_t* stage = nullptr;
+	world.system().run([&stage](const flecs::iter& it) { stage = it.world().c_ptr(); }).run();
+	return stage;
+}
+
+TEST(ScriptLifecycle, AGlobalFunctionCalledFromPostTickReceivesTheCallingStage) {
+	const ScriptWorld w(R"(
+		void PostTick(Entity self, float dt) { NoteWorld(); }
+	)");
+	w.RunFrames(1);
+	EXPECT_NE(*w.seenWorld, w.World().c_ptr());
+	EXPECT_EQ(*w.seenWorld, SystemStage(w.World()));
+}
+
+TEST(ScriptLifecycle, ACallbackRunsInTheWorldItsCallerPasses) {
+	const ScriptWorld w(R"(
+		void Note(int amount) { NoteWorld(); }
+		void OnInit(Entity self) { SetPing(@Note); }
+	)");
+	w.RunFrames(1);
+	w.Ping(1); // outside any system, so the caller hands over the world itself
+	EXPECT_EQ(*w.seenWorld, w.World().c_ptr());
+}
+
+TEST(ScriptLifecycle, AGlobalInitializerReceivesTheWorldOfItsHost) {
+	const ScriptWorld w(R"(
+		bool noted = Note();
+		bool Note() { NoteWorld(); return true; }
+	)");
+	EXPECT_EQ(w.Component().error, engine::scripting::ScriptError::None) << w.Component().error_message;
+	EXPECT_NE(*w.seenWorld, nullptr);
+}
+
+TEST(ScriptLifecycle, PausingFromPostTickLandsAfterThePhase) {
+	const ScriptWorld w(R"(
+		void PostTick(Entity self, float dt) { PauseScene(); self.GetScriptProbe().ticks += 1; }
+	)");
+	w.RunFrames(1);
+	EXPECT_EQ(w.Probe().ticks, 1);
+	EXPECT_TRUE(w.World().has<engine::scene::Paused>());
 }
 
 } // namespace

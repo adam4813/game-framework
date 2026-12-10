@@ -63,7 +63,7 @@ void RegisterCropGrowthSystem(flecs::world& world, flecs::entity sceneRoot) {
 						   bareQuery.each([&](flecs::entity e, TilledSoil& soil) {
 							   soil.daysEmpty++;
 							   if (soil.daysEmpty >= gt.daysPerSeason) {
-								   e.remove<TilledSoil>();
+								   w.entity(e).remove<TilledSoil>(); // `e` belongs to the query's world
 								   engine::ecs::Log(w).debug(
 									   "[CropGrowth] Reclaimed neglected TilledSoil entity {}",
 									   e.id()

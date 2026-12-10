@@ -48,13 +48,19 @@ FarmGameModule::FarmGameModule(flecs::world& world) {
 	}
 	{
 		const auto farmWorldScene = std::make_shared<game::farm::FarmWorldScene>();
-		farmWorldScene->onBackPressed = [w = &world]() { scene::ActivateScene<game::farm::FarmTitleSceneTag>(*w); };
+		farmWorldScene->onBackPressed = [](const flecs::world& w) {
+			scene::ActivateScene<game::farm::FarmTitleSceneTag>(w);
+		};
 		scene::RegisterScene<game::farm::FarmWorldSceneTag>(world, farmWorldScene);
 	}
 	{
 		const auto previewScene = std::make_shared<game::farm::WorldGenPreviewScene>();
-		previewScene->onBackPressed = [w = &world]() { scene::ActivateScene<game::farm::FarmTitleSceneTag>(*w); };
-		previewScene->onPlayPressed = [w = &world]() { scene::ActivateScene<game::farm::FarmWorldSceneTag>(*w); };
+		previewScene->onBackPressed = [](const flecs::world& w) {
+			scene::ActivateScene<game::farm::FarmTitleSceneTag>(w);
+		};
+		previewScene->onPlayPressed = [](const flecs::world& w) {
+			scene::ActivateScene<game::farm::FarmWorldSceneTag>(w);
+		};
 		scene::RegisterScene<game::farm::WorldGenPreviewSceneTag>(world, previewScene);
 	}
 

@@ -54,17 +54,19 @@ void BuildRow(const flecs::world& world, const flecs::entity modal, const Volume
 						  .thumb_hover_color = kCoralColor,
 						  .thumb_radius = 11.0F,
 						  .track_height = 10.0F,
-						  .on_change =
-							  [w = world, volume = row.volume](const float value) {
-								  AudioSettings settings = w.get<AudioSettings>();
-								  settings.*volume = value;
-								  SetAudioSettings(w, settings);
-							  },
+						  .on_change = [volume = row.volume](const flecs::entity slider, const float value) {
+							  const flecs::world w = slider.world();
+							  AudioSettings settings = w.get<AudioSettings>();
+							  settings.*volume = value;
+							  SetAudioSettings(w, settings);
+						  },
 					  });
 
 	std::ignore = world.entity((std::string{row.id} + "Mute").c_str())
 					  .child_of(modal)
-					  .set<ui::UIRect>({{.x = sliderX + kSliderWidth + kColumnGap * 2.0F, .y = y, .w = kMuteWidth, .h = kRowHeight}})
+					  .set<ui::UIRect>(
+						  {{.x = sliderX + kSliderWidth + kColumnGap * 2.0F, .y = y, .w = kMuteWidth, .h = kRowHeight}}
+					  )
 					  .set<ui::Checkbox>({
 						  .checked = current.*row.muted,
 						  .label = "Mute",
@@ -74,12 +76,12 @@ void BuildRow(const flecs::world& world, const flecs::entity modal, const Volume
 						  .check_color = kCoralColor,
 						  .border_color = kPanelTextColor,
 						  .text_color = kPanelTextColor,
-						  .on_change =
-							  [w = world, muted = row.muted](const bool checked) {
-								  AudioSettings settings = w.get<AudioSettings>();
-								  settings.*muted = checked;
-								  SetAudioSettings(w, settings);
-							  },
+						  .on_change = [muted = row.muted](const flecs::entity checkbox, const bool checked) {
+							  const flecs::world w = checkbox.world();
+							  AudioSettings settings = w.get<AudioSettings>();
+							  settings.*muted = checked;
+							  SetAudioSettings(w, settings);
+						  },
 					  });
 }
 
@@ -106,7 +108,12 @@ flecs::entity BuildSettingsModal(const flecs::world& world, const flecs::entity 
 
 	std::ignore = world.entity("FullscreenCheckbox")
 					  .child_of(modal)
-					  .set<ui::UIRect>({{.x = x + kPadding, .y = y + kRowTop + (kRowHeight + kRowGap) * 2.0F, .w = kNameWidth * 2.0F, .h = kRowHeight}})
+					  .set<ui::UIRect>(
+						  {{.x = x + kPadding,
+							.y = y + kRowTop + (kRowHeight + kRowGap) * 2.0F,
+							.w = kNameWidth * 2.0F,
+							.h = kRowHeight}}
+					  )
 					  .set<ui::Checkbox>({
 						  .checked = world.get<DisplaySettings>().fullscreen,
 						  .label = "Fullscreen",
@@ -116,7 +123,9 @@ flecs::entity BuildSettingsModal(const flecs::world& world, const flecs::entity 
 						  .check_color = kCoralColor,
 						  .border_color = kPanelTextColor,
 						  .text_color = kPanelTextColor,
-						  .on_change = [w = world](const bool checked) { SetDisplaySettings(w, {.fullscreen = checked}); },
+						  .on_change = [](const flecs::entity checkbox, const bool checked) {
+							  SetDisplaySettings(checkbox.world(), {.fullscreen = checked});
+						  },
 					  });
 
 	std::ignore = ui::CreateButton(

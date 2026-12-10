@@ -46,11 +46,12 @@ constexpr float kBarBottomMargin = 60.0F;
 constexpr float kContentLeft = 120.0F;
 constexpr float kAnimDuration = 1.25F;
 
-// Move the flow entity to a new phase: drop every phase tag, add the target. Fires that phase's
-// OnAdd observer (its entry logic + a UI rebuild request).
+// Move the flow entity to a new phase in `world` (a button's `e.world()`): drop every phase tag, add the target. Fires
+// that phase's OnAdd observer (its entry logic + a UI rebuild request).
 template<class Tag>
-void GoPhase(flecs::entity flow) {
-	flow.remove<phase::PlaySelect>()
+void GoPhase(const flecs::world& world, const flecs::entity flow) {
+	world.entity(flow)
+		.remove<phase::PlaySelect>()
 		.remove<phase::Resolve>()
 		.remove<phase::SegmentEnd>()
 		.remove<phase::Shop>()
@@ -225,7 +226,7 @@ void FootballScene::RegisterFlowSystems(const flecs::world& world) {
 					  .event(flecs::OnAdd)
 					  .each([this](const flecs::entity e) {
 						  OnEnterPlaySelect(e.world());
-						  flowEntity_.add<RebuildUITag>();
+						  e.world().entity(flowEntity_).add<RebuildUITag>();
 					  })
 					  .child_of(systemsRoot_);
 	std::ignore = world.observer("FootballEnterResolve")
@@ -233,7 +234,7 @@ void FootballScene::RegisterFlowSystems(const flecs::world& world) {
 					  .event(flecs::OnAdd)
 					  .each([this](const flecs::entity e) {
 						  OnEnterResolve(e.world());
-						  flowEntity_.add<RebuildUITag>();
+						  e.world().entity(flowEntity_).add<RebuildUITag>();
 					  })
 					  .child_of(systemsRoot_);
 	std::ignore = world.observer("FootballEnterSegmentEnd")
@@ -241,7 +242,7 @@ void FootballScene::RegisterFlowSystems(const flecs::world& world) {
 					  .event(flecs::OnAdd)
 					  .each([this](const flecs::entity e) {
 						  OnEnterSegmentEnd(e.world());
-						  flowEntity_.add<RebuildUITag>();
+						  e.world().entity(flowEntity_).add<RebuildUITag>();
 					  })
 					  .child_of(systemsRoot_);
 	std::ignore = world.observer("FootballEnterShop")
@@ -249,7 +250,7 @@ void FootballScene::RegisterFlowSystems(const flecs::world& world) {
 					  .event(flecs::OnAdd)
 					  .each([this](const flecs::entity e) {
 						  OnEnterShop(e.world());
-						  flowEntity_.add<RebuildUITag>();
+						  e.world().entity(flowEntity_).add<RebuildUITag>();
 					  })
 					  .child_of(systemsRoot_);
 	std::ignore = world.observer("FootballEnterResults")
@@ -258,7 +259,7 @@ void FootballScene::RegisterFlowSystems(const flecs::world& world) {
 					  .each([this](const flecs::entity e) {
 						  const auto world2 = e.world();
 						  newHighScore_ = football::RecordScore(world2, world2.get<FootballState>().total_points);
-						  flowEntity_.add<RebuildUITag>();
+						  e.world().entity(flowEntity_).add<RebuildUITag>();
 					  })
 					  .child_of(systemsRoot_);
 
@@ -269,7 +270,7 @@ void FootballScene::RegisterFlowSystems(const flecs::world& world) {
 					  .run([this](flecs::iter& it) {
 						  while (it.next()) {
 							  RebuildCurrentPhase(it.world());
-							  flowEntity_.remove<RebuildUITag>();
+							  it.world().entity(flowEntity_).remove<RebuildUITag>();
 						  }
 					  })
 					  .child_of(systemsRoot_);
@@ -284,7 +285,7 @@ void FootballScene::RegisterFlowSystems(const flecs::world& world) {
 							  AnimateResolve(it.world(), std::clamp(phaseTime_ / kAnimDuration, 0.0F, 1.0F));
 							  if (!resultRevealed_ && phaseTime_ >= kAnimDuration) {
 								  resultRevealed_ = true;
-								  flowEntity_.add<RebuildUITag>();
+								  it.world().entity(flowEntity_).add<RebuildUITag>();
 							  }
 						  }
 					  })
@@ -336,7 +337,7 @@ void FootballScene::OnEnterShop(const flecs::world& world) { football::GenerateS
 
 void FootballScene::RebuildCurrentPhase(const flecs::world& world) {
 	if (contentRoot_) {
-		contentRoot_.destruct();
+		world.entity(contentRoot_).destruct();
 	}
 	const auto& canvas = world.get<window::Canvas>();
 	const auto w = static_cast<float>(canvas.width);
@@ -561,9 +562,9 @@ void FootballScene::BuildHand(const flecs::world& world, flecs::entity parent) {
 					  world,
 					  {.x = w - 190.0F, .y = 74.0F, .w = 160.0F, .h = 34.0F},
 					  fmt::format("View Deck ({})", world.get<Deck>().cards.size()),
-					  [this, flow](const flecs::entity) {
+					  [this, flow](const flecs::entity e) {
 						  deckOpen_ = true;
-						  flow.add<RebuildUITag>();
+						  e.world().entity(flow).add<RebuildUITag>();
 					  }
 	).child_of(parent);
 
@@ -658,7 +659,7 @@ void FootballScene::BuildHand(const flecs::world& world, flecs::entity parent) {
 								  auto& state = e.world().get_mut<FootballState>();
 								  state.selected_hand_index = index;
 								  state.selected_play = play_id;
-								  flow.add<RebuildUITag>();
+								  e.world().entity(flow).add<RebuildUITag>();
 							  }
 			).child_of(parent);
 		}
@@ -704,7 +705,7 @@ void FootballScene::BuildHand(const flecs::world& world, flecs::entity parent) {
 							  "Use",
 							  [flow, index](const flecs::entity e) {
 								  football::ApplyModifier(e.world(), index);
-								  flow.add<RebuildUITag>();
+								  e.world().entity(flow).add<RebuildUITag>();
 							  }
 			).child_of(parent);
 		}
@@ -715,7 +716,7 @@ void FootballScene::BuildHand(const flecs::world& world, flecs::entity parent) {
 						  world,
 						  {.x = w / 2.0F - 130.0F, .y = h - 92.0F, .w = 260.0F, .h = 56.0F},
 						  "HIKE!",
-						  [flow](const flecs::entity) { GoPhase<phase::Resolve>(flow); }
+						  [flow](const flecs::entity e) { GoPhase<phase::Resolve>(e.world(), flow); }
 		).child_of(parent);
 	}
 	else {
@@ -797,9 +798,9 @@ void FootballScene::BuildDeckOverlay(const flecs::world& world, flecs::entity pa
 					  world,
 					  {.x = mx + mw / 2.0F - 90.0F, .y = my + mh - 56.0F, .w = 180.0F, .h = 44.0F},
 					  "Close",
-					  [this, flow](const flecs::entity) {
+					  [this, flow](const flecs::entity e) {
 						  deckOpen_ = false;
-						  flow.add<RebuildUITag>();
+						  e.world().entity(flow).add<RebuildUITag>();
 					  }
 	).child_of(modal);
 }
@@ -901,11 +902,11 @@ void FootballScene::BuildResult(const flecs::world& world, flecs::entity parent)
 						  const bool touchdown = seg.boss && st.yards >= seg.target;
 						  const bool last_down = st.down >= fc::kDownsPerSegment;
 						  if (out.turnover || converted || touchdown || last_down) {
-							  GoPhase<phase::SegmentEnd>(flow);
+							  GoPhase<phase::SegmentEnd>(e.world(), flow);
 						  }
 						  else {
 							  st.down += 1;
-							  GoPhase<phase::PlaySelect>(flow);
+							  GoPhase<phase::PlaySelect>(e.world(), flow);
 						  }
 					  }
 	).child_of(parent);
@@ -968,10 +969,10 @@ void FootballScene::BuildSegmentEnd(const flecs::world& world, flecs::entity par
 					  next_label,
 					  [flow](const flecs::entity e) {
 						  if (IsBoss(e.world())) {
-							  GoPhase<phase::Results>(flow);
+							  GoPhase<phase::Results>(e.world(), flow);
 						  }
 						  else {
-							  GoPhase<phase::Shop>(flow);
+							  GoPhase<phase::Shop>(e.world(), flow);
 						  }
 					  }
 	).child_of(parent);
@@ -1069,7 +1070,7 @@ void FootballScene::BuildShop(const flecs::world& world, flecs::entity parent) {
 							  state.coins -= off.cost;
 							  football::AddToDeck(world2, off.card);
 							  off.purchased = true;
-							  flow.add<RebuildUITag>();
+							  e.world().entity(flow).add<RebuildUITag>();
 						  }).child_of(parent);
 		}
 		x += card_w + gap;
@@ -1091,7 +1092,7 @@ void FootballScene::BuildShop(const flecs::world& world, flecs::entity parent) {
 						  state.down = 1;
 						  state.yards = 0;
 						  state.target = CurrentSegment(world2).target;
-						  GoPhase<phase::PlaySelect>(flow);
+						  GoPhase<phase::PlaySelect>(e.world(), flow);
 					  }
 	).child_of(parent);
 }
@@ -1151,7 +1152,7 @@ void FootballScene::BuildResults(const flecs::world& world, flecs::entity parent
 					  "Play Again",
 					  [flow](const flecs::entity e) {
 						  football::InitRun(e.world());
-						  GoPhase<phase::PlaySelect>(flow);
+						  GoPhase<phase::PlaySelect>(e.world(), flow);
 					  }
 	).child_of(parent);
 	std::ignore = Btn(

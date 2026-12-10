@@ -80,9 +80,9 @@ struct DataBinding {
 	flecs::entity component;
 	std::string member;
 
-	// Script source.
-	std::function<BindingValue()> getter;
-	std::function<void(const BindingValue&)> setter;
+	// Script source. Both get the bound widget first; reach the world through `widget.world()`.
+	std::function<BindingValue(flecs::entity)> getter;
+	std::function<void(flecs::entity, const BindingValue&)> setter;
 
 	// Runtime: last synced value, for edit detection (do not author).
 	BindingValue last;
@@ -108,11 +108,11 @@ flecs::entity BindToEntityField(
 	BindMode mode = BindMode::TwoWay
 );
 
-/// Bind the widget to script-style `getter`/`setter` callbacks. Omit `setter` for a read-only bind.
+/// Bind the widget to script-style `getter`/`setter` callbacks, which get the widget first. Omit `setter` for a read-only bind.
 flecs::entity BindToScript(
 	flecs::entity e,
-	std::function<BindingValue()> getter,
-	std::function<void(const BindingValue&)> setter = {},
+	std::function<BindingValue(flecs::entity)> getter,
+	std::function<void(flecs::entity, const BindingValue&)> setter = {},
 	BindMode mode = BindMode::TwoWay
 );
 

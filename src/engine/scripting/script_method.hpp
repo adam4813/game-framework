@@ -149,7 +149,9 @@ struct ScriptMethodSignature {
 };
 
 // Thunk for a global (free) script function. The backend creates a ScriptCallContext for the
-// active call frame and passes the world alongside it, so thunks can access world singletons.
+// active call frame and passes the script's calling world alongside it: the stage of the system ticking the
+// script or firing its event, or the world itself outside a system. Read and change the world through that
+// argument only; a captured world is read-only while systems run.
 using GlobalFunctionThunk = std::function<void(ScriptCallContext&, flecs::world&)>;
 
 // A language-agnostic named constant to inject into every script's global namespace.
@@ -205,7 +207,8 @@ enum class ScriptCallResult : uint8_t { Ok, NotDefined, Failed };
 // wants to retain the callback must AddRef() and Release() it later (e.g. from a std::function
 // stored on a component or descriptor).
 //
-// Invoke() receives one void* per declared parameter, each pointing to the C++ value:
+// Invoke() runs the function in the caller's world (inside a system, `it.world()` or the world of an entity it
+// handed over). It receives one void* per declared parameter, each pointing to the C++ value:
 //   Entity/Object → pointer to the C++ value (e.g. ScriptEntityRef*)
 //   int            → pointer to int
 //   float          → pointer to float
@@ -215,7 +218,7 @@ public:
 	virtual ~ScriptFunctionHandle() = default;
 	virtual void AddRef() = 0;
 	virtual void Release() = 0;
-	virtual void Invoke(const void* const* args, int arg_count) = 0;
+	virtual void Invoke(const flecs::world& world, const void* const* args, int arg_count) = 0;
 };
 
 // The trailing script-callback (function handle) parameter of a callback-binding function.
@@ -244,7 +247,7 @@ struct ScriptCallbackFunctionDesc {
 
 // Sink invoked when a callback-binding function is called from a script. Read the fixed
 // arguments from `ctx` (indices match `fixed_params`); `handle` wraps the passed script function
-// (AddRef it to retain beyond the call). `world` is provided for singleton/entity access.
+// (AddRef it to retain beyond the call). `world` is the script's calling world, as for GlobalFunctionThunk.
 using ScriptCallbackSink =
 	std::function<void(ScriptCallContext& ctx, flecs::world& world, ScriptFunctionHandle* handle)>;
 

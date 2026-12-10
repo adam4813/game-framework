@@ -73,7 +73,8 @@ Example wiring (`games/sandbox/src/game/game.cpp`):
 
 ```cpp
 auto title = std::make_shared<TitleScene>(context);
-title->onPlayPressed = [w = &world]{ scene::ActivateScene(*w, scene::SceneId::Game); };
+// The scene calls the hook with its button's world (`onPlayPressed(button.world())`): never capture one.
+title->onPlayPressed = [](const flecs::world& w) { scene::ActivateScene(w, scene::SceneId::Game); };
 scene::RegisterScene(world, scene::SceneId::Title, title);
 // ...register Game scene...
 scene::ActivateScene(world, scene::SceneId::Title);   // start on the title screen

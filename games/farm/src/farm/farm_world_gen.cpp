@@ -72,7 +72,7 @@ TownStyleTable LoadFarmTownStyles(const flecs::world& world) {
 	return DefaultTownStyleTable();
 }
 
-WorldData GenerateFarmWorld(flecs::world& world, const int seed, const WorldGenParams& params) {
+WorldData GenerateFarmWorld(const flecs::world& world, const int seed, const WorldGenParams& params) {
 	const BuildingCatalog buildings = LoadFarmBuildingCatalog(world);
 	const TreeSpeciesCatalog trees = LoadTreeSpeciesCatalog(world);
 	const CreatureCatalog creatures = LoadFarmCreatureCatalog(world);

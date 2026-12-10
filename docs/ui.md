@@ -25,11 +25,11 @@ also [systems-reference.md](systems-reference.md#ui-srcengineuiui_modulecpp) for
 | `ProgressBar`    | Determinate value bar (`value` in `[min, max]`).                                                  |
 | `Slider`         | Horizontal interactive slider (`value`, `min`, `max`, `step`, `on_change`). Drag thumb to update. |
 | `Spinner`        | Indeterminate loading spinner, animated by the module.                                            |
-| `Checkbox`       | Toggleable boolean + optional label; fires `on_change(bool)`.                                     |
+| `Checkbox`       | Toggleable boolean + optional label; fires `on_change(widget, bool)`.                             |
 | `Radio`          | Grouped, mutually-exclusive toggle (shared `group` string); fires `on_change`.                    |
 | `TextInput`      | Single-line editable text; click-to-focus, caret, Backspace; Enter → `on_submit`.                 |
 | `TextArea`       | Multi-line editable text; Enter inserts a newline; click-to-focus, caret.                         |
-| `Dropdown`       | Selector with an expandable option list; fires `on_change(index)`.                                |
+| `Dropdown`       | Selector with an expandable option list; fires `on_change(widget, index)`.                        |
 | `Stack`          | Auto-layout: positions direct UI children vertically/horizontally.                                |
 | `UIAnchor`       | Places the element against its parent's rect (or the canvas); see below.                          |
 | `ScrollRect`     | Clipped, scrollable viewport with a scrollbar.                                                    |
@@ -38,6 +38,10 @@ also [systems-reference.md](systems-reference.md#ui-srcengineuiui_modulecpp) for
 | `DataBinding`    | Binds a widget's value to a blackboard key / component field / script callback.                   |
 | `UIFocus`        | Singleton: the text field currently receiving typed text.                                         |
 | `UIClickRequest` | Tag; add to a Button to fire its click programmatically (scripts/tests/tools).                    |
+
+Every `on_change` and `on_submit` callback receives the widget entity first, then the new value or text. Reach the world
+through it (`widget.world()`), never through one captured when the widget was built: the UI systems run the callback, so
+its changes must go to their stage.
 
 Deferred-render types (`UIDrawCommand`, `UIDrawList` with `Push*`/`BeginClip`/`EndClip`) live in
 `ui_draw_list.hpp` (`SetLayer` sets the compositing layer); game/scripting code may enqueue custom overlay draws.

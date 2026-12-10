@@ -94,14 +94,18 @@ void TitleScene::Load(flecs::world& world) {
 
 	// Side by side on the island's beach, below the crab.
 	const float buttonsTop = h * 0.78F;
-	std::ignore = slide(ui::CreateButton(
-							world,
-							{.x = w / 2.0F - kButtonWidth - kButtonGap / 2.0F, .y = buttonsTop, .w = kButtonWidth, .h = kButtonHeight},
-							"Play",
-							[this](flecs::entity) { StartIntro(); }
-	)
-							.set_name("PlayButton")
-							.child_of(uiRoot_), buttonsTop, 1.0F);
+	std::ignore = slide(
+		ui::CreateButton(
+			world,
+			{.x = w / 2.0F - kButtonWidth - kButtonGap / 2.0F, .y = buttonsTop, .w = kButtonWidth, .h = kButtonHeight},
+			"Play",
+			[this](const flecs::entity button) { StartIntro(button.world()); }
+		)
+			.set_name("PlayButton")
+			.child_of(uiRoot_),
+		buttonsTop,
+		1.0F
+	);
 
 	std::ignore = slide(ui::CreateButton(
 							world,
@@ -178,12 +182,12 @@ void TitleScene::BuildCreditsModal(const flecs::world& world, const float width,
 					  .child_of(creditsModal_);
 }
 
-void TitleScene::StartIntro() {
+void TitleScene::StartIntro(const flecs::world& world) {
 	if (IntroPlaying()) {
 		return;
 	}
 	introTime_ = 0.0F;
-	StartTitleIntro(backdrop_);
+	StartTitleIntro(world.entity(backdrop_));
 }
 
 void TitleScene::Tick(const flecs::world& world, const float deltaTime) {
@@ -209,7 +213,7 @@ void TitleScene::Tick(const flecs::world& world, const float deltaTime) {
 		if (input.WasKeyPressed(input::KeyCode::Escape)) {
 			introFinished_ = true;
 			if (onIntroFinished) {
-				onIntroFinished();
+				onIntroFinished(world);
 			}
 			return;
 		}
@@ -221,13 +225,13 @@ void TitleScene::Tick(const flecs::world& world, const float deltaTime) {
 	if (story_.Finished()) {
 		introFinished_ = true;
 		if (onIntroFinished) {
-			onIntroFinished();
+			onIntroFinished(world);
 		}
 	}
 }
 
 void TitleScene::Unload(flecs::world& world) {
-	story_.Release();
+	story_.Release(world);
 	if (backdrop_) {
 		backdrop_.destruct();
 		backdrop_ = {};

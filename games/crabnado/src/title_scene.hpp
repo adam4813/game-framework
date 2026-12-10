@@ -25,7 +25,7 @@ public:
 	void Tick(const flecs::world& world, float deltaTime) override;
 
 	// Called when the intro that Play starts, and the story comic after it, has finished.
-	std::function<void()> onIntroFinished;
+	std::function<void(const flecs::world&)> onIntroFinished;
 
 private:
 	// A UI element that slides off screen during the intro: its resting y and the direction it leaves in (-1 up, +1 down).
@@ -36,7 +36,7 @@ private:
 	};
 
 	void BuildCreditsModal(const flecs::world& world, float width, float height);
-	void StartIntro();
+	void StartIntro(const flecs::world& world);
 	[[nodiscard]] bool IntroPlaying() const { return introTime_ >= 0.0F; }
 
 	flecs::entity backdrop_;

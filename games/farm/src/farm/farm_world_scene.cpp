@@ -765,8 +765,8 @@ void FarmWorldScene::BuildUI(flecs::world& world) {
 					  world,
 					  {.x = w - 130.0F, .y = 10.0F, .w = 120.0F, .h = 36.0F},
 					  "Title",
-					  [onBack = onBackPressed](const flecs::entity) {
-						  if (onBack) onBack();
+					  [onBack = onBackPressed](const flecs::entity button) {
+						  if (onBack) onBack(button.world());
 					  }
 	)
 					  .set_name("FarmWorldBackButton")
@@ -1007,8 +1007,8 @@ void FarmWorldScene::UpdateIndicators(const flecs::world& world) {
 	alive.reserve(indicators_.size());
 	for (auto& ind : indicators_) {
 		if (!ind.tracked.is_valid() || !ind.tracked.has<MinimapTracked>()) {
-			if (ind.hudDot.is_valid()) ind.hudDot.destruct();
-			if (ind.bigDot.is_valid()) ind.bigDot.destruct();
+			if (ind.hudDot.is_valid()) world.entity(ind.hudDot).destruct();
+			if (ind.bigDot.is_valid()) world.entity(ind.bigDot).destruct();
 			continue;
 		}
 		alive.push_back(ind);

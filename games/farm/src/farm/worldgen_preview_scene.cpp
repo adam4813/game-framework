@@ -152,7 +152,7 @@ void WorldGenPreviewScene::ExportImage(const flecs::world& world) {
 	}
 }
 
-void WorldGenPreviewScene::Regenerate(flecs::world& world) {
+void WorldGenPreviewScene::Regenerate(const flecs::world& world) {
 	// Generate the full play world (canonical params + building/tree/creature catalogs) so the biome
 	// map previews exactly what FarmWorldScene will build. Publish it as the CurrentWorld singleton:
 	// the preview and the in-game farm are two lenses on this one state (see games/farm/docs/adr/0001).
@@ -279,7 +279,7 @@ void WorldGenPreviewScene::BuildUI(flecs::world& world) {
 					  world,
 					  {.x = rightX + kPad + 52.0f, .y = colY + 34.0f, .w = 130.0f, .h = 32.0f},
 					  std::to_string(seed_),
-					  [this](const std::string& text) {
+					  [this](flecs::entity, const std::string& text) {
 						  try {
 							  seed_ = std::stoi(text);
 						  }
@@ -292,7 +292,7 @@ void WorldGenPreviewScene::BuildUI(flecs::world& world) {
 					  world,
 					  {.x = rightX + kRightPanelW - kPad - 120.0f, .y = colY + 34.0f, .w = 120.0f, .h = 32.0f},
 					  "Regenerate",
-					  [this, w = flecs::world{world}](flecs::entity) mutable { Regenerate(w); }
+					  [this](const flecs::entity button) { Regenerate(button.world()); }
 	).child_of(panel);
 
 	// Export report / image + status.
@@ -300,14 +300,14 @@ void WorldGenPreviewScene::BuildUI(flecs::world& world) {
 								  world,
 								  {.x = rightX + kPad, .y = colY + 74.0f, .w = 150.0f, .h = 30.0f},
 								  "Export Report",
-								  [this, w = flecs::world{world}](flecs::entity) mutable { ExportReport(w); }
+								  [this](const flecs::entity button) { ExportReport(button.world()); }
 	).child_of(panel);
 	reportBtn.get_mut<ui::Button>().font_size = 15.0f;
 	flecs::entity imageBtn = ui::CreateButton(
 								 world,
 								 {.x = rightX + kPad + 158.0f, .y = colY + 74.0f, .w = 150.0f, .h = 30.0f},
 								 "Export Image",
-								 [this, w = flecs::world{world}](flecs::entity) mutable { ExportImage(w); }
+								 [this](const flecs::entity button) { ExportImage(button.world()); }
 	).child_of(panel);
 	imageBtn.get_mut<ui::Button>().font_size = 15.0f;
 	exportStatus_ =
@@ -343,12 +343,16 @@ void WorldGenPreviewScene::BuildUI(flecs::world& world) {
 		ui::CreateScrollRect(world, {.x = rightX + kPad, .y = listY, .w = kRightPanelW - kPad * 2, .h = listH})
 			.child_of(panel);
 
-	std::ignore =
-		ui::CreateButton(world, {.x = sw - 110.0f, .y = 12.0f, .w = 92.0f, .h = 30.0f}, "Back", [this](flecs::entity) {
-			if (onBackPressed) {
-				onBackPressed();
-			}
-		}).child_of(uiRoot_);
+	std::ignore = ui::CreateButton(
+					  world,
+					  {.x = sw - 110.0f, .y = 12.0f, .w = 92.0f, .h = 30.0f},
+					  "Back",
+					  [this](const flecs::entity button) {
+						  if (onBackPressed) {
+							  onBackPressed(button.world());
+						  }
+					  }
+	).child_of(uiRoot_);
 
 	// Play — commit this previewed world and enter it. The world is already published as the
 	// CurrentWorld singleton (see Regenerate); FarmWorldScene builds its tilemap/entities from it.
@@ -356,9 +360,9 @@ void WorldGenPreviewScene::BuildUI(flecs::world& world) {
 					  world,
 					  {.x = sw - 212.0f, .y = 12.0f, .w = 96.0f, .h = 30.0f},
 					  "Play",
-					  [this](flecs::entity) {
+					  [this](const flecs::entity button) {
 						  if (onPlayPressed) {
-							  onPlayPressed();
+							  onPlayPressed(button.world());
 						  }
 					  }
 	)
@@ -372,7 +376,7 @@ void WorldGenPreviewScene::BuildUI(flecs::world& world) {
 void WorldGenPreviewScene::RebuildTimelineList(const flecs::world& world) {
 	stepButtons_.clear();
 	if (timelineList_) {
-		timelineList_.destruct();
+		world.entity(timelineList_).destruct();
 		timelineList_ = {};
 	}
 	if (!timelineScroll_) {
@@ -426,23 +430,23 @@ void WorldGenPreviewScene::AddFloatKnob(
 				{.text = initial, .font_size = 12.0f, .color = core::colors::Text, .align = ui::TextAlign::Left}
 			)
 			.child_of(list);
-	std::ignore = ui::CreateSlider(
-					  world,
-					  {.x = 0.0f, .y = 0.0f, .w = 0.0f, .h = 16.0f},
-					  value,
-					  min,
-					  max,
-					  [this, w = flecs::world{world}, label, name = std::move(name), apply = std::move(apply)](
-						  const float v
-					  ) mutable {
-						  apply(v);
-						  if (label && label.has<ui::Label>()) {
-							  label.get_mut<ui::Label>().text = name + ": " + FormatFloat(v);
-						  }
-						  Regenerate(w);
-					  },
-					  step
-	).child_of(list);
+	std::ignore =
+		ui::CreateSlider(
+			world,
+			{.x = 0.0f, .y = 0.0f, .w = 0.0f, .h = 16.0f},
+			value,
+			min,
+			max,
+			[this, label, name = std::move(name), apply = std::move(apply)](const flecs::entity slider, const float v) {
+				apply(v);
+				if (label && label.has<ui::Label>()) {
+					label.get_mut<ui::Label>().text = name + ": " + FormatFloat(v);
+				}
+				Regenerate(slider.world());
+			},
+			step
+		)
+			.child_of(list);
 }
 
 void WorldGenPreviewScene::AddIntKnob(
@@ -461,24 +465,24 @@ void WorldGenPreviewScene::AddIntKnob(
 				{.text = initial, .font_size = 12.0f, .color = core::colors::Text, .align = ui::TextAlign::Left}
 			)
 			.child_of(list);
-	std::ignore = ui::CreateSlider(
-					  world,
-					  {.x = 0.0f, .y = 0.0f, .w = 0.0f, .h = 16.0f},
-					  static_cast<float>(value),
-					  static_cast<float>(min),
-					  static_cast<float>(max),
-					  [this, w = flecs::world{world}, label, name = std::move(name), apply = std::move(apply)](
-						  const float v
-					  ) mutable {
-						  const int iv = static_cast<int>(std::lround(v));
-						  apply(iv);
-						  if (label && label.has<ui::Label>()) {
-							  label.get_mut<ui::Label>().text = name + ": " + std::to_string(iv);
-						  }
-						  Regenerate(w);
-					  },
-					  1.0f
-	).child_of(list);
+	std::ignore =
+		ui::CreateSlider(
+			world,
+			{.x = 0.0f, .y = 0.0f, .w = 0.0f, .h = 16.0f},
+			static_cast<float>(value),
+			static_cast<float>(min),
+			static_cast<float>(max),
+			[this, label, name = std::move(name), apply = std::move(apply)](const flecs::entity slider, const float v) {
+				const int iv = static_cast<int>(std::lround(v));
+				apply(iv);
+				if (label && label.has<ui::Label>()) {
+					label.get_mut<ui::Label>().text = name + ": " + std::to_string(iv);
+				}
+				Regenerate(slider.world());
+			},
+			1.0f
+		)
+			.child_of(list);
 }
 
 // Build the left-hand parameters column: a scrollable stack of labelled sliders, one per generation

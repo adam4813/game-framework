@@ -53,27 +53,32 @@ void TickScript(const flecs::iter& it, const size_t i, ScriptComponent& sc, cons
 			return;
 		}
 		sc.initialized = true;
-		if (!sc.instance->OnInit()) {
+		if (!sc.instance->OnInit(it.world())) {
 			DisableThrownScript(it.world(), host, sc, "OnInit");
 			return;
 		}
 		sc.instance.SetRunsOnDestroy(true);
 	}
-	if (!sc.instance->Tick(it.delta_time(), phase)) {
+	if (!sc.instance->Tick(it.world(), it.delta_time(), phase)) {
 		DisableThrownScript(it.world(), host, sc, EntryPointName(phase));
 	}
 }
 
 // Destroys every instance a ScriptComponent no longer owns: the one a `set` displaced and, when the component is being
 // replaced in place or removed, the current one. A script that threw is not called again, teardown included.
-void TearDownInstances(IScriptBackend& backend, ScriptComponent& sc, const bool include_current) {
+void TearDownInstances(
+	const flecs::world& world,
+	IScriptBackend& backend,
+	ScriptComponent& sc,
+	const bool include_current
+) {
 	if (include_current) {
 		sc.instance.Retire();
 	}
 	const ScriptInstanceSlot::Retired old = sc.instance.TakeRetired();
 	if (old.instance) {
 		if (old.runs_on_destroy) {
-			old.instance->OnDestroy();
+			old.instance->OnDestroy(world);
 		}
 		backend.DestroyInstance(old.instance);
 	}
@@ -112,7 +117,7 @@ ScriptingModule::ScriptingModule(flecs::world& world) {
 
 			// Replace, not stack: the previous script (displaced by `set`, or still current after `modified`) goes
 			// first, and the new one starts from a clean slate.
-			TearDownInstances(*backend, sc, true);
+			TearDownInstances(w, *backend, sc, true);
 			sc.initialized = false;
 			sc.error = ScriptError::None;
 			sc.error_message.clear();
@@ -151,7 +156,7 @@ ScriptingModule::ScriptingModule(flecs::world& world) {
 			if (!backend) {
 				return;
 			}
-			TearDownInstances(*backend, sc, true);
+			TearDownInstances(entity.world(), *backend, sc, true);
 			sc.initialized = false;
 		});
 	world.component<ScriptTraversal>();

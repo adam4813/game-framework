@@ -59,11 +59,10 @@ std::vector<SettingField> ReflectFields(const flecs::world& world, const flecs::
 		if (member.count > 1 || !TypeOf(member.type, field.type)) {
 			continue;
 		}
-		if (const auto* ranges = world.entity(member.member).try_get<flecs::MemberRanges>();
-			ranges != nullptr && ranges->value.max > ranges->value.min) {
+		if (member.range.max > member.range.min) {
 			field.ranged = true;
-			field.min = ranges->value.min;
-			field.max = ranges->value.max;
+			field.min = member.range.min;
+			field.max = member.range.max;
 		}
 		fields.push_back(std::move(field));
 	}

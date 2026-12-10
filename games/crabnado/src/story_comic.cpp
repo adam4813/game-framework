@@ -113,10 +113,10 @@ void StoryComic::Build(
 					  .child_of(root_);
 }
 
-void StoryComic::Release() {
+void StoryComic::Release(const flecs::world& world) {
 	// An arena comic is built again per page, so its entities can't wait for a parent's destruct.
 	if (root_ && root_.is_alive()) {
-		root_.destruct();
+		world.entity(root_).destruct();
 	}
 	root_ = {};
 	page_ = {};

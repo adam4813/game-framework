@@ -20,19 +20,23 @@ namespace engine::scripting {
 // The instance is bound at creation to its host entity, which every entry point receives as
 // `self`. OnInit and Tick return false when the script threw (the backend logs the exception);
 // the scripting module then marks the ScriptComponent RuntimeError and stops calling it.
+//
+// Every call takes the world it is made from: a system passes `it.world()`, a hook or observer its entity's world. `self`
+// and the global functions the script calls act on that world, so what the script changes inside a system is
+// deferred with the rest of the system's changes.
 class IScriptInstance {
 public:
 	virtual ~IScriptInstance() = default;
 
 	// Called once on the first PreUpdate tick after the entity's ScriptComponent is set.
-	[[nodiscard]] virtual bool OnInit() = 0;
+	[[nodiscard]] virtual bool OnInit(const flecs::world& world) = 0;
 
 	// Called each frame for each phase (Pre → On → Post).
-	[[nodiscard]] virtual bool Tick(float dt, ScriptTickPhase phase) = 0;
+	[[nodiscard]] virtual bool Tick(const flecs::world& world, float dt, ScriptTickPhase phase) = 0;
 
 	// Called when the ScriptComponent is removed or the entity is destroyed, unless the script
 	// has already failed.
-	virtual void OnDestroy() = 0;
+	virtual void OnDestroy(const flecs::world& world) = 0;
 
 	// The script's global functions: name, return kind and parameter kinds. A host checks a script's handlers against
 	// the events it dispatches with it (see AnalyzeHandlers in event_host.hpp).
@@ -41,8 +45,12 @@ public:
 	// Calls the script's global function `name` whose parameters `args` fill, in order. NotDefined when the script has
 	// no such function; Failed when it throws, with the message and line in `error`. Unlike Tick, it runs only on
 	// request, so a host can drive a script with discrete events.
-	virtual ScriptCallResult
-	CallFunction(std::string_view /*name*/, std::span<const ScriptArg> /*args*/, std::string* /*error*/ = nullptr) {
+	virtual ScriptCallResult CallFunction(
+		const flecs::world& /*world*/,
+		std::string_view /*name*/,
+		std::span<const ScriptArg> /*args*/,
+		std::string* /*error*/ = nullptr
+	) {
 		return ScriptCallResult::NotDefined;
 	}
 };
@@ -100,7 +108,7 @@ public:
 
 	// Register a free / global function visible to every script. `sig` is the neutral signature
 	// (same structure as component methods, without is_const); `thunk` is called with the active
-	// ScriptCallContext and the world each time the function is invoked from a script.
+	// ScriptCallContext and the calling world each time the function is invoked from a script.
 	virtual void RegisterGlobalFunction(const ScriptMethodSignature& sig, GlobalFunctionThunk thunk) = 0;
 
 	// Register a non-default constructor on an already-registered VALUE type.

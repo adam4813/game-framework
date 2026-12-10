@@ -30,7 +30,7 @@ public:
 	void Tick(const flecs::world& world, float deltaTime) override;
 
 	// Called when the Title button is clicked.
-	std::function<void()> onTitlePressed;
+	std::function<void(const flecs::world&)> onTitlePressed;
 
 private:
 	void BuildStage(const flecs::world& world);
@@ -60,7 +60,7 @@ private:
 	mutable bool rogueCued_{false};
 	void UpdateHud(const flecs::world& world) const;
 	// The debug control: throws a batch of crabs (up to kHordeDebugMax) or clears them all.
-	void SpawnBatch(int enemyCount) const;
+	void SpawnBatch(const flecs::world& world, int enemyCount) const;
 	void ClearHorde(const flecs::world& world);
 
 	flecs::entity sceneRoot_;

@@ -49,7 +49,7 @@ struct CallWorld {
 	// Calls OnExpectLast, which throws unless the script's `last` is `name`.
 	[[nodiscard]] ScriptCallResult ExpectLast(const std::string& name) const {
 		const std::array<ScriptArg, 1> args{name};
-		return instance->CallFunction("OnExpectLast", args);
+		return instance->CallFunction(*ctx->GetWorld(), "OnExpectLast", args);
 	}
 };
 
@@ -57,17 +57,17 @@ TEST(ScriptCallFunction, CallsADefinedFunctionWithItsArgumentsAndKeepsScriptStat
 	const CallWorld game;
 	ASSERT_NE(game.instance, nullptr);
 	const std::array<ScriptArg, 1> five{5};
-	EXPECT_EQ(game.instance->CallFunction("OnAdd", five), ScriptCallResult::Ok);
-	EXPECT_EQ(game.instance->CallFunction("OnAdd", five), ScriptCallResult::Ok);
+	EXPECT_EQ(game.instance->CallFunction(*game.ctx->GetWorld(), "OnAdd", five), ScriptCallResult::Ok);
+	EXPECT_EQ(game.instance->CallFunction(*game.ctx->GetWorld(), "OnAdd", five), ScriptCallResult::Ok);
 	// The global `total` persisted across the two calls: OnExpectTen throws unless it reads 10.
-	EXPECT_EQ(game.instance->CallFunction("OnExpectTen", {}), ScriptCallResult::Ok);
+	EXPECT_EQ(game.instance->CallFunction(*game.ctx->GetWorld(), "OnExpectTen", {}), ScriptCallResult::Ok);
 }
 
 TEST(ScriptCallFunction, PassesStringAndFloatArguments) {
 	const CallWorld game;
 	ASSERT_NE(game.instance, nullptr);
 	const std::array<ScriptArg, 2> args{std::string{"boss"}, 2.5F};
-	EXPECT_EQ(game.instance->CallFunction("OnName", args), ScriptCallResult::Ok);
+	EXPECT_EQ(game.instance->CallFunction(*game.ctx->GetWorld(), "OnName", args), ScriptCallResult::Ok);
 	EXPECT_EQ(game.ExpectLast("boss"), ScriptCallResult::Ok);
 }
 
@@ -75,7 +75,7 @@ TEST(ScriptCallFunction, PassesAStringToAByValueParameter) {
 	const CallWorld game;
 	ASSERT_NE(game.instance, nullptr);
 	const std::array<ScriptArg, 1> args{std::string{"copy"}};
-	EXPECT_EQ(game.instance->CallFunction("OnCopy", args), ScriptCallResult::Ok);
+	EXPECT_EQ(game.instance->CallFunction(*game.ctx->GetWorld(), "OnCopy", args), ScriptCallResult::Ok);
 	EXPECT_EQ(game.ExpectLast("copy"), ScriptCallResult::Ok);
 }
 
@@ -84,30 +84,30 @@ TEST(ScriptCallFunction, CallsTheOverloadWhoseParametersMatchTheArguments) {
 	ASSERT_NE(game.instance, nullptr);
 	const std::array<ScriptArg, 1> name{std::string{"crab"}};
 	const std::array<ScriptArg, 1> ten{10};
-	EXPECT_EQ(game.instance->CallFunction("OnHit", name), ScriptCallResult::Ok);
-	EXPECT_EQ(game.instance->CallFunction("OnHit", ten), ScriptCallResult::Ok);
+	EXPECT_EQ(game.instance->CallFunction(*game.ctx->GetWorld(), "OnHit", name), ScriptCallResult::Ok);
+	EXPECT_EQ(game.instance->CallFunction(*game.ctx->GetWorld(), "OnHit", ten), ScriptCallResult::Ok);
 	EXPECT_EQ(game.ExpectLast("crab"), ScriptCallResult::Ok);
-	EXPECT_EQ(game.instance->CallFunction("OnExpectTen", {}), ScriptCallResult::Ok);
+	EXPECT_EQ(game.instance->CallFunction(*game.ctx->GetWorld(), "OnExpectTen", {}), ScriptCallResult::Ok);
 }
 
 TEST(ScriptCallFunction, ReportsAFunctionWithNoMatchingParametersAsNotDefined) {
 	const CallWorld game;
 	ASSERT_NE(game.instance, nullptr);
-	EXPECT_EQ(game.instance->CallFunction("OnNothing", {}), ScriptCallResult::NotDefined);
+	EXPECT_EQ(game.instance->CallFunction(*game.ctx->GetWorld(), "OnNothing", {}), ScriptCallResult::NotDefined);
 	// A defined name called with other arguments is not the same entry point.
 	const std::array<ScriptArg, 1> half{0.5F};
-	EXPECT_EQ(game.instance->CallFunction("OnAdd", half), ScriptCallResult::NotDefined);
-	EXPECT_EQ(game.instance->CallFunction("OnAdd", {}), ScriptCallResult::NotDefined);
+	EXPECT_EQ(game.instance->CallFunction(*game.ctx->GetWorld(), "OnAdd", half), ScriptCallResult::NotDefined);
+	EXPECT_EQ(game.instance->CallFunction(*game.ctx->GetWorld(), "OnAdd", {}), ScriptCallResult::NotDefined);
 	// An output parameter can't take an argument.
 	const std::array<ScriptArg, 1> one{1};
-	EXPECT_EQ(game.instance->CallFunction("OnOut", one), ScriptCallResult::NotDefined);
+	EXPECT_EQ(game.instance->CallFunction(*game.ctx->GetWorld(), "OnOut", one), ScriptCallResult::NotDefined);
 }
 
 TEST(ScriptCallFunction, ReportsAnExceptionWithItsMessageAndLine) {
 	const CallWorld game;
 	ASSERT_NE(game.instance, nullptr);
 	std::string error;
-	EXPECT_EQ(game.instance->CallFunction("OnBoom", {}, &error), ScriptCallResult::Failed);
+	EXPECT_EQ(game.instance->CallFunction(*game.ctx->GetWorld(), "OnBoom", {}, &error), ScriptCallResult::Failed);
 	EXPECT_NE(error.find("line"), std::string::npos) << error;
 }
 

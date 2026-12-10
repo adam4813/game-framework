@@ -151,7 +151,7 @@ void EventHost::Dispatch(
 	}
 	dispatching_ = slot;
 	std::string error;
-	const ScriptCallResult result = script.instance->CallFunction(config_.events[event].name, args, &error);
+	const ScriptCallResult result = script.instance->CallFunction(world, config_.events[event].name, args, &error);
 	dispatching_.reset();
 	if (result == ScriptCallResult::Failed) {
 		script.dead = true;

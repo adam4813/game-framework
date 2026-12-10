@@ -23,7 +23,7 @@ public:
 	void Unload(flecs::world& world) override;
 
 	// Callback when quit button is pressed.
-	std::function<void()> onQuitPressed;
+	std::function<void(const flecs::world&)> onQuitPressed;
 
 private:
 	void SetupPhysicsDemo(const flecs::world& world) const;

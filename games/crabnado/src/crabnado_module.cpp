@@ -70,14 +70,14 @@ CrabnadoModule::CrabnadoModule(flecs::world& world) {
 
 	{
 		const auto titleScene = std::make_shared<TitleScene>();
-		titleScene->onIntroFinished = [w = &world]() { scene::ActivateScene<ArenaSceneTag>(*w); };
+		titleScene->onIntroFinished = [](const flecs::world& w) { scene::ActivateScene<ArenaSceneTag>(w); };
 		scene::RegisterScene<TitleSceneTag>(world, titleScene);
 	}
 
 	{
 		const auto arenaScene = std::make_shared<ArenaScene>();
 		arenaScene->RegisterLoaders(world);
-		arenaScene->onTitlePressed = [w = &world]() { scene::ActivateScene<TitleSceneTag>(*w); };
+		arenaScene->onTitlePressed = [](const flecs::world& w) { scene::ActivateScene<TitleSceneTag>(w); };
 		scene::RegisterScene<ArenaSceneTag>(world, arenaScene);
 	}
 

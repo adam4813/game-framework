@@ -93,7 +93,7 @@ void NoiseScene::RebuildTexture(const flecs::world& world) {
 	}
 
 	if (imagePanel_) {
-		imagePanel_.add<ui::PanelTexture>(noiseTexture_);
+		world.entity(imagePanel_).add<ui::PanelTexture>(noiseTexture_);
 	}
 }
 
@@ -111,10 +111,14 @@ void NoiseScene::BuildUI(const flecs::world& world) {
 					  .set<ui::Label>({.text = "Noise Visualizer", .font_size = 28.0F, .color = core::colors::Title})
 					  .child_of(uiRoot_);
 
-	std::ignore =
-		ui::CreateButton(world, {.x = sw - 120.0F, .y = 8.0F, .w = 100.0F, .h = 38.0F}, "Back", [this](flecs::entity) {
-			if (onBackPressed) onBackPressed();
-		}).child_of(uiRoot_);
+	std::ignore = ui::CreateButton(
+					  world,
+					  {.x = sw - 120.0F, .y = 8.0F, .w = 100.0F, .h = 38.0F},
+					  "Back",
+					  [this](const flecs::entity button) {
+						  if (onBackPressed) onBackPressed(button.world());
+					  }
+	).child_of(uiRoot_);
 
 	// ── Algorithm buttons ──
 	// "Perlin" is script-driven (demonstrates the script button binding pattern).
@@ -227,7 +231,7 @@ void NoiseScene::BuildUI(const flecs::world& world) {
 						  init_val,
 						  min_v,
 						  max_v,
-						  [val_lbl, fmt, on_change = std::move(on_change)](float v) mutable {
+						  [val_lbl, fmt, on_change = std::move(on_change)](flecs::entity, float v) {
 							  val_lbl.get_mut<ui::Label>().text = std::vformat(fmt, std::make_format_args(v));
 							  on_change(v);
 						  },
@@ -289,9 +293,9 @@ void NoiseScene::BuildUI(const flecs::world& world) {
 						  static_cast<float>(seed_),
 						  0.0F,
 						  9999.0F,
-						  [this, w = flecs::world{world}](const float v) mutable {
+						  [this](const flecs::entity slider, const float v) {
 							  seed_ = static_cast<int>(std::round(v));
-							  w.get_mut<noise::NoiseConfig>().seed = seed_;
+							  slider.world().get_mut<noise::NoiseConfig>().seed = seed_;
 							  dirty_ = true;
 						  },
 						  1.0F

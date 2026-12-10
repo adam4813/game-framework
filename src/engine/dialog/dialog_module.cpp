@@ -541,7 +541,7 @@ void RegisterScripting(const flecs::world& world) {
 				ScriptEntityRef actor{rc.actor};
 				ScriptEntityRef node{rc.node};
 				const void* args[] = {&actor, &node};
-				sp->Invoke(args, 2);
+				sp->Invoke(rc.world, args, 2);
 				return {.flow = DialogFlow::Advance};
 			});
 		}

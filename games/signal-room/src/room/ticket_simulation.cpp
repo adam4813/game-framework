@@ -243,7 +243,7 @@ void RegisterTransmissionObserver(const flecs::world& world, const flecs::entity
 			});
 			if (best) {
 				Raise<TicketCleared, Ticket>(it.world(), best);
-				best.destruct();
+				it.world().entity(best).destruct(); // `best` belongs to the query's world
 			}
 		})
 		.child_of(roomRoot);

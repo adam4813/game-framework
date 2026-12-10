@@ -318,7 +318,7 @@ TEST_F(SettingsTest, TheSettingsModalListsEverySectionAndDrivesIt) {
 	const auto music = modal.lookup("audio_music_volume");
 	ASSERT_TRUE(music.is_valid());
 	EXPECT_FLOAT_EQ(music.get<engine::ui::Slider>().value, 0.7F) << "built at the current value";
-	music.get<engine::ui::Slider>().on_change(0.1F);
+	music.get<engine::ui::Slider>().on_change(music, 0.1F);
 	EXPECT_FLOAT_EQ(w.World().get<settings::AudioSettings>().music_volume, 0.1F);
 	EXPECT_FLOAT_EQ(w.World().get<engine::audio::AudioMix>().music_gain, 0.1F);
 	EXPECT_FLOAT_EQ(w.Slot().at("audio").at("music_volume").get<float>(), 0.1F);
@@ -329,7 +329,7 @@ TEST_F(SettingsTest, TheSettingsModalListsEverySectionAndDrivesIt) {
 
 	const auto fullscreen = modal.lookup("video_fullscreen");
 	ASSERT_TRUE(fullscreen.is_valid());
-	fullscreen.get<engine::ui::Checkbox>().on_change(true);
+	fullscreen.get<engine::ui::Checkbox>().on_change(fullscreen, true);
 	EXPECT_TRUE(w.World().get<VideoSettings>().fullscreen);
 	EXPECT_TRUE(w.Fullscreen());
 

@@ -2,6 +2,7 @@
 #include "angelscript_helpers.hpp"
 
 #include <cstring>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -31,7 +32,17 @@ ResolveMemberTypeName(const asIScriptEngine* engine, const flecs::world& world, 
 	return engine->GetTypeIdByDecl(type_name) >= 0 ? type_name : nullptr;
 }
 
-// Register each reflected (flecs::Member) child of `type_entity` as an AngelScript object property on
+// The reflected members of struct type `type`, in declaration order; none when it isn't a reflected struct.
+std::span<const ecs_member_t> StructMembers(const flecs::entity type) {
+	const auto* reflected = type.try_get<flecs::Struct>();
+	if (!reflected) return {};
+	return {
+		ecs_vec_first_t(&reflected->members, ecs_member_t),
+		static_cast<size_t>(ecs_vec_count(&reflected->members))
+	};
+}
+
+// Register each reflected member of `type_entity` as an AngelScript object property on
 // the already-registered `type_name`. Shared by the component and value-type registration paths so
 // member-property registration lives in one place. Unsupported member types are skipped with a warning.
 void RegisterReflectedMembers(
@@ -40,22 +51,18 @@ void RegisterReflectedMembers(
 	const char* type_name,
 	const flecs::entity type_entity
 ) {
-	type_entity.children([&](const flecs::entity member_entity) {
-		const auto* member = member_entity.try_get<flecs::Member>();
-		if (!member) return;
-		const char* member_name = member_entity.name();
-		if (!member_name || *member_name == '\0') return;
-		const char* member_type_name = ResolveMemberTypeName(engine, world, member->type);
+	for (const ecs_member_t& member : StructMembers(type_entity)) {
+		const char* member_type_name = ResolveMemberTypeName(engine, world, member.type);
 		if (!member_type_name) {
-			ecs::Log(world).warn("[AngelScript] Skipping unsupported member '{}.{}'", type_name, member_name);
-			return;
+			ecs::Log(world).warn("[AngelScript] Skipping unsupported member '{}.{}'", type_name, member.name);
+			continue;
 		}
 		engine->RegisterObjectProperty(
 			type_name,
-			(std::string{member_type_name} + " " + member_name).c_str(),
-			member->offset
+			(std::string{member_type_name} + " " + member.name).c_str(),
+			member.offset
 		);
-	});
+	}
 }
 
 // Default constructor for reflected POD value types. The flecs type-info pointer is passed
@@ -131,11 +138,9 @@ void ClassifyReflectedLayout(const flecs::world& world, const ecs_entity_t type_
 		out.all_floats = false;
 		return;
 	}
-	world.entity(type_id).children([&](const flecs::entity member_entity) {
-		if (const auto* member = member_entity.try_get<flecs::Member>()) {
-			ClassifyReflectedLayout(world, member->type, out);
-		}
-	});
+	for (const ecs_member_t& member : StructMembers(world.entity(type_id))) {
+		ClassifyReflectedLayout(world, member.type, out);
+	}
 }
 
 asQWORD ReflectedLayoutFlags(const flecs::world& world, const ecs_entity_t type_id) {

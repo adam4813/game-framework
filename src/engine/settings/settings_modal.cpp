@@ -71,17 +71,23 @@ void BuildRow(
 			static_cast<float>(current),
 			field.ranged ? static_cast<float>(field.min) : 0.0F,
 			field.ranged ? static_cast<float>(field.max) : 1.0F,
-			[w = world, component, field](const float value) {
-				SetField(w, component, field, value);
-				CommitSettings(w, component);
+			[component, field](const flecs::entity slider, const float value) {
+				SetField(slider.world(), component, field, value);
+				CommitSettings(slider.world(), component);
 			}
 		);
 	}
 	else {
-		widget = ui::CreateCheckbox(world, control, "", current != 0.0, [w = world, component, field](const bool on) {
-			SetField(w, component, field, on ? 1.0 : 0.0);
-			CommitSettings(w, component);
-		});
+		widget = ui::CreateCheckbox(
+			world,
+			control,
+			"",
+			current != 0.0,
+			[component, field](const flecs::entity checkbox, const bool on) {
+				SetField(checkbox.world(), component, field, on ? 1.0 : 0.0);
+				CommitSettings(checkbox.world(), component);
+			}
+		);
 	}
 	std::ignore = widget.set_name(name.c_str()).child_of(modal);
 }

@@ -26,9 +26,9 @@ struct KeyboardWorld {
 			world,
 			{.x = 100.0F, .y = 100.0F, .w = 200.0F, .h = 30.0F},
 			"",
-			[this](const std::string& t) { text = t; }
+			[this](flecs::entity, const std::string& t) { text = t; }
 		);
-		field.get_mut<engine::ui::TextInput>().on_submit = [this](const std::string&) { ++submits; };
+		field.get_mut<engine::ui::TextInput>().on_submit = [this](flecs::entity, const std::string&) { ++submits; };
 	}
 
 	InputSample& Sample() const { return world.get_mut<InputSample>(); }

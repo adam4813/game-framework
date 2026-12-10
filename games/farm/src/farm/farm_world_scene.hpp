@@ -41,7 +41,7 @@ public:
 	void HandleInput(const flecs::world& world, const engine::input::InputState& input) override;
 
 	/// Callback invoked when the player presses the back / return-to-title button.
-	std::function<void()> onBackPressed;
+	std::function<void(const flecs::world&)> onBackPressed;
 
 	/// Headless path: builds WorldData + tilemap + player entities without file I/O.
 	/// Suitable for unit-test harnesses that have no asset directory (a headless world).

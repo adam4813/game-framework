@@ -24,8 +24,8 @@ struct WorldGenPreviewSceneTag {};
 // superseded by the in-game map (ticket 05).
 class WorldGenPreviewScene : public engine::scene::SceneBase {
 public:
-	std::function<void()> onBackPressed;
-	std::function<void()> onPlayPressed;
+	std::function<void(const flecs::world&)> onBackPressed;
+	std::function<void(const flecs::world&)> onPlayPressed;
 
 	void InitializePipeline(const flecs::world& world) override;
 	void Load(flecs::world& world) override;
@@ -55,7 +55,7 @@ private:
 	flecs::entity paramsList_{};
 	std::vector<flecs::entity> stepButtons_{};
 
-	void Regenerate(flecs::world& world);
+	void Regenerate(const flecs::world& world);
 	void BuildUI(flecs::world& world);
 	void BuildParamsPanel(const flecs::world& world, const engine::core::Rect& panelRect);
 	void AddParamHeader(const flecs::world& world, flecs::entity list, const std::string& text);

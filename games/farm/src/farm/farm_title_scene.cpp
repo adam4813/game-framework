@@ -123,7 +123,7 @@ void FarmTitleScene::RefreshContinue(const flecs::world& world) {
 		continueButton_.child_of(uiRoot_);
 	}
 	else if (!has && continueButton_.is_valid()) {
-		continueButton_.destruct();
+		world.entity(continueButton_).destruct();
 		continueButton_ = {};
 	}
 }
@@ -143,7 +143,7 @@ void FarmTitleScene::CloseSlotModal() {
 
 void FarmTitleScene::RebuildSlotRows(const flecs::world& world) {
 	for (const flecs::entity e : slotRowEntities_) {
-		if (e.is_valid()) e.destruct();
+		if (e.is_valid()) world.entity(e).destruct();
 	}
 	slotRowEntities_.clear();
 

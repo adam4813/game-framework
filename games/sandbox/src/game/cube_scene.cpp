@@ -149,9 +149,9 @@ void CubeScene::BuildUI(const flecs::world& world) {
 				 .on_click = [this](flecs::entity) { settingsModal_.get_mut<ui::Modal>().open = true; }},
 				{.label = "Quit to Title",
 				 .on_click =
-					 [onQuit = onQuitPressed](flecs::entity) {
+					 [onQuit = onQuitPressed](const flecs::entity button) {
 						 if (onQuit) {
-							 onQuit();
+							 onQuit(button.world());
 						 }
 					 }},
 			}

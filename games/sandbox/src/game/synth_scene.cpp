@@ -53,12 +53,16 @@ void SynthScene::BuildUI(const flecs::world& world) {
 					  .set<ui::Label>({.text = "Synth Demo", .font_size = 28.0F, .color = core::colors::Title})
 					  .child_of(uiRoot_);
 
-	std::ignore =
-		ui::CreateButton(world, {.x = sw - 120.0F, .y = 8.0F, .w = 100.0F, .h = 38.0F}, "Back", [this](flecs::entity) {
-			if (onBackPressed) {
-				onBackPressed();
-			}
-		}).child_of(uiRoot_);
+	std::ignore = ui::CreateButton(
+					  world,
+					  {.x = sw - 120.0F, .y = 8.0F, .w = 100.0F, .h = 38.0F},
+					  "Back",
+					  [this](const flecs::entity button) {
+						  if (onBackPressed) {
+							  onBackPressed(button.world());
+						  }
+					  }
+	).child_of(uiRoot_);
 
 	const float x = (sw - kControlW) / 2.0F;
 	float y = 90.0F;
@@ -84,7 +88,7 @@ void SynthScene::BuildUI(const flecs::world& world) {
 						  init,
 						  minV,
 						  maxV,
-						  [label, name, rowText, &param](const float v) {
+						  [label, name, rowText, &param](flecs::entity, const float v) {
 							  label.get_mut<ui::Label>().text = rowText(name, v);
 							  param.Set(v);
 						  }

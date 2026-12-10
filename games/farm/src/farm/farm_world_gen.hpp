@@ -40,7 +40,7 @@ void RegisterFarmWorldComponents(flecs::world& world);
 
 /// Generate a farm world deterministically from `seed` + `params`, loading the building, tree, and
 /// creature catalogs at the scene boundary so WorldGen::Generate stays a pure value->value call.
-[[nodiscard]] WorldData GenerateFarmWorld(flecs::world& world, int seed, const WorldGenParams& params);
+[[nodiscard]] WorldData GenerateFarmWorld(const flecs::world& world, int seed, const WorldGenParams& params);
 
 /// Serialize every WorldGenParams knob to JSON (faithful, replayable record of the inputs).
 [[nodiscard]] nlohmann::json WorldGenParamsToJson(const WorldGenParams& params);

@@ -54,7 +54,7 @@ void DestroyDialogBox(const flecs::world& world) {
 	if (!world.has<DialogUI>()) return;
 	auto& ui = world.get_mut<DialogUI>();
 	if (ui.box.is_valid()) {
-		ui.box.destruct();
+		world.entity(ui.box).destruct(); // from the calling world, not the one that built it
 		ui.box = {};
 	}
 }

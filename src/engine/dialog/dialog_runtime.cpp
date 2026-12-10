@@ -39,7 +39,7 @@ namespace {
 void Finish(const flecs::world& world, const flecs::entity runner) {
 	world.remove<scene::Paused>();
 	world.remove<DialogActive>(); // OnRemove observer tears down the UI box
-	if (runner.is_valid()) runner.destruct();
+	if (runner.is_valid()) world.entity(runner).destruct();
 }
 
 /// Execute nodes starting at `node`, following instant transitions until the interaction blocks
@@ -122,7 +122,9 @@ flecs::entity StartDialog(const flecs::world& world, const flecs::entity root, c
 	return runner;
 }
 
-void ResolveDialog(const flecs::world& world, const flecs::entity runner, const flecs::entity chosen) {
+void ResolveDialog(const flecs::world& world, const flecs::entity dialog, const flecs::entity chosen) {
+	// A dialog button keeps the runner from when it was built: step it through the calling world instead.
+	const flecs::entity runner = dialog.is_valid() ? world.entity(dialog) : flecs::entity{};
 	if (!runner.is_valid() || !runner.has<DialogRunner>()) return;
 	const DialogRunner state = runner.get<DialogRunner>(); // committed from a prior frame — safe to read
 	if (!state.waiting) return;                            // ignore stray resolves
