@@ -26,7 +26,7 @@ Notes, only when the swap isn't one-for-one.
 
 ## Calls
 
-Engine functions and `Platform` methods a game calls.
+Engine functions a game calls, including the methods of the old `Platform` (removed in #229).
 
 ### `Platform::SetOcclusionFade` → removed (#232)
 
@@ -74,10 +74,10 @@ New: for an image Asset, `assets::CreateImage(world, w, h, rgba, {.filter = ...,
 `image.get_mut<assets::ImageData>().sampler` later (the drawing side uploads it afresh; no version bump). For a 2D UI
 texture, `platform.UploadTexture(w, h, rgba, {.filter = ..., .wrap = ...})`.
 Used by: Farm (`farm_world_scene.cpp`: the map and HUD textures, `SetTextureFilter(t, false)` + `SetTextureWrap(t, true)`
-becomes `{.filter = platform::TextureFilter::Nearest, .wrap = platform::TextureWrap::Clamp}`), Sandbox (`NoiseScene`,
+becomes `{.filter = assets::TextureFilter::Nearest, .wrap = assets::TextureWrap::Clamp}`), Sandbox (`NoiseScene`,
 migrated in #240).
 
-`platform::TextureSampler` is `{filter, wrap}`: `TextureFilter::Nearest` (the default), `Linear`, or `Mipmapped` (a mip
+`assets::TextureSampler` is `{filter, wrap}`: `TextureFilter::Nearest` (the default), `Linear`, or `Mipmapped` (a mip
 chain, built at upload and rebuilt by `UpdateTexture`, sampled bilinear within the nearest level, as a file texture
 is); `TextureWrap::Repeat` (the default) or `Clamp`. `SetTextureFilter(t, false)` and `SetTextureWrap(t, false)` were
 the defaults, so drop them.
@@ -129,10 +129,10 @@ Old: `platform.SkeletalClipCount(set)`, `platform.SkeletalClipName(set, i)`, `pl
 New: `e.target<animation::UseAnimationSet>().get<assets::AnimationClips>().clips` (each `{name, duration}`)
 Used by: no game.
 
-### `engine/physics/gltf_geometry.hpp` → `engine/platform/gltf_geometry.hpp` (#215)
+### `engine/physics/gltf_geometry.hpp` → `engine/assets/gltf_geometry.hpp` (#215, #229)
 
 Old: `#include "engine/physics/gltf_geometry.hpp"`, `physics::LoadGltfGeometry(path)`
-New: `#include "engine/platform/gltf_geometry.hpp"`, `platform::LoadGltfGeometry(path)`
+New: `#include "engine/assets/assets.hpp"`, `assets::LoadGltfGeometry(path)`
 Used by: no game.
 
 ### `assets::LoadSound` / `LoadMusic` → return a sound / music Asset entity; the int-handle registry is gone (#217)
@@ -420,7 +420,7 @@ New: `engine::RunApp`. To quit, `world.set<window::QuitRequest>({.wanted = true}
 or confirm when the player closes the window, observe `window::CloseRequested` (`src/engine/window/README.md`).
 Used by: no game; all start through `RunApp`.
 
-### `EngineContext(platform)` → `EngineContext(window, platform)`; `HeadlessPlatform(assetDirectory)` → `window::Window(assetDirectory)` (#226)
+### `EngineContext(platform)` → `EngineContext(window)`; `HeadlessPlatform(assetDirectory)` → `window::Window(assetDirectory)` (#226)
 
 Old: `EngineContext{std::make_unique<platform::HeadlessPlatform>(assets)}`
 New: `EngineContext{std::make_unique<window::Window>(assets)}`, or `EngineContext{}` for the asset directory `.`
@@ -485,6 +485,22 @@ anything loads a sound
 Used by: the engine's own tests.
 
 A headless world is silent with no setup, so a test that doesn't check audio sets nothing.
+
+### `Platform`, `HeadlessPlatform`, `PlatformRef`, `EngineContext::GetPlatform` → removed (#229)
+
+Old: `world.get<platform::PlatformRef>().ptr->...`, a `platform::Platform&` parameter, `EngineContext{window, platform}`
+New: each call's own entry in this guide; a helper that took a `Platform&` takes the `flecs::world`; `EngineContext{window}`
+Used by: Crabnado, Farm, Football, Signal Room.
+
+A headless world needs no setup: each module installs its own null backend.
+
+### `engine/platform/` → `engine/assets/` and `engine/render/` (#229)
+
+Old: `platform::TextureFilter` / `TextureWrap` / `TextureSampler`, `platform::LoadGltfGeometry` / `LoadGltfClips` /
+`LoadGltfDoubleSidedMaterials`, `platform::DecodeImageFile`, `platform::LoadShaderSource`
+New: the same names in `assets::` (`engine/assets/assets.hpp`), and `render::LoadShaderSource`
+(`engine/render/shader_source.hpp`)
+Used by: Sandbox (`NoiseScene`, migrated in #229).
 
 ## Components
 

@@ -56,7 +56,7 @@ void RegisterSettings(
 // applies each. The slot is a JSON object of sections (`{"audio": {...}, "display": {...}}`). A missing slot, section
 // or field keeps the current (default) values silently; a slot that isn't a JSON object, or a field of the wrong type,
 // keeps them with a warning. Numbers are clamped to their field's range. Never throws. Call once at startup, after the
-// Platform is ready.
+// world has its save backend (RunApp sets it before the game module).
 void LoadSettings(const flecs::world& world, std::string_view slot);
 
 // Writes every registered section into the slot, keeping the slot's sections that nothing registered.

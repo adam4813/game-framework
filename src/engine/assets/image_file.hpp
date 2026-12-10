@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-namespace engine::platform {
+namespace engine::assets {
 
 // An image file decoded on the CPU into RGBA8 pixels, row by row from the top: width * height * 4 bytes.
 struct DecodedImage {
@@ -18,4 +18,4 @@ struct DecodedImage {
 // headless world knows a texture's real size. Empty when the file is missing or can't be decoded.
 [[nodiscard]] std::optional<DecodedImage> DecodeImageFile(std::string_view path);
 
-} // namespace engine::platform
+} // namespace engine::assets

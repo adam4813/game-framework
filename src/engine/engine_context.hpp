@@ -7,7 +7,6 @@
 
 #include "app/deferred_task_queue.hpp"
 #include "core/module_registry.hpp"
-#include "platform/platform.hpp"
 #include "window/window.hpp"
 
 namespace engine::render {
@@ -26,13 +25,10 @@ struct EngineContextRef {
 // This centralizes initialization order and dependency management, enabling proper DI.
 class EngineContext {
 public:
-	// Both may be null: the world then runs headless, on the null Window (asset root ".") and a HeadlessPlatform, so
-	// WindowRef and PlatformRef are never null. A headless world that loads files by asset path passes
+	// With no `window` the world runs headless, on the null Window (asset root "."), so WindowRef is never null; the
+	// modules install their own null backends. A headless world that loads files by asset path passes
 	// `std::make_unique<window::Window>(asset_root)`. A real Window is opened (Init) before it is passed in.
-	explicit EngineContext(
-		std::unique_ptr<window::Window> window = nullptr,
-		std::unique_ptr<platform::Platform> platform = nullptr
-	);
+	explicit EngineContext(std::unique_ptr<window::Window> window = nullptr);
 	~EngineContext();
 
 	// Accessors
@@ -41,9 +37,6 @@ public:
 
 	window::Window* GetWindow() { return window_.get(); }
 	[[nodiscard]] const window::Window* GetWindow() const { return window_.get(); }
-
-	platform::Platform* GetPlatform() { return platform_.get(); }
-	[[nodiscard]] const platform::Platform* GetPlatform() const { return platform_.get(); }
 
 	// What draws the world's RenderFrame each Frame (App::Tick), or null for a world nothing draws (a server, the
 	// tests). Set after the Window is open, and before importing a module that asks for one (physics' debug drawing).
@@ -61,7 +54,6 @@ public:
 private:
 	// Destroyed bottom up: the world first (and the backends its singletons own), then the Renderer, the Window last.
 	std::unique_ptr<window::Window> window_;
-	std::unique_ptr<platform::Platform> platform_;
 	std::unique_ptr<render::Renderer> renderer_;
 	flecs::world world_;
 	DeferredTaskQueue deferredTasks_;

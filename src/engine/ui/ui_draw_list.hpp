@@ -11,10 +11,10 @@
 #include "engine/core/core.hpp"
 
 // Presentation layer for the data-driven 2D UI — the "view/presentation split". The build systems
-// never call the platform directly: they translate the resolved UI tree (the "view", computed from
+// draw nothing themselves: they translate the resolved UI tree (the "view", computed from
 // parent/child relationships + UIRect) into a flat list of primitive draw commands (this
-// UIDrawList singleton) during the build phase, and a single flush system submits them to the
-// platform during a later phase.
+// UIDrawList singleton) during the build phase, and a single flush system moves them into the
+// RenderFrame during a later phase.
 //
 // Draw order is fully determined by the build walk, NOT by ECS archetype/registration/iteration
 // order. Every command carries:

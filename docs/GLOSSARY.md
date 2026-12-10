@@ -1,6 +1,6 @@
 ﻿# Game Engine Framework
 
-A small, data-driven C++23 game engine built on Flecs 4.x (ECS), Raylib (platform/rendering), Jolt (physics), and AngelScript (scripting). Everything is a Module; game behaviour is expressed as components + systems + data, not hardcoded branches.
+A small, data-driven C++23 game engine built on Flecs 4.x (ECS), Raylib (window, input, audio and rendering), Jolt (physics), and AngelScript (scripting). Everything is a Module; game behaviour is expressed as components + systems + data, not hardcoded branches.
 
 ## Language
 
@@ -86,7 +86,7 @@ _Avoid_: pausable flag, pause-aware
 
 **Window**:
 The surface a game is shown in, and its link to the OS: its size and fullscreen state, how often Frames are paced, and each Frame's input, which it hands over as a sample. A headless world's Window has no surface. The Window doesn't draw (ADR 0001).
-_Avoid_: Platform (the old name for everything outside the game), display, screen
+_Avoid_: platform, display, screen
 
 **Input Sample**:
 One Frame's input as the Window read it: the keys and mouse buttons down, the mouse's position and movement, the typed text, and whether the Window holds the Cursor Lock. The input Module copies it into the state games read, leaving out what the UI captured. A headless world's is empty.

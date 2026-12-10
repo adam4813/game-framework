@@ -751,7 +751,7 @@ void LayoutNode(const flecs::entity entity, const core::Rect& canvas) {
 
 void RegisterUISystems(const flecs::world& world) {
 	// Systems — split across phases like ordinary simulation, and splitting "view" (tree/layout +
-	// draw-command construction) from "presentation" (submitting those commands to the platform):
+	// draw-command construction) from "presentation" (moving those commands into the RenderFrame):
 	//   PreUpdate  — UILayout: position stack children so hit-test rects are final.
 	//   OnUpdate   — interaction/logic (reads input polled in PreUpdate, before PostUpdate resets).
 	//   PreStore   — UIBuildDrawList: walk the resolved UI tree into the ordered draw list (the

@@ -9,8 +9,6 @@
 #include <flecs.h>
 #include <glm/glm.hpp>
 
-#include "engine/platform/platform.hpp"
-
 // Central asset ownership data (ADR 0012). Textures, meshes, animation sets, shaders, sounds and music are Asset
 // entities: unnamed entities under the `assets` root, holding their CPU data, found by path through AssetRegistry, and
 // used through Asset Role pairs.
@@ -52,6 +50,24 @@ struct AssetUsers {
 // when the tag lands, so a user that takes the Asset up again in the same deferred batch keeps it.
 struct AssetUnused {};
 
+// How a texture is read between and past its texels. Default `int` underlying types: an image Asset's sampler is
+// reflected, and the serializer reads 4 bytes for every enum.
+enum class TextureFilter {
+	Nearest,   // the nearest texel, no mip chain: low-res art stays crisp
+	Linear,    // bilinear between the four nearest texels, no mip chain
+	Mipmapped, // bilinear within the nearest mip level of a built mip chain, as a texture loaded from a file gets
+};
+enum class TextureWrap {
+	Repeat, // past an edge the texture tiles
+	Clamp,  // past an edge the edge texel stretches
+};
+struct TextureSampler {
+	TextureFilter filter{TextureFilter::Nearest};
+	TextureWrap wrap{TextureWrap::Repeat};
+
+	bool operator==(const TextureSampler&) const = default;
+};
+
 // An image Asset's pixels on the CPU: RGBA8, row by row from the top, width * height * 4 bytes. Empty (0 x 0) when
 // its file failed to load. Writing the pixels and bumping `version` is how a runtime image changes (UpdateImage); the
 // drawing side uploads a version it hasn't seen. `sampler` is how the image is read: a file texture is Mipmapped, a
@@ -62,7 +78,7 @@ struct ImageData {
 	int height{0};
 	uint32_t version{0};
 	std::vector<uint8_t> rgba;
-	platform::TextureSampler sampler{};
+	TextureSampler sampler{};
 };
 
 // A runtime mesh Asset's vertices on the CPU (CreateMesh): positions, triangle indices into them, and per-vertex

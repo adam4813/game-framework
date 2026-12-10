@@ -57,7 +57,6 @@ Legend:
 |------------------------|-------------------------------------------------------------|--------|--------------------------------------------------------------------------|
 | `UseAnimationSet`      | path (target AssetPath)                                     | ✅     | pair to an animation-set Asset, serialized as its AssetPath              |
 | `AnimationPlayer`      | clip, clip_index, clip_duration, time, speed, loop, playing | ✅     | authored in all three paths; a headless world never binds it             |
-| `SkeletalPose`         |                                                             | 🚫     | value struct passed to `Platform::DrawSkinnedMesh`, not a component      |
 
 ---
 

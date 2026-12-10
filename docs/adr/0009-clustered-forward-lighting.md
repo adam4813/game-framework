@@ -20,7 +20,7 @@ backend reuses it.
 The web build therefore needs WebGL 2 (`texelFetch`, float textures). There is no WebGL 1 fallback: the page shows a
 message instead. raylib is built for OpenGL ES 3 through the overlay triplet `triplets/wasm32-emscripten.cmake`, and
 shaders are one GLSL source for both targets, with the version line prepended at load
-(`src/engine/platform/shader_source.hpp`).
+(`src/engine/render/shader_source.hpp`).
 
 Rejected:
 

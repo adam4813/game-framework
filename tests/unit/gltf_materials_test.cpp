@@ -8,7 +8,7 @@
 
 #include <gtest/gtest.h>
 
-#include "engine/platform/gltf_materials.hpp"
+#include "engine/assets/gltf_materials.hpp"
 
 namespace {
 
@@ -28,10 +28,10 @@ TEST(GltfMaterials, EachMaterialReportsItsDoubleSidedFlagInFileOrder) {
 		R"({"name":"leaves","doubleSided":true},{"name":"bark"},{"name":"wall","doubleSided":false}]})"
 	);
 
-	EXPECT_EQ(engine::platform::LoadGltfDoubleSidedMaterials(path.string()), (std::vector<bool>{true, false, false}));
+	EXPECT_EQ(engine::assets::LoadGltfDoubleSidedMaterials(path.string()), (std::vector<bool>{true, false, false}));
 	std::filesystem::remove(path);
 }
 
 TEST(GltfMaterials, AMissingFileYieldsNoFlags) {
-	EXPECT_TRUE(engine::platform::LoadGltfDoubleSidedMaterials("does/not/exist.glb").empty());
+	EXPECT_TRUE(engine::assets::LoadGltfDoubleSidedMaterials("does/not/exist.glb").empty());
 }

@@ -3,9 +3,9 @@
 #include <algorithm>
 #include <utility>
 
-#include "engine/platform/cgltf_prefixed.hpp"
+#include "cgltf_prefixed.hpp"
 
-namespace engine::platform {
+namespace engine::assets {
 
 namespace {
 
@@ -45,4 +45,4 @@ std::vector<GltfClip> LoadGltfClips(const std::string& path) {
 	return clips;
 }
 
-} // namespace engine::platform
+} // namespace engine::assets

@@ -4,7 +4,7 @@
 #include <optional>
 #include <set>
 
-namespace engine::platform {
+namespace engine::render {
 
 namespace {
 
@@ -50,4 +50,4 @@ LoadShaderSource(const std::filesystem::path& path, const std::string_view heade
 	return std::string{header} + source;
 }
 
-} // namespace engine::platform
+} // namespace engine::render

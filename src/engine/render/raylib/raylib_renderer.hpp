@@ -8,7 +8,7 @@
 #include <flecs.h>
 #include <glm/glm.hpp>
 
-#include "engine/platform/platform.hpp"
+#include "engine/assets/assets.hpp"
 #include "engine/render/asset_cache.hpp"
 #include "engine/render/render_batch.hpp"
 #include "engine/render/render_passes.hpp"
@@ -39,7 +39,7 @@ private:
 		int handle{-1}; // -1 for an image whose file failed to load: drawn untextured
 		int width{0};
 		int height{0};
-		platform::TextureSampler sampler{};
+		assets::TextureSampler sampler{};
 	};
 	struct MeshEntry {
 		int model{-1};   // a model file, loaded by its path

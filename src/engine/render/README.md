@@ -245,7 +245,7 @@ Sandbox example: `LightsScene` (`games/sandbox/src/game/lights_scene.cpp`,
 
 A shader file serves desktop (GLSL 330) and the web (GLSL 300 es) alike: the backend prepends the target's `#version`
 and precision lines, so the file has neither, and expands `#include "file"` lines, found next to the including file
-(`engine/platform/shader_source.hpp`). Write what both dialects accept: `in`/`out`, `texture`, float literals with a
+(`engine/render/shader_source.hpp`). Write what both dialects accept: `in`/`out`, `texture`, float literals with a
 decimal point. `#ifdef GL_ES` separates them where it must. A file that starts with its own `#version` is compiled as it
 is.
 
@@ -281,7 +281,7 @@ one frame, so push it every frame you want it seen. The Renderer draws them insi
 depth-tested against the scene, so geometry in front of a line hides it. They draw before the batch and write depth like
 opaque geometry, so a `Translucent` entity in front of a line blends over it. With no camera there's no 3D pass and the
 lines go undrawn. Lines are
-one pixel wide and unlit on desktop and WebGL alike; there's no thickness (`engine/platform/README.md`, "Lines"). Sandbox example: `CubeScene` draws a line behind the falling cube and one that
+one pixel wide and unlit on desktop and WebGL alike; there's no thickness. Sandbox example: `CubeScene` draws a line behind the falling cube and one that
 slopes through the floor (`games/sandbox/src/game/cube_scene.cpp`).
 
 ## Translucent pass
@@ -418,6 +418,7 @@ GPU.
   split of the Frame's items into passes (culling, the translucent sort).
 - **asset_cache.hpp** — a Renderer's GPU copies of one kind of Asset, diffed against the Frame's list.
 - **light_clusters.hpp/cpp** — the light importance sort and the clustered-light build (ADR 0009).
+- **shader_source.hpp/cpp** — turns a shader file into the target's GLSL: the prepended `#version`, and `#include`.
 - **render_batch.hpp/cpp** — groups the batch's commands into instanced draws.
 - **frustum.hpp/cpp** — the view frustum's cull test.
 - **render_stats.hpp** — `RenderStats`, what the last Render did.

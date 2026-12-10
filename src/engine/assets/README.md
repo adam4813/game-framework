@@ -8,7 +8,7 @@ Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes
 ## Structure
 
 - **assets_components.hpp** — `AssetKind`, `AssetPath`, `AssetRole`, `AssetUsers`, the CPU data (`ImageData`,
-  `MeshData`, `MeshBounds`, `MeshParts`, `AnimationClips`), the `AssetType` enum, and the `AssetRegistry` singleton.
+  `MeshData`, `MeshBounds`, `MeshParts`, `AnimationClips`), the `TextureSampler`, the `AssetType` enum, and the `AssetRegistry` singleton.
   Every Asset, path or runtime, carries its `AssetKind`, so the render module's `ExtractAssets` lists them all in the
   `RenderFrame`.
 - **assets_module.hpp/cpp** — `AssetModule` (owns the registry and the `assets` root), the Asset API (`LoadTexture`,
@@ -16,6 +16,12 @@ Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes
   `PathOf`), the runtime Asset API (`CreateImage`, `UpdateImage`, `CreateMesh`, `UpdateMeshUVs`,
   `UpdateMeshColors`) and the helpers a module that owns an Asset kind builds on (`LoadPathAsset`,
   `NewRuntimeAsset`).
+- **gltf_geometry.hpp/cpp**, **gltf_clips.hpp/cpp**, **gltf_materials.hpp/cpp** — read a glTF file's triangles, its
+  clips' names and durations, and its materials' double-sided flags on the CPU. The geometry reader also serves mesh
+  colliders. They open files with `ParseGltf` / `LoadGltf` from **cgltf_prefixed.hpp**, the engine's own cgltf copy
+  (include it, never `<cgltf.h>`, and not from a public header).
+- **image_file.hpp**, **raylib/raylib_image_file.cpp** — `DecodeImageFile`: an image file's pixels on the CPU, with no
+  window or GPU. raylib does the decoding.
 - **assets.hpp** — Public umbrella header.
 
 ## Texture Assets
@@ -47,7 +53,7 @@ const auto& image = texture.get<engine::assets::ImageData>(); // width, height, 
   stays until the world ends.
 - **A missing file** still gets its Asset, with no data (0 x 0 pixels, empty bounds, no clips), and logs once: the
   path resolves to one entity.
-- **The sampler is data.** `ImageData::sampler` is `{filter, wrap}` (`platform::TextureSampler`): a file image is
+- **The sampler is data.** `ImageData::sampler` is `{filter, wrap}` (`TextureSampler`): a file image is
   `Mipmapped` and `Repeat`, a runtime image `Nearest` and `Repeat` unless its maker passes another.
 - **The drawing side** is the Renderer, which pulls each Frame's Asset list (`RenderFrame::assets`): it uploads each
   image Asset with its sampler, rewrites one whose `version` moved, uploads afresh one whose size or sampler changed, and
@@ -98,10 +104,10 @@ entity.add<engine::animation::UseAnimationSet>(engine::assets::LoadAnimationSet(
 material.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world, path));
 ```
 
-- **CPU data in this phase** — `MeshBounds` comes from the cgltf triangle reader (`platform::LoadGltfGeometry`), with
+- **CPU data in this phase** — `MeshBounds` comes from the cgltf triangle reader (`LoadGltfGeometry`), with
   the file's node transforms applied. `MeshParts` has one entry per triangle primitive, nodes in file order, which is
   the order raylib makes a model's meshes in, so a DrawItem's `part` names the same sub-mesh on both sides. A runtime
-  mesh has one part. `AnimationClips` comes from `platform::LoadGltfClips`: a clip lasts until its last
+  mesh has one part. `AnimationClips` comes from `LoadGltfClips`: a clip lasts until its last
   keyframe, which can differ by under a Frame from raylib's whole-frame count. A Surface Shader has no CPU data.
 - **The drawing side** (the Renderer) still loads a model and its clips by the Asset's path, and frees them when the
   Asset is gone. It doesn't read a Surface Shader yet: the RaylibRenderer draws every material with its built-in shaders, picked by the `Material` fields. The full `MeshAsset` with

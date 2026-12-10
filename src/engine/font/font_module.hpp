@@ -33,7 +33,7 @@ public:
 // The world's default font: the one SetDefaultFont set, or the engine's own. Invalid in a world with no FontModule.
 [[nodiscard]] flecs::entity DefaultFontOf(const flecs::world& world);
 
-// Make `font` the font of every text with no UseFont of its own, from now on (what Platform::SetTextFont did). An
+// Make `font` the font of every text with no UseFont of its own, from now on. An
 // invalid `font` puts the engine's own font back. `font::SetDefaultFont(world, font::LoadFont(world, path))`.
 void SetDefaultFont(const flecs::world& world, flecs::entity font);
 

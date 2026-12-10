@@ -27,7 +27,7 @@ flecs::entity FindUpgrade(const flecs::world& world, const std::string& id) {
 void RegisterScriptGlobals(const flecs::world& world) {
 	using namespace engine::scripting;
 
-	// SaveGame(string name) — serialize the registered schema to a named slot (Platform storage).
+	// SaveGame(string name) — serialize the registered schema to a named slot (save::Write).
 	RegisterGlobalFunctionForScripts(
 		world,
 		ScriptMethodSignature{

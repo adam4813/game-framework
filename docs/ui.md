@@ -110,7 +110,7 @@ see [ui/README.md](../src/engine/ui/README.md#textures). Fields:
 
 The fit mode is resolved into a source and destination rectangle when the draw list is built
 (`ResolveImageRects`, `ui_image.hpp`) from the texture's size in its `assets::ImageData`, so the `TexturedRect` draw
-command (which carries the image Asset) and `Platform::DrawTexturedRect(texture, src, dest, tint)` carry the final
+command (which carries the image Asset) and the `RenderFrame`'s 2D list carry the final
 rects and tests can assert on them headlessly. An `Image` clips under a `ScrollRect`
 and paints on a `Modal`'s layer like any other element. `UIDrawList::PushTexturedRect(texture, dest, tint)`, with `texture` the image Asset's id, keeps its
 tiling behavior; an overload takes an explicit `src`.

@@ -5,13 +5,13 @@
 
 #include <gtest/gtest.h>
 
-#include "engine/platform/gltf_geometry.hpp"
+#include "engine/assets/gltf_geometry.hpp"
 #include "gltf_writer.hpp"
 
 TEST(GltfGeometry, ALoadedModelYieldsEveryTriangleInTheNodesFrame) {
 	const auto path = test_support::WriteQuadGlb("quad.glb");
 
-	const auto geometry = engine::platform::LoadGltfGeometry(path.string());
+	const auto geometry = engine::assets::LoadGltfGeometry(path.string());
 	std::filesystem::remove(path);
 
 	ASSERT_EQ(geometry.indices.size(), 6U);
@@ -25,5 +25,5 @@ TEST(GltfGeometry, ALoadedModelYieldsEveryTriangleInTheNodesFrame) {
 }
 
 TEST(GltfGeometry, AMissingFileYieldsNoGeometry) {
-	EXPECT_TRUE(engine::platform::LoadGltfGeometry("does/not/exist.glb").Empty());
+	EXPECT_TRUE(engine::assets::LoadGltfGeometry("does/not/exist.glb").Empty());
 }

@@ -26,7 +26,7 @@ const flecs::entity display = engine::font::LoadFont(world, engine::assets::Reso
 title.add<engine::font::UseFont>(display);              // this label's text uses it
 engine::font::MeasureText(world, engine::font::FontOf(title), "Title", 48.0F);
 
-// Or make it the font of every text with none of its own (what Platform::SetTextFont did).
+// Or make it the font of every text with none of its own.
 engine::font::SetDefaultFont(world, display);
 engine::font::SetDefaultFont(world, {}); // back to the engine's own font
 ```

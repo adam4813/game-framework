@@ -12,8 +12,8 @@ namespace engine::save {
 
 namespace {
 
-// The save slot functions (save_slots.hpp) as script globals, under the names the Platform save calls had:
-// WriteSave, ReadSave, HasSave, DeleteSave, ListSaves.
+// The save slot functions (save_slots.hpp) as script globals: WriteSave, ReadSave, HasSave, DeleteSave,
+// ListSaves.
 void RegisterSlotScriptGlobals(const flecs::world& world) {
 	using scripting::ScriptCallContext;
 	using scripting::ScriptMethodParam;

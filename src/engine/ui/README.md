@@ -5,7 +5,7 @@ with one or more visual components (`Panel`, `Label`, `Button`, `ProgressBar`, `
 components (`Stack`, `ScrollRect`, `Modal`, `OnClick`, `audio::SoundEffect`).
 
 The module separates **view** (constructing the UI tree / resolving layout + building ordered draw
-commands) from **presentation** (submitting those commands to the platform). The build walk runs in
+commands) from **presentation** (handing those commands to the Renderer in the `RenderFrame`). The build walk runs in
 `PreStore` and fills the `UIDrawList` singleton, the Frame's one 2D list: scene overlays and debug overlays push onto
 it in `OnUI` too (see "The 2D list" below), and one flush system draws it in `OnUIFlush`. Draw order is
 a total order over `(layer, seq)`: `layer` is the inherited `UIElement.z_index` (so a `Modal`
@@ -153,7 +153,7 @@ Fields:
 
 The fit mode is resolved into a source and destination rectangle when the draw list is built
 (`ResolveImageRects`, `ui_image.hpp`) from the texture's size in its `assets::ImageData`, so the `TexturedRect` draw
-command (which carries the image Asset) and `Platform::DrawTexturedRect(texture, src, dest, tint)` carry the final
+command (which carries the image Asset) and the `RenderFrame`'s 2D list carry the final
 rects and tests can assert on them headlessly. An `Image` clips under a `ScrollRect` and paints on a `Modal`'s layer
 like any other element. `UIDrawList::PushTexturedRect(texture, dest, tint)`, with `texture` the image Asset's id, keeps
 its tiling behavior; an overload takes an explicit `src`.

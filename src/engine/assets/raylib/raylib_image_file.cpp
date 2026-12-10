@@ -3,9 +3,9 @@
 
 #include <raylib.h>
 
-#include "engine/platform/image_file.hpp"
+#include "engine/assets/image_file.hpp"
 
-namespace engine::platform {
+namespace engine::assets {
 
 // raylib's LoadImage decodes on the CPU only (stb_image and friends), so it works in a headless world too.
 std::optional<DecodedImage> DecodeImageFile(const std::string_view path) {
@@ -27,4 +27,4 @@ std::optional<DecodedImage> DecodeImageFile(const std::string_view path) {
 	return decoded;
 }
 
-} // namespace engine::platform
+} // namespace engine::assets

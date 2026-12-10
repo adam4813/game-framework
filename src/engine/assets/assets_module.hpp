@@ -9,7 +9,6 @@
 #include <flecs.h>
 
 #include "assets_components.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/window/window.hpp"
 
 namespace engine::assets {
@@ -77,7 +76,7 @@ public:
 	int width,
 	int height,
 	std::vector<uint8_t> rgba,
-	platform::TextureSampler sampler = {}
+	TextureSampler sampler = {}
 );
 
 // Replace the pixels of image Asset `image` (same size, RGBA8) and bump its version, so the drawing side uploads them.

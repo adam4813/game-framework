@@ -25,7 +25,7 @@ public:
 	// One cached Asset: its id and how it was last uploaded.
 	struct Gpu {
 		flecs::entity_t id{0};
-		engine::platform::TextureSampler sampler{};
+		engine::assets::TextureSampler sampler{};
 		int width{0};
 		int height{0};
 	};
@@ -46,7 +46,7 @@ public:
 	AssetLog meshes;
 	AssetLog animationSets;
 	AssetLog fonts;
-	std::vector<engine::platform::TextureSampler> uploadedSamplers;
+	std::vector<engine::assets::TextureSampler> uploadedSamplers;
 
 	// The last Render's passes, in draw order, and what it drew besides.
 	std::vector<Drawn> direct;

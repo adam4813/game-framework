@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-namespace engine::platform {
+namespace engine::assets {
 
 /// One animation of a glTF file: its name and how long it runs, in seconds.
 struct GltfClip {
@@ -17,4 +17,4 @@ struct GltfClip {
 /// empty name. Empty when the file is missing, fails to parse, or holds no animations; the caller logs.
 [[nodiscard]] std::vector<GltfClip> LoadGltfClips(const std::string& path);
 
-} // namespace engine::platform
+} // namespace engine::assets

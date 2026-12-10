@@ -1,7 +1,7 @@
 # Game Engine — Framework Documentation
 
 The engine is a small, data-driven C++23 game engine built on **Flecs 4.x** (ECS), **Raylib**
-(platform/rendering), **Jolt** (physics), **AngelScript** (scripting) and **nlohmann_json**
+(window, input, audio and rendering), **Jolt** (physics), **AngelScript** (scripting) and **nlohmann_json**
 (data). Everything is a module that a single `EngineContext` imports into one Flecs world; game behaviour is expressed
 as **components + systems + data**, not hardcoded branches.
 
@@ -33,7 +33,7 @@ src/engine/
 │
 ├── core/                     # Shared utilities (math, hashing, etc.)
 ├── ecs/                      # ECS metadata (components, phases, pausable and fixed-step tags, pipeline builders)
-├── platform/                 # Platform abstraction interface (Raylib, WASM target)
+├── window/                   # The Window: input, frame pacing and the Canvas (raylib adapter in window/raylib/)
 │
 └── <moduleA>/, <moduleB>/, …  # Flecs modules (each imports via world.import<T>())
     ├── <module>_module.{hpp,cpp}   # Module entry point; registers systems & observers
