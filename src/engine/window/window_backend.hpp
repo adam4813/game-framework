@@ -7,9 +7,9 @@
 #include "engine/input/input.hpp"
 #include "window_components.hpp"
 
-namespace engine::platform {
-class DebugUi;
-} // namespace engine::platform
+namespace engine::debug {
+class IDebugUiBackend;
+} // namespace engine::debug
 
 namespace engine::window {
 
@@ -39,8 +39,10 @@ public:
 	}
 
 	// Opens the Frame: takes the window's events, applies the cursor lock the game asked for, and passes the debug UI
-	// its input and toggle key.
-	[[nodiscard]] virtual WindowPoll Poll(const input::CursorLock& /*cursor_lock*/, platform::DebugUi& /*debug_ui*/) {
+	// its input and toggle key. An adapter feeds the library behind the real debug UI (ImGui), so a visible debug_ui must
+	// be that one.
+	[[nodiscard]] virtual WindowPoll
+	Poll(const input::CursorLock& /*cursor_lock*/, debug::IDebugUiBackend& /*debug_ui*/) {
 		clock_.time += clock_.dt;
 		return {.state = {.width = canvas_.width, .height = canvas_.height}, .clock = clock_, .input = {}};
 	}

@@ -6,7 +6,7 @@
 together in a fixed order:
 
 - the `window::Window` (`RaylibWindow` on desktop/WASM, the null one headless), which outlives the rest,
-- a `platform::Platform` (audio and the debug UI, for now) and the `render::Renderer`,
+- a `platform::Platform` (audio, for now) and the `render::Renderer`,
 - the single `flecs::world`,
 - a `DeferredTaskQueue` for work that must run *outside* the ECS progress step.
 
@@ -42,7 +42,7 @@ bracketed by the window's poll and present:
 
 ```cpp
 void App::Tick() const {
-    window::PollWindow(world, debug_ui); // settings, FrameClock, InputSample, window events
+    window::PollWindow(world);           // settings, FrameClock, InputSample, window events
     debug_ui.BeginFrame(canvas_size, dt);
     fixed_step::RunFrame(world, dt); // sample input, run 0..N Ticks, then the Frame pipeline
     renderer->Render(world.get<render::RenderFrame>());
@@ -100,7 +100,7 @@ ordinary simulation with no one-frame input lag.
 
 `ecs::OnDebugUI` (registered by `debug::DebugUiModule`) depends on `ecs::OnUIFlush`. The ImGui frame opens in
 `App::Tick`, before any phase, so debug panels call widgets from `OnUpdate`, and `InputPoll` can withhold
-input the debug UI captured. See [`src/engine/debug/README.md`](../src/engine/debug/README.md).
+input the debug UI captured. The module owns the debug UI, the null one until `RunApp` sets the ImGui adapter. See [`src/engine/debug/README.md`](../src/engine/debug/README.md).
 
 See [systems-reference.md](systems-reference.md) for the full per-module system/observer table.
 

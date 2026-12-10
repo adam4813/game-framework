@@ -14,8 +14,8 @@ struct OnUI {};
 struct OnUIFlush {};
 
 // Engine-defined pipeline phase: runs after OnUIFlush. The engine renders the debug UI
-// (platform::DebugUi) here, on top of the scene and the 2D UI. Panels themselves don't need this
-// phase — they can call widgets from any phase up to OnUpdate (see DebugUi).
+// (debug::IDebugUiBackend) here, on top of the scene and the 2D UI. Panels themselves don't need this
+// phase — they can call widgets from any phase up to OnUpdate (see IDebugUiBackend).
 struct OnDebugUI {};
 
 } // namespace engine::ecs

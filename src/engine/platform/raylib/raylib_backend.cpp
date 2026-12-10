@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <memory>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -11,8 +10,6 @@
 #include <raylib.h>
 
 #include "engine/audio/synth_source.hpp"
-#include "engine/platform/imgui/imgui_debug_ui.hpp"
-#include "engine/platform/raylib/rl_imgui.hpp"
 #include "engine/profiling/profiling.hpp"
 
 namespace engine::platform {
@@ -50,27 +47,11 @@ void SynthTrampoline(void* buffer, const unsigned int frames) {
 	source->Render(out);
 }
 
-// The debug UI: the ImGui overlay when compiled in (created with the backend), else the no-op base.
-DebugUi g_null_debug_ui;
-#ifdef ENGINE_DEBUG_UI
-std::unique_ptr<ImGuiDebugUi> g_debug_ui;
-#endif
-
 } // namespace
 
-RaylibBackend::RaylibBackend() {
-	InitAudioDevice();
-#ifdef ENGINE_DEBUG_UI
-	g_debug_ui = std::make_unique<ImGuiDebugUi>();
-	rlimgui::Setup();
-#endif
-}
+RaylibBackend::RaylibBackend() { InitAudioDevice(); }
 
 RaylibBackend::~RaylibBackend() {
-#ifdef ENGINE_DEBUG_UI
-	rlimgui::Shutdown();
-	g_debug_ui.reset();
-#endif
 	for (const Sound& s : g_sounds) {
 		if (s.frameCount != 0) {
 			::UnloadSound(s);
@@ -87,15 +68,6 @@ RaylibBackend::~RaylibBackend() {
 	g_music_paths.clear();
 	StopSynth();
 	CloseAudioDevice();
-}
-
-DebugUi& RaylibBackend::GetDebugUi() {
-#ifdef ENGINE_DEBUG_UI
-	if (g_debug_ui) {
-		return *g_debug_ui;
-	}
-#endif
-	return g_null_debug_ui;
 }
 
 int RaylibBackend::LoadSound(const std::string_view path) {

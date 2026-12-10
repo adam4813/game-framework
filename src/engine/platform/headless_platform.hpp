@@ -6,12 +6,10 @@
 
 namespace engine::platform {
 
-// The Platform of a headless world (a server, a tool, the tests): every audio call is a no-op, every load returns -1,
-// and the debug UI is the no-op one. An EngineContext created without a Platform gets one of these.
+// The Platform of a headless world (a server, a tool, the tests): every audio call is a no-op and every load
+// returns -1. An EngineContext created without a Platform gets one of these.
 class HeadlessPlatform : public Platform {
 public:
-	DebugUi& GetDebugUi() override { return debugUi_; }
-
 	int LoadSound(std::string_view) override { return -1; }
 	void UnloadSound(int) override {}
 	void PlaySound(int) override {}
@@ -26,9 +24,6 @@ public:
 
 	void StartSynth(audio::SynthSource*) override {}
 	void StopSynth() override {}
-
-private:
-	DebugUi debugUi_;
 };
 
 } // namespace engine::platform

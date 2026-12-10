@@ -395,7 +395,7 @@ once the window is open, and the context destroys it before the window closes. T
    model parts, skinned parts, runtime meshes), the lines, the instanced batch (`GroupRenderCommands`), and the
    translucent items, farthest first.
 3. **The Canvas list** (`canvas`), with a clip stack for ScrollRect regions.
-4. **The debug UI** (`debug_ui`) on top.
+4. **The debug UI** (`debug_ui`) on top, after uploading the textures its draw data asks for (`raylib_imgui.hpp`).
 
 The pure CPU half (`render_passes.hpp`, `asset_cache.hpp`, `light_clusters.hpp`, `render_batch.hpp`) is tested without a
 GPU.
@@ -413,7 +413,7 @@ GPU.
 - **line_queue.hpp** — `Line3D` and the `LineQueue` singleton.
 - **renderer.hpp** — the `Renderer` interface; **raylib/** — the `RaylibRenderer` (`raylib_renderer.cpp`: the Frame's
   passes and batch) over its `RaylibGpu` (`raylib_gpu.cpp`: programs, light textures and the Asset tables;
-  `raylib_gpu_draw.cpp`: lit, instanced and 2D draws).
+  `raylib_gpu_draw.cpp`: lit, instanced and 2D draws) and its `RaylibImGui`.
 - **render_passes.hpp/cpp** — the Renderer's pure CPU half: the draw projection, the main directional light, and the
   split of the Frame's items into passes (culling, the translucent sort).
 - **asset_cache.hpp** — a Renderer's GPU copies of one kind of Asset, diffed against the Frame's list.

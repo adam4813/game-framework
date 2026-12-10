@@ -12,8 +12,8 @@ option(ENABLE_TRACY "Enable Tracy profiler integration" OFF)
 # Auto-start JSONL telemetry on launch so stats-telemetry.jsonl is written immediately.
 # The in-game checkbox still works; this just flips the initial state.
 option(ENABLE_PROFILE_LOGGING "Auto-start JSONL system-stats telemetry on launch" OFF)
-# Dear ImGui debug UI (toggle with backtick). OFF compiles ImGui out entirely: Platform::GetDebugUi()
-# then returns a no-op DebugUi, so game panel code builds unchanged. Works on desktop and WASM.
+# Dear ImGui debug UI (toggle with backtick). OFF compiles ImGui out entirely: debug::GetDebugUi(world)
+# is then the null adapter, so game panel code builds unchanged. Works on desktop and WASM.
 option(ENABLE_DEBUG_UI "Build the Dear ImGui debug UI overlay" ON)
 # The engine's Jolt debug renderer (bodies drawn through the Platform). OFF compiles it out, so a headless program
 # (a server) carries no physics rendering code. Jolt's own JPH_DEBUG_RENDERER stays as vcpkg built it: it changes

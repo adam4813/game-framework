@@ -12,11 +12,11 @@
 #include <emscripten/html5.h>
 #endif
 
+#include "engine/debug/debug.hpp"
 #include "engine/input/input.hpp"
-#include "engine/platform/debug_ui.hpp"
-#include "engine/platform/raylib/rl_imgui.hpp"
 #include "engine/profiling/profiling.hpp"
 #include "raylib_canvas.hpp"
+#include "raylib_imgui_input.hpp"
 
 namespace engine::window {
 
@@ -353,7 +353,7 @@ void RaylibWindow::ApplyCursorLock(const bool wanted, const bool press_on_debug_
 	}
 }
 
-WindowPoll RaylibWindow::Poll(const input::CursorLock& cursor_lock, platform::DebugUi& debug_ui) {
+WindowPoll RaylibWindow::Poll(const input::CursorLock& cursor_lock, debug::IDebugUiBackend& debug_ui) {
 	profiling::Zone _zone{"Window::Poll"};
 	ApplyCursorLock(cursor_lock.wanted, debug_ui.CapturesMouse());
 
@@ -381,7 +381,7 @@ WindowPoll RaylibWindow::Poll(const input::CursorLock& cursor_lock, platform::De
 		chars.clear();
 	}
 	if (debug_ui.IsVisible()) {
-		platform::rlimgui::QueueInput(chars);
+		QueueImGuiInput(chars);
 	}
 #endif
 	return {

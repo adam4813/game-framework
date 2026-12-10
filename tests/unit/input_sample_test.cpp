@@ -95,7 +95,7 @@ public:
 	bool grants{true};
 	bool asked{false};
 
-	engine::window::WindowPoll Poll(const CursorLock& cursor_lock, engine::platform::DebugUi&) override {
+	engine::window::WindowPoll Poll(const CursorLock& cursor_lock, engine::debug::IDebugUiBackend&) override {
 		asked = cursor_lock.wanted;
 		return {.state = {}, .clock = {}, .input = {.cursor_locked = grants && asked}};
 	}

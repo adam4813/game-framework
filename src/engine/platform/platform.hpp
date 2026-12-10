@@ -9,7 +9,6 @@
 #include <glm/glm.hpp>
 
 #include "engine/core/core.hpp"
-#include "engine/platform/debug_ui.hpp"
 #include "engine/platform/gltf_clips.hpp"
 #include "engine/platform/gltf_geometry.hpp"
 #include "engine/platform/image_file.hpp"
@@ -18,8 +17,8 @@ namespace engine::audio {
 class SynthSource;
 } // namespace engine::audio
 
-// What is left of the old Platform: audio and the debug UI, which leave for the modules that use them (render phase 1's
-// Platform split, ADR 0001). The window is engine/window/. Implementations: RaylibBackend (platform/raylib/) and
+// What is left of the old Platform: audio, which leaves for its module next (render phase 1's Platform split, ADR 0001).
+// The window is engine/window/, the debug UI engine/debug/. Implementations: RaylibBackend (platform/raylib/) and
 // HeadlessPlatform (platform/headless_platform.hpp); a new pure virtual here must be added to both.
 namespace engine::platform {
 
@@ -50,10 +49,6 @@ struct TextureSampler {
 class Platform {
 public:
 	virtual ~Platform() = default;
-
-	// ── Debug UI ──
-	// The immediate-mode debug overlay. Always valid: a no-op DebugUi when compiled out.
-	[[nodiscard]] virtual DebugUi& GetDebugUi() = 0;
 
 	// ── Audio ──
 	virtual int LoadSound(std::string_view path) = 0; // returns handle, or -1

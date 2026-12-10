@@ -13,7 +13,7 @@ public:
 	~RaylibWindow() override;
 
 	void Init(int width, int height, std::string_view title) override;
-	[[nodiscard]] WindowPoll Poll(const input::CursorLock& cursor_lock, platform::DebugUi& debug_ui) override;
+	[[nodiscard]] WindowPoll Poll(const input::CursorLock& cursor_lock, debug::IDebugUiBackend& debug_ui) override;
 	void Present() override;
 
 protected:

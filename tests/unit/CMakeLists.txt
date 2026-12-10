@@ -118,6 +118,11 @@ add_engine_test(ui_draw_list_test
     ui_draw_list_test.cpp
 )
 
+# Debug UI: the null adapter a headless world gets, input capture, and the frame App opens and closes
+add_engine_test(debug_ui_test
+    debug_ui_test.cpp
+)
+
 if (ENABLE_DEBUG_UI)
     add_engine_test(imgui_debug_ui_test
         imgui_debug_ui_test.cpp

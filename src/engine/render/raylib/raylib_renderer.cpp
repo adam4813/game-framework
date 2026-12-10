@@ -12,7 +12,6 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/assets/assets.hpp"
-#include "engine/platform/raylib/rl_imgui.hpp"
 #include "engine/profiling/profiling.hpp"
 #include "engine/render/frustum.hpp"
 #include "engine/render/light_clusters.hpp"
@@ -413,7 +412,7 @@ void RaylibRenderer::Render(const RenderFrame& frame) {
 	}
 	DrawCanvas(frame);
 #ifdef ENGINE_DEBUG_UI
-	platform::rlimgui::RenderDrawData(frame.debug_ui);
+	debug_ui_.Draw(frame.debug_ui);
 #endif
 	EndTextureMode();
 }

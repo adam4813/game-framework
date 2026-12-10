@@ -10,8 +10,8 @@
 
 #include <flecs.h>
 
+#include "engine/debug/debug.hpp"
 #include "engine/ecs/ecs.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "input_components.hpp"
 #include "key_names.hpp"
@@ -177,7 +177,7 @@ InputModule::InputModule(const flecs::world& world) {
 			const auto& sample = it.world().get<InputSample>();
 			// Input the debug UI captured this frame (pointer over a panel, text field active) is withheld
 			// so the game doesn't also act on it. Mouse position still flows for hover/picking.
-			const auto& debug_ui = it.world().get<platform::PlatformRef>().ptr->GetDebugUi();
+			const auto& debug_ui = debug::GetDebugUi(it.world());
 			// The UI's own capture (UICapture) gates the same inputs, below.
 			const bool debug_keyboard_free = !debug_ui.CapturesKeyboard();
 			const bool keyboard_free = debug_keyboard_free && !it.world().get<UICapture>().keyboard;

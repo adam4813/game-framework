@@ -272,10 +272,10 @@ Old: `platform->BeginFrame(world.get<render::RenderFrame>().settings.clear_color
 New: no color argument (the signature changed again in #225, below); the Renderer clears the Canvas to `RenderFrame::settings.clear_color`.
 Used by: App only.
 
-### `Platform::DrawDebugUi` → `DebugUi::FinishFrame` and `RenderFrame::debug_ui` (#222)
+### `Platform::DrawDebugUi` → `IDebugUiBackend::FinishFrame` and `RenderFrame::debug_ui` (#222)
 
 Old: the `DebugUiDraw` system called `platform->DrawDebugUi()` in `OnDebugUI`
-New: `DebugUiFinish` sets `RenderFrame::debug_ui = platform->GetDebugUi().FinishFrame()`, and the Renderer draws it last.
+New: `DebugUiFinish` sets `RenderFrame::debug_ui = debug::GetDebugUi(world).FinishFrame()`, and the Renderer draws it last.
 Used by: the debug module only.
 
 ### `UIRenderDrawList` → `UIExtractDrawList`; `Render3DBegin` and the draw systems → extraction (#222)
@@ -428,6 +428,22 @@ Used by: Crabnado, Farm and Signal Room (tests).
 
 A test's recording `HeadlessPlatform` (audio) goes second: `EngineContext{nullptr, std::move(platform)}`. A subclass that
 overrode `Width`, `SetFullscreen` or `BeginFrame` becomes a `window::Window` subclass overriding `Poll`.
+
+### `Platform::GetDebugUi` → `debug::GetDebugUi(world)` (#227)
+
+Old: `auto& ui = world.get<platform::PlatformRef>().ptr->GetDebugUi();`
+New: `auto& ui = debug::GetDebugUi(world);` (`it.world()` in a system), from `engine/debug/debug.hpp`
+Used by: Crabnado (`arena_scene.cpp`), Signal Room (`room_panel.cpp`, `shift_panel.cpp`).
+
+The widgets are unchanged. A headless world still gets a debug UI whose panels never open.
+
+### `platform::DebugUi` → `debug::IDebugUiBackend` (#227)
+
+Old: `platform::DebugUi`, from `engine/platform/debug_ui.hpp`
+New: `debug::IDebugUiBackend`, from `engine/debug/debug.hpp`, in a helper's signature or a `window::Window::Poll` override
+Used by: no game names the type.
+
+A test that needs a panel open sets its own subclass: `debug::SetBackend(world, std::make_unique<MyDebugUi>())`.
 
 ## Components
 

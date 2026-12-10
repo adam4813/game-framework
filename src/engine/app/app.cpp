@@ -1,9 +1,9 @@
 #include "app.hpp"
 
 #include "engine/core/core.hpp"
+#include "engine/debug/debug.hpp"
 #include "engine/engine_context.hpp"
 #include "engine/fixed_step/fixed_step.hpp"
-#include "engine/platform/platform.hpp"
 #include "engine/render/render.hpp"
 #include "engine/window/window.hpp"
 
@@ -16,11 +16,11 @@ App::~App() = default;
 void App::Tick() const {
 	auto& world = *context_->GetWorld();
 	auto& window = *world.get<window::WindowRef>().ptr;
-	auto& debug_ui = world.get<platform::PlatformRef>().ptr->GetDebugUi();
+	auto& debug_ui = debug::GetDebugUi(world);
 
 	// The window's poll fills the InputSample, the world runs on it and fills the RenderFrame, the one call to the
 	// Renderer draws that onto the Canvas, then the window shows it.
-	window::PollWindow(world, debug_ui);
+	window::PollWindow(world);
 	const float dt = world.get<window::FrameClock>().dt;
 	const auto& canvas = world.get<window::Canvas>();
 	debug_ui.BeginFrame({static_cast<float>(canvas.width), static_cast<float>(canvas.height)}, dt);

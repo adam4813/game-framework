@@ -1,20 +1,22 @@
 #pragma once
 
 #include <cstddef>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
 
+#include <flecs.h>
 #include <glm/glm.hpp>
 
 #include "engine/core/core.hpp"
 
 struct ImDrawData; // Dear ImGui's draw lists for one frame; the Renderer draws them (RenderFrame::debug_ui)
 
-namespace engine::platform {
+namespace engine::debug {
 
 // Immediate-mode debug UI (tuning panels, debug buttons, editors). Game code draws through this
-// interface so it never includes ImGui or Raylib; reach it via Platform::GetDebugUi().
+// interface so it never includes ImGui or Raylib; reach it with GetDebugUi(world).
 //
 // Frame model: App opens the debug UI frame with BeginFrame (before any phase), so panel
 // systems may call widgets from any phase up to and including OnUpdate — run panels whose buttons
@@ -25,18 +27,24 @@ namespace engine::platform {
 // Main thread only: ImGui's context is global and not thread-safe, so never mark a panel system
 // .multi_threaded() (Flecs runs ordinary systems on the main thread even with set_threads > 1).
 //
-// This base class is also the null implementation used when the debug UI is compiled out
-// (ENABLE_DEBUG_UI=OFF) or hidden: every widget is a no-op, BeginPanel returns false, and widgets
-// that report interaction return false, so panel code needs no #ifdefs.
+// This base class is the null adapter, which a world has until SetBackend gives it another: a headless world, or a build
+// with the debug UI compiled out (ENABLE_DEBUG_UI=OFF). Every widget is a no-op, and BeginPanel and the widgets that
+// report interaction return false, as they do while the UI is hidden, so panel code needs no #ifdefs. ImGuiDebugUi
+// (debug/imgui/) is the real one; RunApp installs it.
 //
-//   auto& ui = platform.GetDebugUi();
+//   auto& ui = debug::GetDebugUi(world);
 //   if (ui.BeginPanel("Faults")) {
 //       if (ui.Button("Force jam")) { ... }
 //   }
 //   ui.EndPanel(); // always pair with BeginPanel, even when it returned false
-class DebugUi {
+class IDebugUiBackend {
 public:
-	virtual ~DebugUi() = default;
+	IDebugUiBackend() = default;
+	IDebugUiBackend(const IDebugUiBackend&) = delete;
+	IDebugUiBackend& operator=(const IDebugUiBackend&) = delete;
+	IDebugUiBackend(IDebugUiBackend&&) = delete;
+	IDebugUiBackend& operator=(IDebugUiBackend&&) = delete;
+	virtual ~IDebugUiBackend() = default;
 
 	// ── Visibility (toggled by input::kDebugUiToggleKey, which the game never sees) ──
 	[[nodiscard]] virtual bool IsVisible() const { return false; }
@@ -115,4 +123,16 @@ public:
 	virtual void PopId() {}
 };
 
-} // namespace engine::platform
+// Singleton: the world's debug UI. Never null once the debug module is imported, which every EngineContext does.
+struct DebugUiSingleton {
+	std::unique_ptr<IDebugUiBackend> backend;
+};
+
+// Makes `backend` the world's debug UI, replacing any other; call it between Frames. A null `backend` installs the null
+// adapter.
+void SetBackend(const flecs::world& world, std::unique_ptr<IDebugUiBackend> backend);
+
+// The world's debug UI, for a panel to draw with. Fetch it each Frame rather than keep it: SetBackend replaces it.
+[[nodiscard]] IDebugUiBackend& GetDebugUi(const flecs::world& world);
+
+} // namespace engine::debug

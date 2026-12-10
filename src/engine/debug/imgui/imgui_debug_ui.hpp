@@ -2,14 +2,15 @@
 
 #include <glm/glm.hpp>
 
-#include "engine/platform/debug_ui.hpp"
+#include "engine/debug/debug_ui_backend.hpp"
 
-namespace engine::platform {
+namespace engine::debug {
 
-// Dear ImGui implementation of DebugUi. Owns the ImGui context but knows nothing about the window
-// backend: the window adapter queues input on ImGui's IO and App calls BeginFrame before the world progresses; FinishFrame hands
-// the draw data to the RenderFrame during ecs::OnDebugUI, and the Renderer draws it.
-class ImGuiDebugUi final : public DebugUi {
+// The debug UI on Dear ImGui: its context, frame and widgets. It knows nothing about the window or the GPU: the window
+// adapter queues input on ImGui's IO before App calls BeginFrame, and FinishFrame's draw data reaches the Renderer
+// through the RenderFrame, with the textures it needs uploaded. One per process, since ImGui's context is
+// global: to replace one with another, SetBackend(world, nullptr) first.
+class ImGuiDebugUi final : public IDebugUiBackend {
 public:
 	ImGuiDebugUi();
 	~ImGuiDebugUi() override;
@@ -20,7 +21,7 @@ public:
 	// the frame was already ended (safe to call more than once per frame).
 	bool EndFrame();
 
-	// ── DebugUi ──
+	// ── IDebugUiBackend ──
 	// Input for this frame must already be queued on ImGui's IO.
 	void BeginFrame(glm::vec2 display_size, float dt) override;
 	const ImDrawData* FinishFrame() override;
@@ -77,4 +78,4 @@ private:
 	bool capturesKeyboard_{false};
 };
 
-} // namespace engine::platform
+} // namespace engine::debug

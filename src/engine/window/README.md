@@ -12,6 +12,7 @@ poll, and showing the Canvas the Renderer drew. Games read and write data; only 
 | `window_poll.hpp/.cpp` | `PollWindow`: applies the settings, polls, stores the result, raises the events. |
 | `window_module.hpp/.cpp` | Registration, reflection and script globals. |
 | `raylib/raylib_window.hpp/.cpp` | `RaylibWindow`, the window for desktop and the web. |
+| `raylib/raylib_imgui_input.hpp/.cpp` | Feeds the poll's mouse, keys and text to ImGui (`engine/debug/README.md`). |
 | `raylib/raylib_canvas.hpp` | The Canvas texture the `RaylibWindow` and the `RaylibRenderer` share. |
 
 ## Reading
