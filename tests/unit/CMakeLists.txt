@@ -243,10 +243,20 @@ add_engine_test(two_physics_worlds_test
     two_physics_worlds_test.cpp
 )
 
-# HeadlessPlatform: asset paths resolve against its directory, a world created without a Platform gets one, and
-# saves are files in its save directory, written atomically
+# HeadlessPlatform: asset paths resolve against its directory, and a world created without a Platform gets one
 add_engine_test(headless_platform_test
     headless_platform_test.cpp
+)
+
+# Save slots: save:: functions round-trip through a temp-directory FileSaveStore, written atomically; a world with no
+# backend set saves nowhere
+add_engine_test(save_slots_test
+    save_slots_test.cpp
+)
+
+# Save slot script globals, headless: WriteSave / ReadSave / HasSave / DeleteSave / ListSaves through the save backend
+add_engine_test(save_script_test
+    save_script_test.cpp
 )
 
 # File References: "@file:" strings resolve relative to their own file; missing files and cycles fail cleanly

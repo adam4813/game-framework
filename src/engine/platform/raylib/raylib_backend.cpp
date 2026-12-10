@@ -18,7 +18,6 @@
 #include "engine/audio/synth_source.hpp"
 #include "engine/core/core.hpp"
 #include "engine/input/input.hpp"
-#include "engine/platform/file_save_store.hpp"
 #include "engine/platform/imgui/imgui_debug_ui.hpp"
 #include "engine/platform/raylib/raylib_canvas.hpp"
 #include "engine/platform/raylib/rl_imgui.hpp"
@@ -26,48 +25,6 @@
 
 using engine::core::Rect;
 using engine::core::Rgba;
-
-#if defined(__EMSCRIPTEN__)
-#include <cstdlib>
-
-#include <emscripten.h>
-
-// Browser localStorage bridge for save persistence. Keys are namespaced with a prefix so they
-// don't collide with anything else the page stores. Strings are marshalled through the heap; the
-// char* returned by the read/list helpers is owned by the caller (freed with std::free).
-// clang-format off
-EM_JS(void, js_write_save, (const char* key, const char* data), {
-	localStorage.setItem('game_save_' + UTF8ToString(key), UTF8ToString(data));
-});
-EM_JS(char*, js_read_save, (const char* key), {
-	var v = localStorage.getItem('game_save_' + UTF8ToString(key));
-	if (v === null) { return 0; }
-	var len = lengthBytesUTF8(v) + 1;
-	var buf = _malloc(len);
-	stringToUTF8(v, buf, len);
-	return buf;
-});
-EM_JS(int, js_has_save, (const char* key), {
-	return localStorage.getItem('game_save_' + UTF8ToString(key)) === null ? 0 : 1;
-});
-EM_JS(void, js_delete_save, (const char* key), {
-	localStorage.removeItem('game_save_' + UTF8ToString(key));
-});
-EM_JS(char*, js_list_saves, (), {
-	var prefix = 'game_save_';
-	var names = [];
-	for (var i = 0; i < localStorage.length; i++) {
-		var k = localStorage.key(i);
-		if (k.indexOf(prefix) === 0) { names.push(k.substring(prefix.length)); }
-	}
-	var s = names.join('\n');
-	var len = lengthBytesUTF8(s) + 1;
-	var buf = _malloc(len);
-	stringToUTF8(s, buf, len);
-	return buf;
-});
-// clang-format on
-#endif
 
 namespace engine::platform {
 
@@ -696,78 +653,5 @@ void RaylibBackend::StopSynth() {
 	}
 	g_synth_source.store(nullptr, std::memory_order_release);
 }
-
-// ── Persistence ──
-
-#if defined(__EMSCRIPTEN__)
-
-void RaylibBackend::WriteSave(const std::string_view name, const std::string_view data) {
-	if (!IsValidSaveName(name)) {
-		return;
-	}
-	js_write_save(std::string(name).c_str(), std::string(data).c_str());
-}
-
-std::string RaylibBackend::ReadSave(const std::string_view name) const {
-	if (!IsValidSaveName(name)) {
-		return {};
-	}
-	char* raw = js_read_save(std::string(name).c_str());
-	if (raw == nullptr) {
-		return {};
-	}
-	std::string result(raw);
-	std::free(raw);
-	return result;
-}
-
-bool RaylibBackend::HasSave(const std::string_view name) const {
-	return IsValidSaveName(name) && js_has_save(std::string(name).c_str()) != 0;
-}
-
-void RaylibBackend::DeleteSave(const std::string_view name) {
-	if (!IsValidSaveName(name)) {
-		return;
-	}
-	js_delete_save(std::string(name).c_str());
-}
-
-std::vector<std::string> RaylibBackend::ListSaves() const {
-	std::vector<std::string> names;
-	if (char* raw = js_list_saves(); raw != nullptr) {
-		std::string joined(raw);
-		std::free(raw);
-		size_t start = 0;
-		while (start <= joined.size()) {
-			const size_t nl = joined.find('\n', start);
-			std::string entry = joined.substr(start, nl == std::string::npos ? std::string::npos : nl - start);
-			if (!entry.empty()) {
-				names.push_back(std::move(entry));
-			}
-			if (nl == std::string::npos) {
-				break;
-			}
-			start = nl + 1;
-		}
-	}
-	std::ranges::sort(names);
-	return names;
-}
-
-#else
-
-// Desktop: the shared file-backed store (file_save_store.hpp), saves_, under DefaultSaveDirectory().
-
-void RaylibBackend::WriteSave(const std::string_view name, const std::string_view data) { saves_.Write(name, data); }
-
-std::string RaylibBackend::ReadSave(const std::string_view name) const { return saves_.Read(name); }
-
-bool RaylibBackend::HasSave(const std::string_view name) const { return saves_.Has(name); }
-
-void RaylibBackend::DeleteSave(const std::string_view name) { saves_.Delete(name); }
-
-std::vector<std::string> RaylibBackend::ListSaves() const { return saves_.List(); }
-
-#endif
 
 } // namespace engine::platform

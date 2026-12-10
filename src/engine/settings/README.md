@@ -6,7 +6,8 @@ section is a struct, its `.member<>()` calls and one `RegisterSettings` line. Th
 section itself; a game adds its own (fullscreen, controls, accessibility).
 
 Optional: `GetModuleRegistry().Import(world, {"settings"})`, register the game's sections, then call `LoadSettings`
-once at startup.
+once at startup. It imports the save module and keeps the slot through `save::Read` / `save::Write`, so the settings
+land wherever the world's save backend puts slots (nowhere in a headless world with no backend set).
 
 ## Structure
 

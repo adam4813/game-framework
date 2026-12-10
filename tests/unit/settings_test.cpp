@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include "engine/engine.hpp"
+#include "engine/save/file/file_save_store.hpp"
 
 namespace {
 
@@ -29,24 +30,17 @@ struct VideoSettings {
 // A headless platform that loads every sound and track as a fresh handle and records what it was told.
 class RecordingPlatform final : public engine::platform::HeadlessPlatform {
 public:
-	explicit RecordingPlatform(const std::filesystem::path& saveDir) : HeadlessPlatform(".", saveDir) {}
-
 	int LoadSound(const std::string_view path) override { return Handle(path); }
 	int LoadMusic(const std::string_view path) override { return Handle(path); }
 	void SetSoundVolume(const int handle, const float volume) override { (*soundVolumes)[handle] = volume; }
 	void SetMusicVolume(const int handle, const float volume) override { (*musicVolumes)[handle] = volume; }
 	void PlaySound(const int handle) override { plays->push_back(handle); }
 	void SetFullscreen(const bool fullscreen) override { *fullscreenState = fullscreen; }
-	void WriteSave(const std::string_view name, const std::string_view data) override {
-		HeadlessPlatform::WriteSave(name, data);
-		++*writes;
-	}
 
 	std::shared_ptr<std::map<int, float>> soundVolumes = std::make_shared<std::map<int, float>>();
 	std::shared_ptr<std::map<int, float>> musicVolumes = std::make_shared<std::map<int, float>>();
 	std::shared_ptr<std::vector<int>> plays = std::make_shared<std::vector<int>>();
 	std::shared_ptr<bool> fullscreenState = std::make_shared<bool>(false);
-	std::shared_ptr<int> writes = std::make_shared<int>(0);
 
 private:
 	int Handle(const std::string_view path) {
@@ -54,6 +48,26 @@ private:
 		return it->second;
 	}
 	std::map<std::string, int> handles_;
+};
+
+// Saves to files in a directory, counting the writes.
+class CountingSaveStore final : public engine::save::ISaveBackend {
+public:
+	explicit CountingSaveStore(const std::filesystem::path& directory) : files_(directory) {}
+
+	void Write(const std::string_view name, const std::string_view data) override {
+		files_.Write(name, data);
+		++*writes;
+	}
+	[[nodiscard]] std::string Read(const std::string_view name) const override { return files_.Read(name); }
+	[[nodiscard]] bool Has(const std::string_view name) const override { return files_.Has(name); }
+	void Delete(const std::string_view name) override { files_.Delete(name); }
+	[[nodiscard]] std::vector<std::string> List() const override { return files_.List(); }
+
+	std::shared_ptr<int> writes = std::make_shared<int>(0);
+
+private:
+	engine::save::FileSaveStore files_;
 };
 
 // An engine world over a RecordingPlatform whose save slots live in a directory of its own.
@@ -66,21 +80,21 @@ struct SettingsWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
 	explicit SettingsWorld(const std::filesystem::path& saveDir) {
-		auto platform = std::make_unique<RecordingPlatform>(saveDir);
+		auto platform = std::make_unique<RecordingPlatform>();
 		soundVolumes = platform->soundVolumes;
 		musicVolumes = platform->musicVolumes;
 		plays = platform->plays;
 		fullscreenState = platform->fullscreenState;
-		writes = platform->writes;
 		ctx = std::make_unique<engine::EngineContext>(std::move(platform));
+		auto saves = std::make_unique<CountingSaveStore>(saveDir);
+		writes = saves->writes;
+		engine::save::SetBackend(World(), std::move(saves));
 		ctx->GetModuleRegistry().Import(World(), {"settings"});
 	}
 
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
-	[[nodiscard]] engine::platform::Platform& Platform() const {
-		return *World().get<engine::platform::PlatformRef>().ptr;
-	}
-	[[nodiscard]] nlohmann::json Slot() const { return nlohmann::json::parse(Platform().ReadSave(kSlot)); }
+	[[nodiscard]] nlohmann::json Slot() const { return nlohmann::json::parse(engine::save::Read(World(), kSlot)); }
+	void WriteSlot(const std::string_view text) const { engine::save::Write(World(), kSlot, text); }
 
 	// Registers VideoSettings as the "video" section, applied to fullscreen.
 	void RegisterVideo() const {
@@ -141,7 +155,7 @@ TEST_F(SettingsTest, EverySectionRoundTripsThroughASaveSlot) {
 
 TEST_F(SettingsTest, ASectionRegisteredAfterLoadingStillGetsItsSavedValues) {
 	const auto w = Make();
-	w.Platform().WriteSave(kSlot, R"({"video": {"fullscreen": true, "fps_cap": 90}})");
+	w.WriteSlot(R"({"video": {"fullscreen": true, "fps_cap": 90}})");
 	settings::LoadSettings(w.World(), kSlot);
 
 	w.RegisterVideo();
@@ -153,7 +167,7 @@ TEST_F(SettingsTest, ASectionRegisteredAfterLoadingStillGetsItsSavedValues) {
 
 TEST_F(SettingsTest, SavingKeepsTheSectionsNothingRegistered) {
 	const auto w = Make();
-	w.Platform().WriteSave(kSlot, R"({"controls": {"invert_y": true}})");
+	w.WriteSlot(R"({"controls": {"invert_y": true}})");
 	settings::LoadSettings(w.World(), kSlot);
 
 	w.World().set<settings::AudioSettings>({.music_volume = 0.3F});
@@ -197,7 +211,7 @@ TEST_F(SettingsTest, ABadSlotKeepsTheDefaultsWithoutThrowing) {
 	for (const auto& text : bad) {
 		const auto w = Make();
 		w.RegisterVideo();
-		w.Platform().WriteSave(kSlot, text);
+		w.WriteSlot(text);
 
 		EXPECT_NO_THROW(settings::LoadSettings(w.World(), kSlot)) << text;
 
@@ -212,8 +226,7 @@ TEST_F(SettingsTest, ABadSlotKeepsTheDefaultsWithoutThrowing) {
 TEST_F(SettingsTest, SavedNumbersAreClampedToTheirRange) {
 	const auto w = Make();
 	w.RegisterVideo();
-	w.Platform().WriteSave(
-		kSlot,
+	w.WriteSlot(
 		R"({"audio": {"music_volume": 4.0, "effects_volume": -2.0}, "video": {"brightness": 0.0, "fps_cap": 1000}})"
 	);
 	settings::LoadSettings(w.World(), kSlot);
@@ -277,7 +290,7 @@ TEST_F(SettingsTest, MusicFollowsTheSettingWhilePaused) {
 
 TEST_F(SettingsTest, SoundEffectsPlayAtTheEffectsSetting) {
 	const auto w = Make();
-	w.Platform().WriteSave(kSlot, R"({"audio": {"effects_volume": 0.6}})");
+	w.WriteSlot(R"({"audio": {"effects_volume": 0.6}})");
 	settings::LoadSettings(w.World(), kSlot);
 	const auto sfx = w.World().entity().set<engine::audio::SoundEffect>({}).add<engine::audio::UseSound>(
 		engine::assets::LoadSound(w.World(), "hit.wav")

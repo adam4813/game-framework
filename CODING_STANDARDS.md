@@ -133,9 +133,10 @@ Flecs code. Decisions with history behind them are in `docs/adr/`.
 
 ## Platform and dependencies
 
-- **Every Raylib (and ImGui) call lives behind a seam** (ADR 0001): window, input, audio and saves behind
-  `platform::Platform`, drawing behind `render::Renderer` (ADR 0010; `RaylibRenderer` in `engine/render/raylib/`). Game
-  and engine logic use their interfaces and POD types (`Rect`, `Rgba`, glm).
+- **Every Raylib (and ImGui) call lives behind a seam** (ADR 0001): window, input and audio behind
+  `platform::Platform`, saves behind `save::ISaveBackend` (games call `save::Write` and friends), drawing behind
+  `render::Renderer` (ADR 0010; `RaylibRenderer` in `engine/render/raylib/`). Game and engine logic use their
+  interfaces and POD types (`Rect`, `Rgba`, glm).
 - **Game logic reads input through the engine**: `InputState`, and in a game its action layer (key bindings
   mapped to game actions), never raw key codes in logic.
 - **Includes point one way**: engine code never includes game code; game code includes `engine/engine.hpp`.

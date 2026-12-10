@@ -29,7 +29,7 @@
 #endif
 #endif
 
-namespace engine::platform {
+namespace engine::save {
 
 namespace {
 
@@ -39,7 +39,7 @@ constexpr std::string_view kSlotExtension = ".json";
 constexpr std::string_view kTempSuffix = ".tmp";
 
 #if !defined(__EMSCRIPTEN__)
-// The running executable's directory (what the desktop Platform's assets sit beside), or the working directory when
+// The running executable's directory (what the desktop game's assets sit beside), or the working directory when
 // the OS won't say. The web has no executable directory; DefaultSaveDirectory() names one instead.
 [[nodiscard]] fs::path ExecutableDirectory() {
 #if defined(_WIN32)
@@ -130,16 +130,9 @@ void SyncDirectory([[maybe_unused]] const fs::path& dir) {
 
 } // namespace
 
-bool IsValidSaveName(const std::string_view name) {
-	return !name.empty()
-		   && name.find('/') == std::string_view::npos
-		   && name.find('\\') == std::string_view::npos
-		   && name.find("..") == std::string_view::npos;
-}
-
 fs::path DefaultSaveDirectory() {
 #if defined(__EMSCRIPTEN__)
-	// The web game keeps its saves in localStorage; this is only where a headless Platform's files go, in the
+	// The web game keeps its saves in localStorage; this is only where a FileSaveStore's files go there, in the
 	// in-memory filesystem.
 	return "/saves";
 #else
@@ -151,10 +144,7 @@ fs::path FileSaveStore::SlotPath(const std::string_view name) const {
 	return directory_ / (std::string{name} + std::string{kSlotExtension});
 }
 
-void FileSaveStore::Write(const std::string_view name, const std::string_view data) const {
-	if (!IsValidSaveName(name)) {
-		return;
-	}
+void FileSaveStore::Write(const std::string_view name, const std::string_view data) {
 	std::error_code ec;
 	fs::create_directories(directory_, ec);
 	const fs::path slot = SlotPath(name);
@@ -175,9 +165,6 @@ void FileSaveStore::Write(const std::string_view name, const std::string_view da
 }
 
 std::string FileSaveStore::Read(const std::string_view name) const {
-	if (!IsValidSaveName(name)) {
-		return {};
-	}
 	const std::ifstream in(SlotPath(name), std::ios::binary);
 	if (!in) {
 		return {};
@@ -188,17 +175,11 @@ std::string FileSaveStore::Read(const std::string_view name) const {
 }
 
 bool FileSaveStore::Has(const std::string_view name) const {
-	if (!IsValidSaveName(name)) {
-		return false;
-	}
 	std::error_code ec;
 	return fs::is_regular_file(SlotPath(name), ec);
 }
 
-void FileSaveStore::Delete(const std::string_view name) const {
-	if (!IsValidSaveName(name)) {
-		return;
-	}
+void FileSaveStore::Delete(const std::string_view name) {
 	std::error_code ec;
 	fs::remove(SlotPath(name), ec);
 }
@@ -215,4 +196,4 @@ std::vector<std::string> FileSaveStore::List() const {
 	return names;
 }
 
-} // namespace engine::platform
+} // namespace engine::save

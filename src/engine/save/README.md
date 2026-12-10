@@ -4,8 +4,8 @@ JSON state save/load for the engine. A **schema-driven** system: the developer d
 persisted and how each maps to and from ECS data. It is deliberately **not** a raw component dump — nothing is saved
 unless it is registered.
 
-Storage is intentionally out of scope: the module produces/consumes JSON (or a string) and the caller decides where it
-lives (desktop file, browser `localStorage`/IDBFS, cloud, …).
+It also keeps that string somewhere: the `save::` slot functions write named slots through the world's save backend
+(a file per slot on desktop, a `localStorage` entry on the web, nowhere in a headless world). See "Save slots".
 
 ## Structure
 
@@ -14,8 +14,12 @@ lives (desktop file, browser `localStorage`/IDBFS, cloud, …).
 | `save_components.hpp`  | Plain-data holders for the schema (`SaveField`, `EntitySaveType`, …).     |
 | `save_registry.hpp`    | `SaveRegistry` singleton + fluent builders + `SaveToJson`/`LoadFromJson`. |
 | `save_registry.cpp`    | Serialization logic (dotted-path get/set, entity rebuild).                |
-| `save_module.hpp/.cpp` | Flecs module — registers the `SaveRegistry` singleton.                    |
-| `save.hpp`             | Public umbrella header.                                                   |
+| `save_module.hpp/.cpp` | Flecs module — registers the `SaveRegistry` and the save backend.         |
+| `save_backend.hpp/.cpp` | `ISaveBackend` (itself the null adapter), `SaveBackendSingleton`, `SetBackend`, `IsValidSaveName`. |
+| `save_slots.hpp/.cpp`  | `save::Write/Read/Has/Delete/List(world, ...)`, the slot functions games call. |
+| `file/`                | `FileSaveStore`: a file per slot, written atomically (desktop, or a test's temporary directory). |
+| `local_storage/`       | `LocalStorageSaveStore`: a browser `localStorage` entry per slot (the web build). |
+| `save.hpp`             | Public umbrella header (the adapters are included on their own).          |
 
 ## Two ways to bind (they mirror each other)
 
@@ -43,11 +47,11 @@ save.Field("meta.playtimeSeconds")
     .Set([](flecs::world& w, const engine::save::Json& j) { w.get_mut<RunClock>().seconds = j; });
 ```
 
-Save / load explicitly (e.g. from a menu action). Storage is the caller's job:
+Save / load explicitly (e.g. from a menu action), keeping the text in a slot:
 
 ```cpp
-const std::string text = engine::save::SaveToString(world);   // persist `text` however you like
-engine::save::LoadFromString(world, text);                    // restore
+engine::save::Write(world, "slot1", engine::save::SaveToString(world));
+engine::save::LoadFromString(world, engine::save::Read(world, "slot1"));
 ```
 
 ## Adding tag-based entities to a save
@@ -76,7 +80,8 @@ save.Entities<Persist>("fx")
 ## Registered systems
 
 None. Saving/loading is invoked explicitly by game code via `SaveToJson` / `LoadFromJson`
-(or the `*String` convenience wrappers). The module only registers the `SaveRegistry` singleton.
+(or the `*String` convenience wrappers). The module registers the `SaveRegistry` singleton, and installs the null save
+backend when none was set before import.
 
 ## Worked example
 
@@ -84,10 +89,10 @@ None. Saving/loading is invoked explicitly by game code via `SaveToJson` / `Load
 
 * Singleton member binding for `MetaProgress` (tokens / score / runs).
 * Tag-based ephemeral entities for permanent unlocks (`PersistTag` + `UnlockedUpgrade`).
-* Slot-based persistence through the **Platform save API** (`WriteSave`/`ReadSave`/`HasSave`/
-  `DeleteSave`/`ListSaves`) — a file per slot on desktop, a `localStorage` entry on the web.
-* Script-facing verbs (`SaveGame(name)`, `LoadGame(name)`, `DeleteSave(name)`, `AddParlorTokens`,
-  `UnlockUpgrade`, …) exposed via `RegisterGlobalFunctionForScripts`, driven by
+* Slot-based persistence through the **save slot functions** (`save::Write`/`Read`/`Has`/`Delete`/`List`) — a
+  file per slot on desktop, a `localStorage` entry on the web.
+* Script-facing verbs (`SaveGame(name)`, `LoadGame(name)`, `AddParlorTokens`, `UnlockUpgrade`, …) exposed via
+  `RegisterGlobalFunctionForScripts` beside the engine's `DeleteSave` and the other slot globals, driven by
   `games/sandbox/assets/scripts/save_demo.as`.
 * A demonstrative save-management UI (`games/sandbox/src/game/save_ui.{hpp,cpp}`): a **New Save** button plus a scrollable list of
   slots, each with **Load** and **Delete**, rebuilt live as slots change.
@@ -95,22 +100,47 @@ None. Saving/loading is invoked explicitly by game code via `SaveToJson` / `Load
 Run the Game scene: use the save panel (top-left) to create / load / delete named slots, or press
 `1`/`2`/`3` to change progress, `F5` to quicksave, `F9` to reload.
 
-## Storage (Platform save API)
+## Save slots
 
-The module itself only turns the world into JSON; **where that JSON lives is the Platform's job**.
-`engine::platform::Platform` exposes a minimal key-value blob store keyed by slot name:
+The schema turns the world into JSON; the slot functions keep that JSON under a name, through the world's save
+backend, a key-value blob store:
 
 ```cpp
-platform->WriteSave("slot1", engine::save::SaveToString(world));
-if (platform->HasSave("slot1")) {
-    engine::save::LoadFromString(world, platform->ReadSave("slot1"));
+engine::save::Write(world, "slot1", engine::save::SaveToString(world));
+if (engine::save::Has(world, "slot1")) {
+    engine::save::LoadFromString(world, engine::save::Read(world, "slot1"));
 }
-for (const std::string& name : platform->ListSaves()) { /* ... */ }
-platform->DeleteSave("slot1");
+for (const std::string& name : engine::save::List(world)) { /* sorted */ }
+engine::save::Delete(world, "slot1");
 ```
 
-The Raylib backend implements this as `saves/<name>.json` files next to the executable on desktop, and browser
-`localStorage` (via `EM_JS`) under a `game_save_` key prefix on WebAssembly. `HeadlessPlatform` uses the same
-file store as desktop, in a directory set when it is created (`engine/platform/README.md`, "Save store"), so a
-dedicated server or tool saves through this API too.
+A slot name must not be empty or hold `/`, `\` or `..`: an invalid name writes nothing and reads as missing, and a
+backend never sees one. `Read` returns `""` for a missing slot.
 
+Scripts reach the same slots through `WriteSave`, `ReadSave`, `HasSave`, `DeleteSave` and `ListSaves`
+(`docs/script-api-reference.md`, "Save"), which the module registers.
+
+### Backends
+
+`SaveBackendSingleton` owns the world's `ISaveBackend`. Its base class is the null adapter (writes dropped, every slot
+missing), installed by the module when nothing was set before import, so a headless world (a server, a tool, a test)
+saves nowhere with no setup. A world without the save module behaves the same. `RunApp` sets the build's adapter
+before the game's setup runs:
+
+| Adapter | Where | Slots |
+|---------|-------|-------|
+| `FileSaveStore` (`file/`) | desktop | `<directory>/<name>.json`; RunApp uses `DefaultSaveDirectory()`, `saves/` beside the executable |
+| `LocalStorageSaveStore` (`local_storage/`) | web | `localStorage` key `game_save_<name>`; survives a page reload |
+
+`FileSaveStore` creates its directory on the first write. A write is atomic and durable: the data goes to
+`<name>.json.tmp`, is flushed to the disk (`_commit` on Windows, `fsync` elsewhere, which also flushes the directory
+after the rename), and is then renamed over the slot, so a crash or power loss mid-write leaves the previous save
+intact. A leftover `.tmp` file isn't a slot; the next write to that slot replaces it. The `localStorage` write is a
+single `setItem`, atomic in the browser with no durability promise beyond what the browser gives.
+
+A test, or a dedicated server, picks its own directory with `SetBackend`, before or after importing the module:
+
+```cpp
+engine::save::SetBackend(world, std::make_unique<engine::save::FileSaveStore>(tempDir));
+world.import<engine::save::SaveModule>();
+```

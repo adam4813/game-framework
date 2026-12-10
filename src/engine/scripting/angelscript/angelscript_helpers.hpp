@@ -41,6 +41,9 @@ inline std::string ScriptTypeName(const flecs::world& world, const ScriptValueTy
 	}
 	case ScriptValueKind::Array:
 	{
+		if (type.object_type == 0) {
+			return "array<string>@";
+		}
 		const char* name = world.entity(type.object_type).name();
 		if (!name || *name == '\0') {
 			return {};
