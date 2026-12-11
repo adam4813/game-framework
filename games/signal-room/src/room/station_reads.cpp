@@ -244,7 +244,11 @@ void RegisterTransmissionFlash(const flecs::world& world, const flecs::entity ro
 		.event<Transmission>()
 		.each([](flecs::iter& it, size_t, ShiftWindow&) {
 			const auto world = it.stage();
-			const auto station = world.entity(it.param<Transmission>()->station);
+			const flecs::entity_t stationId = it.param<Transmission>()->station;
+			if (stationId == 0) {
+				return; // raised by no Station
+			}
+			const auto station = world.entity(stationId);
 			if (!station.is_alive() || !station.has<StationRead>()) {
 				return;
 			}
