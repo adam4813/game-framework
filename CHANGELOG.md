@@ -4,6 +4,159 @@ Framework releases, newest first. Each entry opens with the version's highlight,
 Releases up to 0.10.0 were back-filled from the git tags, so they hold highlights rather than every change. Game Targets carry their own `project()` version, and their
 releases are noted under the Framework release they shipped with.
 
+## 0.15.0 - 2026-12-11
+
+**Highlight: render phase 1. `Platform` is gone, split into window, input, audio, save and debug modules, files and
+runtime resources are Asset entities, one `Renderer` call draws each Frame, and audio plays on miniaudio.**
+
+Every Game Target in the repo is migrated. `docs/render-migration.md` gives the old and new form of each render phase 1
+change below; the callback changes (#271) came later and are described only here.
+
+### Breaking changes
+
+- **Callbacks get their world** (#271): code a system calls changes the world through the one it is handed, never one
+  captured at setup. Flecs 4.2 will make the real world read-only while systems run.
+  - Widget `on_change` and `on_submit`, and the getter and setter of `BindToScript`, take the widget entity first. Reach
+    the world with `widget.world()`.
+  - `IScriptInstance`'s `OnInit`, `Tick`, `OnDestroy` and `CallFunction`, and a script callback's `Invoke`, take the
+    calling world first.
+- **`Platform`, `HeadlessPlatform` and `PlatformRef` are gone** (#261): a helper that took a `Platform&` takes the
+  `flecs::world`. `EngineContext{}` is a headless world with no setup. What replaces each group of calls:
+  - **Window** (#257): read `window::Canvas`, `window::FrameClock` and `window::AssetRoot`, and write
+    `window::WindowSettings` (fullscreen, frame rate). Quit with `window::QuitRequest`. A headless clock now advances
+    1/60 s for each `App::Tick`.
+  - **Input** (#255): read `input::InputState` and `input::TypedText`, or `input::InputSample` for ungated values. Ask
+    for the mouse with `input::CursorLock`. Tests write the `InputSample` instead of overriding `HeadlessPlatform`.
+  - **Audio** (#260): call `audio::PlaySound(world, handle, {.pitch, .volume})` and `audio::StartSynth(world, source)`.
+    Pitch and volume last for one play, and `AudioMix::effects_gain` scales the volume.
+  - **Saves** (#254): call `save::Write`, `Read`, `Has`, `Delete` and `List`. Slots and files are unchanged, so existing
+    saves load. A headless world, or one without the save module, saves nowhere until `save::SetBackend`.
+  - **Debug UI** (#258): panels draw with `debug::GetDebugUi(world)`.
+- **Assets are entities, used through pairs** (#235, #237, #240, #243): the loaders in `assets::` return an Asset entity
+  instead of an `int` handle, and the Asset is freed with the last pair that names it. `Acquire`, `Release`, aliases and
+  the rest of the handle registry are gone. Level JSON paths are unchanged.
+  - `AlbedoMap` becomes `(render::Albedo, texture)`, and `MeshPrimitive` becomes `(render::UseMesh, mesh)`.
+  - `SkeletalAnimationSet` becomes `(animation::UseAnimationSet, set)`.
+  - The `path` and `handle` of `SoundEffect` and `Music` become `(audio::UseSound, sound)` and
+    `(audio::UseMusic, music)`.
+  - `DynamicMesh` becomes a `UseMesh` pair on an Asset from `assets::CreateMesh`, which its maker destroys.
+- **Script asset access** (#269): `self.GetAlbedoMap().path` and the like become methods such as `self.GetAlbedo()` and
+  `self.SetAlbedo(path)`. Music is `GetMusicTrack` and `SetMusicTrack`.
+- **2D draws go through `ui::UIDrawList`** (#248): push onto the list from an `ecs::OnUI` system; the new
+  `ecs::OnUIFlush` phase takes it. `SceneBase::DrawUI` gets the list as a third parameter. Panel, Image and Button
+  texture fields become the `PanelTexture`, `ImageTexture`, `ButtonTexture` and `ButtonIcon` pairs, and `CreateButton`
+  loses its texture parameter.
+- **Games can't draw with their own GLSL** (#249): `cutout.fs`, `tilemap.vs` and `tilemap.fs` are gone, and level JSON's
+  `"shader": {"stages": [...]}` only logs a warning. Use `"material": {"unlit": true, "alpha_cutoff": 0.5}`. A sprite
+  atlas now keeps the `"material"` its level sets, so give it a white `"color"` for the old look.
+- **The Renderer draws the `RenderFrame`** (#251): there are no draw or GPU resource calls to make. `FrustumCullRadius`
+  is gone, since every item is culled by its bounds. `RenderStats::queued` is now `batched`, and `enqueue_ms` is gone. A
+  test that faked draw calls reads `render::RenderFrame` instead.
+- **Text measuring** (#247): use `font::MeasureText(world, font, text, size)` and `font::SetDefaultFont` in place of
+  `Platform::MeasureText` and `SetTextFont`.
+- **Audio files** (#263): only WAV and Ogg Vorbis play, so convert MP3, QOA, XM and MOD. raylib is built without its
+  audio module. A game with its own `vcpkg.json` adds `miniaudio`, takes raylib with `"default-features": false`, and
+  lists the framework's `vcpkg-ports/` under `overlay-ports`.
+
+### Removed
+
+- **The occluder fade** (#232): `OcclusionFade`, `TransparentPass` and `Platform::SetOcclusionFade`. Vertex alpha is
+  plain opacity, so a mesh that baked 0 for "never fades" now draws invisible; bake 1. Use `render::Translucent` for an
+  object that is always see-through.
+
+### Added
+
+- **Rendering**:
+  - **`render::Hidden`** (#253): hides an entity and its whole `ChildOf` subtree, lights included, while its systems
+    keep running. Set it with `"hidden": {}` in level JSON or `SetHidden(entity, bool)` in scripts.
+  - **`Material.alpha_cutoff`** (#249): drops texels whose texture alpha is below it, on lit and unlit materials.
+  - **`render::RenderFrame`** (#250): the Frame's draws, lights, materials and Assets as plain data. Headless worlds
+    fill it too, so tests can assert on what would be drawn.
+- **Assets**:
+  - **Runtime textures and meshes** (#240): `assets::CreateImage` and `CreateMesh`, changed with `UpdateImage`,
+    `UpdateMeshUVs` and `UpdateMeshColors`. `assets::TextureSampler` sets an image's filter and wrap.
+  - **Runtime Assets in scripts** (#269): `CreateImage` and `CreateMesh` on an entity, which destroys them when it goes.
+  - **Headless facts** (#235, #237): image sizes and pixels, `assets::MeshBounds`, and clip names and durations in
+    `assets::AnimationClips` need no GPU.
+  - **Surface Shader and material maps** (#235, #249): `"shader": {"path": ...}` and the `NormalMap`, `OrmMap` and
+    `EmissiveMap` roles load as data. Nothing draws them yet.
+- **Fonts** (#247): a font module with an engine font (Inter) built in. Set one text's font with the `font::UseFont`
+  pair, `"font": {"path": ...}` or `SetFont` in scripts. Measuring gives real widths in a headless world.
+- **Window events** (#257): `WindowResized`, `FocusChanged`, `CursorLockChanged` and `CloseRequested`. A
+  `CloseRequested` handler can keep the game open to save or confirm.
+- **Script globals**:
+  - `GetFrameClock`, `GetCanvas`, `SetFullscreen` and `SetQuit` (#257).
+  - `SetCursorLock` and `IsCursorLocked` (#255).
+  - `WriteSave`, `ReadSave`, `HasSave`, `DeleteSave` and `ListSaves` (#254). A game that registers a global under one of
+    these names now clashes.
+  - `PlaySound(handle, pitch, volume)` (#260) and `MeasureText` (#247).
+- **Offline audio for tests** (#263): `MiniaudioAudio{Output::Offline}` opens no device and returns the mixed samples.
+- **Out of Build** (#231): the root CMake and CI skip a game folder that holds `OUT_OF_BUILD.md`. No game has one now.
+
+### Changed
+
+- **Text placement** (#247): layout uses Inter's widths, but text without a game font is still drawn in raylib's wider
+  built-in font. Labels can run slightly past text-sized widgets until the engine font is drawn.
+- **Draw cost** (#251): extraction makes each drawn entity dearer. Sandbox's Tilemap scene went from 1.06 to 1.39 ms a
+  Frame at 5,000 to 10,000 NPCs, and from 6.53 to 9.67 ms near 100,000.
+- **UI sibling order** (#248): textured and plain panels under one parent can paint in a different order. Add
+  `flecs::OrderedChildren` to the parent, before it has children, to keep creation order.
+- **Music** (#243): pointing `UseMusic` at another track starts that track from its beginning, and removing `Music`
+  stops it. A file that failed to load is tried again once its Asset has been freed.
+- **Web audio** (#263): sounds and the synth pause with the music while the page is hidden.
+- **Game Targets** (#262, #265, #266, #267): Crabnado, Football, Signal Room and Farm run on the render phase 1 API.
+
+### Fixed
+
+- **Prefab Assets** (#272): an Asset used by a prefab or a disabled entity counts as in use. It used to be destroyed
+  when its last other user went, while the prefab's instances still needed it.
+- **Web fullscreen** (#257): it works in a browser, where the call used to throw. A saved fullscreen setting takes
+  effect at the first click.
+- **Tilemap** (#240): baking a grid twice in one deferred batch no longer leaks a GPU mesh.
+- **Panel reflection** (#248): `nine_slice.left` is read at the right offset, where it used to serialize as `NaN`.
+- **Muted music** (#263): a track starts at its set volume instead of risking a blip at full level.
+- **Farm** (#267): entering the world no longer runs the web build out of memory, and Continue shows the right part of
+  the minimap at once.
+
+### Documentation
+
+- `docs/render-migration.md` lists every game-facing change of render phase 1 in old-to-new form (#231).
+- `AGENTS.md` covers landing a long series on a `trunk/<name>` branch, and CI runs for `trunk/**` (#246).
+- `CODING_STANDARDS.md` says to change the world through the one a callback is handed (#271).
+- The format check is limited to C++ files, so it no longer fails on a branch that changes a `.js` file (#263).
+
+### Pull requests
+
+#246 merged `trunk/render` into `main` as one commit. It holds #231 to #237, #240, #243 and #247 to #269 below.
+
+- #231 feat(build): out-of-build marker, render migration guide, four games leave the build
+- #232 refactor(render): delete the old occluder fade
+- #235 feat(assets): texture Assets as entities with Asset Roles
+- #237 feat(assets): mesh, animation-set and shader Assets with CPU bounds and clip metadata
+- #240 feat(assets)!: runtime textures and meshes change by writing data
+- #243 feat(assets)!: sound and music Assets; the int-handle registry is gone
+- #246 ci: run builds for pull requests into and pushes to trunk/** branches
+- #247 feat(font)!: font module and headless MeasureText
+- #248 feat(ui)!: one 2D list; every 2D draw goes through UIDrawList (#219)
+- #249 feat(render)!: alpha_cutoff and SurfaceShader replace named GLSL shaders (#220)
+- #250 feat(render)!: RenderFrame and extraction, filled every Frame beside today's drawing (#221)
+- #251 feat(render)!: RaylibRenderer draws the whole Frame through one Render call (#222)
+- #253 feat(render): render::Hidden hides an entity and its subtree (#223)
+- #254 feat(save)!: saves leave Platform for a save module backend (#224)
+- #255 feat(input)!: input comes from an InputSample the window's poll fills (#225)
+- #257 feat(window)!: the window leaves Platform for a Window module (#226)
+- #258 feat(debug)!: the debug UI leaves Platform for a debug module backend (#227)
+- #260 feat(audio)!: audio leaves Platform for an audio module backend (#228)
+- #261 feat(engine)!: delete Platform (#229)
+- #262 feat(crabnado): migrate to the render phase 1 API and rejoin the build
+- #263 feat(audio)!: audio plays on miniaudio (#230)
+- #265 feat(football): migrate to the render phase 1 API and rejoin the build
+- #266 feat(signal-room): migrate to the render phase 1 API and rejoin the build
+- #267 feat(farm): migrate to the render phase 1 API and rejoin the build
+- #269 feat(scripting)!: Asset Roles are Entity methods; scripts make runtime Assets (#236)
+- #271 refactor!: callbacks use the world they are handed (#270)
+- #272 fix(assets): count prefabs and disabled entities as Asset users
+
 ## 0.14.1 - 2026-12-08
 
 **Highlight: a built-in ImGui System Stats panel with its own sampling singleton, a fix for parent Transform sets that
