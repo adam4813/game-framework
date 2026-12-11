@@ -188,6 +188,9 @@ world.observer<const KeyOverride>("KeyOverrideNameCheck")
   `games/farm/tests/`, `test_support::EngineWorld` in `tests/support/engine_world.hpp`).
 - **Release tests catch registration misses** (`FLECS_KEEP_ASSERT`), so the `desktop-test-release` suite is enough; a
   missed type shows as a `fatal: ... must be registered before use` line in the test's output.
+- **Only Debug tests catch a write to the real world inside a system.** That assert is in the flecs library, which vcpkg
+  builds without `FLECS_KEEP_ASSERT`, so Release and CI pass. After changing a system, run
+  `ctest --preset desktop-test-debug`. A test's own systems need `it.stage().entity(captured)` too.
 
 ## Gotchas
 

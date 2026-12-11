@@ -105,10 +105,10 @@ TEST(TransformCascade, SettingTheParentToTheSameValueSetsNoDescendant) {
 TEST(TransformCascade, SettingTheParentToTheSameValueInASystemSetsNoDescendant) {
 	CascadeWorld w;
 	const flecs::entity parent = w.parent;
-	std::ignore = w.World().system("SetParent").kind(flecs::OnUpdate).run([parent](flecs::iter&) {
-		parent.set<Transform>(parent.get<Transform>());
+	std::ignore = w.World().system("SetParent").kind(flecs::OnUpdate).run([parent](const flecs::iter& it) {
+		it.stage().entity(parent).set<Transform>(parent.get<Transform>());
 	});
-	w.Frame(); // the deferred set merges after its system, so its pushes land a frame later
+	w.Frame(); // the queued set merges after its system, so its pushes land a frame later
 	w.ResetCounts();
 	const double ms = w.Frame();
 	w.Report("parent same value (system)", ms);

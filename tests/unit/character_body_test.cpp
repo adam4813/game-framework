@@ -347,8 +347,9 @@ TEST(CharacterBody, ComponentsAddedEarlierInTheTickReachThatTicksStep) {
 					  .run([walker, &done](flecs::iter& it) {
 						  while (it.next()) {}
 						  if (std::exchange(done, true)) return;
-						  walker.set<Gravity>({.acceleration = glm::vec3{0.0F}});
-						  walker.set<CharacterMove>({.velocity = kRise});
+						  const flecs::entity queued = it.stage().entity(walker);
+						  queued.set<Gravity>({.acceleration = glm::vec3{0.0F}});
+						  queued.set<CharacterMove>({.velocity = kRise});
 					  })
 					  .add<engine::ecs::FixedStep>();
 	engine::fixed_step::RunTick(ticked.World());
