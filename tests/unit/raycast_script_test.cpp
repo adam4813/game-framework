@@ -66,24 +66,24 @@ struct ScriptWorld {
 		flecs::world& world = World();
 		ctx->GetModuleRegistry().Import(world, {"physics"});
 		world.component<RayProbe>()
-			.member("hit", &RayProbe::hit)
-			.member("distance", &RayProbe::distance)
-			.member("normal_y", &RayProbe::normal_y)
-			.member("entity_name", &RayProbe::entity_name)
-			.member("miss_hit", &RayProbe::miss_hit)
-			.member("miss_name", &RayProbe::miss_name)
-			.member("ignored_name", &RayProbe::ignored_name)
-			.member("trigger_name", &RayProbe::trigger_name)
-			.member("count", &RayProbe::count)
-			.member("names", &RayProbe::names)
-			.member("last_distance", &RayProbe::last_distance)
-			.member("empty_count", &RayProbe::empty_count)
-			.member("sphere_name", &RayProbe::sphere_name)
-			.member("sphere_distance", &RayProbe::sphere_distance)
-			.member("capsule_name", &RayProbe::capsule_name)
-			.member("overlap_names", &RayProbe::overlap_names)
-			.member("capsule_overlap_names", &RayProbe::capsule_overlap_names)
-			.member("box_overlap_names", &RayProbe::box_overlap_names);
+			.member(&RayProbe::hit, "hit")
+			.member(&RayProbe::distance, "distance")
+			.member(&RayProbe::normal_y, "normal_y")
+			.member(&RayProbe::entity_name, "entity_name")
+			.member(&RayProbe::miss_hit, "miss_hit")
+			.member(&RayProbe::miss_name, "miss_name")
+			.member(&RayProbe::ignored_name, "ignored_name")
+			.member(&RayProbe::trigger_name, "trigger_name")
+			.member(&RayProbe::count, "count")
+			.member(&RayProbe::names, "names")
+			.member(&RayProbe::last_distance, "last_distance")
+			.member(&RayProbe::empty_count, "empty_count")
+			.member(&RayProbe::sphere_name, "sphere_name")
+			.member(&RayProbe::sphere_distance, "sphere_distance")
+			.member(&RayProbe::capsule_name, "capsule_name")
+			.member(&RayProbe::overlap_names, "overlap_names")
+			.member(&RayProbe::capsule_overlap_names, "capsule_overlap_names")
+			.member(&RayProbe::box_overlap_names, "box_overlap_names");
 		engine::scripting::RegisterComponentForScripts(world, world.component<RayProbe>());
 		engine::level::LoadLevelFromSource(world, kLevel);
 

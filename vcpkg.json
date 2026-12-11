@@ -49,10 +49,6 @@
 			"$comment": "2.39.0's upstream tag archive no longer matches the port's SHA512 (vcpkg PR #54979). Drop once vcpkg fixes the hash.",
 			"name": "angelscript",
 			"version": "2.38.0"
-		},
-		{
-			"name": "flecs",
-			"version": "4.1.0"
 		}
 	],
 	"vcpkg-configuration": {

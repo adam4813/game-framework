@@ -132,8 +132,8 @@ public:
 		return found;
 	}
 
-	// Clicks the button at `path` the way the UI system does: its OnClick runs inside a deferred frame, so a scene
-	// switch it triggers (which destroys the button and the OnClick running) lands after the callback returns. Fails
+	// Clicks the button at `path` the way the UI system does: its OnClick runs on a stage, so a scene switch it
+	// triggers (which destroys the button and the OnClick running) lands at the merge, after the callback returns. Fails
 	// the test when there is no such entity or it has no OnClick.
 	void Click(const char* path) const {
 		const flecs::entity button = Lookup(path);
@@ -145,9 +145,9 @@ public:
 			ADD_FAILURE() << "EngineWorld::Click: '" << path << "' has no OnClick";
 			return;
 		}
-		World().defer_begin();
-		onClick->callback(button);
-		World().defer_end();
+		const flecs::world stage = World().get_stage(0);
+		onClick->callback(stage.entity(button));
+		stage.merge();
 	}
 
 private:

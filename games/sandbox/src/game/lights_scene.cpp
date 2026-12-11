@@ -142,7 +142,7 @@ void LightsScene::Mouselook(const flecs::world& world) const {
 		std::clamp(std::asin(aim.y / distance) - motion.y * kLookRadiansPerPixel, -kMaxPitch, kMaxPitch);
 	target.position =
 		eye + distance * glm::vec3{std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw)};
-	focus.set<spatial::Transform>(target);
+	world.entity(focus).set<spatial::Transform>(target);
 }
 
 void LightsScene::Tick(const flecs::world& world, const float deltaTime) {

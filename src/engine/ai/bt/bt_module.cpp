@@ -150,8 +150,8 @@ BTModule::BTModule(flecs::world& world) {
 
 	// === Reflection ===
 	world.component<BehaviorTree>()
-		.member("tick_interval", &BehaviorTree::tick_interval)
-		.member("tick_timer", &BehaviorTree::tick_timer);
+		.member(&BehaviorTree::tick_interval, "tick_interval")
+		.member(&BehaviorTree::tick_timer, "tick_timer");
 
 	// === Scripting ===
 	// BehaviorTree: expose tick_interval so scripts can tune the tick rate.
@@ -199,7 +199,7 @@ BTModule::BTModule(flecs::world& world) {
 				if (const size_t required = bt.tree.NodeCount() + 1; bt.node_statuses.size() != required) {
 					bt.node_statuses.assign(required, BTStatus::Invalid);
 				}
-				const auto& reg = it.world().get<BTHandlerRegistry>();
+				const auto& reg = it.stage().get<BTHandlerRegistry>();
 				bt.root_status =
 					TickBTNode(bt.tree, bt.tree.root, it.entity(i), bb, reg, it.delta_time(), bt.node_statuses);
 			})

@@ -207,7 +207,7 @@ enum class ScriptCallResult : uint8_t { Ok, NotDefined, Failed };
 // wants to retain the callback must AddRef() and Release() it later (e.g. from a std::function
 // stored on a component or descriptor).
 //
-// Invoke() runs the function in the caller's world (inside a system, `it.world()` or the world of an entity it
+// Invoke() runs the function in the caller's world (inside a system, `it.stage()` or the world of an entity it
 // handed over). It receives one void* per declared parameter, each pointing to the C++ value:
 //   Entity/Object → pointer to the C++ value (e.g. ScriptEntityRef*)
 //   int            → pointer to int

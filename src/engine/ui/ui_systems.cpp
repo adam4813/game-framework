@@ -767,7 +767,7 @@ void RegisterUISystems(const flecs::world& world) {
 	const auto layout_query = world.query_builder<const UIRect>().build();
 	world.system("UILayout").kind(flecs::PreUpdate).run([layout_query](const flecs::iter& it) {
 		// The canvas is the fixed logical size (never the window), the reference for an unparented UIAnchor.
-		const auto [width, height] = it.world().get<window::Canvas>();
+		const auto [width, height] = it.stage().get<window::Canvas>();
 		const core::Rect canvas{.x = 0.0F, .y = 0.0F, .w = static_cast<float>(width), .h = static_cast<float>(height)};
 		layout_query.each([&canvas](const flecs::entity entity, const UIRect&) {
 			if (const flecs::entity parent = entity.parent(); parent && parent.has<UIRect>()) {
@@ -785,7 +785,7 @@ void RegisterUISystems(const flecs::world& world) {
 	// blocked until the next frame.
 	const auto modal_query = world.query_builder<const Modal>().build();
 	world.system("UIUpdateModalState").kind(flecs::OnUpdate).run([modal_query](const flecs::iter& it) {
-		auto& modal_state = it.world().get_mut<UIModalState>();
+		auto& modal_state = it.stage().get_mut<UIModalState>();
 		modal_state.any_open = false;
 		modal_state.pointer_consumed = false;
 		modal_query.each([&modal_state](const Modal& m) {
@@ -1100,7 +1100,7 @@ void RegisterUISystems(const flecs::world& world) {
 	world.system("UITextFieldFocus")
 		.kind(flecs::OnUpdate)
 		.run([text_input_query, text_area_query](const flecs::iter& it) {
-			const flecs::world w = it.world();
+			const flecs::world w = it.stage();
 			const auto& input = w.get<input::RawInput>();
 			if (!input.mouse.left.pressed) {
 				return;
@@ -1220,7 +1220,7 @@ void RegisterUISystems(const flecs::world& world) {
 	const auto radio_query_hover = world.query_builder<const Radio>().build();
 	const auto dropdown_query = world.query_builder<const Dropdown>().build();
 	world.system("UIPointerCapture").kind(flecs::OnUpdate).write<input::UICapture>().run([=](const flecs::iter& it) {
-		const flecs::world w = it.world();
+		const flecs::world w = it.stage();
 		const auto& modal_state = w.get<UIModalState>();
 		const auto& mouse_pos = w.get<input::RawInput>().mouse.window_position;
 		const glm::vec2 mouse{mouse_pos.x, mouse_pos.y};
@@ -1248,7 +1248,7 @@ void RegisterUISystems(const flecs::world& world) {
 	// mutation (interaction + scene Tick) settles.
 	const auto ui_query = world.query_builder<const UIRect>().build();
 	world.system("UIBuildDrawList").kind(flecs::PreStore).run([ui_query](const flecs::iter& it) {
-		const flecs::world ecs_world = it.world();
+		const flecs::world ecs_world = it.stage();
 		auto& list = ecs_world.get_mut<UIDrawList>();
 		const window::Canvas canvas = ecs_world.get<window::Canvas>();
 		list.Clear();
@@ -1268,7 +1268,7 @@ void RegisterUISystems(const flecs::world& world) {
 	// every OnUI system has pushed its overlay. The list is empty afterward, so it never grows, with or without a
 	// Renderer. Swapping keeps both vectors' capacity from Frame to Frame.
 	world.system("UIExtractDrawList").kind<ecs::OnUIFlush>().run([](const flecs::iter& it) {
-		const flecs::world ecs_world = it.world();
+		const flecs::world ecs_world = it.stage();
 		auto& list = ecs_world.get_mut<UIDrawList>();
 		std::ranges::stable_sort(list.commands, [](const UIDrawCommand& a, const UIDrawCommand& b) {
 			if (a.layer != b.layer) {

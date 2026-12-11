@@ -72,11 +72,12 @@ struct WorldTimings {
 	WorldStat system;
 	WorldStat merge;
 	WorldStat emit;
-	int64_t observers_ran{0}; // observer invocations in the frame before the sample
+	int64_t prev_observers_ran{0}; // the world's running total at the last sample
+	int64_t observers_ran{0};      // observer invocations per frame since the previous sample
 	SampleWindow observers_history;
 };
 
-// The world's running totals at one moment (ecs_world_info_t), in seconds.
+// The world's running totals at one moment (ecs_world_info_t), times in seconds.
 struct WorldTotals {
 	int64_t frame_count{0};
 	double frame_s{0.0};

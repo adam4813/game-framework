@@ -563,28 +563,28 @@ DialogModule::DialogModule(const flecs::world& world) {
 
 	// (2) Reflection — plain-data payloads. Runtime components hold flecs::entity handles (not
 	// meta-reflectable) and are registered without members.
-	world.component<DialogNode>().member("type", &DialogNode::type);
+	world.component<DialogNode>().member(&DialogNode::type, "type");
 	world.component<DialogLine>()
-		.member("speaker", &DialogLine::speaker)
-		.member("text", &DialogLine::text)
-		.member("portrait", &DialogLine::portrait);
+		.member(&DialogLine::speaker, "speaker")
+		.member(&DialogLine::text, "text")
+		.member(&DialogLine::portrait, "portrait");
 	world.component<DialogChoice>()
-		.member("label", &DialogChoice::label)
-		.member("requires_flag", &DialogChoice::requires_flag)
-		.member("order", &DialogChoice::order);
+		.member(&DialogChoice::label, "label")
+		.member(&DialogChoice::requires_flag, "requires_flag")
+		.member(&DialogChoice::order, "order");
 	world.component<DialogMove>()
-		.member("to", &DialogMove::to)
-		.member("speed", &DialogMove::speed)
-		.member("wait_for_arrival", &DialogMove::wait_for_arrival);
+		.member(&DialogMove::to, "to")
+		.member(&DialogMove::speed, "speed")
+		.member(&DialogMove::wait_for_arrival, "wait_for_arrival");
 	world.component<DialogFollow>()
-		.member("speed", &DialogFollow::speed)
-		.member("stop_distance", &DialogFollow::stop_distance);
-	world.component<DialogGiveItem>().member("item", &DialogGiveItem::item).member("count", &DialogGiveItem::count);
-	world.component<DialogGiveCoins>().member("amount", &DialogGiveCoins::amount);
-	world.component<DialogWait>().member("seconds", &DialogWait::seconds);
-	world.component<DialogCondition>().member("flag", &DialogCondition::flag);
-	world.component<DialogBranch>().member("on", &DialogBranch::on);
-	world.component<DialogSetFlag>().member("flag", &DialogSetFlag::flag).member("value", &DialogSetFlag::value);
+		.member(&DialogFollow::speed, "speed")
+		.member(&DialogFollow::stop_distance, "stop_distance");
+	world.component<DialogGiveItem>().member(&DialogGiveItem::item, "item").member(&DialogGiveItem::count, "count");
+	world.component<DialogGiveCoins>().member(&DialogGiveCoins::amount, "amount");
+	world.component<DialogWait>().member(&DialogWait::seconds, "seconds");
+	world.component<DialogCondition>().member(&DialogCondition::flag, "flag");
+	world.component<DialogBranch>().member(&DialogBranch::on, "on");
+	world.component<DialogSetFlag>().member(&DialogSetFlag::flag, "flag").member(&DialogSetFlag::value, "value");
 	world.component<DialogEnd>();
 	world.component<DialogSubject>().add(flecs::Exclusive);
 	world.component<DialogTarget>().add(flecs::Exclusive);
@@ -605,7 +605,7 @@ DialogModule::DialogModule(const flecs::world& world) {
 			if (timer.remaining <= 0.0F) {
 				const flecs::entity runner = timer.runner;
 				it.entity(i).remove<DialogTimer>();
-				ResolveDialog(it.world(), runner, {});
+				ResolveDialog(it.stage(), runner, {});
 			}
 		});
 
@@ -621,7 +621,7 @@ DialogModule::DialogModule(const flecs::world& world) {
 				const bool resolve = tween.resolve;
 				it.entity(i).remove<DialogTween>();
 				if (resolve) {
-					ResolveDialog(it.world(), runner, {});
+					ResolveDialog(it.stage(), runner, {});
 				}
 			}
 		});
@@ -649,10 +649,10 @@ DialogModule::DialogModule(const flecs::world& world) {
 	// (5) Observers — build/tear down the dialog box as interactions gain/lose the UI.
 	std::ignore = world.observer<DialogActive>("DialogActiveBuildBox")
 					  .event(flecs::OnSet)
-					  .each([](const flecs::iter& it, size_t, DialogActive&) { BuildDialogBox(it.world()); });
+					  .each([](const flecs::iter& it, size_t, DialogActive&) { BuildDialogBox(it.stage()); });
 	std::ignore = world.observer<DialogActive>("DialogActiveDestroyBox")
 					  .event(flecs::OnRemove)
-					  .each([](const flecs::iter& it, size_t, DialogActive&) { DestroyDialogBox(it.world()); });
+					  .each([](const flecs::iter& it, size_t, DialogActive&) { DestroyDialogBox(it.stage()); });
 
 	// (6) Authoring surfaces
 	RegisterJsonLoaders(world);

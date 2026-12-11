@@ -15,9 +15,9 @@ class JoltBackend;
 // then `StepCharacterTick` steps it once per Tick to replay.
 //
 // Where to call them: outside `progress()`, or from an immediate system (`.immediate()`) in the Tick before
-// `PhysicsStep` (e.g. at `OnLoad`), with deferral suspended around the replay (`defer_suspend()` / `defer_resume()`)
-// so a `set<CharacterMove>` between two steps reaches the next one instead of waiting in the command queue (an
-// immediate system's commands are still deferred). Both use the physics step's temp allocator, which is free between
+// `PhysicsStep` (e.g. at `OnLoad`), on an entity of the real world (`it.world().entity(id)`) so a
+// `set<CharacterMove>` between two steps reaches the next one instead of waiting in the command queue (`it.entity(i)`
+// and `it.stage()` queue in an immediate system too). Both use the physics step's temp allocator, which is free between
 // backend calls, so they must not run while another thread is in the backend: never from a `multi_threaded` system.
 //
 // A Tick's `PhysicsStep` agrees with a replay of it only if it sees the same components. `StepCharacterTick` runs

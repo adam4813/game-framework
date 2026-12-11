@@ -51,10 +51,10 @@ struct ScriptWorld {
 			}
 		);
 		world.component<ScriptProbe>()
-			.member("inits", &ScriptProbe::inits)
-			.member("ticks", &ScriptProbe::ticks)
-			.member("destroyed", &ScriptProbe::destroyed)
-			.member("text", &ScriptProbe::text);
+			.member(&ScriptProbe::inits, "inits")
+			.member(&ScriptProbe::ticks, "ticks")
+			.member(&ScriptProbe::destroyed, "destroyed")
+			.member(&ScriptProbe::text, "text");
 		engine::scripting::RegisterComponentForScripts(world, world.component<ScriptProbe>());
 		engine::scripting::RegisterGlobalConstantsForScripts(
 			world,
@@ -244,7 +244,7 @@ TEST(ScriptLifecycle, ACopiedScriptComponentDoesNotShareItsInstance) {
 // The stage an unthreaded system runs on, which is not the world itself.
 const flecs::world_t* SystemStage(const flecs::world& world) {
 	const flecs::world_t* stage = nullptr;
-	world.system().run([&stage](const flecs::iter& it) { stage = it.world().c_ptr(); }).run();
+	world.system().run([&stage](const flecs::iter& it) { stage = it.stage().c_ptr(); }).run();
 	return stage;
 }
 

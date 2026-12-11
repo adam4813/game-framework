@@ -21,9 +21,9 @@ namespace engine::scripting {
 // `self`. OnInit and Tick return false when the script threw (the backend logs the exception);
 // the scripting module then marks the ScriptComponent RuntimeError and stops calling it.
 //
-// Every call takes the world it is made from: a system passes `it.world()`, a hook or observer its entity's world. `self`
-// and the global functions the script calls act on that world, so what the script changes inside a system is
-// deferred with the rest of the system's changes.
+// Every call takes the world it is made from: an immediate system passes the real world (`it.world()`), any other
+// system `it.stage()`, a hook or observer its entity's world. `self` and the global functions the script calls act on
+// that world, so what the script changes applies at once on the real world and queues on a stage.
 class IScriptInstance {
 public:
 	virtual ~IScriptInstance() = default;

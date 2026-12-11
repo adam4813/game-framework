@@ -177,8 +177,9 @@ void RegisterReadDrive(const flecs::world& world, const flecs::entity roomRoot) 
 	world.system<const Job, StationRead>("StationReadDrive")
 		.kind(flecs::OnUpdate)
 		.each([tickets = world.query<const Ticket>(),
-			   holders = world.query<const Holding>()](flecs::iter& it, const size_t i, const Job& job, StationRead& read) {
-			const auto world = it.world();
+			   holders =
+				   world.query<const Holding>()](flecs::iter& it, const size_t i, const Job& job, StationRead& read) {
+			const auto world = it.stage();
 			const auto station = it.entity(i);
 			const auto& tuning = world.get<ReadTuning>();
 			const auto& palette = world.get<Palette>();
@@ -242,8 +243,12 @@ void RegisterTransmissionFlash(const flecs::world& world, const flecs::entity ro
 	world.observer<ShiftWindow>("StationTransmissionFlash")
 		.event<Transmission>()
 		.each([](flecs::iter& it, size_t, ShiftWindow&) {
-			const auto world = it.world();
-			const auto station = world.entity(it.param<Transmission>()->station);
+			const auto world = it.stage();
+			const flecs::entity_t stationId = it.param<Transmission>()->station;
+			if (stationId == 0) {
+				return; // raised by no Station
+			}
+			const auto station = world.entity(stationId);
 			if (!station.is_alive() || !station.has<StationRead>()) {
 				return;
 			}

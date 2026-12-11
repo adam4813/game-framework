@@ -55,19 +55,19 @@ AnimationModule::AnimationModule(const flecs::world& world) {
 		.kind(flecs::OnUpdate)
 		.each([](flecs::iter& it, size_t i, AnimationPlayer& player) {
 			if (player.clip_index >= 0) return;
-			const auto* set = it.world().entity(it.pair(1).second()).try_get<assets::AnimationClips>();
+			const auto* set = it.stage().entity(it.pair(1).second()).try_get<assets::AnimationClips>();
 			if (set == nullptr) return;
 			const auto& clips = set->clips;
 			const auto name = std::string{it.entity(i).name().c_str()};
 			if (clips.empty()) {
 				// Bind to an empty clip so the player stops looking unbound; nothing is drawn for it.
-				ecs::Log(it.world()).warn("[Animation] '{}' has an animation set with no clips", name);
+				ecs::Log(it.stage()).warn("[Animation] '{}' has an animation set with no clips", name);
 				player.clip_index = 0;
 				return;
 			}
 			const auto found = std::ranges::find(clips, player.clip, &assets::AnimationClip::name);
 			if (!player.clip.empty() && found == clips.end()) {
-				ecs::Log(it.world())
+				ecs::Log(it.stage())
 					.warn("[Animation] '{}' has no clip '{}'; playing '{}'", name, player.clip, clips.front().name);
 			}
 			const auto index = player.clip.empty() || found == clips.end() ? 0 : found - clips.begin();
@@ -84,7 +84,7 @@ AnimationModule::AnimationModule(const flecs::world& world) {
 			if (AdvanceAnimation(player, it.delta_time())) return;
 			const auto entity = it.entity(i);
 			if (entity.has<UnboundAnimationWarned>()) return;
-			ecs::Log(it.world())
+			ecs::Log(it.stage())
 				.warn(
 					"[Animation] '{}' has an AnimationPlayer no Animation Kind has bound; it will not play",
 					std::string{entity.name().c_str()}

@@ -122,7 +122,7 @@ TEST(ContactEvents, CollisionEventsAddedEarlierInTheFrameReceiveThatFramesEvents
 					  .write<CollisionEvents>()
 					  .run([floor, &frame, landing_frame](flecs::iter& it) {
 						  while (it.next()) {}
-						  if (frame == landing_frame) floor.add<CollisionEvents>();
+						  if (frame == landing_frame) it.stage().entity(floor).add<CollisionEvents>();
 					  });
 	for (; frame <= landing_frame; ++frame) {
 		engine::fixed_step::RunFrame(w.World(), kTickDt);

@@ -96,7 +96,7 @@ void RegisterShiftWindow(const flecs::world& world, const flecs::entity roomRoot
 		.kind(flecs::OnUpdate)
 		.run([](flecs::iter& it) {
 			while (it.next()) {
-				const auto world = it.world();
+				const auto world = it.stage();
 				auto& clock = world.get_mut<ShiftWindow>();
 				if (!Ticking(clock)) {
 					continue;
@@ -120,7 +120,7 @@ void RegisterTicketGauges(const flecs::world& world, const flecs::entity roomRoo
 	world.system<Ticket>("TicketGauges")
 		.kind(flecs::OnUpdate)
 		.each([](flecs::iter& it, const size_t i, Ticket& ticket) {
-			const auto world = it.world();
+			const auto world = it.stage();
 			const auto& clock = world.get<ShiftWindow>();
 			if (!Ticking(clock)) {
 				return;
@@ -156,7 +156,7 @@ void RegisterCollectionSchedule(const flecs::world& world, const flecs::entity r
 		.kind(flecs::OnUpdate)
 		.run([roomRoot](flecs::iter& it) {
 			while (it.next()) {
-				const auto world = it.world();
+				const auto world = it.stage();
 				auto& clock = world.get_mut<ShiftWindow>();
 				// Last Call stops the schedule.
 				if (!Ticking(clock) || clock.lastCall) {
@@ -212,9 +212,9 @@ void RegisterArrivalObserver(const flecs::world& world, const flecs::entity room
 	world.observer<const Ticket>("AnnounceTicketArrival")
 		.event(flecs::OnSet)
 		.each([](flecs::iter& it, const size_t i, const Ticket& ticket) {
-			Raise<TicketArrived, Ticket>(it.world(), it.entity(i));
+			Raise<TicketArrived, Ticket>(it.stage(), it.entity(i));
 			if (ticket.state == TicketState::OnAir) {
-				Raise<TicketOnAir, Ticket>(it.world(), it.entity(i));
+				Raise<TicketOnAir, Ticket>(it.stage(), it.entity(i));
 			}
 		})
 		.child_of(roomRoot);
@@ -242,8 +242,8 @@ void RegisterTransmissionObserver(const flecs::world& world, const flecs::entity
 				}
 			});
 			if (best) {
-				Raise<TicketCleared, Ticket>(it.world(), best);
-				it.world().entity(best).destruct(); // `best` belongs to the query's world
+				Raise<TicketCleared, Ticket>(it.stage(), best);
+				it.stage().entity(best).destruct(); // `best` belongs to the query's world
 			}
 		})
 		.child_of(roomRoot);
@@ -330,7 +330,7 @@ void RaiseTransmission(const flecs::world& world, const std::string& frequency, 
 		.id<ShiftWindow>()
 		.entity(world.entity<ShiftWindow>())
 		.ctx(Transmission{.frequency = frequency, .station = station})
-		.emit();
+		.enqueue(); // from a system, observers run at the merge: ClearOnTransmission destroys a Ticket
 }
 
 } // namespace signal_room

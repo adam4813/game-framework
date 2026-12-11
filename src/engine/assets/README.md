@@ -49,11 +49,11 @@ const auto& image = texture.get<engine::assets::ImageData>(); // width, height, 
   and the script methods load through it. `scripting::RegisterAssetRoleForScripts<Role>(world, "Name")` gives a role its
   `Get<Name>` / `Set<Name>` methods on the script `Entity`.
 - **Refcount.** Every role's pairs run the same two callbacks (`CountAssetUser` / `ReleaseAssetUser`), which keep
-  `AssetUsers::count`. A path Asset is destroyed when its count drops to zero; an inherited pair adds no user. Zero
-  adds the `AssetUnused` tag, whose observer destroys the Asset only if the count is still zero when the tag lands,
-  so a user that takes the path up in the same deferred batch keeps it. Deleting
-  an Asset removes the pairs pointing at it (Flecs' default `OnDeleteTarget: Remove`). An Asset no pair ever targets
-  stays until the world ends.
+  `AssetUsers::count`; an inherited pair adds no user. Zero adds the `AssetUnused` tag, and `DestroyUnusedAssets`
+  destroys the Asset at the end of the Frame if the count is still zero. A user that takes the path up before then
+  keeps it, so swapping one user for another, or reloading a scene, doesn't load the file again. Deleting an Asset
+  removes the pairs pointing at it (Flecs' default `OnDeleteTarget: Remove`). An Asset no pair ever targets stays until
+  the world ends.
 - **A missing file** still gets its Asset, with no data (0 x 0 pixels, empty bounds, no clips), and logs once: the
   path resolves to one entity.
 - **The sampler is data.** `ImageData::sampler` is `{filter, wrap}` (`TextureSampler`): a file image is
@@ -132,13 +132,16 @@ e.set<engine::audio::Music>({.loop = true}).add<engine::audio::UseMusic>(engine:
   the backend's handle on it (`audio::SoundHandle` / `audio::MusicHandle`, -1 for a failed load, logged once), and
   unloads it with the Asset. `audio::SoundHandleOf(user)` / `MusicHandleOf(user)` read it.
 - **A sound and a track of one file are two Assets**, keyed `Sound` and `Music`.
-- **A failure lasts as long as its Asset.** When the last pair on a failed path goes, the next load tries the file again.
+- **A failure lasts as long as its Asset.** Once the last pair on a failed path goes and the Frame ends, the next
+  load tries the file again.
 
 ## Registered observers
 
 - `ForgetAssetPath` (`OnRemove` of `AssetPath`) — drops a destroyed path Asset from the path map.
-- `DestroyUnusedAsset` (`OnAdd` of `AssetUnused`) — destroys a path Asset still unused when the tag lands.
 - `Count<Role>Users` / `Release<Role>Users` (`OnAdd` / `OnRemove` of `(Role, *)`) — one pair per Asset Role, made by
   `RegisterAssetRole`.
 
-No systems.
+## Registered systems
+
+- `DestroyUnusedAssets` (`PostFrame`, immediate) — destroys each path Asset tagged `AssetUnused` that still has no user,
+  and takes the tag off one that has. It runs in every scene, paused or not.

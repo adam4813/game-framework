@@ -61,7 +61,7 @@ void RegisterBubbles(const flecs::world& world) {
 			if (!cooldown.Ready()) {
 				return;
 			}
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			const glm::vec2 position{transform.position.x, transform.position.z};
 			glm::vec2 target;
 			const flecs::entity horde = FindHorde(world);
@@ -90,7 +90,7 @@ void RegisterBubbles(const flecs::world& world) {
 	world.system<Bubble, spatial::Transform>("BubbleFly")
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, const size_t i, Bubble& bubble, spatial::Transform& transform) {
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			const float dt = it.delta_time();
 			glm::vec2 position{transform.position.x, transform.position.z};
 			const WaveSample wave = SampleWaves(world.get<WaveField>(), world.get<TidePools>().pools, position);

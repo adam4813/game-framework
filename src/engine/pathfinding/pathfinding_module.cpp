@@ -241,7 +241,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 		 {"Direct", PathFollowMode::Direct}}
 	);
 
-	world.component<PathRequest>().member("goal", &PathRequest::goal).member("algorithm", &PathRequest::algorithm);
+	world.component<PathRequest>().member(&PathRequest::goal, "goal").member(&PathRequest::algorithm, "algorithm");
 	// Toggle the request on/off instead of adding/removing it, avoiding per-cycle archetype moves.
 	world.component<PathRequest>().add(flecs::CanToggle);
 
@@ -254,16 +254,16 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 		}
 	});
 
-	world.component<PathAgent>().member("arrival_radius", &PathAgent::arrival_radius);
+	world.component<PathAgent>().member(&PathAgent::arrival_radius, "arrival_radius");
 	// waypoints / current_waypoint / reached_goal are runtime, not authored
 
-	world.component<PathFollow>().member("mode", &PathFollow::mode).member("speed", &PathFollow::speed);
+	world.component<PathFollow>().member(&PathFollow::mode, "mode").member(&PathFollow::speed, "speed");
 	// desired_velocity is runtime output, not reflected
 
 	world.component<PathAutoReplan>()
-		.member("goal", &PathAutoReplan::goal)
-		.member("algorithm", &PathAutoReplan::algorithm)
-		.member("interval", &PathAutoReplan::interval);
+		.member(&PathAutoReplan::goal, "goal")
+		.member(&PathAutoReplan::algorithm, "algorithm")
+		.member(&PathAutoReplan::interval, "interval");
 	// timer is runtime state
 
 	scripting::RegisterComponentForScripts(world, world.component<PathRequest>());
@@ -342,10 +342,10 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 							  g_path_threads_active.fetch_add(1, std::memory_order_relaxed);
 						  }
 
-						  const auto& nav_env = it.world().get<NavEnvironment>();
+						  const auto& nav_env = it.stage().get<NavEnvironment>();
 						  if (!nav_env.IsReady()) return;
 
-						  const auto& pathfinder_registry = it.world().get<PathfinderRegistry>();
+						  const auto& pathfinder_registry = it.stage().get<PathfinderRegistry>();
 						  const std::string& algo =
 							  request.algorithm.empty() ? pathfinder_registry.default_algorithm : request.algorithm;
 						  const NavAlgorithmFn* algo_fn = pathfinder_registry.Get(algo);
@@ -467,7 +467,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 	const auto debug_draw_sys = world.system<const PathAgent>("PathDebugDrawSystem")
 									.kind<ecs::OnUI>()
 									.run([debug_camera_query](flecs::iter& it) {
-										const flecs::world world = it.world();
+										const flecs::world world = it.stage();
 										const auto cam_e = debug_camera_query.first();
 										if (!cam_e || !ecs::HasSingleton<ui::UIDrawList>(world)) {
 											while (it.next()) {
@@ -536,15 +536,15 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 			.src<input::InputState>()
 			.each([debug_draw = debug_draw_sys.id()](const flecs::iter& it, size_t, const input::InputState& input) {
 				if (!input.keys[input::kDebugRenderKey].pressed) return;
-				const flecs::entity debug_draw_sys = it.world().entity(debug_draw);
+				const flecs::entity debug_draw_sys = it.stage().entity(debug_draw);
 				if (debug_draw_sys.enabled()) {
 					if (!debug_draw_sys.disable()) {
-						ecs::Log(it.world()).warn("[PathDebugToggle] Failed to disable");
+						ecs::Log(it.stage()).warn("[PathDebugToggle] Failed to disable");
 					}
 				}
 				else {
 					if (!debug_draw_sys.enable()) {
-						ecs::Log(it.world()).warn("[PathDebugToggle] Failed to enable");
+						ecs::Log(it.stage()).warn("[PathDebugToggle] Failed to enable");
 					}
 				}
 			})

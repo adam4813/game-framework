@@ -28,8 +28,8 @@ struct SampleWorld {
 	// Records the input mid-Frame, as game logic reads it.
 	SampleWorld() {
 		world.system("Probe").kind(flecs::OnUpdate).run([this](const flecs::iter& it) {
-			seen = it.world().get<InputState>();
-			typed = it.world().get<TypedText>().text;
+			seen = it.stage().get<InputState>();
+			typed = it.stage().get<TypedText>().text;
 		});
 	}
 
@@ -157,7 +157,7 @@ struct LockProbe {
 
 TEST(CursorLock, AScriptAsksForTheLockAndReadsIt) {
 	LockWorld w;
-	w.world.component<LockProbe>().member("locked", &LockProbe::locked);
+	w.world.component<LockProbe>().member(&LockProbe::locked, "locked");
 	engine::scripting::RegisterComponentForScripts(w.world, w.world.component<LockProbe>());
 	const auto prober = w.world.entity("Prober").set<LockProbe>({});
 	w.world.entity().child_of(prober).set<engine::scripting::ScriptComponent>({.inline_source = R"(

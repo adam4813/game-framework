@@ -105,10 +105,10 @@ TEST(TransformCascade, SettingTheParentToTheSameValueSetsNoDescendant) {
 TEST(TransformCascade, SettingTheParentToTheSameValueInASystemSetsNoDescendant) {
 	CascadeWorld w;
 	const flecs::entity parent = w.parent;
-	std::ignore = w.World().system("SetParent").kind(flecs::OnUpdate).run([parent](flecs::iter&) {
-		parent.set<Transform>(parent.get<Transform>());
+	std::ignore = w.World().system("SetParent").kind(flecs::OnUpdate).run([parent](const flecs::iter& it) {
+		it.stage().entity(parent).set<Transform>(parent.get<Transform>());
 	});
-	w.Frame(); // the deferred set merges after its system, so its pushes land a frame later
+	w.Frame(); // the queued set merges after its system, so its pushes land a frame later
 	w.ResetCounts();
 	const double ms = w.Frame();
 	w.Report("parent same value (system)", ms);
@@ -129,11 +129,10 @@ TEST(TransformCascade, MovingTheParentMovesEveryChildBody) {
 
 TEST(TransformCascade, AChildSetBeforeItsParentComposesAgainstIt) {
 	CascadeWorld w;
-	auto& world = w.World();
-	world.defer_begin();
-	const flecs::entity p = world.entity().set<Transform>({.position = {10.0F, 0.0F, 0.0F}});
-	const flecs::entity c = world.entity().child_of(p).set<Transform>({.position = {1.0F, 0.0F, 0.0F}});
-	world.defer_end();
+	const flecs::world stage = w.World().get_stage(0);
+	const flecs::entity p = stage.entity().set<Transform>({.position = {10.0F, 0.0F, 0.0F}});
+	const flecs::entity c = stage.entity().child_of(p).set<Transform>({.position = {1.0F, 0.0F, 0.0F}});
+	stage.merge();
 	EXPECT_NEAR(c.get<WorldTransform>().position.x, 11.0F, 1e-4F);
 }
 

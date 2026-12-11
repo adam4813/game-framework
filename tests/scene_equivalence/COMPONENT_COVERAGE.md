@@ -262,8 +262,8 @@ When you add a new engine module via the `create-module` skill:
    ```cpp
    // CORRECT — safe even if unregistered fields precede the registered ones
    world.component<MyComp>()
-       .member("field_a", &MyComp::field_a)
-       .member("field_b", &MyComp::field_b);
+       .member(&MyComp::field_a, "field_a")
+       .member(&MyComp::field_b, "field_b");
 
    // WRONG — sequential offset tracking breaks when earlier fields are skipped
    world.component<MyComp>()

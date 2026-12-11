@@ -27,16 +27,16 @@ TEST(EnumConstantsScript, ScriptsSetAndReadEnumMembersByConstant) {
 	flecs::world& world = *ctx.GetWorld();
 	ctx.GetModuleRegistry().Import(world, {"physics", "pathfinding"});
 	world.component<EnumProbe>()
-		.member("projection", &EnumProbe::projection)
-		.member("motion", &EnumProbe::motion)
-		.member("layer", &EnumProbe::layer)
-		.member("follow_mode", &EnumProbe::follow_mode)
-		.member("align", &EnumProbe::align)
-		.member("direction", &EnumProbe::direction)
-		.member("linear_damping", &EnumProbe::linear_damping)
-		.member("angular_damping", &EnumProbe::angular_damping)
-		.member("ccd", &EnumProbe::ccd)
-		.member("collision_mask", &EnumProbe::collision_mask);
+		.member(&EnumProbe::projection, "projection")
+		.member(&EnumProbe::motion, "motion")
+		.member(&EnumProbe::layer, "layer")
+		.member(&EnumProbe::follow_mode, "follow_mode")
+		.member(&EnumProbe::align, "align")
+		.member(&EnumProbe::direction, "direction")
+		.member(&EnumProbe::linear_damping, "linear_damping")
+		.member(&EnumProbe::angular_damping, "angular_damping")
+		.member(&EnumProbe::ccd, "ccd")
+		.member(&EnumProbe::collision_mask, "collision_mask");
 	engine::scripting::RegisterComponentForScripts(world, world.component<EnumProbe>());
 
 	const auto probe = world.entity("Probe").set<EnumProbe>({});

@@ -210,9 +210,9 @@ for (const auto& input : inputs_since_server_tick) {
 
 Call the pair outside `progress()`, or from an immediate system in the Tick before `PhysicsStep` (e.g. a FixedStep
 system with `.kind(flecs::OnLoad).immediate()`); that Tick's `PhysicsStep` then steps the character once more from where
-the replay left it. Inside the system, wrap the replay in `it.world().defer_suspend()` / `defer_resume()`: an immediate
-system's commands are still deferred, so without it each `set<CharacterMove>` waits in the command queue and the steps
-replay the old input. Never call them from a `multi_threaded` system: they share the physics step's temp allocator,
+the replay left it. Inside the system, replay on the real world (`it.world().entity(player)`), which an immediate system
+may write. `it.entity(i)` and `it.stage()` still queue, so each `set<CharacterMove>` through them waits in the command
+queue and the steps replay the old input. Never call them from a `multi_threaded` system: they share the physics step's temp allocator,
 which is only safe while no other thread is in the backend.
 
 **Character-vs-character:** every character is registered with the backend's `CharacterVsCharacterCollisionSimple` set

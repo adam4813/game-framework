@@ -29,7 +29,7 @@ TEST(HeadlessDebugUi, AWorldGetsTheNullDebugUiWithNoSetup) {
 	int clicks = 0;
 	int panels = 0;
 	world.system("Panel").kind(flecs::OnUpdate).run([&](const flecs::iter& it) {
-		auto& panel_ui = GetDebugUi(it.world());
+		auto& panel_ui = GetDebugUi(it.stage());
 		++panels;
 		if (panel_ui.BeginPanel("Panel") || panel_ui.Button("Click")) {
 			++clicks;
@@ -74,7 +74,7 @@ struct DebugUiWorld {
 
 	DebugUiWorld() {
 		world.system("ReadScroll").kind(flecs::OnUpdate).run([this](const flecs::iter& it) {
-			scrolled = it.world().get<InputState>().mouse.scroll.y;
+			scrolled = it.stage().get<InputState>().mouse.scroll.y;
 		});
 	}
 

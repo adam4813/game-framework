@@ -256,7 +256,7 @@ void RegisterUpgrades(const flecs::world& world, const std::string_view path) {
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, size_t, RunState& run) {
 			if (IsRunning(run.phase) && run.shells >= run.shells_needed) {
-				BeginMolt(it.world(), run);
+				BeginMolt(it.stage(), run);
 			}
 		})
 		.add<ecs::Pausable>()
@@ -268,10 +268,10 @@ void RegisterUpgrades(const flecs::world& world, const std::string_view path) {
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, size_t, const PlayerIntent& intent) {
 			if (intent.pick > 0) {
-				SelectUpgrade(it.world(), intent.pick - 1);
+				SelectUpgrade(it.stage(), intent.pick - 1);
 			}
 			if (intent.confirm) {
-				ConfirmUpgrade(it.world());
+				ConfirmUpgrade(it.stage());
 			}
 		})
 		.add<scene::GameScene>();

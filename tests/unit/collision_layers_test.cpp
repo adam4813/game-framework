@@ -255,11 +255,11 @@ TEST(CollisionLayers, ScriptsLookUpLayersAndBitsByName) {
 	const LayerWorld w;
 	flecs::world& world = w.World();
 	world.component<LayerProbe>()
-		.member("pickup", &LayerProbe::pickup)
-		.member("enemy", &LayerProbe::enemy)
-		.member("unknown", &LayerProbe::unknown)
-		.member("mask", &LayerProbe::mask)
-		.member("unknown_bit", &LayerProbe::unknown_bit);
+		.member(&LayerProbe::pickup, "pickup")
+		.member(&LayerProbe::enemy, "enemy")
+		.member(&LayerProbe::unknown, "unknown")
+		.member(&LayerProbe::mask, "mask")
+		.member(&LayerProbe::unknown_bit, "unknown_bit");
 	engine::scripting::RegisterComponentForScripts(world, world.component<LayerProbe>());
 	ASSERT_TRUE(engine::physics::RegisterCollisionLayer(world, "Pickup").has_value());
 

@@ -571,8 +571,8 @@ void AngelScriptBackend::ComponentGetRefGeneric(asIScriptGeneric* gen) {
 	// change-detection invalidation). When you need Flecs to detect a mutation, use MutT()
 	// instead, or call SetT() after you are done modifying.
 	//
-	// Pointer stability: OnInit, PreTick and Tick run undeferred (the script systems suspend
-	// deferral), so an AddT()/SetT() that adds a component moves the entity to another table and
+	// Pointer stability: OnInit, PreTick and Tick change the real world at once (immediate
+	// systems), so an AddT()/SetT() that adds a component moves the entity to another table and
 	// leaves handles fetched before it dangling; fetch handles after structural changes. If the
 	// component is absent a null handle is returned, with a warning once per (entity, component).
 	//

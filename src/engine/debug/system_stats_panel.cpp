@@ -223,7 +223,7 @@ void DrawSystems(IDebugUiBackend& ui, const SystemStats& stats) {
 void RegisterSystemStatsPanel(const flecs::world& world) {
 	// Single-threaded (the default): ImGui's context is global.
 	world.system("SystemStatsPanel").kind(flecs::OnUpdate).run([](const flecs::iter& it) {
-		const flecs::world world = it.world();
+		const flecs::world world = it.stage();
 		if (!ecs::HasSingleton<SystemStats>(world)) {
 			return;
 		}

@@ -734,8 +734,8 @@ void RegisterCampaign(const flecs::world& world) {
 		.src<RunState>()
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, size_t, RunState& run) {
-			StepDirector(it.world(), run, it.delta_time());
-			StepCampaignScripts(it.world(), it.delta_time());
+			StepDirector(it.stage(), run, it.delta_time());
+			StepCampaignScripts(it.stage(), it.delta_time());
 		})
 		.add<ecs::Pausable>()
 		.add<scene::GameScene>();

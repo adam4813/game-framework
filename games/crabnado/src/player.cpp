@@ -86,7 +86,8 @@ void RegisterPlayer(const flecs::world& world) {
 				  const Stamina& stamina, SurfKnock& surf, spatial::Transform& transform) {
 			const float dt = it.delta_time();
 			const glm::vec2 current{transform.position.x, transform.position.z};
-			const WaveSample wave = SampleWaves(it.world().get<WaveField>(), it.world().get<TidePools>().pools, current);
+			const WaveSample wave =
+				SampleWaves(it.stage().get<WaveField>(), it.stage().get<TidePools>().pools, current);
 			// Dug in: the crab is rooted, so wind, waves and steering are all ignored.
 			if (stamina.dug_in) {
 				surf.velocity = glm::vec2{0.0F};
@@ -99,7 +100,7 @@ void RegisterPlayer(const flecs::world& world) {
 			const float length = stamina.dug_in ? 0.0F : glm::length(intent.move);
 			if (!stamina.dug_in) {
 				// The wind pushes the crab whether it walks or not, so walking upwind is slower.
-				velocity = WindPush(it.world().get<Wind>(), constants::kPlayerWindPush) + surf.velocity;
+				velocity = WindPush(it.stage().get<Wind>(), constants::kPlayerWindPush) + surf.velocity;
 			}
 			if (length > 0.0F) {
 				const glm::vec2 direction = intent.move / length;
@@ -108,7 +109,7 @@ void RegisterPlayer(const flecs::world& world) {
 				transform.rotation.y = std::atan2(direction.x, direction.y) + std::numbers::pi_v<float> / 2.0F;
 			}
 			glm::vec2 position = current + velocity * dt;
-			PushOutOfRocks(it.world().get<Rocks>().circles, position, constants::kPlayerContactRadius);
+			PushOutOfRocks(it.stage().get<Rocks>().circles, position, constants::kPlayerContactRadius);
 			const float distance = glm::length(position);
 			if (distance > constants::kArenaRadius) {
 				position *= constants::kArenaRadius / distance;
@@ -127,11 +128,12 @@ void RegisterPlayer(const flecs::world& world) {
 		.with<Player>()
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, size_t, PlayerStats& stats) {
-			if (stats.hp <= 0.0F && it.world().get<DevCheats>().god) {
+			if (stats.hp <= 0.0F && it.stage().get<DevCheats>().god) {
 				stats.hp = 1.0F;
-			} else if (stats.hp <= 0.0F) {
+			}
+			else if (stats.hp <= 0.0F) {
 				stats.hp = 0.0F;
-				LoseRun(it.world());
+				LoseRun(it.stage());
 			}
 		})
 		.add<ecs::Pausable>()
@@ -140,7 +142,7 @@ void RegisterPlayer(const flecs::world& world) {
 	world.system<const FollowCamera, spatial::Transform>("CameraFollow")
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, size_t, const FollowCamera& follow, spatial::Transform& transform) {
-			const flecs::entity player = FindPlayer(it.world());
+			const flecs::entity player = FindPlayer(it.stage());
 			if (player) {
 				transform.position = player.get<spatial::Transform>().position + follow.offset;
 			}
