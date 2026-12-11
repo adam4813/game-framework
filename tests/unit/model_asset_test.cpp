@@ -103,7 +103,7 @@ TEST(AnimationSetAsset, AHeadlessWorldKnowsEachClipsNameAndDuration) {
 }
 
 TEST(AnimationSetAsset, AMeshAndAnAnimationSetOfOneFileAreTwoAssets) {
-	const ModelWorld w;
+	ModelWorld w;
 	const auto e = w.World()
 					   .entity()
 					   .add<UseMesh>(LoadMesh(w.World(), w.path))
@@ -113,6 +113,7 @@ TEST(AnimationSetAsset, AMeshAndAnAnimationSetOfOneFileAreTwoAssets) {
 	EXPECT_TRUE(e.target<UseAnimationSet>().has<AnimationClips>());
 
 	e.destruct();
+	w.Step();
 	EXPECT_EQ(w.World().count<MeshBounds>(), 0);
 	EXPECT_EQ(w.World().count<AnimationClips>(), 0);
 }
