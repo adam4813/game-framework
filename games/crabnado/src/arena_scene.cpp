@@ -1000,7 +1000,7 @@ void ArenaScene::UpdateMoltCard(
 	button.normal = selected ? kSelectedCardColor : kCardStyle.normal;
 	button.border_color = selected ? kCoralColor : kCardStyle.border_color;
 	button.border_thickness = selected ? kSelectedBorder : kCardStyle.border_thickness;
-	assets::Use<ui::PanelTexture>(card.icon, upgrade->icon_texture);
+	assets::Use<ui::PanelTexture>(world.entity(card.icon), upgrade->icon_texture);
 	card.title.get_mut<ui::Label>().text = upgrade->name;
 	card.description.get_mut<ui::Label>().text = upgrade->description;
 
