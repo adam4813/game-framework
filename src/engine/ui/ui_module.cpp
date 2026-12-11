@@ -247,6 +247,7 @@ UIModule::UIModule(const flecs::world& world) {
 	// options vector, Stack's enum direction, Label's align) are skipped automatically. The draw-list
 	// types and OnClick are intentionally left engine-only.
 	scripting::RegisterValueTypeForScripts(world, world.component<core::Rect>());
+	scripting::RegisterValueTypeForScripts(world, world.component<NineSlice>()); // a member of Panel and Button
 	scripting::RegisterComponentForScripts(world, world.component<UIRect>());
 	scripting::RegisterComponentForScripts(world, world.component<UIElement>());
 	scripting::RegisterComponentForScripts(world, world.component<Panel>());

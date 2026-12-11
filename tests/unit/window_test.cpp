@@ -244,11 +244,12 @@ TEST(CloseRequest, AHandlerKeepsTheGameOpenUntilTheGameQuitsItself) {
 struct WindowProbe {
 	int canvas_width{0};
 	float dt{0.0F};
+	double time{0.0};
 };
 
 TEST(WindowScript, AScriptReadsTheClockAndCanvasAndWritesItsRequests) {
 	WindowWorld w;
-	w.world.component<WindowProbe>().member<int>("canvas_width").member<float>("dt");
+	w.world.component<WindowProbe>().member<int>("canvas_width").member<float>("dt").member<double>("time");
 	engine::scripting::RegisterComponentForScripts(w.world, w.world.component<WindowProbe>());
 	const auto prober = w.world.entity("Prober").set<WindowProbe>({});
 	w.world.entity().child_of(prober).set<engine::scripting::ScriptComponent>({.inline_source = R"(
@@ -256,16 +257,21 @@ TEST(WindowScript, AScriptReadsTheClockAndCanvasAndWritesItsRequests) {
 			WindowProbe@ p = self.GetWindowProbe();
 			p.canvas_width = GetCanvas().width;
 			p.dt = GetFrameClock().dt;
+			p.time = GetFrameClock().time;
 			SetFullscreen(true);
 			SetQuit(true);
 		}
 	)"});
 
+	// Past a float's precision, so reading it as a float would lose the fraction.
+	constexpr double kTime = 100000000.25;
+	w.window.next.clock.time = kTime;
 	for (int i = 0; i < 4; ++i) {
 		w.app.Tick();
 	}
 	EXPECT_EQ(prober.get<WindowProbe>().canvas_width, 1280);
 	EXPECT_FLOAT_EQ(prober.get<WindowProbe>().dt, 1.0F / 60.0F);
+	EXPECT_DOUBLE_EQ(prober.get<WindowProbe>().time, kTime);
 	EXPECT_EQ(w.window.fullscreen_calls, std::vector{true});
 	EXPECT_TRUE(w.app.QuitRequested());
 }
