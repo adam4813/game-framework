@@ -17,6 +17,7 @@ namespace {
 const char*
 ResolveMemberTypeName(const asIScriptEngine* engine, const flecs::world& world, const ecs_entity_t member_type_id) {
 	if (member_type_id == ecs_id(ecs_f32_t)) return "float";
+	if (member_type_id == ecs_id(ecs_f64_t)) return "double";
 	if (member_type_id == ecs_id(ecs_i32_t)) return "int";
 	if (member_type_id == ecs_id(ecs_u32_t)) return "uint";
 	if (member_type_id == ecs_id(ecs_bool_t)) return "bool";
