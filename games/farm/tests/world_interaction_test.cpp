@@ -424,6 +424,7 @@ TEST(WorldInteractionSystemTest, InteractWithObserverCanChangeEntities) {
 
 	auto door = world.entity("Door");
 	door.set<GridPosition>({.x = 5, .z = 6});
+	door.add<FarmInteractable>(); // the interaction system only looks at these
 	door.add<Interactable>();
 	world.observer("OpenOnInteract")
 		.event<InteractWith>()
