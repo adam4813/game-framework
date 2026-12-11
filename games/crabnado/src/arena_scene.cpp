@@ -574,8 +574,8 @@ void ArenaScene::BuildResultsModal(const flecs::world& world, const float width,
 					  {.x = bx, .y = by, .w = kModalButtonWidth, .h = kModalButtonHeight},
 					  "Retry",
 					  [](const flecs::entity button) {
-						  // After the frame, on the real world: on a stage (button.world(), which always queues) the
-						  // reload's remove and re-add of Active collapse into nothing and the scene is never unloaded.
+						  // After the frame, on the real world: button.world() is a stage, where the reload would wait
+						  // for another merge.
 						  auto* context = button.world().get<EngineContextRef>().ptr;
 						  context->GetDeferredTaskQueue().Enqueue([context] {
 							  scene::ReloadScene<ArenaSceneTag>(*context->GetWorld());

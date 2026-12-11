@@ -330,7 +330,7 @@ void RaiseTransmission(const flecs::world& world, const std::string& frequency, 
 		.id<ShiftWindow>()
 		.entity(world.entity<ShiftWindow>())
 		.ctx(Transmission{.frequency = frequency, .station = station})
-		.emit();
+		.enqueue(); // from a system, observers run at the merge: ClearOnTransmission destroys a Ticket
 }
 
 } // namespace signal_room

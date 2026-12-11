@@ -67,7 +67,7 @@ int NearestRing(const float y) {
 	return std::clamp(static_cast<int>(y / kFunnelRingHeight), 0, kFunnelRings - 1);
 }
 
-// How high ring `ring`'s pivot sits. Read from here, not the pivot's Transform: a scene load defers the set.
+// How high ring `ring`'s pivot sits.
 float RingHeight(const int ring) {
 	return kFunnelRingHeight * (static_cast<float>(ring) + 0.5F);
 }

@@ -108,9 +108,11 @@ Flecs code. Decisions with history behind them are in `docs/adr/`.
   Flecs makes read-only while systems run. Re-home a kept entity first: `stage.entity(kept).destruct()`.
 - **`it.stage()` queues; `it.world()` is the real world.** Systems and observers read and change the world through
   `it.stage()`, whose changes apply at the next merge. `it.world()` is for what a stage can't do, and only where the
-  real world is writable (an observer, an `.immediate()` system): creating a system, observer or pipeline,
-  `set_pipeline`, a change the same code reads back, and raw C APIs that read world storage (`ecs_get_entities`, ...;
-  reads work in any system).
+  real world is writable (an `OnAdd`/`OnSet`/`OnRemove` observer, an `.immediate()` system): creating a system,
+  observer or pipeline, `set_pipeline`, a change the same code reads back, and raw C APIs that read world storage
+  (`ecs_get_entities`, ...; reads work in any system).
+- **A system raises an event with `.enqueue()`**, not `.emit()`, when any observer of it adds, removes, sets or
+  destroys. `emit()` runs the observers and applies what they queued on the spot, while the real world is read-only.
 - **Don't keep a stage past the callback.** A stage always queues, even outside `progress()`. Work put off to the
   `DeferredTaskQueue` takes the real world from the `EngineContext` (`*context->GetWorld()`), not a copy of
   `widget.world()`.

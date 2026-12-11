@@ -226,8 +226,9 @@ void ExecuteInteraction(
 		break;
 
 	case InteractionKind::Interact:
-		// Associate the event with Interactable so observers filtered on that component match.
-		world.event<InteractWith>().id<Interactable>().entity(facingEntity).emit();
+		// Associate the event with Interactable so observers filtered on that component match. Enqueued, so observers run
+		// at the merge: what they change (opening a dialog) can't be applied while systems run.
+		world.event<InteractWith>().id<Interactable>().entity(facingEntity).enqueue();
 		engine::ecs::Log(world).debug("[WorldInteraction] Fired InteractWith at ({},{})", facingX, facingZ);
 		break;
 

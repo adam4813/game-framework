@@ -66,9 +66,9 @@ void SceneManagementModule::RegisterSceneObservers(const flecs::world& world) {
 				if (auto& [instance] = entity.get<SceneComponent>(); instance) {
 					// Load gets the real world, not the stage, so its changes apply at once and a scene reads
 					// back what it just created (lookups, get_mut on a freshly loaded entity). The world is
-					// writable here: an observer runs outside progress() or at a merge, never while the systems
-					// of a read-only phase run. Observers that read component data must therefore react to OnSet,
-					// not OnAdd, since an immediate set<T> fires OnAdd before the value lands.
+					// writable here: adding Active from a system queues, so this runs outside progress() or at a
+					// merge. Observers that read component data must therefore react to OnSet, not OnAdd, since an
+					// immediate set<T> fires OnAdd before the value lands.
 					flecs::world world = it.world();
 					world.set_pipeline(instance->GetPipeline());
 					instance->Load(world);

@@ -246,12 +246,12 @@ bool LoadGameFromSlot(const flecs::world& world, const std::string& name) {
 	if (const flecs::entity cubeScene = scene::FindScene<CubeSceneTag>(world);
 		cubeScene && cubeScene.has<scene::Active>()) {
 		// After the frame, on the real world: `world` is a stage when a button or PostTick calls this, and a stage
-		// always queues, so the reload would collapse into nothing and the save would apply to the old scene.
+		// always queues, so the save would be applied before the scene had reloaded.
 		auto* context = world.get<EngineContextRef>().ptr;
 		context->GetDeferredTaskQueue().Enqueue([context, json] {
-			flecs::world& real_world = *context->GetWorld();
-			scene::ReloadScene<CubeSceneTag>(real_world);
-			save::LoadFromString(real_world, json);
+			flecs::world& realWorld = *context->GetWorld();
+			scene::ReloadScene<CubeSceneTag>(realWorld);
+			save::LoadFromString(realWorld, json);
 		});
 	}
 	else {

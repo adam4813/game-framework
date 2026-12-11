@@ -105,7 +105,7 @@ changes until the next merge, always, inside `progress()` or not.
 | Expression | Gives |
 | --- | --- |
 | `it.stage()`, `it.entity(i)`, an `each` callback's entity, and their `.world()` | the stage |
-| `it.world()` | the real world: writable in an observer or an `.immediate()` system, read-only in any other system |
+| `it.world()` | the real world: writable in an `.immediate()` system and in an observer, except one run by a system's `emit()`; read-only in any other system |
 | an entity from a captured query, or a world or entity kept from setup | the real world |
 | `SceneBase::Load`, script `OnInit` / `PreTick` / `Tick` | the real world, writable |
 | `SceneBase::Tick` / `Unload`, script `PostTick`, UI callbacks' `widget.world()` | the stage |
@@ -198,9 +198,13 @@ Each of these has crashed or silently corrupted a real run.
 - **A stage passed to a raw C API that reads world storage** (`ecs_get_entities`, ...), or used to create a system,
   observer or pipeline, asserts (`hdr->type == ecs_world_t_magic`). Pass `it.world()`; code handed either one resolves
   it with `ecs_get_world(world.c_ptr())`.
+- **`emit()` in a system applies its observers' changes on the spot**, though the world is read-only there:
+  `flecs_commit` asserts in Debug, and Release moves entities under the running systems. Use `.enqueue()`, which runs
+  the observers at the merge (and at once on the real world). `emit()` is fine when every observer only writes
+  components in place.
 - **A stage kept for later never applies on its own.** `flecs::world(button.world())` captured in a
-  `DeferredTaskQueue` task still queues, and a queued `remove<T>()` then `add<T>()` collapse into nothing
-  (Crabnado's Retry never reloaded the arena this way). Take `*context->GetWorld()` in the task.
+  `DeferredTaskQueue` task still queues until some later merge, so code after it in the task sees the old world. Take
+  `*context->GetWorld()` in the task.
 - **Reflected enums use the default `int` underlying type.** The serializer reads 4 bytes for every enum, even one
   declared `: uint8_t`, so a narrow enum serializes padding and the REST API reports garbage or "is not a valid
   constant".
