@@ -70,6 +70,23 @@ TEST(MeshAsset, APrefabsMeshIsInheritedByItsInstances) {
 	EXPECT_EQ(instance.target<UseMesh>(), prefab.target<UseMesh>());
 }
 
+// A prefab's own pair is a user of its Asset, so the mesh outlives an entity that shared it for a while.
+TEST(MeshAsset, APrefabKeepsItsMeshWhenAnotherUserGoes) {
+	const ModelWorld w;
+	const auto prefab = w.World().prefab().add<UseMesh>(LoadMesh(w.World(), w.path));
+	const auto instance = w.World().entity().is_a(prefab);
+	const flecs::entity mesh = prefab.target<UseMesh>();
+
+	w.World().entity().add<UseMesh>(mesh).destruct();
+
+	ASSERT_TRUE(mesh.is_alive());
+	EXPECT_EQ(instance.target<UseMesh>(), mesh);
+
+	instance.destruct();
+	prefab.destruct();
+	EXPECT_FALSE(mesh.is_alive());
+}
+
 TEST(AnimationSetAsset, AHeadlessWorldKnowsEachClipsNameAndDuration) {
 	const ModelWorld w;
 	const auto& clips = LoadAnimationSet(w.World(), w.path).get<AnimationClips>().clips;

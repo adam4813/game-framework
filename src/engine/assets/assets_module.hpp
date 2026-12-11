@@ -109,14 +109,19 @@ void RegisterAssetRole(const flecs::world& world) {
 	role.template add<AssetRole>();
 	const std::string name{role.name()};
 	// Self only: an instance inheriting a prefab's pair adds no user; the prefab's own pair is the one counted.
+	// Observers skip prefabs and disabled entities unless told otherwise, which would leave a prefab's pair uncounted, and
+	// an Asset shared with a disabled entity miscounted.
+	constexpr ecs_flags32_t kEveryUser = EcsQueryMatchPrefab | EcsQueryMatchDisabled;
 	world.observer(("Count" + name + "Users").c_str())
 		.template with<Role>(flecs::Wildcard)
 		.self()
+		.query_flags(kEveryUser)
 		.event(flecs::OnAdd)
 		.each([](flecs::iter& it, size_t) { CountAssetUser(it.world(), it.pair(0).second()); });
 	world.observer(("Release" + name + "Users").c_str())
 		.template with<Role>(flecs::Wildcard)
 		.self()
+		.query_flags(kEveryUser)
 		.event(flecs::OnRemove)
 		.each([](flecs::iter& it, size_t) { ReleaseAssetUser(it.world(), it.pair(0).second()); });
 }
