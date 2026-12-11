@@ -1075,7 +1075,7 @@ json BuildScriptWorld() {
 			throw std::runtime_error("Inline scene script instance was not created");
 		}
 		script_component->initialized = true;
-		if (!script_component->instance->OnInit()) {
+		if (!script_component->instance->OnInit(test_world.World())) {
 			throw std::runtime_error("Inline scene script threw in OnInit");
 		}
 	}

@@ -27,13 +27,13 @@ SceneManagementModule::SceneManagementModule(const flecs::world& world) {
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		{.name = "PauseScene", .return_type = scripting::ScriptValueType::MakeVoid(), .params = {}},
-		[&world](scripting::ScriptCallContext&, flecs::world&) { world.add<Paused>(); }
+		[](scripting::ScriptCallContext&, const flecs::world& w) { w.add<Paused>(); }
 	);
 
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		{.name = "ResumeScene", .return_type = scripting::ScriptValueType::MakeVoid(), .params = {}},
-		[&world](scripting::ScriptCallContext&, flecs::world&) { world.remove<Paused>(); }
+		[](scripting::ScriptCallContext&, const flecs::world& w) { w.remove<Paused>(); }
 	);
 
 	// Register mode/filter tags. Identity tags are defined and registered by each concrete scene.

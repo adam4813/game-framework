@@ -249,14 +249,14 @@ void UprightObjectMeshBuilder::Register(const flecs::world& world) {
 
 void ReplaceOwnedMesh(const flecs::world& world, const flecs::entity owner, engine::assets::MeshData data) {
 	if (const flecs::entity old = owner.target<engine::render::UseMesh>(); old.is_valid()) {
-		old.destruct(); // removes the owner's pair too
+		world.entity(old).destruct(); // removes the owner's pair too
 	}
 	if (data.positions.empty() || data.indices.empty()) {
 		return;
 	}
 	const flecs::entity mesh = engine::assets::CreateMesh(world, std::move(data));
 	mesh.child_of(owner);
-	owner.add<engine::render::UseMesh>(mesh);
+	world.entity(owner).add<engine::render::UseMesh>(mesh);
 }
 
 flecs::entity CreateUprightQuadMesh(

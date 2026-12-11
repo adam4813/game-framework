@@ -57,9 +57,9 @@ void TitleScene::Load(flecs::world& world) {
 					  world,
 					  {.x = w / 2.0F - 230.0F, .y = h / 2.0F - 20.0F, .w = 200.0F, .h = 56.0F},
 					  "Play Cube",
-					  [onPlay = onPlayPressed](flecs::entity) {
+					  [onPlay = onPlayPressed](const flecs::entity button) {
 						  if (onPlay) {
-							  onPlay();
+							  onPlay(button.world());
 						  }
 					  }
 	)

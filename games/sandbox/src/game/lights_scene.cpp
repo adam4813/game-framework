@@ -89,7 +89,7 @@ void LightsScene::Load(flecs::world& world) {
 }
 
 void LightsScene::SpawnLights(const flecs::world& world, const LightsDemo& demo) {
-	if (lightsRoot_) lightsRoot_.destruct();
+	if (lightsRoot_) world.entity(lightsRoot_).destruct();
 	lightsRoot_ = world.entity().child_of(sceneRoot_);
 	const auto spawn = [&](const int count, const glm::vec3 center) {
 		const float intensity =

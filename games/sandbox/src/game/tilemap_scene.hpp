@@ -65,7 +65,7 @@ private:
 	void SetupPlayer(const flecs::world& world) const;
 	void SetupNPCs(const flecs::world& world) const;
 	void SetupPathfindingAgent();
-	void SetupPathfindingStressTest();
+	void SetupPathfindingStressTest(const flecs::world& world);
 	void RegisterInputSystems(const flecs::world& world) const;
 	void BuildUI(const flecs::world& world);
 };

@@ -119,7 +119,9 @@ void RaycastScene::Tick(const flecs::world& world, const float deltaTime) {
 
 	// Hide the marker on a miss by scaling it to nothing.
 	if (marker_ && marker_.is_alive()) {
-		marker_.set<spatial::Transform>({.position = demo.hit_point, .scale = glm::vec3{result ? 1.0F : 0.0F}});
+		world.entity(marker_).set<spatial::Transform>(
+			{.position = demo.hit_point, .scale = glm::vec3{result ? 1.0F : 0.0F}}
+		);
 	}
 
 	// The line runs along the ray, or the sphere's center path, to where it stopped. A sphere's contact is off that
@@ -128,7 +130,7 @@ void RaycastScene::Tick(const flecs::world& world, const float deltaTime) {
 	const glm::vec3 end = ray.origin + ray.direction * reach;
 	if (sweptSphere_ && sweptSphere_.is_alive()) {
 		const float scale = demo.sphere_cast ? demo.sphere_radius : 0.0F;
-		sweptSphere_.set<spatial::Transform>({.position = end, .scale = glm::vec3{scale}});
+		world.entity(sweptSphere_).set<spatial::Transform>({.position = end, .scale = glm::vec3{scale}});
 	}
 
 	if (!world.has<render::LineQueue>()) return;

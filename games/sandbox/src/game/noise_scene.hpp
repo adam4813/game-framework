@@ -25,7 +25,7 @@ public:
 	void Unload(flecs::world& world) override;
 
 	/// Called when the Back button is pressed.
-	std::function<void()> onBackPressed;
+	std::function<void(const flecs::world&)> onBackPressed;
 
 private:
 	void BuildUI(const flecs::world& world);

@@ -266,8 +266,9 @@ struct Slider {
 	bool hovered{false};
 	bool dragging{false};
 
-	// Called when `value` changes via user interaction. Capture context in a lambda.
-	std::function<void(float)> on_change;
+	// Called with the slider and its new `value` when it changes via interaction. Reach the world through
+	// `widget.world()`, as every widget callback does: a captured world is read-only while systems run.
+	std::function<void(flecs::entity, float)> on_change;
 
 	// Normalised position in [0, 1].
 	[[nodiscard]] float Fraction() const {
@@ -391,8 +392,8 @@ struct Checkbox {
 	// === Runtime state (written by UICheckboxInteraction) ===
 	bool hovered{false};
 
-	// Called with the new checked state when toggled via interaction.
-	std::function<void(bool)> on_change;
+	// Called with the checkbox and its new checked state when toggled via interaction.
+	std::function<void(flecs::entity, bool)> on_change;
 };
 
 // Grouped, mutually-exclusive toggle (a "radio button"): all Radios sharing the same non-empty
@@ -414,8 +415,8 @@ struct Radio {
 	// === Runtime state (written by UIRadioInteraction) ===
 	bool hovered{false};
 
-	// Called with this radio's `value` when it becomes selected via interaction.
-	std::function<void(const std::string&)> on_change;
+	// Called with the radio and its `value` when it becomes selected via interaction.
+	std::function<void(flecs::entity, const std::string&)> on_change;
 };
 
 // Single-line editable text field. Click to focus (tracked by the UIFocus singleton); while focused
@@ -439,10 +440,10 @@ struct TextInput {
 	bool hovered{false};
 	float caret_blink{0.0F}; // advances while focused; drives the caret blink
 
-	// Called with the current text whenever it changes via editing.
-	std::function<void(const std::string&)> on_change;
-	// Called with the current text when Enter is pressed while focused.
-	std::function<void(const std::string&)> on_submit;
+	// Called with the widget and its current text whenever it changes via editing.
+	std::function<void(flecs::entity, const std::string&)> on_change;
+	// Called with the widget and its current text when Enter is pressed while focused.
+	std::function<void(flecs::entity, const std::string&)> on_submit;
 };
 
 // Multi-line editable text field. Behaves like TextInput, but Enter inserts a newline (the text is
@@ -466,8 +467,8 @@ struct TextArea {
 	bool hovered{false};
 	float caret_blink{0.0F};
 
-	// Called with the current text whenever it changes via editing.
-	std::function<void(const std::string&)> on_change;
+	// Called with the widget and its current text whenever it changes via editing.
+	std::function<void(flecs::entity, const std::string&)> on_change;
 };
 
 // Drop-down selector: a closed box showing the selected option (or `placeholder`); clicking toggles
@@ -492,8 +493,8 @@ struct Dropdown {
 	bool hovered{false};
 	int hover_index{-1}; // option row under the cursor while open, or -1
 
-	// Called with the newly selected index when an option is chosen.
-	std::function<void(int)> on_change;
+	// Called with the dropdown and the newly selected index when an option is chosen.
+	std::function<void(flecs::entity, int)> on_change;
 
 	// Text shown in the closed box: the selected option, or the placeholder when nothing is selected.
 	[[nodiscard]] const std::string& DisplayText() const {

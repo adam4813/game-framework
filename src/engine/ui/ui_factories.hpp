@@ -37,15 +37,18 @@ flecs::entity CreateButton(
 /// Create a determinate progress bar occupying `rect`. Drive it via `entity.get_mut<ProgressBar>()`.
 flecs::entity CreateProgressBar(const flecs::world& world, core::Rect rect, const ProgressBar& bar = {});
 
-/// Create an interactive horizontal slider occupying `rect`. `on_change` is called whenever the
-/// value is modified by the user; capture context in the lambda.
+/// Every `on_change` below gets the widget entity first, then the new value, as OnClick gets the button. Reach the world
+/// through `widget.world()`, never through a captured one: it is the stage of the system making the call.
+
+/// Create an interactive horizontal slider occupying `rect`. `on_change` is called with the
+/// slider and its new value whenever the user changes it.
 flecs::entity CreateSlider(
 	const flecs::world& world,
 	core::Rect rect,
 	float value,
 	float min,
 	float max,
-	std::function<void(float)> on_change = {},
+	std::function<void(flecs::entity, float)> on_change = {},
 	float step = 0.0F
 );
 
@@ -73,7 +76,7 @@ flecs::entity CreateCheckbox(
 	core::Rect rect,
 	std::string label,
 	bool checked = false,
-	std::function<void(bool)> on_change = {}
+	std::function<void(flecs::entity, bool)> on_change = {}
 );
 
 /// Create a radio button occupying `rect`. Radios sharing the same `group` are mutually exclusive;
@@ -84,7 +87,7 @@ flecs::entity CreateRadio(
 	std::string group,
 	std::string value,
 	std::string label,
-	std::function<void(const std::string&)> on_change = {}
+	std::function<void(flecs::entity, const std::string&)> on_change = {}
 );
 
 /// Create a single-line text input occupying `rect`. `on_change` fires on every edit; bind
@@ -93,7 +96,7 @@ flecs::entity CreateTextInput(
 	const flecs::world& world,
 	core::Rect rect,
 	std::string placeholder = {},
-	std::function<void(const std::string&)> on_change = {}
+	std::function<void(flecs::entity, const std::string&)> on_change = {}
 );
 
 /// Create a multi-line text area occupying `rect`. Enter inserts a newline. `on_change` fires on
@@ -102,7 +105,7 @@ flecs::entity CreateTextArea(
 	const flecs::world& world,
 	core::Rect rect,
 	std::string placeholder = {},
-	std::function<void(const std::string&)> on_change = {}
+	std::function<void(flecs::entity, const std::string&)> on_change = {}
 );
 
 /// Create a drop-down selector occupying `rect`, populated with `options`. `on_change` is called
@@ -111,7 +114,7 @@ flecs::entity CreateDropdown(
 	const flecs::world& world,
 	core::Rect rect,
 	std::vector<std::string> options,
-	std::function<void(int)> on_change = {}
+	std::function<void(flecs::entity, int)> on_change = {}
 );
 
 // One button of a prompt: its label and the handler to run when pressed. The handler receives the

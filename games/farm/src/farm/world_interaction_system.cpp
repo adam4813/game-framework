@@ -318,7 +318,16 @@ void RegisterWorldInteractionSystems(flecs::world& world, flecs::entity sceneRoo
 
 					const auto& input = w.get<input::InputState>();
 					if (input.keys[input::KeyCode::E].pressed && available.kind != InteractionKind::None)
-						ExecuteInteraction(w, playerEntity, facingEntity, tx, tz, available, tilemapEntity);
+						ExecuteInteraction(
+							w,
+							playerEntity,
+							// The query's entity, in the system's world: the interaction changes its components.
+							facingEntity.is_valid() ? w.entity(facingEntity) : facingEntity,
+							tx,
+							tz,
+							available,
+							tilemapEntity
+						);
 				}
 			})
 			.add<ecs::Pausable>();

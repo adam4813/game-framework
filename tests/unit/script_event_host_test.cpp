@@ -131,7 +131,7 @@ TEST(ScriptEventHost, ACallMadeOutsideAHandlerIsRefused) {
 	engine::scripting::IScriptInstance* instance = game.Compile("a", R"(void Poke() { Note("outside"); })");
 	game.Host().Load(game.World(), 0, "a", instance);
 	// Poke is no event, so only a direct call runs it, with no handler dispatching.
-	EXPECT_EQ(instance->CallFunction("Poke", {}), engine::scripting::ScriptCallResult::Ok);
+	EXPECT_EQ(instance->CallFunction(game.World(), "Poke", {}), engine::scripting::ScriptCallResult::Ok);
 	EXPECT_TRUE(game.Host().ApplyQueue(game.World()).empty());
 	EXPECT_TRUE(game.Applied().empty());
 	EXPECT_FALSE(game.Host().Queue(game.World(), "Note(direct)", [](const flecs::world&) { return std::string{}; }));

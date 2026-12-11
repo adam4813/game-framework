@@ -23,7 +23,7 @@ public:
 	void Unload(flecs::world& world) override;
 
 	// Callback when Play button is clicked.
-	std::function<void()> onPlayPressed;
+	std::function<void(const flecs::world&)> onPlayPressed;
 
 private:
 	flecs::entity uiRoot_;

@@ -42,11 +42,11 @@ composite on top rather than relying on registration order.
 | `Slider`         | Interactive horizontal value slider; drag the thumb; fires `on_change`.            |
 | `ProgressBar`    | Determinate value bar (`value` in `[min, max]`).                                   |
 | `Spinner`        | Indeterminate loading spinner (rotating dots), animated by the module.             |
-| `Checkbox`       | Toggleable boolean + optional label; fires `on_change(bool)`.                      |
+| `Checkbox`       | Toggleable boolean + optional label; fires `on_change(widget, bool)`.              |
 | `Radio`          | Grouped, mutually-exclusive toggle (shared `group` string); fires `on_change`.     |
 | `TextInput`      | Single-line editable text; click-to-focus, caret, Backspace; Enter → `on_submit`.  |
 | `TextArea`       | Multi-line editable text; Enter inserts a newline; click-to-focus, caret.          |
-| `Dropdown`       | Selector with an expandable option list; fires `on_change(index)`.                 |
+| `Dropdown`       | Selector with an expandable option list; fires `on_change(widget, index)`.         |
 | `Stack`          | Auto-layout: positions direct UI children vertically/horizontally.                 |
 | `UIAnchor`       | Anchored placement against the parent rect or canvas (resolved by `UILayout`).     |
 | `ScrollRect`     | Clipped, scrollable viewport with a scrollbar (`-scroll` offset + scissor clip).   |
@@ -54,6 +54,10 @@ composite on top rather than relying on registration order.
 | `OnClick`        | `std::function<void(flecs::entity)>` handler run on a completed click.             |
 | `UIFocus`        | Singleton: the text field (`TextInput`/`TextArea`) currently receiving typed text. |
 | `UIClickRequest` | Tag; add it to a Button to fire its click programmatically (scripts/tests/tools).  |
+
+Every `on_change` and `on_submit` callback receives the widget entity first, then the new value or text. Reach the world
+through it (`widget.world()`), never through one captured when the widget was built: the UI systems run the callback, so
+its changes must go to their stage.
 
 ## Usage
 
@@ -126,7 +130,7 @@ back. Sources (Strategy over `BindSource`):
   an adapter, not a new registry).
 - **EntityField** — a reflected member of a component on another entity, via Flecs meta (e.g. bind a
   `Label` to `Health.current`).
-- **Script** — getter/setter callbacks.
+- **Script** — getter/setter callbacks, each given the bound widget first (`widget.world()` reaches the world).
 
 `BindMode` is `ToUI` (read-only display), `ToSource` (push edits), or `TwoWay` (source-authoritative
 until edited). Values flow through `BindingValue` (bool/number/text with conversions), so a numeric

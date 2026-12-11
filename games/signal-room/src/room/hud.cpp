@@ -220,14 +220,14 @@ void RegisterHudUpdate(const flecs::world& world, const flecs::entity roomRoot) 
 					}
 					const bool gone = card.exiting ? card.exitLeft <= 0.0F : !world.entity(card.ticket).is_alive();
 					if (gone) {
-						entity.destruct();
+						world.entity(entity).destruct(); // `entity` belongs to the query's world
 					} else {
 						shown.push_back(entity);
 					}
 				}
 				for (auto at = shown.begin(); static_cast<int>(shown.size()) > rules.rackCap && at != shown.end();) {
 					if (at->get<HudCard>().exiting) {
-						at->destruct();
+						world.entity(*at).destruct();
 						at = shown.erase(at);
 					} else {
 						++at;

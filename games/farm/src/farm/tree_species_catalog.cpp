@@ -68,7 +68,7 @@ TreeSpeciesCatalog DefaultTreeSpeciesCatalog() {
 	return catalog;
 }
 
-TreeSpeciesCatalog LoadTreeSpeciesCatalog(flecs::world& world) {
+TreeSpeciesCatalog LoadTreeSpeciesCatalog(const flecs::world& world) {
 	TreeSpeciesCatalog catalog;
 
 	const std::string path = engine::assets::ResolveAsset(world, "data/trees.json");

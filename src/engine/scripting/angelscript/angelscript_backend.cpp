@@ -19,10 +19,13 @@
 
 namespace engine::scripting::angelscript {
 
-// Thread-local pointer to the AngelScriptInstance whose script is currently executing, so that
-// callback generics (SetOnClick, SetOnEnter etc.) can associate newly created handles with the
-// right owning instance. Set through CurrentInstanceScope only.
+// The script call running on this thread. Set through ScriptCallScope only.
+// t_current_instance: the AngelScriptInstance whose script is executing, so that callback generics
+// (SetOnClick, SetOnEnter etc.) can associate newly created handles with the right owning instance.
+// t_current_world: the world its caller passed, which the generics act on. Inside a system that is the
+// system's stage, the only world a script may change while systems run.
 thread_local AngelScriptInstance* t_current_instance = nullptr;
+thread_local flecs::world* t_current_world = nullptr;
 
 // -------------------------------------------------------------------------
 // Helpers (local to core runtime)
@@ -30,24 +33,32 @@ thread_local AngelScriptInstance* t_current_instance = nullptr;
 
 namespace {
 
-// Publishes `instance` as t_current_instance for one script execution and restores the previous
-// value afterwards, so a call nested inside another script's call (a callback a C++ binding
-// invokes synchronously) hands the outer script's owner back when it returns instead of clearing it.
-class CurrentInstanceScope {
+// Publishes `instance` and `world` as the running call for one script execution and restores the
+// previous ones afterwards, so a call nested inside another script's call (a callback a C++ binding
+// invokes synchronously) hands the outer script's owner and world back when it returns instead of
+// clearing them.
+class ScriptCallScope {
 public:
-	explicit CurrentInstanceScope(AngelScriptInstance* instance) : previous_(t_current_instance) {
+	ScriptCallScope(AngelScriptInstance* instance, const flecs::world& world) :
+			world_(world), previous_instance_(t_current_instance), previous_world_(t_current_world) {
 		t_current_instance = instance;
+		t_current_world = &world_;
 	}
-	~CurrentInstanceScope() { t_current_instance = previous_; }
-	CurrentInstanceScope(const CurrentInstanceScope&) = delete;
-	CurrentInstanceScope& operator=(const CurrentInstanceScope&) = delete;
+	~ScriptCallScope() {
+		t_current_instance = previous_instance_;
+		t_current_world = previous_world_;
+	}
+	ScriptCallScope(const ScriptCallScope&) = delete;
+	ScriptCallScope& operator=(const ScriptCallScope&) = delete;
 
 private:
-	AngelScriptInstance* previous_;
+	flecs::world world_;
+	AngelScriptInstance* previous_instance_;
+	flecs::world* previous_world_;
 };
 
-// asIScriptEngine user-data slots: the flecs::world* the generics act on, and the
-// AngelScriptBackend* for state the static generics keep.
+// asIScriptEngine user-data slots: the flecs::world* Init was given, for logs and type lookups only (a
+// script acts on t_current_world), and the AngelScriptBackend* for state the static generics keep.
 constexpr asPWORD kWorldUserDataSlot = 1;
 constexpr asPWORD kBackendUserDataSlot = 2;
 
@@ -57,18 +68,19 @@ spdlog::logger& EngineLog(asIScriptEngine* engine) {
 	return world ? ecs::Log(*world) : *spdlog::default_logger();
 }
 
-// Executes the prepared `ctx` as `owner`'s script (see CurrentInstanceScope) and logs an
+// Executes the prepared `ctx` as `owner`'s script in `world` (see ScriptCallScope) and logs an
 // exception, with its line, or a failure to run; `error`, when given, receives the same message.
 // `what` names the call in the log. Returns the asIScriptContext::Execute result.
 int ExecuteAs(
 	asIScriptContext* ctx,
 	AngelScriptInstance* owner,
+	const flecs::world& world,
 	const std::string_view what,
 	std::string* error = nullptr
 ) {
 	int result = 0;
 	{
-		const CurrentInstanceScope scope{owner};
+		const ScriptCallScope scope{owner, world};
 		result = ctx->Execute();
 	}
 	std::string message;
@@ -293,7 +305,7 @@ public:
 		}
 	}
 
-	void Invoke(const void* const* args, const int arg_count) override {
+	void Invoke(const flecs::world& world, const void* const* args, const int arg_count) override {
 		if (!fn_) return; // handle was invalidated (source module discarded)
 		asIScriptContext* ctx = engine_->CreateContext();
 		if (!ctx) return;
@@ -327,7 +339,7 @@ public:
 		// The callback runs as its own script: a handle it creates (e.g. a click handler that binds
 		// another handler) belongs to the owner's module, not to whatever called Invoke. A callback
 		// that throws is logged only; its script keeps running.
-		std::ignore = ExecuteAs(ctx, owner_, "callback '" + std::string{fn_->GetName()} + "'");
+		std::ignore = ExecuteAs(ctx, owner_, world, "callback '" + std::string{fn_->GetName()} + "'");
 		ctx->Unprepare();
 		ctx->Release();
 	}
@@ -426,6 +438,8 @@ IScriptInstance* AngelScriptBackend::CreateInstanceFromSource(
 	const std::string_view source,
 	const flecs::entity entity
 ) {
+	// Building a module runs its global initializers, which can call global functions. No instance owns them yet.
+	const ScriptCallScope scope{nullptr, entity.world()};
 	asIScriptModule* module = CompileSource(module_name, source);
 	if (!module) {
 		return nullptr;
@@ -744,23 +758,17 @@ void AngelScriptBackend::ComponentHasGeneric(asIScriptGeneric* gen) {
 void AngelScriptBackend::SingletonGetGeneric(asIScriptGeneric* gen) {
 	const auto component_id = reinterpret_cast<uintptr_t>(gen->GetAuxiliary());
 	void* out = gen->GetAddressOfReturnLocation();
-	const asIScriptContext* ctx = asGetActiveContext();
-	if (!out || component_id == 0 || ctx == nullptr) {
+	if (!out || component_id == 0 || t_current_world == nullptr) {
 		return;
 	}
 
-	const auto* world = static_cast<flecs::world*>(ctx->GetEngine()->GetUserData(kWorldUserDataSlot));
-	if (world == nullptr) {
-		return;
-	}
-
-	const auto* component_info = GetComponentInfo(*world, component_id);
+	const auto* component_info = GetComponentInfo(*t_current_world, component_id);
 	if (!component_info) {
 		return;
 	}
 
 	// Singletons are stored as the component set on the world; try_get(id) returns that value.
-	if (const void* singleton = world->try_get(component_id)) {
+	if (const void* singleton = t_current_world->try_get(component_id)) {
 		std::memcpy(out, singleton, static_cast<size_t>(component_info->size));
 		return;
 	}
@@ -782,15 +790,13 @@ void AngelScriptBackend::ComponentMethodGeneric(asIScriptGeneric* gen) {
 
 void AngelScriptBackend::GlobalFunctionGeneric(asIScriptGeneric* gen) {
 	// The thunk pointer is stored as the auxiliary so each registered global function can carry
-	// its own callable without a secondary lookup. The world pointer is retrieved from the engine
-	// user data (slot 1) — the same channel used by IsKeyDownFn.
+	// its own callable without a secondary lookup.
 	const auto* thunk = static_cast<GlobalFunctionThunk*>(gen->GetAuxiliary());
-	auto* world = static_cast<flecs::world*>(gen->GetEngine()->GetUserData(kWorldUserDataSlot));
-	if (thunk == nullptr || world == nullptr) {
+	if (thunk == nullptr || t_current_world == nullptr) {
 		return;
 	}
 	AngelScriptCallContext ctx{gen};
-	(*thunk)(ctx, *world);
+	(*thunk)(ctx, *t_current_world);
 }
 
 void AngelScriptBackend::RegisterGlobalFunction(const ScriptMethodSignature& sig, GlobalFunctionThunk thunk) {
@@ -829,11 +835,9 @@ void AngelScriptBackend::RegisterGlobalFunction(const ScriptMethodSignature& sig
 }
 
 void AngelScriptBackend::CallbackFunctionGeneric(asIScriptGeneric* gen) {
-	// The binding (sink + callback signature) is carried as the auxiliary; the world comes from
-	// engine user data (slot 1). The trailing argument is always the script function handle.
+	// The binding (sink + callback signature) is carried as the auxiliary. The trailing argument is always the script function handle.
 	const auto* binding = static_cast<CallbackBinding*>(gen->GetAuxiliary());
-	auto* world = static_cast<flecs::world*>(gen->GetEngine()->GetUserData(kWorldUserDataSlot));
-	if (binding == nullptr || !binding->sink || world == nullptr) {
+	if (binding == nullptr || !binding->sink || t_current_world == nullptr) {
 		return;
 	}
 
@@ -850,7 +854,7 @@ void AngelScriptBackend::CallbackFunctionGeneric(asIScriptGeneric* gen) {
 	auto* handle = new AngelScriptFunctionHandle(gen->GetEngine(), as_fn, binding->callback_params, owner);
 	if (owner) owner->TrackHandle(handle);
 	AngelScriptCallContext ctx{gen};
-	binding->sink(ctx, *world, handle);
+	binding->sink(ctx, *t_current_world, handle);
 	handle->Release();
 }
 
@@ -1125,7 +1129,7 @@ asIScriptModule* AngelScriptBackend::CompileSource(std::string_view module_name,
 // -------------------------------------------------------------------------
 
 AngelScriptInstance::AngelScriptInstance(asIScriptEngine* engine, asIScriptModule* module, const flecs::entity entity) :
-		engine_(engine), module_(module), ctx_(engine->CreateContext()), entity_ref_(entity) {
+		engine_(engine), module_(module), ctx_(engine->CreateContext()), host_(entity) {
 	fn_on_init_ = module_->GetFunctionByDecl("void OnInit(Entity self)");
 	fn_pre_tick_ = module_->GetFunctionByDecl("void PreTick(Entity self, float dt)");
 	fn_on_tick_ = module_->GetFunctionByDecl("void Tick(Entity self, float dt)");
@@ -1161,18 +1165,18 @@ void AngelScriptInstance::TrackHandle(AngelScriptFunctionHandle* handle) { track
 
 void AngelScriptInstance::UntrackHandle(AngelScriptFunctionHandle* handle) { std::erase(tracked_handles_, handle); }
 
-bool AngelScriptInstance::OnInit() { return Call(fn_on_init_); }
+bool AngelScriptInstance::OnInit(const flecs::world& world) { return Call(world, fn_on_init_); }
 
-bool AngelScriptInstance::Tick(const float dt, const ScriptTickPhase phase) {
+bool AngelScriptInstance::Tick(const flecs::world& world, const float dt, const ScriptTickPhase phase) {
 	switch (phase) {
-	case ScriptTickPhase::Pre: return Call(fn_pre_tick_, dt, true);
-	case ScriptTickPhase::On: return Call(fn_on_tick_, dt, true);
-	case ScriptTickPhase::Post: return Call(fn_post_tick_, dt, true);
+	case ScriptTickPhase::Pre: return Call(world, fn_pre_tick_, dt, true);
+	case ScriptTickPhase::On: return Call(world, fn_on_tick_, dt, true);
+	case ScriptTickPhase::Post: return Call(world, fn_post_tick_, dt, true);
 	}
 	return true;
 }
 
-void AngelScriptInstance::OnDestroy() { std::ignore = Call(fn_on_destroy_); }
+void AngelScriptInstance::OnDestroy(const flecs::world& world) { std::ignore = Call(world, fn_on_destroy_); }
 
 std::vector<ScriptFunctionInfo> AngelScriptInstance::Functions() const {
 	std::vector<ScriptFunctionInfo> functions;
@@ -1191,6 +1195,7 @@ std::vector<ScriptFunctionInfo> AngelScriptInstance::Functions() const {
 }
 
 ScriptCallResult AngelScriptInstance::CallFunction(
+	const flecs::world& world,
 	const std::string_view name,
 	const std::span<const ScriptArg> args,
 	std::string* error
@@ -1237,12 +1242,12 @@ ScriptCallResult AngelScriptInstance::CallFunction(
 			ctx_->SetArgObject(p, const_cast<std::string*>(&std::get<std::string>(args[p])));
 		}
 	}
-	const int result = ExecuteAs(ctx_, this, what, error);
+	const int result = ExecuteAs(ctx_, this, world, what, error);
 	ctx_->Unprepare();
 	return result == asEXECUTION_FINISHED ? ScriptCallResult::Ok : ScriptCallResult::Failed;
 }
 
-bool AngelScriptInstance::Call(asIScriptFunction* fn, const float dt, const bool pass_dt) {
+bool AngelScriptInstance::Call(const flecs::world& world, asIScriptFunction* fn, const float dt, const bool pass_dt) {
 	if (!fn) {
 		return true;
 	}
@@ -1262,15 +1267,17 @@ bool AngelScriptInstance::Call(asIScriptFunction* fn, const float dt, const bool
 		return false;
 	}
 
+	// The host as seen from the calling world, so a change the script makes through `self` goes to the caller's stage.
 	// Entity is a value type passed by value — SetArgObject copies it into the context's arg slot.
-	ctx_->SetArgObject(0, &entity_ref_);
+	ScriptEntityRef self{flecs::entity{world, host_}};
+	ctx_->SetArgObject(0, &self);
 	if (pass_dt) {
 		ctx_->SetArgFloat(1, dt);
 	}
 
 	// Run as this instance so callback generics (SetOnClick etc.) can track any script function
 	// handles they create back to this module for cleanup on discard.
-	const int result = ExecuteAs(ctx_, this, "'" + std::string{fn->GetName()} + "'");
+	const int result = ExecuteAs(ctx_, this, world, "'" + std::string{fn->GetName()} + "'");
 	// Unprepare after each call so the context doesn't retain a reference to fn via
 	// m_initialFunction between ticks, avoiding shutdown warnings.
 	ctx_->Unprepare();

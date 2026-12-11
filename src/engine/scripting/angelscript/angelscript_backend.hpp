@@ -30,11 +30,16 @@ public:
 	AngelScriptInstance(asIScriptEngine* engine, asIScriptModule* module, flecs::entity entity);
 	~AngelScriptInstance() override;
 
-	[[nodiscard]] bool OnInit() override;
-	[[nodiscard]] bool Tick(float dt, ScriptTickPhase phase) override;
-	void OnDestroy() override;
+	[[nodiscard]] bool OnInit(const flecs::world& world) override;
+	[[nodiscard]] bool Tick(const flecs::world& world, float dt, ScriptTickPhase phase) override;
+	void OnDestroy(const flecs::world& world) override;
 	[[nodiscard]] std::vector<ScriptFunctionInfo> Functions() const override;
-	ScriptCallResult CallFunction(std::string_view name, std::span<const ScriptArg> args, std::string* error) override;
+	ScriptCallResult CallFunction(
+		const flecs::world& world,
+		std::string_view name,
+		std::span<const ScriptArg> args,
+		std::string* error
+	) override;
 
 	// Track a handle created from a script function in this instance's module.
 	// On instance destruction, all tracked handles have their AS function reference released
@@ -44,15 +49,15 @@ public:
 	void UntrackHandle(AngelScriptFunctionHandle* handle);
 
 private:
-	// Runs one entry point with `self` (and `dt` when pass_dt). False when the script threw or
+	// Runs one entry point in `world` with `self` (and `dt` when pass_dt). False when the script threw or
 	// could not run; an entry point the script doesn't define (null) succeeds without running.
-	[[nodiscard]] bool Call(asIScriptFunction* fn, float dt = 0.0f, bool pass_dt = false);
+	[[nodiscard]] bool Call(const flecs::world& world, asIScriptFunction* fn, float dt = 0.0f, bool pass_dt = false);
 
 	asIScriptEngine* engine_; // non-owning (owned by backend)
 	asIScriptModule* module_; // non-owning (owned by engine)
 	asIScriptContext* ctx_;   // owned — one context per instance
 
-	ScriptEntityRef entity_ref_; // "self" passed into every script call
+	flecs::entity_t host_; // the entity every script call gets as "self", in the calling world
 
 	// Cached entry points — null if not defined in the script (all optional).
 	asIScriptFunction* fn_on_init_{nullptr};

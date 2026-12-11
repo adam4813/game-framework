@@ -44,13 +44,13 @@ GameModule::GameModule(flecs::world& world) {
 
 	{
 		const auto titleScene = std::make_shared<TitleScene>();
-		titleScene->onPlayPressed = [w = &world]() { scene::ActivateScene<CubeSceneTag>(*w); };
+		titleScene->onPlayPressed = [](const flecs::world& w) { scene::ActivateScene<CubeSceneTag>(w); };
 		scene::RegisterScene<TitleSceneTag>(world, titleScene);
 	}
 
 	{
 		const auto cubeScene = std::make_shared<CubeScene>();
-		cubeScene->onQuitPressed = [w = &world]() { scene::ActivateScene<TitleSceneTag>(*w); };
+		cubeScene->onQuitPressed = [](const flecs::world& w) { scene::ActivateScene<TitleSceneTag>(w); };
 		scene::RegisterScene<CubeSceneTag>(world, cubeScene);
 	}
 
@@ -62,13 +62,13 @@ GameModule::GameModule(flecs::world& world) {
 
 	{
 		const auto noiseScene = std::make_shared<NoiseScene>();
-		noiseScene->onBackPressed = [w = &world]() { scene::ActivateScene<TitleSceneTag>(*w); };
+		noiseScene->onBackPressed = [](const flecs::world& w) { scene::ActivateScene<TitleSceneTag>(w); };
 		scene::RegisterScene<NoiseSceneTag>(world, noiseScene);
 	}
 
 	{
 		const auto synthScene = std::make_shared<SynthScene>();
-		synthScene->onBackPressed = [w = &world]() { scene::ActivateScene<TitleSceneTag>(*w); };
+		synthScene->onBackPressed = [](const flecs::world& w) { scene::ActivateScene<TitleSceneTag>(w); };
 		scene::RegisterScene<SynthSceneTag>(world, synthScene);
 	}
 

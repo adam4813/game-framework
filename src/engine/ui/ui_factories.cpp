@@ -72,7 +72,7 @@ flecs::entity CreateSlider(
 	const float value,
 	const float min,
 	const float max,
-	std::function<void(float)> on_change,
+	std::function<void(flecs::entity, float)> on_change,
 	const float step
 ) {
 	return world.entity().set<UIRect>({rect}).set<Slider>({
@@ -112,7 +112,7 @@ flecs::entity CreateCheckbox(
 	const core::Rect rect,
 	std::string label,
 	const bool checked,
-	std::function<void(bool)> on_change
+	std::function<void(flecs::entity, bool)> on_change
 ) {
 	return world.entity().set<UIRect>({rect}).set<Checkbox>({
 		.checked = checked,
@@ -127,7 +127,7 @@ flecs::entity CreateRadio(
 	std::string group,
 	std::string value,
 	std::string label,
-	std::function<void(const std::string&)> on_change
+	std::function<void(flecs::entity, const std::string&)> on_change
 ) {
 	return world.entity().set<UIRect>({rect}).set<Radio>({
 		.group = std::move(group),
@@ -141,7 +141,7 @@ flecs::entity CreateTextInput(
 	const flecs::world& world,
 	const core::Rect rect,
 	std::string placeholder,
-	std::function<void(const std::string&)> on_change
+	std::function<void(flecs::entity, const std::string&)> on_change
 ) {
 	return world.entity().set<UIRect>({rect}).set<TextInput>({
 		.placeholder = std::move(placeholder),
@@ -153,7 +153,7 @@ flecs::entity CreateTextArea(
 	const flecs::world& world,
 	const core::Rect rect,
 	std::string placeholder,
-	std::function<void(const std::string&)> on_change
+	std::function<void(flecs::entity, const std::string&)> on_change
 ) {
 	return world.entity().set<UIRect>({rect}).set<TextArea>({
 		.placeholder = std::move(placeholder),
@@ -165,7 +165,7 @@ flecs::entity CreateDropdown(
 	const flecs::world& world,
 	const core::Rect rect,
 	std::vector<std::string> options,
-	std::function<void(int)> on_change
+	std::function<void(flecs::entity, int)> on_change
 ) {
 	return world.entity().set<UIRect>({rect}).set<Dropdown>({
 		.options = std::move(options),

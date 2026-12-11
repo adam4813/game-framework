@@ -252,16 +252,16 @@ void WriteEntityField(
 	ecs_modified_id(world.c_ptr(), source, bind.component);
 }
 
-BindingValue GetSource(const flecs::world& world, const DataBinding& bind, const flecs::entity source) {
+BindingValue GetSource(const flecs::entity widget, const DataBinding& bind, const flecs::entity source) {
 	switch (bind.source) {
 	case BindSource::Blackboard: return ReadBlackboard(source, bind.key);
-	case BindSource::EntityField: return ReadEntityField(world, source, bind);
-	case BindSource::Script: return bind.getter ? bind.getter() : BindingValue{};
+	case BindSource::EntityField: return ReadEntityField(widget.world(), source, bind);
+	case BindSource::Script: return bind.getter ? bind.getter(widget) : BindingValue{};
 	}
 	return {};
 }
 
-void SetSource(const flecs::world& world, const DataBinding& bind, const flecs::entity source, const BindingValue& v) {
+void SetSource(const flecs::entity widget, const DataBinding& bind, const flecs::entity source, const BindingValue& v) {
 	switch (bind.source) {
 	case BindSource::Blackboard:
 	{
@@ -270,12 +270,12 @@ void SetSource(const flecs::world& world, const DataBinding& bind, const flecs::
 	}
 	case BindSource::EntityField:
 	{
-		WriteEntityField(world, source, bind, v);
+		WriteEntityField(widget.world(), source, bind, v);
 		break;
 	}
 	case BindSource::Script:
 	{
-		if (bind.setter) bind.setter(v);
+		if (bind.setter) bind.setter(widget, v);
 		break;
 	}
 	}
@@ -297,18 +297,17 @@ void RegisterUIBindings(const flecs::world& world) {
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, const size_t i, DataBinding& bind) {
 			const flecs::entity e = it.entity(i);
-			const flecs::world ecs_world = e.world();
 			const flecs::entity source = e.target<BindsTo>(); // the data-owning entity (invalid for Script)
 
 			// First sync after authoring: if the source already has a value it is authoritative — pull
 			// it into the widget. Otherwise seed the (empty) source from the widget's authored value, so
 			// a writable binding publishes its initial value (e.g. a slider at 50 populates its key).
 			if (bind.last.Empty()) {
-				if (const BindingValue src = GetSource(ecs_world, bind, source); !src.Empty()) {
+				if (const BindingValue src = GetSource(e, bind, source); !src.Empty()) {
 					SetWidgetValue(e, src);
 				}
 				else if (bind.mode != BindMode::ToUI) {
-					SetSource(ecs_world, bind, source, GetWidgetValue(e));
+					SetSource(e, bind, source, GetWidgetValue(e));
 				}
 				bind.last = GetWidgetValue(e);
 				return;
@@ -317,12 +316,12 @@ void RegisterUIBindings(const flecs::world& world) {
 			const BindingValue ui = GetWidgetValue(e);
 
 			if (const bool ui_changed = !ui.Empty() && ui != bind.last; bind.mode != BindMode::ToUI && ui_changed) {
-				SetSource(ecs_world, bind, source, ui); // the widget was edited — push it out
+				SetSource(e, bind, source, ui); // the widget was edited — push it out
 				bind.last = ui;
 				return;
 			}
 			if (bind.mode != BindMode::ToSource) {
-				if (const BindingValue src = GetSource(ecs_world, bind, source); !src.Empty()) {
+				if (const BindingValue src = GetSource(e, bind, source); !src.Empty()) {
 					SetWidgetValue(e, src);
 				}
 				bind.last = GetWidgetValue(e);
@@ -358,8 +357,8 @@ flecs::entity BindToEntityField(
 
 flecs::entity BindToScript(
 	const flecs::entity e,
-	std::function<BindingValue()> getter,
-	std::function<void(const BindingValue&)> setter,
+	std::function<BindingValue(flecs::entity)> getter,
+	std::function<void(flecs::entity, const BindingValue&)> setter,
 	const BindMode mode
 ) {
 	e.set<DataBinding>(

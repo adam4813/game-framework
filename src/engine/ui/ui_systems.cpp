@@ -950,7 +950,7 @@ void RegisterUISystems(const flecs::world& world) {
 						dd.open = false;
 						PlayElementSound(entity);
 						if (dd.on_change) {
-							dd.on_change(dd.selected);
+							dd.on_change(entity, dd.selected);
 						}
 					}
 					else {
@@ -1030,7 +1030,7 @@ void RegisterUISystems(const flecs::world& world) {
 				if (new_value != slider.value) {
 					slider.value = new_value;
 					if (slider.on_change) {
-						slider.on_change(new_value);
+						slider.on_change(entity, new_value);
 					}
 				}
 			}
@@ -1062,7 +1062,7 @@ void RegisterUISystems(const flecs::world& world) {
 				cb.checked = !cb.checked;
 				PlayElementSound(entity);
 				if (cb.on_change) {
-					cb.on_change(cb.checked);
+					cb.on_change(entity, cb.checked);
 				}
 			}
 		});
@@ -1082,7 +1082,7 @@ void RegisterUISystems(const flecs::world& world) {
 				const std::string group = rb.group;
 				PlayElementSound(entity);
 				if (rb.on_change) {
-					rb.on_change(rb.value);
+					rb.on_change(entity, rb.value);
 				}
 				radio_query.each([&entity, &group](const flecs::entity other, Radio& other_rb) {
 					if (other != entity && other_rb.group == group) {
@@ -1152,12 +1152,12 @@ void RegisterUISystems(const flecs::world& world) {
 				changed = true;
 			}
 			if (input.WasKeyPressed(input::KeyCode::Return) && ti.on_submit) {
-				ti.on_submit(ti.text);
+				ti.on_submit(entity, ti.text);
 			}
 			if (changed) {
 				ti.caret_blink = 0.0F;
 				if (ti.on_change) {
-					ti.on_change(ti.text);
+					ti.on_change(entity, ti.text);
 				}
 			}
 		});
@@ -1200,7 +1200,7 @@ void RegisterUISystems(const flecs::world& world) {
 			if (changed) {
 				ta.caret_blink = 0.0F;
 				if (ta.on_change) {
-					ta.on_change(ta.text);
+					ta.on_change(entity, ta.text);
 				}
 			}
 		});

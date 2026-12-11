@@ -26,7 +26,7 @@ public:
 		std::string finishLabel
 	);
 	// Destroys the comic's entities, and its textures with them.
-	void Release();
+	void Release(const flecs::world& world);
 
 	// Fades the page in and shows the first panel. Does nothing once started.
 	void Start();

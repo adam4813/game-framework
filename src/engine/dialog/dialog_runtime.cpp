@@ -39,7 +39,7 @@ namespace {
 void Finish(const flecs::world& world, const flecs::entity runner) {
 	world.remove<scene::Paused>();
 	world.remove<DialogActive>(); // OnRemove observer tears down the UI box
-	if (runner.is_valid()) runner.destruct();
+	if (runner.is_valid()) world.entity(runner).destruct();
 }
 
 /// Execute nodes starting at `node`, following instant transitions until the interaction blocks
@@ -55,6 +55,9 @@ void StepRunner(
 	const flecs::entity actor,
 	flecs::entity node
 ) {
+	// The actor and nodes were stored when the dialog or its tree was made. Handlers change them, so they get them in the
+	// calling world.
+	const flecs::entity callerActor = actor.is_valid() ? world.entity(actor) : actor;
 	while (node.is_valid()) {
 		runner.set<DialogRunner>({.root = root, .current = node, .actor = actor, .waiting = false});
 
@@ -63,7 +66,7 @@ void StepRunner(
 
 		NodeResult result;
 		if (handler) {
-			result = handler({.world = world, .runner = runner, .node = node, .actor = actor});
+			result = handler({.world = world, .runner = runner, .node = world.entity(node), .actor = callerActor});
 		}
 		else {
 			ecs::Log(world).warn("[Dialog] No handler for node type '{}' — advancing", type);
@@ -128,7 +131,8 @@ void ResolveDialog(const flecs::world& world, const flecs::entity runner, const 
 	if (!state.waiting) return;                            // ignore stray resolves
 
 	const flecs::entity next = chosen.is_valid() ? chosen : FirstEligibleChild(world, state.current);
-	StepRunner(world, runner, state.root, state.actor, next);
+	// A dialog button keeps the runner from when it was built: step it through the calling world instead.
+	StepRunner(world, world.entity(runner), state.root, state.actor, next);
 }
 
 void EndDialog(const flecs::world& world, const flecs::entity runner) { Finish(world, runner); }

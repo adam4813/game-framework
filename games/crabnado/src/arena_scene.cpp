@@ -591,18 +591,19 @@ void ArenaScene::BuildResultsModal(const flecs::world& world, const float width,
 	)
 					  .set_name("RetryButton")
 					  .child_of(resultsModal_);
-	std::ignore = ui::CreateButton(
-					  world,
-					  {.x = bx + kModalButtonWidth + kChoiceGap, .y = by, .w = kModalButtonWidth, .h = kModalButtonHeight},
-					  "Title",
-					  [onTitle = onTitlePressed](flecs::entity) {
-						  if (onTitle) {
-							  onTitle();
-						  }
-					  }
-	)
-					  .set_name("ResultsTitleButton")
-					  .child_of(resultsModal_);
+	std::ignore =
+		ui::CreateButton(
+			world,
+			{.x = bx + kModalButtonWidth + kChoiceGap, .y = by, .w = kModalButtonWidth, .h = kModalButtonHeight},
+			"Title",
+			[onTitle = onTitlePressed](const flecs::entity button) {
+				if (onTitle) {
+					onTitle(button.world());
+				}
+			}
+		)
+			.set_name("ResultsTitleButton")
+			.child_of(resultsModal_);
 }
 
 void ArenaScene::BuildPauseModal(const flecs::world& world, const float width, const float height) {
@@ -627,9 +628,9 @@ void ArenaScene::BuildPauseModal(const flecs::world& world, const float width, c
 					  world,
 					  {.x = bx, .y = y + 232.0F, .w = kModalButtonWidth, .h = kModalButtonHeight},
 					  "Quit to title",
-					  [onTitle = onTitlePressed](flecs::entity) {
+					  [onTitle = onTitlePressed](const flecs::entity button) {
 						  if (onTitle) {
-							  onTitle();
+							  onTitle(button.world());
 						  }
 					  }
 	)
@@ -720,7 +721,7 @@ void ArenaScene::Tick(const flecs::world& world, const float deltaTime) {
 	debugUi.EndPanel();
 
 	if (spawn) {
-		SpawnBatch(enemyCount);
+		SpawnBatch(world, enemyCount);
 	}
 	if (clear) {
 		ClearHorde(world);
@@ -758,7 +759,7 @@ void ArenaScene::UpdateComic(const flecs::world& world, const float deltaTime) {
 	comic_.Start();
 	comic_.Tick(world, deltaTime);
 	if (comic_.Finished() || !wanted) {
-		comic_.Release();
+		comic_.Release(world);
 		comicOpen_ = false;
 		if (wanted) {
 			FinishComic(world);
@@ -1056,23 +1057,23 @@ void ArenaScene::UpdateMoltCard(
 	}
 }
 
-void ArenaScene::SpawnBatch(const int enemyCount) const {
+void ArenaScene::SpawnBatch(const flecs::world& world, const int enemyCount) const {
 	const int count = std::min(constants::kHordeDebugBatch, constants::kHordeDebugMax - enemyCount);
 	if (count > 0 && crabnado_) {
-		ThrowBurst(crabnado_, count);
+		ThrowBurst(world.entity(crabnado_), count);
 	}
 }
 
 void ArenaScene::ClearHorde(const flecs::world& world) {
-	horde_.destruct();
+	world.entity(horde_).destruct();
 	horde_ = world.entity().child_of(sceneRoot_);
-	crabnado_.add<ThrowsInto>(horde_);
+	world.entity(crabnado_).add<ThrowsInto>(horde_);
 }
 
 void ArenaScene::Unload(flecs::world& world) {
 	// A lost run paused the scene; the next scene starts unpaused.
 	world.remove<scene::Paused>();
-	comic_.Release();
+	comic_.Release(world);
 	comicOpen_ = false;
 	UnloadCampaignScripts(world);
 	ClearArena(world);

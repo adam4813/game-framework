@@ -330,7 +330,7 @@ UIModule::UIModule(const flecs::world& world) {
 			button.set<OnClick>({[handle_sp](const flecs::entity clicked) {
 				scripting::ScriptEntityRef clicked_ref{clicked};
 				const void* args[] = {&clicked_ref};
-				handle_sp->Invoke(args, 1);
+				handle_sp->Invoke(clicked.world(), args, 1);
 			}});
 		}
 	);

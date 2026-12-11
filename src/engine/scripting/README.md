@@ -193,7 +193,7 @@ scripting::RegisterCallbackFunctionForScripts(world,
         handle->AddRef();
         auto sp = std::shared_ptr<ScriptFunctionHandle>(handle, [](auto* h){ if (h) h->Release(); });
         ref->GetEntity().set<OnClick>({[sp](flecs::entity e){
-            ScriptEntityRef r{e}; const void* a[] = {&r}; sp->Invoke(a, 1);
+            ScriptEntityRef r{e}; const void* a[] = {&r}; sp->Invoke(e.world(), a, 1);
         }});
     });
 ```
@@ -221,9 +221,9 @@ be script- or C++-registered. The tilemap module uses this for `TileDescriptor.S
 
 `ScriptFunctionHandle` is reference-counted (initial count 1). The backend releases its own reference
 after the sink returns, so a sink that retains the callback must `AddRef()` it (typically by wrapping
-it in a `shared_ptr` with a `Release` deleter, as above). `Invoke(args, count)` marshals each
-`args[i]` (a pointer to the C++ value) to the matching AngelScript type from the registered parameter
-list.
+it in a `shared_ptr` with a `Release` deleter, as above). `Invoke(world, args, count)` runs the
+callback in the caller's `world` (see "The calling world") and marshals each `args[i]` (a pointer to the C++ value) to
+the matching AngelScript type from the registered parameter list.
 
 ### Safe shutdown requirements
 
@@ -234,6 +234,13 @@ td.SetOnEnter(@OnPromptTileEnter);   // ✓ direct function handle
 // td.SetOnEnter(OnPromptTileEnter);  // ✗ creates an implicit delegate (GC-tracked, harder to clean up)
 ```
 
+## The calling world
+
+Every entry into a script takes a world: `OnInit`, `Tick`, `OnDestroy`, `CallFunction` and `Invoke`. `self` and the world
+handed to a `GlobalFunctionThunk` or `ScriptCallbackSink` are that world: the stage of the system ticking the script or
+firing its event, or the world itself outside a system. A thunk reads and changes the world through that argument, never
+through one captured at registration, which is read-only while systems run.
+
 ## Event-driven scripts
 
 A script with no per-frame work can skip `ScriptComponent` and react to discrete events (a Stage starts, an enemy dies,
@@ -242,7 +249,7 @@ a timer runs out) that the game fires.
 ### Calling a script function (`CallFunction`)
 
 Create the instance with `IScriptBackend::CreateInstanceFromFile`, then call
-`IScriptInstance::CallFunction(name, args)`. `args` is a `std::span<const ScriptArg>` of `int`, `float` or
+`IScriptInstance::CallFunction(world, name, args)`. `args` is a `std::span<const ScriptArg>` of `int`, `float` or
 `std::string`, and picks the overload whose parameters they fill (a string goes to a `const string &in` or a by-value
 `string`). The result is `Ok`, `NotDefined` (no function of that name takes those arguments) or `Failed` (the script
 threw; the backend logs it, and the message and line go in the optional `error`). `Functions()` lists the script's

@@ -57,6 +57,6 @@ struct TreeSpeciesCatalog {
 // valid, stable copy safe to hand to the pure generation pass. Falls back to
 // DefaultTreeSpeciesCatalog when the file is missing or empty so downstream generation always has
 // species to place.
-[[nodiscard]] TreeSpeciesCatalog LoadTreeSpeciesCatalog(flecs::world& world);
+[[nodiscard]] TreeSpeciesCatalog LoadTreeSpeciesCatalog(const flecs::world& world);
 
 } // namespace game::farm

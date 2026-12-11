@@ -529,24 +529,26 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 		ecs::Log(world).warn("[PathfindingModule] Failed to disable PathDebugDrawSystem initially");
 	}
 
-	std::ignore = world.system<const input::InputState>("PathDebugToggle")
-					  .kind(flecs::OnUpdate)
-					  .term_at<input::InputState>()
-					  .src<input::InputState>()
-					  .each([debug_draw_sys](const flecs::iter& it, size_t, const input::InputState& input) {
-						  if (!input.keys[input::kDebugRenderKey].pressed) return;
-						  if (debug_draw_sys.enabled()) {
-							  if (!debug_draw_sys.disable()) {
-								  ecs::Log(it.world()).warn("[PathDebugToggle] Failed to disable");
-							  }
-						  }
-						  else {
-							  if (!debug_draw_sys.enable()) {
-								  ecs::Log(it.world()).warn("[PathDebugToggle] Failed to enable");
-							  }
-						  }
-					  })
-					  .add<scene::GameScene>();
+	std::ignore =
+		world.system<const input::InputState>("PathDebugToggle")
+			.kind(flecs::OnUpdate)
+			.term_at<input::InputState>()
+			.src<input::InputState>()
+			.each([debug_draw = debug_draw_sys.id()](const flecs::iter& it, size_t, const input::InputState& input) {
+				if (!input.keys[input::kDebugRenderKey].pressed) return;
+				const flecs::entity debug_draw_sys = it.world().entity(debug_draw);
+				if (debug_draw_sys.enabled()) {
+					if (!debug_draw_sys.disable()) {
+						ecs::Log(it.world()).warn("[PathDebugToggle] Failed to disable");
+					}
+				}
+				else {
+					if (!debug_draw_sys.enable()) {
+						ecs::Log(it.world()).warn("[PathDebugToggle] Failed to enable");
+					}
+				}
+			})
+			.add<scene::GameScene>();
 
 	ecs::Log(world).info("[PathfindingModule] Registered pathfinding systems with Flecs");
 
