@@ -202,6 +202,10 @@ Each of these has crashed or silently corrupted a real run.
   `flecs_commit` asserts in Debug, and Release moves entities under the running systems. Use `.enqueue()`, which runs
   the observers at the merge (and at once on the real world). `emit()` is fine when every observer only writes
   components in place.
+- **What an observer queues during a merge is applied before the rest of the batch**, right after the change that
+  triggered it. An observer can't wait for "the end of the batch" by adding a tag and reacting to it: the Asset
+  refcount did, and destroyed an Asset whose next user was queued a few commands later. Leave the decision to a system
+  that runs after the merge (`DestroyUnusedAssets`).
 - **A stage kept for later never applies on its own.** `flecs::world(button.world())` captured in a
   `DeferredTaskQueue` task still queues until some later merge, so code after it in the task sees the old world. Take
   `*context->GetWorld()` in the task.

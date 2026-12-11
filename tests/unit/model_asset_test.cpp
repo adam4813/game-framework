@@ -49,7 +49,7 @@ TEST(MeshAsset, AMissingModelIsStillOneAssetForItsPathWithEmptyBounds) {
 }
 
 TEST(MeshAsset, TwoUsersShareOneMeshDestroyedWhenTheLastPairGoes) {
-	const ModelWorld w;
+	ModelWorld w;
 	const auto a = w.World().entity().add<UseMesh>(LoadMesh(w.World(), w.path));
 	const auto b = w.World().entity().add<UseMesh>(LoadMesh(w.World(), w.path));
 	const flecs::entity mesh = a.target<UseMesh>();
@@ -57,8 +57,10 @@ TEST(MeshAsset, TwoUsersShareOneMeshDestroyedWhenTheLastPairGoes) {
 	EXPECT_EQ(mesh.get<AssetPath>().path, w.path);
 
 	a.destruct();
+	w.Step();
 	EXPECT_TRUE(mesh.is_alive());
 	b.remove<UseMesh>(mesh);
+	w.Step();
 	EXPECT_FALSE(mesh.is_alive());
 }
 
@@ -72,18 +74,20 @@ TEST(MeshAsset, APrefabsMeshIsInheritedByItsInstances) {
 
 // A prefab's own pair is a user of its Asset, so the mesh outlives an entity that shared it for a while.
 TEST(MeshAsset, APrefabKeepsItsMeshWhenAnotherUserGoes) {
-	const ModelWorld w;
+	ModelWorld w;
 	const auto prefab = w.World().prefab().add<UseMesh>(LoadMesh(w.World(), w.path));
 	const auto instance = w.World().entity().is_a(prefab);
 	const flecs::entity mesh = prefab.target<UseMesh>();
 
 	w.World().entity().add<UseMesh>(mesh).destruct();
+	w.Step();
 
 	ASSERT_TRUE(mesh.is_alive());
 	EXPECT_EQ(instance.target<UseMesh>(), mesh);
 
 	instance.destruct();
 	prefab.destruct();
+	w.Step();
 	EXPECT_FALSE(mesh.is_alive());
 }
 

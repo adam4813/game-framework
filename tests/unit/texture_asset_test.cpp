@@ -75,26 +75,47 @@ TEST(TextureAsset, AHeadlessWorldKnowsTheRealSizeOfALoadedTexture) {
 }
 
 TEST(TextureAsset, TheAssetIsDestroyedWhenTheLastPairGoes) {
-	const TextureWorld w;
+	TextureWorld w;
 	const auto a = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));
 	const auto b = w.World().entity().add<NormalMap>(LoadTexture(w.World(), w.path));
 	const flecs::entity texture = a.target<Albedo>();
 
 	a.remove<Albedo>(texture);
+	w.Step();
 	EXPECT_TRUE(texture.is_alive());
 
 	b.destruct();
+	w.Step();
 	EXPECT_FALSE(texture.is_alive());
 	EXPECT_NE(LoadTexture(w.World(), w.path), texture); // the path loads a new asset
 }
 
+// A path released and loaded again before the Frame ends (a scene reload) is the same Asset: the file isn't read twice.
+TEST(TextureAsset, ATextureLoadedAgainBeforeTheFrameEndsIsKept) {
+	TextureWorld w;
+	const auto a = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));
+	const flecs::entity texture = a.target<Albedo>();
+
+	a.destruct();
+	const auto b = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));
+	EXPECT_EQ(b.target<Albedo>(), texture);
+
+	w.Step();
+	EXPECT_TRUE(texture.is_alive());
+
+	b.destruct();
+	w.Step();
+	EXPECT_FALSE(texture.is_alive()); // still goes with its last user
+}
+
 TEST(TextureAsset, ARoleHoldsOneTextureAndSwappingItReleasesTheOld) {
-	const TextureWorld w;
+	TextureWorld w;
 	const std::string other = WriteQoi("stone.qoi", 1, 1).string();
 	const auto e = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));
 	const flecs::entity first = e.target<Albedo>();
 
 	e.add<Albedo>(LoadTexture(w.World(), other));
+	w.Step();
 
 	EXPECT_EQ(e.target<Albedo>().get<AssetPath>().path, other);
 	EXPECT_FALSE(first.is_alive());
@@ -103,7 +124,7 @@ TEST(TextureAsset, ARoleHoldsOneTextureAndSwappingItReleasesTheOld) {
 // One entity lets go of a texture as another takes it up in the same deferred batch (a scene swapping one user of a
 // path for another inside a system): the texture must survive for the new user.
 TEST(TextureAsset, ATextureReleasedAndTakenUpInOneDeferredBatchSurvives) {
-	const TextureWorld w;
+	TextureWorld w;
 	const auto old_user = w.World().entity();
 	engine::assets::UsePath<Albedo>(old_user, w.path);
 	const auto new_user = w.World().entity();
@@ -112,6 +133,7 @@ TEST(TextureAsset, ATextureReleasedAndTakenUpInOneDeferredBatchSurvives) {
 	stage.entity(old_user).destruct();
 	engine::assets::UsePath<Albedo>(stage.entity(new_user), w.path);
 	stage.merge();
+	w.Step();
 
 	ASSERT_TRUE(new_user.has<Albedo>(flecs::Wildcard));
 	EXPECT_EQ(new_user.target<Albedo>().get<AssetPath>().path, w.path);
@@ -152,7 +174,7 @@ TEST(TextureAsset, APrefabsTextureIsInheritedByItsInstances) {
 }
 
 TEST(TextureAsset, UsePathAddsThePairAndAnEmptyPathRemovesIt) {
-	const TextureWorld w;
+	TextureWorld w;
 	const auto e = w.World().entity();
 
 	engine::assets::UsePath<Albedo>(e, w.path);
@@ -161,6 +183,7 @@ TEST(TextureAsset, UsePathAddsThePairAndAnEmptyPathRemovesIt) {
 
 	engine::assets::UsePath<Albedo>(e, "");
 	EXPECT_FALSE(e.has<Albedo>(flecs::Wildcard));
+	w.Step();
 	EXPECT_FALSE(texture.is_alive());
 }
 

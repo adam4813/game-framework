@@ -96,10 +96,12 @@ TEST(SoundAsset, TheSoundOutlivesAllButItsLastUser) {
 	const auto asset = a.target<UseSound>();
 
 	a.destruct();
+	engine::fixed_step::RunFrame(w.World(), kDt);
 	EXPECT_TRUE(asset.is_alive());
 	EXPECT_TRUE(w.log->sound_unloads.empty());
 
 	b.remove<UseSound>(flecs::Wildcard);
+	engine::fixed_step::RunFrame(w.World(), kDt);
 	EXPECT_FALSE(asset.is_alive());
 	EXPECT_EQ(w.log->sound_unloads, std::vector{kSoundHandle});
 }
@@ -107,6 +109,7 @@ TEST(SoundAsset, TheSoundOutlivesAllButItsLastUser) {
 TEST(SoundAsset, APathLoadedAgainIsANewAssetAndANewLoad) {
 	const AudioWorld w;
 	w.Sfx("audio/jump.wav").destruct();
+	engine::fixed_step::RunFrame(w.World(), kDt);
 	const auto again = w.Sfx("audio/jump.wav");
 
 	EXPECT_EQ(engine::audio::SoundHandleOf(again), kSoundHandle);
@@ -126,6 +129,7 @@ TEST(SoundAsset, AFailedFileIsTriedOnceWhileItsAssetLives) {
 	EXPECT_EQ(w.log->sound_loads, 1);
 
 	e.destruct();
+	engine::fixed_step::RunFrame(w.World(), kDt);
 	EXPECT_TRUE(w.log->sound_unloads.empty()) << "a failed load has nothing to unload";
 }
 
@@ -146,8 +150,10 @@ TEST(MusicAsset, TheLastUserGoingUnloadsTheTrack) {
 	EXPECT_EQ(w.log->music_loads, 1);
 
 	a.destruct();
+	engine::fixed_step::RunFrame(w.World(), kDt);
 	EXPECT_TRUE(w.log->music_unloads.empty());
 	b.destruct();
+	engine::fixed_step::RunFrame(w.World(), kDt);
 	EXPECT_EQ(w.log->music_unloads, std::vector{kMusicHandle});
 }
 

@@ -25,7 +25,8 @@ public:
 // resolves to one entity and logs once. An empty path returns an invalid entity.
 //
 // The Asset lives while Asset Role pairs target it: `material.add<render::Albedo>(LoadTexture(world, path))`. It is
-// destroyed when the last pair goes; one no pair ever targets stays until the world ends.
+// destroyed at the end of the Frame in which the last pair goes, unless a new pair targets it first; one no pair ever
+// targets stays until the world ends.
 [[nodiscard]] flecs::entity LoadTexture(const flecs::world& world, std::string_view path);
 
 // The mesh Asset for the model file at `path`, made on first use like LoadTexture: its MeshBounds and MeshParts read
@@ -92,7 +93,7 @@ void UpdateMeshColors(flecs::entity mesh, std::vector<glm::vec4> colors);
 void UpdateMesh(flecs::entity mesh, std::vector<glm::vec2> uvs, std::vector<glm::vec4> colors);
 
 // The generic refcount behind every Asset Role: one more pair targets `asset`, or one fewer. When a path Asset's
-// count reaches zero it is destroyed. RegisterAssetRole wires them; nothing else should call them.
+// count is zero at the end of a Frame it is destroyed. RegisterAssetRole wires them; nothing else should call them.
 void CountAssetUser(const flecs::world& world, flecs::entity_t asset);
 void ReleaseAssetUser(const flecs::world& world, flecs::entity_t asset);
 

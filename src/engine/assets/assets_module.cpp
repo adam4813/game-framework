@@ -136,16 +136,22 @@ AssetModule::AssetModule(const flecs::world& world) {
 			}
 		});
 
-	// The destroy half of ReleaseAssetUser. Deferred like the command that added the tag, so it sees every pair
-	// added in the same batch: an Asset taken up again keeps living.
-	world.observer<>("DestroyUnusedAsset").with<AssetUnused>().event(flecs::OnAdd).each([](const flecs::entity asset) {
-		const auto* users = asset.try_get<AssetUsers>();
-		if (users != nullptr && users->count > 0) {
-			asset.remove<AssetUnused>();
-			return;
-		}
-		asset.destruct();
-	});
+	// The destroy half of ReleaseAssetUser. A system, not an observer of the tag: what an observer queues is applied
+	// before the rest of the batch that triggered it, so a user added later in that batch would lose the Asset.
+	// Immediate, so every change queued before it is merged and the count is final.
+	world.system<const AssetUsers>("DestroyUnusedAssets")
+		.kind(flecs::PostFrame)
+		.with<AssetUnused>()
+		.immediate()
+		.each([](const flecs::iter& it, const size_t i, const AssetUsers& users) {
+			const flecs::entity asset = it.entity(i);
+			if (users.count > 0) {
+				asset.remove<AssetUnused>();
+			}
+			else {
+				asset.destruct();
+			}
+		});
 
 	RegisterRuntimeAssetScripts(world);
 
@@ -280,7 +286,7 @@ void ReleaseAssetUser(const flecs::world& world, const flecs::entity_t asset) {
 		return;
 	}
 	if (entity.has<AssetPath>()) {
-		entity.add<AssetUnused>(); // DestroyUnusedAsset destroys it unless a user returns first
+		entity.add<AssetUnused>(); // DestroyUnusedAssets destroys it unless a user returns first
 	}
 }
 
