@@ -113,12 +113,12 @@ void RegisterAssetRole(const flecs::world& world) {
 		.template with<Role>(flecs::Wildcard)
 		.self()
 		.event(flecs::OnAdd)
-		.each([](flecs::iter& it, size_t) { CountAssetUser(it.world(), it.pair(0).second()); });
+		.each([](flecs::iter& it, size_t) { CountAssetUser(it.stage(), it.pair(0).second()); });
 	world.observer(("Release" + name + "Users").c_str())
 		.template with<Role>(flecs::Wildcard)
 		.self()
 		.event(flecs::OnRemove)
-		.each([](flecs::iter& it, size_t) { ReleaseAssetUser(it.world(), it.pair(0).second()); });
+		.each([](flecs::iter& it, size_t) { ReleaseAssetUser(it.stage(), it.pair(0).second()); });
 }
 
 // Point `user`'s `Role` at `asset`, replacing the one it had. An invalid `asset` (what a Load function returns for an

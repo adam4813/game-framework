@@ -269,8 +269,8 @@ void FootballScene::RegisterFlowSystems(const flecs::world& world) {
 					  .kind(flecs::OnUpdate)
 					  .run([this](flecs::iter& it) {
 						  while (it.next()) {
-							  RebuildCurrentPhase(it.world());
-							  it.world().entity(flowEntity_).remove<RebuildUITag>();
+							  RebuildCurrentPhase(it.stage());
+							  it.stage().entity(flowEntity_).remove<RebuildUITag>();
 						  }
 					  })
 					  .child_of(systemsRoot_);
@@ -282,10 +282,10 @@ void FootballScene::RegisterFlowSystems(const flecs::world& world) {
 					  .run([this](flecs::iter& it) {
 						  while (it.next()) {
 							  phaseTime_ += it.delta_time();
-							  AnimateResolve(it.world(), std::clamp(phaseTime_ / kAnimDuration, 0.0F, 1.0F));
+							  AnimateResolve(it.stage(), std::clamp(phaseTime_ / kAnimDuration, 0.0F, 1.0F));
 							  if (!resultRevealed_ && phaseTime_ >= kAnimDuration) {
 								  resultRevealed_ = true;
-								  it.world().entity(flowEntity_).add<RebuildUITag>();
+								  it.stage().entity(flowEntity_).add<RebuildUITag>();
 							  }
 						  }
 					  })

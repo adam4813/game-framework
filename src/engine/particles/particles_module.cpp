@@ -80,7 +80,7 @@ ParticlesModule::ParticlesModule(const flecs::world& world) {
 					return;
 				}
 				emitter.accumulator += emitter.rate * it.delta_time();
-				auto& rng = it.world().get_mut<ecs::RngState>();
+				auto& rng = it.stage().get_mut<ecs::RngState>();
 				while (emitter.accumulator >= 1.0F) {
 					emitter.accumulator -= 1.0F;
 
@@ -99,7 +99,7 @@ ParticlesModule::ParticlesModule(const flecs::world& world) {
 					// origin. ParticleMove integrates velocity into that local Transform and
 					// TransformPropagation composes it with the emitter's transform — so particles
 					// follow a moving/parented emitter instead of being pinned to a world-space snapshot.
-					const auto particle = it.world()
+					const auto particle = it.stage()
 											  .entity()
 											  .child_of(it.entity(i))
 											  .set<Particle>(
@@ -115,7 +115,7 @@ ParticlesModule::ParticlesModule(const flecs::world& world) {
 
 					// Material entity is a child of the particle so it is destroyed automatically
 					// when the particle dies — same RenderWith pattern used by all scene objects.
-					particle.add<render::RenderWith>(it.world().entity().child_of(particle).set<render::Material>(
+					particle.add<render::RenderWith>(it.stage().entity().child_of(particle).set<render::Material>(
 						{.color = emitter.colorStart, .cast_shadow = false}
 					));
 				}

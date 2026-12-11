@@ -276,13 +276,16 @@ void RegisterArena(const flecs::world& world) {
 	// barrier keeps shimmering behind the pause menu.
 	world.system<const BarrierGlow, spatial::Transform, render::Material>("BarrierShimmer")
 		.kind(flecs::OnUpdate)
-		.each([](const flecs::iter& it, size_t, const BarrierGlow& glow, spatial::Transform& transform,
+		.each([](const flecs::iter& it,
+				 size_t,
+				 const BarrierGlow& glow,
+				 spatial::Transform& transform,
 				 render::Material& material) {
-			const auto time = static_cast<float>(it.world().get_info()->world_time_total);
+			const auto time = static_cast<float>(it.stage().get_info()->world_time_total);
 			const float band = 0.5F + 0.5F * std::sin(glow.angle * kShimmerBands - time * kShimmerSpeed);
 			const float flash = std::pow(std::max(0.0F, std::cos(glow.angle - time * kFlashSpeed)), kFlashSharpness);
 			// Pieces beside the breach flare white and heave, easing off toward the edge of the arc.
-			const auto& breach = it.world().get<BarrierFlare>();
+			const auto& breach = it.stage().get<BarrierFlare>();
 			const float apart = std::fabs(std::remainder(glow.angle - breach.bearing, 2.0F * std::numbers::pi_v<float>));
 			const float flared = breach.strength * std::max(0.0F, 1.0F - apart / constants::kBarrierFlareArc);
 			material.color = Lerp(Lerp(Lerp(kWardViolet, kWardCyan, band), kWardFlash, flash), kWardFlash, flared);

@@ -67,13 +67,13 @@ struct ScriptWorld {
 		engine::save::SetBackend(world, std::make_unique<MemorySaveBackend>(slots));
 		world.import<engine::save::SaveModule>();
 		world.component<SaveProbe>()
-			.member("read", &SaveProbe::read)
-			.member("has", &SaveProbe::has)
-			.member("has_after_delete", &SaveProbe::has_after_delete)
-			.member("missing_read", &SaveProbe::missing_read)
-			.member("invalid_has", &SaveProbe::invalid_has)
-			.member("count", &SaveProbe::count)
-			.member("names", &SaveProbe::names);
+			.member(&SaveProbe::read, "read")
+			.member(&SaveProbe::has, "has")
+			.member(&SaveProbe::has_after_delete, "has_after_delete")
+			.member(&SaveProbe::missing_read, "missing_read")
+			.member(&SaveProbe::invalid_has, "invalid_has")
+			.member(&SaveProbe::count, "count")
+			.member(&SaveProbe::names, "names");
 		engine::scripting::RegisterComponentForScripts(world, world.component<SaveProbe>());
 
 		const auto prober = world.entity("Prober").set<SaveProbe>({});

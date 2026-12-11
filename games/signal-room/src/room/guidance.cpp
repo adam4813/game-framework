@@ -96,7 +96,7 @@ void RegisterChevrons(const flecs::world& world, const flecs::entity roomRoot) {
 			  stations = world.query<const Job>(),
 			  chevrons = world.query<Chevron, spatial::Transform>()](flecs::iter& it) {
 			while (it.next()) {
-				const auto world = it.world();
+				const auto world = it.stage();
 				auto wanted = WantedChevrons(world, operators, stations);
 				const auto& tuning = world.get<GuidanceTuning>();
 				chevrons.each([&](const flecs::entity e, Chevron& chevron, spatial::Transform& transform) {
@@ -147,7 +147,7 @@ void RegisterBubbles(const flecs::world& world, const flecs::entity roomRoot) {
 	world.system<Bubble, spatial::Transform>("GuidanceBubbles")
 		.kind(flecs::OnUpdate)
 		.each([](flecs::iter& it, const size_t i, Bubble& bubble, spatial::Transform& transform) {
-			const auto world = it.world();
+			const auto world = it.stage();
 			const auto op = world.entity(bubble.operator_);
 			if (!op.is_alive()) {
 				return;
@@ -166,7 +166,7 @@ void RegisterBubbles(const flecs::world& world, const flecs::entity roomRoot) {
 	world.observer<Operator>("BubbleRefusal")
 		.event<Refusal>()
 		.each([](flecs::iter& it, const size_t i, Operator&) {
-			const auto world = it.world();
+			const auto world = it.stage();
 			const auto op = it.entity(i);
 			world.query<Bubble>().each([&](const flecs::entity bubble, Bubble& state) {
 				if (state.operator_ != op.id()) {

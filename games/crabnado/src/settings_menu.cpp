@@ -42,7 +42,7 @@ void BuildRow(const flecs::world& world, const flecs::entity modal, const Volume
 					  .child_of(modal);
 
 	const float sliderX = x + kNameWidth + kColumnGap;
-	// Whole sets rather than get_mut on the factory's result: a scene's Load() runs deferred, so it isn't readable yet.
+	// Whole sets rather than get_mut on the factory's result: on a stage it isn't readable until the merge.
 	std::ignore = world.entity((std::string{row.id} + "Slider").c_str())
 					  .child_of(modal)
 					  .set<ui::UIRect>({{.x = sliderX, .y = y, .w = kSliderWidth, .h = kRowHeight}})

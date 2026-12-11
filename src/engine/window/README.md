@@ -64,8 +64,8 @@ the window, the poll sets it and raises `CloseRequested`; a handler can save and
 world.observer<const window::WindowState>("ConfirmQuit")
 	.event<window::CloseRequested>()
 	.each([](flecs::iter& it, size_t, const window::WindowState&) {
-		it.world().get_mut<window::QuitRequest>().wanted = false; // stay open; "Yes" in the dialog sets it to true
-		OpenQuitDialog(it.world());
+		it.stage().get_mut<window::QuitRequest>().wanted = false; // stay open; "Yes" in the dialog sets it to true
+		OpenQuitDialog(it.stage());
 	});
 ```
 

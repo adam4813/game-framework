@@ -41,26 +41,33 @@ const char* EntryPointName(const ScriptTickPhase phase) {
 	return "Tick";
 }
 
-// Runs one phase of a live script, initializing it first in the Pre phase. The ScriptComponent
-// sits on a child of the host; the instance was bound to the host when it was created.
-void TickScript(const flecs::iter& it, const size_t i, ScriptComponent& sc, const ScriptTickPhase phase) {
+// Runs one phase of a live script in `world`, initializing it first in the Pre phase: the real world applies the
+// script's changes at once, a stage queues them. The ScriptComponent sits on a child of the host; the instance was
+// bound to the host when it was created.
+void TickScript(
+	const flecs::world& world,
+	const flecs::iter& it,
+	const size_t i,
+	ScriptComponent& sc,
+	const ScriptTickPhase phase
+) {
 	if (!sc.instance || sc.error != ScriptError::None) {
 		return;
 	}
-	const flecs::entity host = it.entity(i).parent();
+	const flecs::entity host{world, it.entity(i).parent().id()};
 	if (!sc.initialized) {
 		if (phase != ScriptTickPhase::Pre) {
 			return;
 		}
 		sc.initialized = true;
-		if (!sc.instance->OnInit(it.world())) {
-			DisableThrownScript(it.world(), host, sc, "OnInit");
+		if (!sc.instance->OnInit(world)) {
+			DisableThrownScript(world, host, sc, "OnInit");
 			return;
 		}
 		sc.instance.SetRunsOnDestroy(true);
 	}
-	if (!sc.instance->Tick(it.world(), it.delta_time(), phase)) {
-		DisableThrownScript(it.world(), host, sc, EntryPointName(phase));
+	if (!sc.instance->Tick(world, it.delta_time(), phase)) {
+		DisableThrownScript(world, host, sc, EntryPointName(phase));
 	}
 }
 
@@ -103,7 +110,7 @@ ScriptingModule::ScriptingModule(flecs::world& world) {
 	}
 
 	// IMPORTANT: ScriptComponent is intentionally NOT registered with
-	// RegisterComponentForScripts. Script systems run with defer_suspend() (immediate mode),
+	// RegisterComponentForScripts. PreTick and Tick change the real world at once (immediate systems),
 	// so if a script could call RemoveScriptComponent() on itself it would create a use-after-free
 	// hazard inside the ScriptPreTick/ScriptOnTick iteration. Script lifecycle is managed
 	// exclusively by the C++ scripting module — scripts must not add, remove, or inspect it.
@@ -177,9 +184,7 @@ void ScriptingModule::RegisterSystems(const flecs::world& world) {
 					  .kind(flecs::PreUpdate)
 					  .immediate()
 					  .each([](const flecs::iter& it, const size_t i, ScriptComponent& sc) {
-						  it.world().defer_suspend();
-						  TickScript(it, i, sc, ScriptTickPhase::Pre);
-						  it.world().defer_resume();
+						  TickScript(it.world(), it, i, sc, ScriptTickPhase::Pre);
 					  })
 					  .add<ecs::Pausable>();
 
@@ -187,18 +192,16 @@ void ScriptingModule::RegisterSystems(const flecs::world& world) {
 					  .kind(flecs::OnUpdate)
 					  .immediate()
 					  .each([](const flecs::iter& it, const size_t i, ScriptComponent& sc) {
-						  it.world().defer_suspend();
-						  TickScript(it, i, sc, ScriptTickPhase::On);
-						  it.world().defer_resume();
+						  TickScript(it.world(), it, i, sc, ScriptTickPhase::On);
 					  })
 					  .add<ecs::Pausable>();
 
-	// PostTick is the reactive phase: it runs deferred, so the changes a script makes there
+	// PostTick is the reactive phase: it runs on the stage, so the changes a script makes there
 	// apply at the next merge rather than at once (unlike PreTick and Tick).
 	std::ignore = world.system<ScriptComponent>("ScriptPostTick")
 					  .kind(flecs::PostUpdate)
 					  .each([](const flecs::iter& it, const size_t i, ScriptComponent& sc) {
-						  TickScript(it, i, sc, ScriptTickPhase::Post);
+						  TickScript(it.stage(), it, i, sc, ScriptTickPhase::Post);
 					  })
 					  .add<ecs::Pausable>();
 }

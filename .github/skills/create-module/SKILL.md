@@ -128,8 +128,8 @@ namespace engine::<name> {
   // garbage reads in the Flecs Explorer, bad serialization, and crashes in entity.to_json():
   //
   //   world.component<MyComp>()
-  //       .member("value",  &MyComp::value)   // safe — offset is always exact
-  //       .member("amount", &MyComp::amount);
+  //       .member(&MyComp::value,  "value")   // safe — offset is always exact
+  //       .member(&MyComp::amount, "amount");
   //
   // RegisterComponentForScripts is a no-op when no scripting backend is present.
   scripting::RegisterComponentForScripts(world, world.component<MyComponent>());

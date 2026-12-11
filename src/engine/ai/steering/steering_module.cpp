@@ -78,10 +78,10 @@ glm::vec3 Wander(
 SteeringModule::SteeringModule(const flecs::world& world) {
 	// === Reflection ===
 	world.component<SteeringAgent>()
-		.member("max_speed", &SteeringAgent::max_speed)
-		.member("max_force", &SteeringAgent::max_force)
-		.member("mass", &SteeringAgent::mass);
-	world.component<SteeringTarget>().member("position", &SteeringTarget::position);
+		.member(&SteeringAgent::max_speed, "max_speed")
+		.member(&SteeringAgent::max_force, "max_force")
+		.member(&SteeringAgent::mass, "mass");
+	world.component<SteeringTarget>().member(&SteeringTarget::position, "position");
 
 	// === Scripting ===
 	scripting::RegisterComponentForScripts(world, world.component<SteeringAgent>());

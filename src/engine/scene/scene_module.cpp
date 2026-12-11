@@ -54,7 +54,7 @@ void SceneManagementModule::RegisterSceneObservers(const flecs::world& world) {
 		.event(flecs::OnSet)
 		.each([](const flecs::iter& it, const size_t, const SceneComponent& scene_comp) {
 			if (scene_comp.instance) {
-				scene_comp.instance->InitializePipeline(it.world());
+				scene_comp.instance->InitializePipeline(it.world()); // a stage can't create a pipeline
 			}
 		});
 
@@ -62,21 +62,16 @@ void SceneManagementModule::RegisterSceneObservers(const flecs::world& world) {
 		.event(flecs::OnAdd)
 		.with<SceneComponent>()
 		.each([](const flecs::iter& it, const size_t i, Active) {
-			auto it_world = it.world();
 			if (const auto entity = it.entity(i); entity.has<SceneComponent>()) {
 				if (auto& [instance] = entity.get<SceneComponent>(); instance) {
-					it_world.set_pipeline(instance->GetPipeline());
-					// Load runs undeferred, so a scene reads back what it just created (lookups, get_mut on
-					// a freshly loaded entity). This is the only place that suspends for Load: scenes must not
-					// defer_suspend themselves, as a second suspend re-enables deferral. defer_suspend only
-					// works while deferred, and this observer may or may not be (ActivateScene from a
-					// constructor), so defer_begin first. Observers that read component data must therefore
-					// react to OnSet, not OnAdd, since undeferred set<T> fires OnAdd before the value lands.
-					it_world.defer_begin();
-					it_world.defer_suspend();
-					instance->Load(it_world);
-					it_world.defer_resume();
-					it_world.defer_end();
+					// Load gets the real world, not the stage, so its changes apply at once and a scene reads
+					// back what it just created (lookups, get_mut on a freshly loaded entity). The world is
+					// writable here: an observer runs outside progress() or at a merge, never while the systems
+					// of a read-only phase run. Observers that read component data must therefore react to OnSet,
+					// not OnAdd, since an immediate set<T> fires OnAdd before the value lands.
+					flecs::world world = it.world();
+					world.set_pipeline(instance->GetPipeline());
+					instance->Load(world);
 				}
 			}
 		});
@@ -85,7 +80,7 @@ void SceneManagementModule::RegisterSceneObservers(const flecs::world& world) {
 		.event(flecs::OnRemove)
 		.with<SceneComponent>()
 		.each([](const flecs::iter& it, const size_t i, Active) {
-			auto it_world = it.world();
+			auto it_world = it.stage();
 			if (const auto entity = it.entity(i); entity.has<SceneComponent>()) {
 				if (const auto& [instance] = entity.get<SceneComponent>(); instance) {
 					instance->Unload(it_world);
@@ -102,10 +97,10 @@ void SceneManagementModule::RegisterSceneObservers(const flecs::world& world) {
 		.event(flecs::OnRemove)
 		.each([active_scenes](const flecs::iter& it, size_t, Paused) {
 			const bool paused = it.event() == flecs::OnAdd;
-			const auto it_world = it.world();
+			const auto world = it.world(); // a stage can't set the pipeline
 			active_scenes.each([&](const flecs::entity&, const SceneComponent& scene_comp) {
 				if (scene_comp.instance) {
-					it_world.set_pipeline(
+					world.set_pipeline(
 						paused ? scene_comp.instance->GetPausedPipeline() : scene_comp.instance->GetPipeline()
 					);
 				}
@@ -120,7 +115,7 @@ void SceneManagementModule::RegisterSceneSystems(const flecs::world& world) {
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, size_t, const SceneComponent& scene_comp) {
 			if (scene_comp.instance) {
-				scene_comp.instance->Tick(it.world(), it.delta_time());
+				scene_comp.instance->Tick(it.stage(), it.delta_time());
 			}
 		});
 
@@ -134,7 +129,7 @@ void SceneManagementModule::RegisterSceneSystems(const flecs::world& world) {
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, size_t, const SceneComponent& scene_comp, const input::InputState& input) {
 			if (scene_comp.instance) {
-				scene_comp.instance->HandleInput(it.world(), input);
+				scene_comp.instance->HandleInput(it.stage(), input);
 			}
 		});
 
@@ -156,7 +151,7 @@ void SceneManagementModule::RegisterSceneSystems(const flecs::world& world) {
 		.with<Active>()
 		.kind<ecs::OnUI>()
 		.each([](const flecs::iter& it, size_t, const SceneComponent& scene_comp, const input::InputState& input) {
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			if (!scene_comp.instance || !ecs::HasSingleton<ui::UIDrawList>(world)) {
 				return;
 			}

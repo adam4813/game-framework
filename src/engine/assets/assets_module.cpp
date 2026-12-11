@@ -101,11 +101,11 @@ AssetModule::AssetModule(const flecs::world& world) {
 	world.component<TextureSampler>().member<TextureFilter>("filter").member<TextureWrap>("wrap");
 	// The pixels and vertices stay out of reflection: the Explorer and REST API would otherwise list every byte.
 	world.component<ImageData>()
-		.member("width", &ImageData::width)
-		.member("height", &ImageData::height)
-		.member("version", &ImageData::version)
-		.member("sampler", &ImageData::sampler);
-	world.component<MeshData>().member("version", &MeshData::version);
+		.member(&ImageData::width, "width")
+		.member(&ImageData::height, "height")
+		.member(&ImageData::version, "version")
+		.member(&ImageData::sampler, "sampler");
+	world.component<MeshData>().member(&MeshData::version, "version");
 	world.component<MeshBounds>().member<glm::vec3>("min").member<glm::vec3>("max");
 	ecs::RegisterVector<MeshBounds>(world);
 	world.component<MeshParts>().member<std::vector<MeshBounds>>("parts");

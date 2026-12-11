@@ -86,7 +86,7 @@ void RegisterWind(const flecs::world& world) {
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, size_t, Wind& wind) {
 			const float dt = it.delta_time();
-			auto& rng = it.world().get_mut<ecs::RngState>();
+			auto& rng = it.stage().get_mut<ecs::RngState>();
 			wind.time += dt;
 
 			wind.shift_timer -= dt;
@@ -119,7 +119,7 @@ void RegisterWind(const flecs::world& world) {
 	world.system<const WindStreak, spatial::Transform>("WindStreakMove")
 		.kind(flecs::OnUpdate)
 		.run([](flecs::iter& it) {
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			const auto& wind = world.get<Wind>();
 			const glm::vec2 direction = WindDirection(wind);
 			const float heading = std::atan2(direction.x, direction.y);
@@ -153,7 +153,7 @@ void RegisterWind(const flecs::world& world) {
 	world.system<const WindCompass>("WindCompassDraw")
 		.kind(flecs::PreStore)
 		.each([](const flecs::iter& it, size_t, const WindCompass& compass) {
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			const auto& wind = world.get<Wind>();
 			auto& list = world.get_mut<ui::UIDrawList>();
 			list.SetLayer(0);

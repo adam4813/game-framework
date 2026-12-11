@@ -133,8 +133,8 @@ void RegisterShapeExtraction(const flecs::world& world, const char* name, const 
 		.kind(flecs::OnStore)
 		.run([shape, extent](flecs::iter& it) {
 			profiling::Zone _zone{"RenderExtract::Shapes"};
-			auto& frame = it.world().get_mut<RenderFrame>();
-			auto& cache = it.world().get_mut<MaterialIndexCache>();
+			auto& frame = it.stage().get_mut<RenderFrame>();
+			auto& cache = it.stage().get_mut<MaterialIndexCache>();
 			while (it.next()) {
 				const auto wt = it.field<const spatial::WorldTransform>(0);
 				const auto prim = it.field<const TPrim>(1);
@@ -194,8 +194,8 @@ void RegisterMeshExtraction(const flecs::world& world) {
 		.kind(flecs::OnStore)
 		.run([](flecs::iter& it) {
 			profiling::Zone _zone{"RenderExtract::Meshes"};
-			auto& frame = it.world().get_mut<RenderFrame>();
-			auto& cache = it.world().get_mut<MaterialIndexCache>();
+			auto& frame = it.stage().get_mut<RenderFrame>();
+			auto& cache = it.stage().get_mut<MaterialIndexCache>();
 			while (it.next()) {
 				const flecs::entity mesh = it.pair(1).second();
 				const auto* parts = mesh.try_get<assets::MeshParts>();
@@ -255,11 +255,11 @@ void RegisterViewExtraction(const flecs::world& world) {
 		.run([camera_query](const flecs::iter& it) {
 			profiling::Zone _zone{"RenderExtract::View"};
 			const flecs::entity camera = camera_query.first();
-			auto& log = it.world().get_mut<MissingCameraLog>();
+			auto& log = it.stage().get_mut<MissingCameraLog>();
 			if (!camera) {
 				if (!log.warned) {
 					log.warned = true;
-					ecs::Log(it.world()).warn("[ExtractView] No camera found; the Frame has no 3D view");
+					ecs::Log(it.stage()).warn("[ExtractView] No camera found; the Frame has no 3D view");
 				}
 				return;
 			}
@@ -267,9 +267,9 @@ void RegisterViewExtraction(const flecs::world& world) {
 			const auto& eye = camera.get<const spatial::WorldTransform>();
 			const auto& cam = camera.get<const Camera>();
 			const glm::vec3 aim = CameraAim(camera, eye);
-			const auto [width, height] = it.world().get<window::Canvas>();
+			const auto [width, height] = it.stage().get<window::Canvas>();
 			const float aspect = height > 0 ? static_cast<float>(width) / static_cast<float>(height) : cam.aspect_ratio;
-			it.world().get_mut<RenderFrame>().views.push_back({
+			it.stage().get_mut<RenderFrame>().views.push_back({
 				.id = camera.id(),
 				.view = glm::lookAt(eye.position, aim, cam.up),
 				.proj = BuildProjection(cam, aspect),
@@ -294,9 +294,9 @@ void RegisterLightExtraction(const flecs::world& world) {
 		.kind(flecs::OnStore)
 		.run([directional_query, point_query](const flecs::iter& it) {
 			profiling::Zone _zone{"RenderExtract::Lights"};
-			auto& frame = it.world().get_mut<RenderFrame>();
-			if (it.world().has<AmbientLight>()) {
-				const auto& ambient = it.world().get<AmbientLight>();
+			auto& frame = it.stage().get_mut<RenderFrame>();
+			if (it.stage().has<AmbientLight>()) {
+				const auto& ambient = it.stage().get<AmbientLight>();
 				frame.environment = {.ambient_color = ambient.color, .ambient_intensity = ambient.intensity};
 			}
 			directional_query.each([&frame](const flecs::entity e, const DirectionalLight& dl) {
@@ -344,7 +344,7 @@ void RegisterAssetExtraction(const flecs::world& world) {
 		.kind(flecs::OnStore)
 		.run([](flecs::iter& it) {
 			profiling::Zone _zone{"RenderExtract::Assets"};
-			auto& assets = it.world().get_mut<RenderFrame>().assets;
+			auto& assets = it.stage().get_mut<RenderFrame>().assets;
 			while (it.next()) {
 				const auto kinds = it.field<const assets::AssetKind>(0);
 				for (const auto i : it) {
@@ -384,15 +384,15 @@ void RegisterRenderExtraction(const flecs::world& world) {
 
 	// First OnStore system, in every scene: a scene without the 3D extraction systems (a menu) holds no stale draws.
 	world.system("ClearRenderFrame").kind(flecs::OnStore).run([](const flecs::iter& it) {
-		it.world().get_mut<RenderFrame>().Clear();
-		it.world().get_mut<MaterialIndexCache>().indices.clear();
+		it.stage().get_mut<RenderFrame>().Clear();
+		it.stage().get_mut<MaterialIndexCache>().indices.clear();
 	});
 
 	// Every scene, so lines pushed where no view opens (a menu) don't pile up: the queue is empty after the move, with or
 	// without a Renderer. Swapping keeps both vectors' capacity from Frame to Frame.
 	world.system("ExtractLines").kind(flecs::OnStore).run([](const flecs::iter& it) {
-		auto& queue = it.world().get_mut<LineQueue>().lines;
-		std::swap(it.world().get_mut<RenderFrame>().lines, queue);
+		auto& queue = it.stage().get_mut<LineQueue>().lines;
+		std::swap(it.stage().get_mut<RenderFrame>().lines, queue);
 		queue.clear();
 	});
 

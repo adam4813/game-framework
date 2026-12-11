@@ -146,7 +146,7 @@ TEST(FixedStep, EveryTickSeesInputSampledThisFrame) {
 	w.world.system("Reader")
 		.kind(flecs::OnUpdate)
 		.run([&pressed](flecs::iter& it) {
-			pressed.push_back(it.world().get<engine::input::InputState>().WasKeyPressed(KeyCode::D));
+			pressed.push_back(it.stage().get<engine::input::InputState>().WasKeyPressed(KeyCode::D));
 			while (it.next()) {}
 		})
 		.add<engine::ecs::FixedStep>();

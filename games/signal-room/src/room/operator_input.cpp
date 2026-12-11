@@ -26,8 +26,8 @@ void RegisterOperatorInput(const flecs::world& world, const flecs::entity roomRo
 	world.system<OperatorActions>("OperatorInput")
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, size_t, OperatorActions& actions) {
-			const auto& bindings = it.world().get<Bindings>();
-			const auto& input = it.world().get<input::InputState>();
+			const auto& bindings = it.stage().get<Bindings>();
+			const auto& input = it.stage().get<input::InputState>();
 			actions = {
 				.move = WishDirection(bindings, input),
 				.dash = bindings.WasPressed(input, Action::Dash),

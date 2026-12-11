@@ -108,10 +108,10 @@ TEST(TextureAsset, ATextureReleasedAndTakenUpInOneDeferredBatchSurvives) {
 	engine::assets::UsePath<Albedo>(old_user, w.path);
 	const auto new_user = w.World().entity();
 
-	w.World().defer_begin();
-	old_user.destruct();
-	engine::assets::UsePath<Albedo>(new_user, w.path);
-	w.World().defer_end();
+	const flecs::world stage = w.World().get_stage(0);
+	stage.entity(old_user).destruct();
+	engine::assets::UsePath<Albedo>(stage.entity(new_user), w.path);
+	stage.merge();
 
 	ASSERT_TRUE(new_user.has<Albedo>(flecs::Wildcard));
 	EXPECT_EQ(new_user.target<Albedo>().get<AssetPath>().path, w.path);
@@ -189,7 +189,7 @@ struct ScriptWorld : test_support::EngineWorld {
 
 	ScriptWorld(const std::string& albedo, const std::string& source) {
 		flecs::world& world = World();
-		world.component<AlbedoProbe>().member("path", &AlbedoProbe::path);
+		world.component<AlbedoProbe>().member(&AlbedoProbe::path, "path");
 		engine::scripting::RegisterComponentForScripts(world, world.component<AlbedoProbe>());
 		material = world.entity("Material").set<engine::render::Material>({});
 		engine::assets::UsePath<Albedo>(material, albedo);

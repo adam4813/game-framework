@@ -578,14 +578,14 @@ void RegisterCaptain(const flecs::world& world) {
 		.with<CaptainCrab>()
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, const size_t i, spatial::Transform& transform) {
-			StepCaptain(it.world(), it.entity(i), transform, it.delta_time());
+			StepCaptain(it.stage(), it.entity(i), transform, it.delta_time());
 		})
 		.add<ecs::Pausable>()
 		.add<scene::GameScene>();
 
 	world.system("CaptainTwins")
 		.kind(flecs::OnUpdate)
-		.run([](flecs::iter& it) { StepCaptainStage(it.world(), it.delta_time()); })
+		.run([](flecs::iter& it) { StepCaptainStage(it.stage(), it.delta_time()); })
 		.add<ecs::Pausable>()
 		.add<scene::GameScene>();
 }

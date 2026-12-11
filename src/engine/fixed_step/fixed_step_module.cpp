@@ -15,13 +15,13 @@ FixedStepModule::FixedStepModule(const flecs::world& world) {
 	world.component<FixedStepPipelines>();
 
 	world.component<FixedStepConfig>()
-		.member("tick_rate", &FixedStepConfig::tick_rate)
-		.member("max_catch_up_ticks", &FixedStepConfig::max_catch_up_ticks)
-		.member("run_while_paused", &FixedStepConfig::run_while_paused);
+		.member(&FixedStepConfig::tick_rate, "tick_rate")
+		.member(&FixedStepConfig::max_catch_up_ticks, "max_catch_up_ticks")
+		.member(&FixedStepConfig::run_while_paused, "run_while_paused");
 	world.component<FixedStepState>()
-		.member("tick", &FixedStepState::tick)
-		.member("accumulator", &FixedStepState::accumulator)
-		.member("alpha", &FixedStepState::alpha);
+		.member(&FixedStepState::tick, "tick")
+		.member(&FixedStepState::accumulator, "accumulator")
+		.member(&FixedStepState::alpha, "alpha");
 
 	world.set<FixedStepConfig>({});
 	world.set<FixedStepState>({});

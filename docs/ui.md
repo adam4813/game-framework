@@ -212,12 +212,12 @@ move a player controller:
 All UI systems are **untagged** (run in every scene pipeline) and **non-Pausable** (UI keeps working while the game is
 paused). Button state persists between phases, so `OnUIFlush` rendering reflects the same-frame `OnUpdate` interaction.
 
-## Deferred context
+## Queued writes
 
-A scene's `Load()` runs inside the scene-activation observer, so component writes are deferred. Do **not** `get_mut<>()`
-a component you just `set<>()` in the same `Load()` (it will assert). Pass initial state through the factory /
-`set<>()`, and guard per-frame `get_mut<>()` in `Tick()` with
-`has<>()`. See [scenes.md](scenes.md#the-deferred-write-hazard-read-this-before-writing-load).
+A scene's `Tick()` and a UI callback work on a stage, so component writes queue until the next merge. Do **not**
+`get_mut<>()` a component you just `set<>()` there (it will assert). Pass initial state through the factory / `set<>()`,
+and guard per-frame `get_mut<>()` in `Tick()` with `has<>()`. `Load()` gets the real world and can read back what it
+made. See [scenes.md](scenes.md#the-queued-write-hazard-read-this-before-writing-tick).
 
 ## Scripting & tooling
 

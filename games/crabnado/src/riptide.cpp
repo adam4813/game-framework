@@ -28,7 +28,7 @@ void RegisterRiptide(const flecs::world& world) {
 			if (!cooldown.Ready()) {
 				return;
 			}
-			auto& field = it.world().get_mut<WaveField>();
+			auto& field = it.stage().get_mut<WaveField>();
 			const glm::vec2 position{transform.position.x, transform.position.z};
 			if (BoostNextCrest(field, position, constants::kRiptideLead, riptide.multiplier)) {
 				cooldown.duration = riptide.cooldown;

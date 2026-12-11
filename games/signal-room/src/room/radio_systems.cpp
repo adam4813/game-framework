@@ -46,14 +46,14 @@ void RegisterOnlineState(const flecs::world& world, const flecs::entity roomRoot
 	world.system<Radio>("RadioOnlineState")
 		.kind(flecs::OnUpdate)
 		.each([tickets = world.query<const Ticket>()](flecs::iter& it, const size_t i, Radio& radio) {
-			const auto& coupler = it.world().get<AntennaCoupler>();
+			const auto& coupler = it.stage().get<AntennaCoupler>();
 			const auto self = it.entity(i);
 			const bool online =
 				FrequencyOnAir(tickets, radio.frequency)
 				&& (coupler.coupled == 0 || coupler.coupled == self.id())
 				&& coupler.resetLeft <= 0.0F;
 			if (online && !radio.online) {
-				Raise(it.world(), RadioOnline{}, self);
+				Raise(it.stage(), RadioOnline{}, self);
 			}
 			radio.online = online;
 		})
@@ -65,7 +65,7 @@ void RegisterDisconnect(const flecs::world& world, const flecs::entity roomRoot)
 	world.observer<const Holding>("CouplerDisconnect")
 		.event(flecs::OnRemove)
 		.each([](flecs::iter& it, size_t, const Holding& holding) {
-			const auto world = it.world();
+			const auto world = it.stage();
 			if (!world.has<AntennaCoupler>() || holding.station == 0) {
 				return;
 			}
@@ -89,7 +89,7 @@ void RegisterLabels(const flecs::world& world, const flecs::entity roomRoot) {
 				  const size_t i,
 				  const Radio& state
 			  ) {
-			const auto world = it.world();
+			const auto world = it.stage();
 			const auto* base = FrequencyColour(world, state.frequency);
 			const auto display = it.entity(i).lookup(kDisplayPart);
 			const auto camera = cameras.first();

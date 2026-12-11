@@ -173,9 +173,9 @@ TEST(AudioScript, ScriptsPointAnEntityAtASoundAndATrackAndReadThemBack) {
 	const AudioWorld w;
 	const flecs::world& world = w.World();
 	world.component<AudioProbe>()
-		.member("sound", &AudioProbe::sound)
-		.member("track", &AudioProbe::track)
-		.member("removed", &AudioProbe::removed);
+		.member(&AudioProbe::sound, "sound")
+		.member(&AudioProbe::track, "track")
+		.member(&AudioProbe::removed, "removed");
 	engine::scripting::RegisterComponentForScripts(world, world.component<AudioProbe>());
 	const auto e = world.entity("Speaker").set<AudioProbe>({});
 	world.entity().child_of(e).set<engine::scripting::ScriptComponent>({.inline_source = R"(

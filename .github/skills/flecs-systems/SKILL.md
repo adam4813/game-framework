@@ -8,7 +8,7 @@ description: >
 
 # Flecs in this framework
 
-The engine pins Flecs **4.1.0** (`overrides` in `vcpkg.json`); 4.2 drops APIs this skill relies on. The rules (what a
+The engine is on Flecs **4.2.0** (from the `vcpkg.json` baseline). The rules (what a
 component, system or scene must be) live in `CODING_STANDARDS.md`, "ECS (Flecs 4.x)". This skill is the how: the
 engine's idioms for following them, and the gotchas that have crashed real runs. Check every gotcha that touches the
 code you're writing.
@@ -67,7 +67,7 @@ world.system<BehaviorTree, Blackboard>("BTExecution")
 		bt.tick_timer -= it.delta_time(); // per-entity state is a component field
 		if (bt.tick_timer > 0.0F) return;
 		bt.tick_timer = bt.tick_interval;
-		const auto& reg = it.world().get<BTHandlerRegistry>(); // read-only singleton in the body
+		const auto& reg = it.stage().get<BTHandlerRegistry>(); // read-only singleton in the body
 		TickBTNode(bt.tree, bt.tree.root, it.entity(i), bb, reg, it.delta_time(), bt.node_statuses);
 	})
 	.add<ecs::Pausable>()       // simulation: stops while paused
@@ -79,23 +79,43 @@ world.system<BehaviorTree, Blackboard>("BTExecution")
   no terms) runs once per frame and still loops `it.next()`.
 - **Template/parameter parity.** Every type in the template list, including a `.term_at<T>().src<T>()` singleton term,
   is a callback parameter, in order.
-- **Singletons.** Read them in the body with `it.world().get<T>()` / `get_mut<T>()`. To match one as a term, put it in
-  the template list and give that term `.src<T>()`. In 4.1.0 there is no `.singleton()` term method and no
-  `flecs::Singleton` trait; `EcsSingleton` is `#define`d to `EcsVariable`, so `.add(EcsSingleton)` compiles and does
-  nothing useful.
+- **Singletons.** Read them in the body with `it.stage().get<T>()` / `get_mut<T>()`. To match one as a term, put it in
+  the template list and give that term `.src<T>()`; there is no `.singleton()` term method. A component with the
+  Singleton trait (`.add(flecs::Singleton)`) may only be set on its own entity, so `world.set<T>()` works and setting
+  it on any other entity asserts; a query matches it without `.src<T>()`.
 - **Window data comes from singletons**: `window::Canvas`, `window::FrameClock`, `window::AssetRoot`. The debug UI is
-  `debug::GetDebugUi(it.world())`, and a sound is `audio::PlaySound(it.world(), handle)`. Fetch them from the world each
+  `debug::GetDebugUi(it.stage())`, and a sound is `audio::PlaySound(it.stage(), handle)`. Fetch them from the world each
   time; never capture a backend pointer.
 - **State lives in components or singletons**, not `static` locals or captures. Systems are stateless
   (`CODING_STANDARDS.md`); a static is shared across every world in the process, so two test worlds or a client and
   server world corrupt each other. A per-entity timer is a field (`BehaviorTree::tick_timer` above); a global one is a singleton.
 - **Time is `it.delta_time()`**: the Frame dt in a Frame pipeline, the fixed dt in a FixedStep system.
-- **Structural changes inside a system are deferred.** `add` / `remove` / `set` on entities are commands merged at the
-  next sync point; writing a queried field in place is not. Declare a component you write without querying with
-  `.write<T>()` so the sync point lands correctly.
+- **Structural changes inside a system queue.** `add` / `remove` / `set` through `it.stage()` or `it.entity(i)` are
+  commands merged at the next sync point; writing a queried field in place is not. Declare a component you write
+  without querying with `.write<T>()` so the sync point lands correctly.
 - **`multi_threaded(true)`** only for a system that writes its own query fields and nothing else: no structural
   commands, no ImGui (global context), no physics backend calls (shared temp allocator). `PathRequestSystem` is the
   model.
+
+### Worlds and stages
+
+The **real world** applies changes at once and is read-only while `progress()` runs a system. A **stage** queues
+changes until the next merge, always, inside `progress()` or not.
+
+| Expression | Gives |
+| --- | --- |
+| `it.stage()`, `it.entity(i)`, an `each` callback's entity, and their `.world()` | the stage |
+| `it.world()` | the real world: writable in an observer or an `.immediate()` system, read-only in any other system |
+| an entity from a captured query, or a world or entity kept from setup | the real world |
+| `SceneBase::Load`, script `OnInit` / `PreTick` / `Tick` | the real world, writable |
+| `SceneBase::Tick` / `Unload`, script `PostTick`, UI callbacks' `widget.world()` | the stage |
+
+- **Use `it.stage()` by default**, reads included. Use `it.world()` to create a system, observer or pipeline, to call
+  `set_pipeline`, for raw C APIs that read world storage, and for changes the same code reads back.
+- **Re-home a kept entity** before changing it: `it.stage().entity(kept).destruct()`.
+- **`world.is_stage()`** tells code that takes either kind whether its changes are queued.
+- **An `.immediate()` system still queues** through `it.stage()` and `it.entity(i)`. Only `it.world()` applies at once:
+  `it.world().entity(it.entity(i)).set<T>(...)`.
 
 ### Phases and pipeline tags
 
@@ -134,7 +154,7 @@ world.observer<const KeyOverride>("KeyOverrideNameCheck")
 	.each([](const flecs::iter& it, size_t, const KeyOverride& keyOverride) { ... });
 ```
 
-- **Read data on `OnSet`, never `OnAdd`** (ADR 0007): outside a deferred merge, `set<T>(v)` fires `OnAdd` with `T`
+- **Read data on `OnSet`, never `OnAdd`** (ADR 0007): on the real world, `set<T>(v)` fires `OnAdd` with `T`
   default-constructed, before `v` lands. `OnRemove` handles teardown.
 - **Tolerate component order.** Level JSON applies components alphabetically, so a sibling the observer reads may not
   exist yet; the sibling's own `OnSet` covers the late case.
@@ -149,8 +169,8 @@ world.observer<const KeyOverride>("KeyOverrideNameCheck")
 - **Register scenes in the module constructor; activate after `world.import<Module>()` returns.** The constructor
   sets the module as scope, and `ActivateScene<T>()` runs `Load` at once, so activating inside it files the scene root
   and its level under the module.
-- **`Load()` runs undeferred** (ADR 0007), so it can look up and `get_mut<>()` what it just made. A scene doesn't call
-  `defer_suspend()` itself.
+- **`Load()` gets the real world** (ADR 0007), so it can look up and `get_mut<>()` what it just made. `Tick()` and
+  `Unload()` get the stage.
 - **`Load()` creates one root** (`sceneRoot_ = world.entity("Arena")`) and parents everything, systems included, to
   it. **`Unload()` destroys the root**; hold no `flecs::entity` handle across Unload/Load, since a scene can activate
   again.
@@ -173,10 +193,14 @@ world.observer<const KeyOverride>("KeyOverrideNameCheck")
 
 Each of these has crashed or silently corrupted a real run.
 
-- **`it.world()` is a stage inside a system.** C++ wrappers resolve it, but raw C APIs that read world storage
-  (`ecs_get_entities`, ...) read garbage and assert. Pass `ecs_get_world(it.world().c_ptr())`.
-- **`defer_suspend()` asserts outside deferral.** Code that runs both inside a merge (an observer fired by a system's
-  command) and outside it guards it: `if (world.is_deferred()) { world.defer_suspend(); } ... defer_resume()`.
+- **A write to the real world inside a system asserts** in Debug (`!(world->flags & EcsWorldReadonly)`) and corrupts
+  storage in a build without asserts. Use `it.stage()`, and re-home kept entities (see "Worlds and stages").
+- **A stage passed to a raw C API that reads world storage** (`ecs_get_entities`, ...), or used to create a system,
+  observer or pipeline, asserts (`hdr->type == ecs_world_t_magic`). Pass `it.world()`; code handed either one resolves
+  it with `ecs_get_world(world.c_ptr())`.
+- **A stage kept for later never applies on its own.** `flecs::world(button.world())` captured in a
+  `DeferredTaskQueue` task still queues, and a queued `remove<T>()` then `add<T>()` collapse into nothing
+  (Crabnado's Retry never reloaded the arena this way). Take `*context->GetWorld()` in the task.
 - **Reflected enums use the default `int` underlying type.** The serializer reads 4 bytes for every enum, even one
   declared `: uint8_t`, so a narrow enum serializes padding and the REST API reports garbage or "is not a valid
   constant".

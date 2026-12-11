@@ -178,17 +178,17 @@ PhysicsModule::PhysicsModule(const flecs::world& world) {
 		.constant("Kinematic", MotionType::Kinematic)
 		.constant("Dynamic", MotionType::Dynamic);
 	world.component<RigidBody>()
-		.member("motion_type", &RigidBody::motion_type)
-		.member("mass", &RigidBody::mass)
-		.member("linear_damping", &RigidBody::linear_damping)
-		.member("angular_damping", &RigidBody::angular_damping)
-		.member("friction", &RigidBody::friction)
-		.member("restitution", &RigidBody::restitution)
-		.member("enable_ccd", &RigidBody::enable_ccd)
-		.member("use_gravity", &RigidBody::use_gravity)
-		.member("gravity_scale", &RigidBody::gravity_scale)
-		.member("layer", &RigidBody::layer)
-		.member("collision_mask", &RigidBody::collision_mask);
+		.member(&RigidBody::motion_type, "motion_type")
+		.member(&RigidBody::mass, "mass")
+		.member(&RigidBody::linear_damping, "linear_damping")
+		.member(&RigidBody::angular_damping, "angular_damping")
+		.member(&RigidBody::friction, "friction")
+		.member(&RigidBody::restitution, "restitution")
+		.member(&RigidBody::enable_ccd, "enable_ccd")
+		.member(&RigidBody::use_gravity, "use_gravity")
+		.member(&RigidBody::gravity_scale, "gravity_scale")
+		.member(&RigidBody::layer, "layer")
+		.member(&RigidBody::collision_mask, "collision_mask");
 	world.component<ShapeType>()
 		.constant("Box", ShapeType::Box)
 		.constant("Sphere", ShapeType::Sphere)
@@ -198,39 +198,39 @@ PhysicsModule::PhysicsModule(const flecs::world& world) {
 		.constant("Mesh", ShapeType::Mesh)
 		.constant("Compound", ShapeType::Compound);
 	world.component<CollisionShape>()
-		.member("type", &CollisionShape::type)
-		.member("offset", &CollisionShape::offset)
-		.member("mesh_path", &CollisionShape::mesh_path);
+		.member(&CollisionShape::type, "type")
+		.member(&CollisionShape::offset, "offset")
+		.member(&CollisionShape::mesh_path, "mesh_path");
 	world.component<CharacterBody>()
-		.member("max_slope_deg", &CharacterBody::max_slope_deg)
-		.member("step_height", &CharacterBody::step_height)
-		.member("stick_to_floor", &CharacterBody::stick_to_floor)
-		.member("mass", &CharacterBody::mass)
-		.member("layer", &CharacterBody::layer)
-		.member("collision_mask", &CharacterBody::collision_mask)
-		.member("inner_body", &CharacterBody::inner_body)
-		.member("push_strength", &CharacterBody::push_strength);
+		.member(&CharacterBody::max_slope_deg, "max_slope_deg")
+		.member(&CharacterBody::step_height, "step_height")
+		.member(&CharacterBody::stick_to_floor, "stick_to_floor")
+		.member(&CharacterBody::mass, "mass")
+		.member(&CharacterBody::layer, "layer")
+		.member(&CharacterBody::collision_mask, "collision_mask")
+		.member(&CharacterBody::inner_body, "inner_body")
+		.member(&CharacterBody::push_strength, "push_strength");
 	// CharacterState comes with every CharacterBody, so no observer has to add it mid-iteration.
 	world.component<CharacterBody>().add(flecs::With, world.component<CharacterState>());
 	world.component<CharacterMove>()
-		.member("velocity", &CharacterMove::velocity)
-		.member("jump_speed", &CharacterMove::jump_speed);
-	world.component<Gravity>().member("acceleration", &Gravity::acceleration);
+		.member(&CharacterMove::velocity, "velocity")
+		.member(&CharacterMove::jump_speed, "jump_speed");
+	world.component<Gravity>().member(&Gravity::acceleration, "acceleration");
 	world.component<CharacterState>()
-		.member("grounded", &CharacterState::grounded)
-		.member("ground_entity", &CharacterState::ground_entity)
-		.member("ground_normal", &CharacterState::ground_normal)
-		.member("velocity", &CharacterState::velocity);
+		.member(&CharacterState::grounded, "grounded")
+		.member(&CharacterState::ground_entity, "ground_entity")
+		.member(&CharacterState::ground_normal, "ground_normal")
+		.member(&CharacterState::velocity, "velocity");
 	world.component<PhysicsVelocity>()
-		.member("linear", &PhysicsVelocity::linear)
-		.member("angular", &PhysicsVelocity::angular);
+		.member(&PhysicsVelocity::linear, "linear")
+		.member(&PhysicsVelocity::angular, "angular");
 	world.component<PhysicsForce>()
-		.member("force", &PhysicsForce::force)
-		.member("torque", &PhysicsForce::torque)
-		.member("clear_after_apply", &PhysicsForce::clear_after_apply);
+		.member(&PhysicsForce::force, "force")
+		.member(&PhysicsForce::torque, "torque")
+		.member(&PhysicsForce::clear_after_apply, "clear_after_apply");
 	world.component<PhysicsVelocityOverride>()
-		.member("linear", &PhysicsVelocityOverride::linear)
-		.member("angular", &PhysicsVelocityOverride::angular);
+		.member(&PhysicsVelocityOverride::linear, "linear")
+		.member(&PhysicsVelocityOverride::angular, "angular");
 	// Tags and event components — no meta members, but must be explicitly registered so
 	// queries and observers using them never attempt implicit registration during world fini.
 	world.component<CollisionEvents>();

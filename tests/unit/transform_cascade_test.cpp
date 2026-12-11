@@ -129,11 +129,10 @@ TEST(TransformCascade, MovingTheParentMovesEveryChildBody) {
 
 TEST(TransformCascade, AChildSetBeforeItsParentComposesAgainstIt) {
 	CascadeWorld w;
-	auto& world = w.World();
-	world.defer_begin();
-	const flecs::entity p = world.entity().set<Transform>({.position = {10.0F, 0.0F, 0.0F}});
-	const flecs::entity c = world.entity().child_of(p).set<Transform>({.position = {1.0F, 0.0F, 0.0F}});
-	world.defer_end();
+	const flecs::world stage = w.World().get_stage(0);
+	const flecs::entity p = stage.entity().set<Transform>({.position = {10.0F, 0.0F, 0.0F}});
+	const flecs::entity c = stage.entity().child_of(p).set<Transform>({.position = {1.0F, 0.0F, 0.0F}});
+	stage.merge();
 	EXPECT_NEAR(c.get<WorldTransform>().position.x, 11.0F, 1e-4F);
 }
 

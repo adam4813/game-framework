@@ -73,7 +73,7 @@ void RegisterItemInteraction(const flecs::world& world, const flecs::entity room
 			if (!counter.has<Counter>()) {
 				return;
 			}
-			const auto world = it.world();
+			const auto world = it.stage();
 			const auto carried = op.target<Carries>();
 			const auto held = counter.target<Holds>();
 			if (!carried && held) {
@@ -84,14 +84,14 @@ void RegisterItemInteraction(const flecs::world& world, const flecs::entity room
 				op.remove<Carries>(carried);
 				counter.add<Holds>(carried);
 				PlaceOnCounter(carried, counter);
-				PuffDust(it.world(), counter);
+				PuffDust(it.stage(), counter);
 			}
 			else {
 				Refuse(world, op, counter, RefusalReason::CounterFull);
 				return;
 			}
 			const glm::vec2 position{transform.position.x, transform.position.z};
-			motion.facing = FacingToward(it.world().get<FloorGrid>(), counter.get<Counter>(), position, motion.facing);
+			motion.facing = FacingToward(it.stage().get<FloorGrid>(), counter.get<Counter>(), position, motion.facing);
 		})
 		.add<ecs::Pausable>()
 		.child_of(roomRoot);

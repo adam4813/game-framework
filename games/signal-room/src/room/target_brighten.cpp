@@ -62,7 +62,7 @@ void RegisterTargetBrighten(const flecs::world& world, const flecs::entity roomR
 		.with<Targets>(flecs::Wildcard)
 		.kind(flecs::PreStore)
 		.each([](flecs::iter& it, size_t, const Operator& op) {
-			const auto world = it.world();
+			const auto world = it.stage();
 			const auto target = it.pair(1).second();
 			const auto* identity = world.get<Palette>().Get(op.colour);
 			if (identity == nullptr) {

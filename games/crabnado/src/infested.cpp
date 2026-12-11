@@ -186,7 +186,7 @@ void RegisterInfested(const flecs::world& world) {
 
 	world.system("InfestedCrest")
 		.kind(flecs::OnUpdate)
-		.run([](flecs::iter& it) { StepInfested(it.world()); })
+		.run([](flecs::iter& it) { StepInfested(it.stage()); })
 		.add<ecs::Pausable>()
 		.add<scene::GameScene>();
 }

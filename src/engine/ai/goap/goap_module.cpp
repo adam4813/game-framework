@@ -133,8 +133,8 @@ GOAPModule::GOAPModule(const flecs::world& world) {
 
 	// === Reflection ===
 	world.component<GOAPAgent>()
-		.member("needs_replan", &GOAPAgent::needs_replan)
-		.member("plan_failed", &GOAPAgent::plan_failed);
+		.member(&GOAPAgent::needs_replan, "needs_replan")
+		.member(&GOAPAgent::plan_failed, "plan_failed");
 
 	// === Scripting ===
 	scripting::RegisterComponentForScripts(world, world.component<GOAPAgent>());
@@ -196,7 +196,7 @@ GOAPModule::GOAPModule(const flecs::world& world) {
 						  agent.current_plan = BuildGOAPPlan(agent.world_state, *best, agent.available_actions);
 						  if (agent.current_plan.empty()) {
 							  agent.plan_failed = true;
-							  ecs::Log(it.world()).debug("[GOAP] No plan found for goal '{}'", best->name);
+							  ecs::Log(it.stage()).debug("[GOAP] No plan found for goal '{}'", best->name);
 						  }
 					  })
 					  .add<ecs::Pausable>()
@@ -211,10 +211,10 @@ GOAPModule::GOAPModule(const flecs::world& world) {
 							  return;
 						  }
 						  const auto& action_name = agent.current_plan[agent.current_action_index];
-						  const auto& [handlers] = it.world().get<GOAPActionRegistry>();
+						  const auto& [handlers] = it.stage().get<GOAPActionRegistry>();
 						  const auto handler_it = handlers.find(action_name);
 						  if (handler_it == handlers.end()) {
-							  ecs::Log(it.world()).warn("[GOAP] No handler for action '{}'", action_name);
+							  ecs::Log(it.stage()).warn("[GOAP] No handler for action '{}'", action_name);
 							  agent.plan_failed = true;
 							  return;
 						  }

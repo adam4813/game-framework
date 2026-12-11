@@ -65,7 +65,7 @@ Flecs code. Decisions with history behind them are in `docs/adr/`.
   (`engine/ecs/registration.hpp`), never a bare `has<T>()`.
 - **Reflect, then expose to scripts**: `.member<…>()` for the Explorer, then `RegisterComponentForScripts`. Use
   sequential `.member<T>("name")` when every field from first to last is listed in order; use pointer-to-member
-  `.member("name", &T::field)` as soon as any field in between is skipped.
+  `.member(&T::field, "name")` as soon as any field in between is skipped.
 - **A reflected enum on a scriptable component gets `<Enum>_*` script constants.** Scripts bind an enum member as an
   `int`, so register its values with `RegisterGlobalConstantsForScripts` (`Easing_*`, `BTStatus_*`, `Shape_*`) and list
   them in `docs/script-api-reference.md`; a script never writes a bare number.
@@ -97,27 +97,32 @@ Flecs code. Decisions with history behind them are in `docs/adr/`.
   no Tick.
 - **Event-driven over polling.** A discrete state change reacts through an observer (`OnSet` for values, `OnAdd` /
   `OnRemove` for structure) or an event; per-frame systems are for continuous work (movement, projectiles, rendering).
-- **An observer that reads component data reacts to `OnSet`, never `OnAdd`** (ADR 0007). Outside a deferred merge,
+- **An observer that reads component data reacts to `OnSet`, never `OnAdd`** (ADR 0007). On the real world,
   `set<T>(v)` fires `OnAdd` with `T` default-constructed, before `v` is copied in. It must also tolerate any component
   order: level JSON applies components alphabetically, so a sibling component it reads may not exist yet.
 - **Per-frame systems stay cheap**: no needless allocation, no redundant queries, no `O(n²)` scans in the hot path.
 - **`modified<T>()` on an engine component fires its module's `OnSet` observer**, which may rebuild meshes or reset
   streaming state. Mutate engine data in place without `modified<>()` unless the rebuild is the point.
-- **Change the world through the one the callback is handed** (`it.world()`, `widget.world()`, a hook's or thunk's world
+- **Change the world through the one the callback is handed** (`it.stage()`, `widget.world()`, a hook's or thunk's world
   argument). A world or entity kept from setup, and an entity from a captured query, belong to the real world, which
-  Flecs 4.2 makes read-only while systems run. Re-home a kept entity first: `world.entity(kept).destruct()`.
-- **`it.world()` is a stage inside a system.** The C++ wrappers resolve it, but raw C APIs that read world storage
-  (`ecs_get_entities`, ...) read garbage from a stage and abort on a Flecs assert. Pass them the real world:
-  `ecs_get_world(it.world().c_ptr())`.
+  Flecs makes read-only while systems run. Re-home a kept entity first: `stage.entity(kept).destruct()`.
+- **`it.stage()` queues; `it.world()` is the real world.** Systems and observers read and change the world through
+  `it.stage()`, whose changes apply at the next merge. `it.world()` is for what a stage can't do, and only where the
+  real world is writable (an observer, an `.immediate()` system): creating a system, observer or pipeline,
+  `set_pipeline`, a change the same code reads back, and raw C APIs that read world storage (`ecs_get_entities`, ...;
+  reads work in any system).
+- **Don't keep a stage past the callback.** A stage always queues, even outside `progress()`. Work put off to the
+  `DeferredTaskQueue` takes the real world from the `EngineContext` (`*context->GetWorld()`), not a copy of
+  `widget.world()`.
 
 ### Scenes
 
 - **`Load()` registers before it spawns.** Registries, system registration and component registration come before the
   setup calls whose `OnSet` observers read them (`LoadObjectKindRegistry` before `SetupTilemap`). Spawn order is free
   once the module constructor has pre-registered every component.
-- **`Load()` runs undeferred** (ADR 0007): the scene module suspends deferral around it, so a `Load()` can look up and
-  `get_mut<>()` what it just created. A scene never calls `defer_suspend()` itself; a second suspend re-enables
-  deferral. Guard per-frame `get_mut<>()` in `Tick()` with `has<>()`.
+- **`Load()` gets the real world** (ADR 0007), so its changes apply at once and it can look up and `get_mut<>()` what it
+  just created. `Tick()` and `Unload()` get the stage, where a change isn't readable until the merge: guard a per-frame
+  `get_mut<>()` in `Tick()` with `has<>()`.
 - **`Unload()` undoes `Load()`.** Destroy the scene's root entities; hold no `flecs::entity` handles across an
   Unload/Load cycle. A scene can activate more than once.
 - **Scenes are switched by identity** (`SceneId`, name), never a runtime entity id.
@@ -153,7 +158,7 @@ Flecs code. Decisions with history behind them are in `docs/adr/`.
 
 ## Logging
 
-- **Code holding a world logs through `ecs::Log(world)`** (`it.world()` in a system), not `spdlog::info` and
+- **Code holding a world logs through `ecs::Log(world)`** (`it.stage()` in a system), not `spdlog::info` and
   friends, so with two worlds in one process each line says which world wrote it (the World Logger, see
   `src/engine/ecs/README.md`). Only code with no world in reach (`main`, a free helper taking none) calls `spdlog::*`
   directly; don't add a `flecs::world` parameter just to log. Older Framework code still calls `spdlog::*`: convert a

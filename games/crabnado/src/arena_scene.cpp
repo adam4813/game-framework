@@ -185,16 +185,8 @@ void ArenaScene::Load(flecs::world& world) {
 void ArenaScene::BuildStage(const flecs::world& world) {
 	world.set<render::AmbientLight>({.color = {.r = 120, .g = 130, .b = 150, .a = 255}, .intensity = 0.45F});
 
-	// A scene Load runs in a deferred frame, so the level's entities wouldn't exist for BuildArena to cache.
-	const bool deferred = world.is_deferred();
-	if (deferred) {
-		world.defer_suspend();
-	}
 	const std::array<RockCircle, 1> keepClear{{{.center = glm::vec2{0.0F}, .radius = constants::kStartClearance}}};
 	BuildArena(world, sceneRoot_, keepClear);
-	if (deferred) {
-		world.defer_resume();
-	}
 	const flecs::entity player = SpawnPlayer(world, sceneRoot_);
 	AddClawSnap(world, player);
 	AddBubbles(world, player);
@@ -582,11 +574,12 @@ void ArenaScene::BuildResultsModal(const flecs::world& world, const float width,
 					  {.x = bx, .y = by, .w = kModalButtonWidth, .h = kModalButtonHeight},
 					  "Retry",
 					  [](const flecs::entity button) {
-						  // Outside the click's deferred frame: there the reload's remove and re-add of Active
-						  // collapse into nothing and the scene is never unloaded.
-						  button.world().get<EngineContextRef>().ptr->GetDeferredTaskQueue().Enqueue(
-							  [world = flecs::world(button.world())] { scene::ReloadScene<ArenaSceneTag>(world); }
-						  );
+						  // After the frame, on the real world: on a stage (button.world(), which always queues) the
+						  // reload's remove and re-add of Active collapse into nothing and the scene is never unloaded.
+						  auto* context = button.world().get<EngineContextRef>().ptr;
+						  context->GetDeferredTaskQueue().Enqueue([context] {
+							  scene::ReloadScene<ArenaSceneTag>(*context->GetWorld());
+						  });
 					  }
 	)
 					  .set_name("RetryButton")
