@@ -15,6 +15,12 @@ The walk is depth-first — a parent paints before its children, and siblings pa
 ordering stay consistent between layout and paint. Use `UIElement.z_index` to control which elements
 composite on top rather than relying on registration order.
 
+`UIRect` brings `flecs::OrderedChildren`, so `children()` returns an element's children in the order they were added
+(Flecs otherwise groups them by archetype). Paint and `Stack` layout follow that order; `z_index` still wins over it.
+Known limit: a parent that already has children of several archetypes when it gets `UIRect` keeps those in archetype
+order; the ones added afterward follow in order. Top-level elements (no `UIRect` parent) have no sibling order: use
+`z_index`.
+
 ## Structure
 
 - **ui_components.hpp** — Plain-data components (`UIRect`, `Panel`, `Label`, `Button`, `Slider`,

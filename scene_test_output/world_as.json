@@ -993,7 +993,10 @@
         }
       },
       "name": "TestUIAnchor",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUIButton": {
       "components": {
@@ -1083,7 +1086,10 @@
         }
       },
       "name": "TestUIButton",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUICheckbox": {
       "components": {
@@ -1129,7 +1135,10 @@
         }
       },
       "name": "TestUICheckbox",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUIDropdown": {
       "components": {
@@ -1183,7 +1192,10 @@
         }
       },
       "name": "TestUIDropdown",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUIImage": {
       "components": {
@@ -1223,7 +1235,10 @@
         }
       },
       "name": "TestUIImage",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUILabel": {
       "components": {
@@ -1255,7 +1270,10 @@
         }
       },
       "name": "TestUILabel",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUIModal": {
       "components": {
@@ -1279,7 +1297,10 @@
         }
       },
       "name": "TestUIModal",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUIPanel": {
       "components": {
@@ -1323,7 +1344,10 @@
         }
       },
       "name": "TestUIPanel",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUIProgressBar": {
       "components": {
@@ -1362,7 +1386,10 @@
         }
       },
       "name": "TestUIProgressBar",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUIRadio": {
       "components": {
@@ -1409,7 +1436,10 @@
         }
       },
       "name": "TestUIRadio",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUIScrollRect": {
       "components": {
@@ -1451,7 +1481,10 @@
         }
       },
       "name": "TestUIScrollRect",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUISlider": {
       "components": {
@@ -1473,7 +1506,10 @@
         }
       },
       "name": "TestUISlider",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUISpinner": {
       "components": {
@@ -1500,7 +1536,10 @@
         }
       },
       "name": "TestUISpinner",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUIStack": {
       "components": {
@@ -1520,7 +1559,10 @@
         }
       },
       "name": "TestUIStack",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUITextArea": {
       "components": {
@@ -1580,7 +1622,10 @@
         }
       },
       "name": "TestUITextArea",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUITextInput": {
       "components": {
@@ -1639,7 +1684,10 @@
         }
       },
       "name": "TestUITextInput",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "OrderedChildren"
+      ]
     },
     "TestUtility": {
       "components": {

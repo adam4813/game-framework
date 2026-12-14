@@ -312,6 +312,7 @@
 | TestTween#Tween.from                            | 0                       | 0                       | 0                       | [MATCH]     |
 | TestTween#Tween.to                              | 1                       | 1                       | 1                       | [MATCH]     |
 | TestTween#Tween.value                           | 0                       | 0                       | 0                       | [MATCH]     |
+| TestUIAnchor#OrderedChildren                    | true                    | true                    | true                    | [MATCH]     |
 | TestUIAnchor#UIAnchor.anchor.x                  | 1                       | 1                       | 1                       | [MATCH]     |
 | TestUIAnchor#UIAnchor.anchor.y                  | 1                       | 1                       | 1                       | [MATCH]     |
 | TestUIAnchor#UIAnchor.offset.x                  | 12                      | 12                      | 12                      | [MATCH]     |
@@ -372,6 +373,7 @@
 | TestUIButton#Button.text_color.r                | 220                     | 220                     | 220                     | [MATCH]     |
 | TestUIButton#ButtonIcon.path                    | ./textures/checker.png  | ./textures/checker.png  | ./textures/checker.png  | [MATCH]     |
 | TestUIButton#ButtonTexture.path                 | ./textures/checker.png  | ./textures/checker.png  | ./textures/checker.png  | [MATCH]     |
+| TestUIButton#OrderedChildren                    | true                    | true                    | true                    | [MATCH]     |
 | TestUIButton#UIRect.rect.h                      | 48                      | 48                      | 48                      | [MATCH]     |
 | TestUIButton#UIRect.rect.w                      | 160                     | 160                     | 160                     | [MATCH]     |
 | TestUIButton#UIRect.rect.x                      | 10                      | 10                      | 10                      | [MATCH]     |
@@ -398,6 +400,7 @@
 | TestUICheckbox#Checkbox.text_color.b            | 220                     | 220                     | 220                     | [MATCH]     |
 | TestUICheckbox#Checkbox.text_color.g            | 225                     | 225                     | 225                     | [MATCH]     |
 | TestUICheckbox#Checkbox.text_color.r            | 220                     | 220                     | 220                     | [MATCH]     |
+| TestUICheckbox#OrderedChildren                  | true                    | true                    | true                    | [MATCH]     |
 | TestUICheckbox#UIRect.rect.h                    | 24                      | 24                      | 24                      | [MATCH]     |
 | TestUICheckbox#UIRect.rect.w                    | 200                     | 200                     | 200                     | [MATCH]     |
 | TestUICheckbox#UIRect.rect.x                    | 10                      | 10                      | 10                      | [MATCH]     |
@@ -430,6 +433,7 @@
 | TestUIDropdown#Dropdown.text_color.b            | 220                     | 220                     | 220                     | [MATCH]     |
 | TestUIDropdown#Dropdown.text_color.g            | 225                     | 225                     | 225                     | [MATCH]     |
 | TestUIDropdown#Dropdown.text_color.r            | 220                     | 220                     | 220                     | [MATCH]     |
+| TestUIDropdown#OrderedChildren                  | true                    | true                    | true                    | [MATCH]     |
 | TestUIDropdown#UIRect.rect.h                    | 28                      | 28                      | 28                      | [MATCH]     |
 | TestUIDropdown#UIRect.rect.w                    | 200                     | 200                     | 200                     | [MATCH]     |
 | TestUIDropdown#UIRect.rect.x                    | 10                      | 10                      | 10                      | [MATCH]     |
@@ -450,6 +454,7 @@
 | TestUIImage#Image.tint.g                        | 128                     | 128                     | 128                     | [MATCH]     |
 | TestUIImage#Image.tint.r                        | 255                     | 255                     | 255                     | [MATCH]     |
 | TestUIImage#ImageTexture.path                   | ./textures/checker.png  | ./textures/checker.png  | ./textures/checker.png  | [MATCH]     |
+| TestUIImage#OrderedChildren                     | true                    | true                    | true                    | [MATCH]     |
 | TestUIImage#UIRect.rect.h                       | 48                      | 48                      | 48                      | [MATCH]     |
 | TestUIImage#UIRect.rect.w                       | 48                      | 48                      | 48                      | [MATCH]     |
 | TestUIImage#UIRect.rect.x                       | 70                      | 70                      | 70                      | [MATCH]     |
@@ -466,6 +471,7 @@
 | TestUILabel#Label.outline_color.g               | 0                       | 0                       | 0                       | [MATCH]     |
 | TestUILabel#Label.outline_color.r               | 0                       | 0                       | 0                       | [MATCH]     |
 | TestUILabel#Label.text                          | Hello                   | Hello                   | Hello                   | [MATCH]     |
+| TestUILabel#OrderedChildren                     | true                    | true                    | true                    | [MATCH]     |
 | TestUILabel#UIRect.rect.h                       | 28                      | 28                      | 28                      | [MATCH]     |
 | TestUILabel#UIRect.rect.w                       | 200                     | 200                     | 200                     | [MATCH]     |
 | TestUILabel#UIRect.rect.x                       | 10                      | 10                      | 10                      | [MATCH]     |
@@ -476,10 +482,12 @@
 | TestUIModal#Modal.backdrop_color.r              | 6                       | 6                       | 6                       | [MATCH]     |
 | TestUIModal#Modal.close_on_backdrop             | false                   | false                   | false                   | [MATCH]     |
 | TestUIModal#Modal.open                          | true                    | true                    | true                    | [MATCH]     |
+| TestUIModal#OrderedChildren                     | true                    | true                    | true                    | [MATCH]     |
 | TestUIModal#UIRect.rect.h                       | 300                     | 300                     | 300                     | [MATCH]     |
 | TestUIModal#UIRect.rect.w                       | 400                     | 400                     | 400                     | [MATCH]     |
 | TestUIModal#UIRect.rect.x                       | 300                     | 300                     | 300                     | [MATCH]     |
 | TestUIModal#UIRect.rect.y                       | 100                     | 100                     | 100                     | [MATCH]     |
+| TestUIPanel#OrderedChildren                     | true                    | true                    | true                    | [MATCH]     |
 | TestUIPanel#Panel.border_color.a                | 255                     | 255                     | 255                     | [MATCH]     |
 | TestUIPanel#Panel.border_color.b                | 90                      | 90                      | 90                      | [MATCH]     |
 | TestUIPanel#Panel.border_color.g                | 100                     | 100                     | 100                     | [MATCH]     |
@@ -502,6 +510,7 @@
 | TestUIPanel#UIRect.rect.w                       | 200                     | 200                     | 200                     | [MATCH]     |
 | TestUIPanel#UIRect.rect.x                       | 10                      | 10                      | 10                      | [MATCH]     |
 | TestUIPanel#UIRect.rect.y                       | 20                      | 20                      | 20                      | [MATCH]     |
+| TestUIProgressBar#OrderedChildren               | true                    | true                    | true                    | [MATCH]     |
 | TestUIProgressBar#ProgressBar.border_color.a    | 255                     | 255                     | 255                     | [MATCH]     |
 | TestUIProgressBar#ProgressBar.border_color.b    | 90                      | 90                      | 90                      | [MATCH]     |
 | TestUIProgressBar#ProgressBar.border_color.g    | 100                     | 100                     | 100                     | [MATCH]     |
@@ -523,6 +532,7 @@
 | TestUIProgressBar#UIRect.rect.w                 | 200                     | 200                     | 200                     | [MATCH]     |
 | TestUIProgressBar#UIRect.rect.x                 | 10                      | 10                      | 10                      | [MATCH]     |
 | TestUIProgressBar#UIRect.rect.y                 | 200                     | 200                     | 200                     | [MATCH]     |
+| TestUIRadio#OrderedChildren                     | true                    | true                    | true                    | [MATCH]     |
 | TestUIRadio#Radio.border_color.a                | 255                     | 255                     | 255                     | [MATCH]     |
 | TestUIRadio#Radio.border_color.b                | 90                      | 90                      | 90                      | [MATCH]     |
 | TestUIRadio#Radio.border_color.g                | 100                     | 100                     | 100                     | [MATCH]     |
@@ -550,6 +560,7 @@
 | TestUIRadio#UIRect.rect.w                       | 200                     | 200                     | 200                     | [MATCH]     |
 | TestUIRadio#UIRect.rect.x                       | 10                      | 10                      | 10                      | [MATCH]     |
 | TestUIRadio#UIRect.rect.y                       | 684                     | 684                     | 684                     | [MATCH]     |
+| TestUIScrollRect#OrderedChildren                | true                    | true                    | true                    | [MATCH]     |
 | TestUIScrollRect#ScrollRect.content_size.x      | 0                       | 0                       | 0                       | [MATCH]     |
 | TestUIScrollRect#ScrollRect.content_size.y      | 0                       | 0                       | 0                       | [MATCH]     |
 | TestUIScrollRect#ScrollRect.dragging_h          | false                   | false                   | false                   | [MATCH]     |
@@ -572,6 +583,7 @@
 | TestUIScrollRect#UIRect.rect.w                  | 200                     | 200                     | 200                     | [MATCH]     |
 | TestUIScrollRect#UIRect.rect.x                  | 10                      | 10                      | 10                      | [MATCH]     |
 | TestUIScrollRect#UIRect.rect.y                  | 420                     | 420                     | 420                     | [MATCH]     |
+| TestUISlider#OrderedChildren                    | true                    | true                    | true                    | [MATCH]     |
 | TestUISlider#Slider.dragging                    | false                   | false                   | false                   | [MATCH]     |
 | TestUISlider#Slider.hovered                     | false                   | false                   | false                   | [MATCH]     |
 | TestUISlider#Slider.max                         | 1                       | 1                       | 1                       | [MATCH]     |
@@ -582,6 +594,7 @@
 | TestUISlider#UIRect.rect.w                      | 200                     | 200                     | 200                     | [MATCH]     |
 | TestUISlider#UIRect.rect.x                      | 10                      | 10                      | 10                      | [MATCH]     |
 | TestUISlider#UIRect.rect.y                      | 620                     | 620                     | 620                     | [MATCH]     |
+| TestUISpinner#OrderedChildren                   | true                    | true                    | true                    | [MATCH]     |
 | TestUISpinner#Spinner.color.a                   | 255                     | 255                     | 255                     | [MATCH]     |
 | TestUISpinner#Spinner.color.b                   | 70                      | 70                      | 70                      | [MATCH]     |
 | TestUISpinner#Spinner.color.g                   | 140                     | 140                     | 140                     | [MATCH]     |
@@ -595,6 +608,7 @@
 | TestUISpinner#UIRect.rect.w                     | 48                      | 48                      | 48                      | [MATCH]     |
 | TestUISpinner#UIRect.rect.x                     | 10                      | 10                      | 10                      | [MATCH]     |
 | TestUISpinner#UIRect.rect.y                     | 240                     | 240                     | 240                     | [MATCH]     |
+| TestUIStack#OrderedChildren                     | true                    | true                    | true                    | [MATCH]     |
 | TestUIStack#Stack.direction                     | Vertical                | Vertical                | Vertical                | [MATCH]     |
 | TestUIStack#Stack.padding                       | 4                       | 4                       | 4                       | [MATCH]     |
 | TestUIStack#Stack.spacing                       | 8                       | 8                       | 8                       | [MATCH]     |
@@ -603,6 +617,7 @@
 | TestUIStack#UIRect.rect.w                       | 200                     | 200                     | 200                     | [MATCH]     |
 | TestUIStack#UIRect.rect.x                       | 10                      | 10                      | 10                      | [MATCH]     |
 | TestUIStack#UIRect.rect.y                       | 300                     | 300                     | 300                     | [MATCH]     |
+| TestUITextArea#OrderedChildren                  | true                    | true                    | true                    | [MATCH]     |
 | TestUITextArea#TextArea.bg_color.a              | 235                     | 235                     | 235                     | [MATCH]     |
 | TestUITextArea#TextArea.bg_color.b              | 18                      | 18                      | 18                      | [MATCH]     |
 | TestUITextArea#TextArea.bg_color.g              | 20                      | 20                      | 20                      | [MATCH]     |
@@ -639,6 +654,7 @@
 | TestUITextArea#UIRect.rect.w                    | 200                     | 200                     | 200                     | [MATCH]     |
 | TestUITextArea#UIRect.rect.x                    | 10                      | 10                      | 10                      | [MATCH]     |
 | TestUITextArea#UIRect.rect.y                    | 752                     | 752                     | 752                     | [MATCH]     |
+| TestUITextInput#OrderedChildren                 | true                    | true                    | true                    | [MATCH]     |
 | TestUITextInput#TextInput.bg_color.a            | 235                     | 235                     | 235                     | [MATCH]     |
 | TestUITextInput#TextInput.bg_color.b            | 18                      | 18                      | 18                      | [MATCH]     |
 | TestUITextInput#TextInput.bg_color.g            | 20                      | 20                      | 20                      | [MATCH]     |

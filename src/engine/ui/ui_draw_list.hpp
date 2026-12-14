@@ -23,6 +23,9 @@
 //   - `seq`:   a monotonically increasing sequence number stamped on each push, i.e. the tree
 //      pre-order position. Within a layer this preserves "parent before child, earlier sibling
 //      before later sibling", so a later-authored element reliably paints on top of an earlier one.
+//      "Sibling" order is the order they were added: UIRect brings flecs::OrderedChildren, so children() is not
+//      grouped by archetype. A parent that had mixed-archetype children before it got UIRect keeps those in
+//      archetype order; later ones follow in order.
 //
 // The renderer sorts by (layer, seq), which is a total order independent of how the underlying
 // entities happen to be stored or iterated — fixing the class of bug where an element rendered on
