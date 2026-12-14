@@ -299,9 +299,16 @@ void EmitElement(
 		const auto [src, dest] = ResolveImageRects(image->fit, r, image->source, TextureSize(texture));
 		list.PushTexturedRect(texture.id(), dest, src, image->tint);
 		if (image->fill < 1.0F || std::isnan(image->fill)) {
-			const core::Rect overlay = FillOverlayRect(image->fill_mode, dest, image->fill);
-			if (overlay.w > 0.0F && overlay.h > 0.0F) {
-				list.PushRect(overlay, image->overlay_color);
+			if (image->fill_mode == FillMode::Radial) {
+				for (const OverlayTriangle& t : RadialOverlayTriangles(dest, image->fill)) {
+					list.PushTriangle(t.v[0], t.v[1], t.v[2], image->overlay_color);
+				}
+			}
+			else {
+				const core::Rect overlay = FillOverlayRect(image->fill_mode, dest, image->fill);
+				if (overlay.w > 0.0F && overlay.h > 0.0F) {
+					list.PushRect(overlay, image->overlay_color);
+				}
 			}
 		}
 	}

@@ -113,10 +113,10 @@ inline constexpr std::array<FitModeName, 4> kFitModeNames{{
 	{.json = "tile", .name = "Tile", .mode = FitMode::Tile},
 }};
 
-// Which way an Image's fill overlay runs. The fill grows from the bottom (Vertical) or the left (Horizontal), and the
-// overlay covers the unfilled remainder. Keeps the default `int` underlying type: reflected enums are serialized as 4
+// Which way an Image's fill overlay runs. The fill grows from the bottom (Vertical), the left (Horizontal) or
+// clockwise from the top (Radial, a cooldown wheel), and the overlay covers the unfilled remainder. Keeps the default `int` underlying type: reflected enums are serialized as 4
 // bytes.
-enum class FillMode { Vertical, Horizontal };
+enum class FillMode { Vertical, Horizontal, Radial };
 
 // The one name table for FillMode: `json` is the level-JSON spelling, `name` the reflected constant and script
 // constant suffix (FillMode_<name>). Add a new FillMode here too.
@@ -125,9 +125,10 @@ struct FillModeName {
 	std::string_view name;
 	FillMode mode;
 };
-inline constexpr std::array<FillModeName, 2> kFillModeNames{{
+inline constexpr std::array<FillModeName, 3> kFillModeNames{{
 	{.json = "vertical", .name = "Vertical", .mode = FillMode::Vertical},
 	{.json = "horizontal", .name = "Horizontal", .mode = FillMode::Horizontal},
+	{.json = "radial", .name = "Radial", .mode = FillMode::Radial},
 }};
 
 // A texture drawn into the element's UIRect: an icon, a crosshair, a portrait. The texture is the entity's
@@ -136,7 +137,7 @@ inline constexpr std::array<FillModeName, 2> kFillModeNames{{
 // texture. `tint` multiplies the texels (white leaves them unchanged). Combine with a Panel on the same entity for a
 // backdrop.
 // `fill` (0..1, clamped) is the visible portion for a cooldown or progress mask: `overlay_color` is drawn over the
-// unfilled remainder, growing from the bottom (Vertical) or left (Horizontal). The default 1 draws no overlay. Bind
+// unfilled remainder, growing from the bottom (Vertical), left (Horizontal) or clockwise from the top (Radial). The default 1 draws no overlay. Bind
 // `fill` to a data point (blackboard key or reflected field such as timer::Cooldown.progress) like a ProgressBar.
 struct Image {
 	FitMode fit{FitMode::Stretch};
