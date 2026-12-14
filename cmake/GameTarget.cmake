@@ -1,5 +1,3 @@
-include(${CMAKE_CURRENT_LIST_DIR}/WebGpuRuntime.cmake)
-
 # Shared setup for every Game Target executable (ADR-0006): engine link, compile options, Tracy,
 # the asset copy next to the binary, and the Emscripten link flags. Call right after add_executable.
 # Reads GAME_COMPILE_OPTS from the root CMakeLists.txt.
@@ -118,3 +116,6 @@ function(setup_game_target target)
     message(STATUS "Emscripten configuration applied to ${target}")
     message(STATUS "Memory: Initial ${INITIAL_MEMORY_BYTES} bytes, Maximum ${MAXIMUM_MEMORY_BYTES} bytes")
 endfunction()
+
+# engine_copy_webgpu_runtime, which setup_game_target calls.
+include(${CMAKE_CURRENT_LIST_DIR}/WebGpuRuntime.cmake)

@@ -51,10 +51,13 @@ runs:
           xvfb \
           xorg-dev
 
-    - name: Install Mesa's Vulkan drivers (Linux, WebGPU)
+    # Mesa's Vulkan drivers give the tests lavapipe. libx11-xcb-dev and wayland-protocols are for Dawn's x11 and wayland
+    # features, as the spike's CI installed them; SDL3 builds from the packages above (no libxkbcommon-dev, so no
+    # Wayland in SDL3: a recorded gap, #149).
+    - name: Install WebGPU packages (Linux)
       if: runner.os == 'Linux' && inputs.renderer == 'webgpu'
       shell: bash
-      run: sudo apt-get install -y mesa-vulkan-drivers
+      run: sudo apt-get install -y mesa-vulkan-drivers libx11-xcb-dev wayland-protocols
 
     - name: Setup Cpp
       if: inputs.target != 'WebAssembly'

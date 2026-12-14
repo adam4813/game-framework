@@ -8,6 +8,8 @@
 #   misspells its Release location (IMPORTED_LOCATION_RELASE). dxil.dll ships with the game (2 MB).
 # - webgpu_dawn.dll and abseil_dll.dll into Debug folders: Dawn is built Release only (triplets/x64-windows.cmake), so
 #   applocal, which reads the Debug tree for a Debug exe, finds neither. A Release exe gets them from applocal.
+include_guard(GLOBAL)
+
 function(engine_copy_webgpu_runtime target)
     if (NOT ENGINE_RENDERER STREQUAL "webgpu" OR NOT WIN32)
         return()

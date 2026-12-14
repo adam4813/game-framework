@@ -1,5 +1,8 @@
 ﻿# Testing configuration with GoogleTest
 
+# engine_copy_webgpu_runtime, for add_engine_test's WEBGPU_RUNTIME.
+include(${CMAKE_CURRENT_LIST_DIR}/WebGpuRuntime.cmake)
+
 # Only set up testing if this is the main project
 if (CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
     if (BUILD_TESTING)

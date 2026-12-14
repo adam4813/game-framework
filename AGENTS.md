@@ -93,8 +93,8 @@ Working examples of engine features (scenes, level JSON, particles, nav graphs, 
    the `setup-environment` action should hold none, since they default to `vcpkg.json`. A copy there is an
    intentional override (e.g. a game needing a different commit), so keep it and say why in a comment.
 4. Re-copy the imgui overlay from upstream: replace `vcpkg-ports/imgui/` with `$VCPKG_ROOT/ports/imgui/`, then put back
-   its two changes, the header comment in `portfile.cmake` and `"default-features": false` on the `webgpu-binding`
-   feature's `dawn` dependency in `vcpkg.json` (the comment says why). Skip it if upstream now does the same; then
+   its two changes: the header comment in `portfile.cmake`, which says why, and `"default-features": false` on the
+   `webgpu-binding` feature's `dawn` dependency in `vcpkg.json`. Skip it if upstream now does the same; then
    delete the folder.
 5. Run the verify steps (Build), and configure and build the `desktop-test-webgpu` and `wasm-webgpu` presets too.
 

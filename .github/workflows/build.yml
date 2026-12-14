@@ -49,6 +49,11 @@ jobs:
       matrix:
         os: [ windows-latest, ubuntu-latest ]
         renderer: [ raylib, webgpu ]
+        include:
+          - renderer: raylib
+            preset: desktop-test
+          - renderer: webgpu
+            preset: desktop-test-webgpu
         # MacOS builds - disabled as the non-large is ARM based, and doesnt' compile at this time
         # os: macos-latest-large
 
@@ -68,10 +73,10 @@ jobs:
       - name: Run CMake with Presets
         uses: lukka/run-cmake@v10
         with:
-          configurePreset: ${{ matrix.renderer == 'webgpu' && 'desktop-test-webgpu' || 'desktop-test' }}
-          buildPreset: ${{ matrix.renderer == 'webgpu' && 'desktop-test-webgpu-release' || 'desktop-test-release' }}
+          configurePreset: ${{ matrix.preset }}
+          buildPreset: ${{ matrix.preset }}-release
           buildPresetAdditionalArgs: "['--target', 'engine_tests']"
-          testPreset: ${{ matrix.renderer == 'webgpu' && 'desktop-test-webgpu-release' || 'desktop-test-release' }}
+          testPreset: ${{ matrix.preset }}-release
           testPresetAdditionalArgs: "['--output-on-failure', '-L', '^engine$']"
 
       # Configure is where vcpkg builds ports, so save them even when a later build or test fails.
@@ -167,6 +172,11 @@ jobs:
       fail-fast: false
       matrix:
         renderer: [ raylib, webgpu ]
+        include:
+          - renderer: raylib
+            preset: wasm
+          - renderer: webgpu
+            preset: wasm-webgpu
 
     steps:
       - name: Checkout repository
@@ -184,8 +194,8 @@ jobs:
       - name: Run CMake with Presets
         uses: lukka/run-cmake@v10
         with:
-          configurePreset: ${{ matrix.renderer == 'webgpu' && 'wasm-webgpu' || 'wasm' }}
-          buildPreset: ${{ matrix.renderer == 'webgpu' && 'wasm-webgpu-release' || 'wasm-release' }}
+          configurePreset: ${{ matrix.preset }}
+          buildPreset: ${{ matrix.preset }}-release
           buildPresetAdditionalArgs: "['--target', 'engine_wasm_link']"
 
       - name: Save vcpkg binary cache
