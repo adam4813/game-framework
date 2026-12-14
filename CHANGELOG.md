@@ -4,6 +4,63 @@ Framework releases, newest first. Each entry opens with the version's highlight,
 Releases up to 0.10.0 were back-filled from the git tags, so they hold highlights rather than every change. Game Targets carry their own `project()` version, and their
 releases are noted under the Framework release they shipped with.
 
+## 0.16.0 - 2026-12-14
+
+**Highlight: the engine runs on flecs 4.2.0 and its stage model, UI siblings keep their creation order, and an Image
+can fill radially.**
+
+### Breaking changes
+
+- **flecs 4.2.0** (#273): the world is read-only while systems run, and changes queue on a stage. Inside a system or
+  observer, change entities through `it.stage()`. `it.world()` is the real world, for pipelines, `Load` and raw reads.
+  - Reflection takes the member pointer first: `.member(&T::field, "name")` in place of `.member("name", &T::field)`.
+  - `OnSceneActivate` calls `Load` on the real world, so it applies at once. `Tick` and `Unload` get the stage.
+  - A reload kept for after the Frame uses `*context->GetWorld()`, since a stage always queues.
+  - `emit()` applies what its observers queue on the spot, so an event whose observer changes entities while systems
+    run is enqueued instead.
+  - An unused path Asset is destroyed at the end of the Frame, not when its last pair goes. A test runs a Frame before
+    it expects an Asset gone or reloaded.
+  - Release builds of flecs skip its read-only assert, so run the Debug suite to catch a system that writes to the real
+    world. Rebuild with `--clean-first` after upgrading: stale objects can link against the old flecs.
+- **UI sibling order** (#280): `UIRect` brings `flecs::OrderedChildren`, so UI siblings paint and stack in the order
+  they were made. A game that relied on archetype order sees a new order. Drop any `OrderedChildren` a game added to a
+  UI parent as a workaround. A parent that already had children of several archetypes when it got `UIRect` keeps those
+  in archetype order.
+
+### Added
+
+- **`FillMode::Radial`** (#281): `"fill_mode": "radial"` sweeps the `Image` fill overlay clockwise from the top, for
+  cooldown wheels. It binds through the existing `fill` binding and needs no shader. `UIDrawList::PushTriangle` and
+  `UIDrawKind::Triangle` draw a single triangle.
+- **`App::PollFrame` and `App::RunFrame`** (#279): `Tick` split in two. A game that steps its own world before the Frame
+  calls `PollFrame`, reads this Frame's `FrameClock::dt`, then calls `RunFrame`. `Tick` is unchanged.
+
+### Changed
+
+- **System Stats** (#273): observer runs are counted per Frame. The panel used to show a running total.
+- **Build time** (#283): CMake no longer scans for C++ modules, and the engine tests share a precompiled header. A clean
+  `engine_tests` build takes about half as long. A missing include of a precompiled header can now hide in a test.
+
+### Fixed
+
+- **Script fields** (#278): scripts read and write `FrameClock.time`, a `double`, and the `nine_slice` of `Panel` and
+  `Button`, which the binding used to skip with a warning.
+
+### Documentation
+
+- `AGENTS.md`, `CODING_STANDARDS.md`, the `flecs-systems` skill, ADR 0007 and the scene and UI docs describe the stage
+  model (#273).
+- The app README and `docs/architecture.md` say when to call `Tick` and when to call `PollFrame` and `RunFrame` (#279).
+
+### Pull requests
+
+- #273 feat(ecs)!: run on flecs 4.2.0 and its stage model (#53)
+- #278 fix(scripting): expose double and NineSlice members to scripts
+- #279 feat(app): split App::Tick into PollFrame and RunFrame
+- #280 feat(ui): UIRect brings OrderedChildren so siblings paint and stack in creation order
+- #281 feat(ui): radial fill mode for the Image fill overlay
+- #283 perf(build): skip module scanning and share a precompiled header across engine tests
+
 ## 0.15.0 - 2026-12-11
 
 **Highlight: render phase 1. `Platform` is gone, split into window, input, audio, save and debug modules, files and
