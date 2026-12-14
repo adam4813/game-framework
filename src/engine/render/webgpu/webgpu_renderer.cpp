@@ -2,10 +2,10 @@
 
 #include <algorithm>
 #include <bit>
-#include <cmath>
-#include <tuple>
 #include <chrono>
+#include <cmath>
 #include <cstring>
+#include <tuple>
 #include <utility>
 
 #include <glm/gtc/matrix_inverse.hpp>
@@ -36,8 +36,12 @@ wgpu::Color ToColor(const core::Rgba color) {
 
 // An Rgba as the shaders take it: rgb in 0..1, and `w` in a.
 glm::vec4 ToShaderColor(const core::Rgba color, const float w) {
-	return {static_cast<float>(color.r) / kChannelMax, static_cast<float>(color.g) / kChannelMax,
-			static_cast<float>(color.b) / kChannelMax, w};
+	return {
+		static_cast<float>(color.r) / kChannelMax,
+		static_cast<float>(color.g) / kChannelMax,
+		static_cast<float>(color.b) / kChannelMax,
+		w
+	};
 }
 
 // Group 0's uniforms, laid out as bindings.wgsl's Frame.
@@ -202,9 +206,7 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 		dummies_.push_back(MakeDummy(gpu_.device, kind));
 		pass.push_back(ViewEntry(i, DummyView(dummies_.back(), kind)));
 	}
-	pass.push_back(
-		SamplerEntry(gfx::pass_binding::kSampler, samplers_.For({.filter = assets::TextureFilter::Linear}))
-	);
+	pass.push_back(SamplerEntry(gfx::pass_binding::kSampler, samplers_.For({.filter = assets::TextureFilter::Linear})));
 	wgpu::SamplerDescriptor shadow;
 	shadow.compare = wgpu::CompareFunction::Greater; // reversed-Z
 	pass.push_back(SamplerEntry(gfx::pass_binding::kShadowSampler, gpu_.device.CreateSampler(&shadow)));
@@ -324,7 +326,8 @@ void WebGpuRenderer::WriteFrameUniforms(
 		.sun_color = ToShaderColor(sun.color, sun.intensity),
 		.sun_shading = {sun.specular_strength, sun.shininess, 0.0F, 0.0F},
 		.ambient = ToShaderColor(frame.environment.ambient_color, frame.environment.ambient_intensity),
-		.cluster_grid = {kClusterTilesX, kClusterTilesY, kClusterSlices, static_cast<uint32_t>(clusters_.lights.size())},
+		.cluster_grid =
+			{kClusterTilesX, kClusterTilesY, kClusterSlices, static_cast<uint32_t>(clusters_.lights.size())},
 		.cluster_slice = {slice_scale, slice_bias, 0.0F, 0.0F},
 	};
 	gpu_.queue.WriteBuffer(frameBuffer_, 0, &uniforms, sizeof(uniforms));
@@ -344,12 +347,8 @@ void WebGpuRenderer::WriteLights() {
 	}
 	gpu_.queue.WriteBuffer(lightBuffer_, 0, lights.data(), lights.size() * sizeof(PointLightData));
 	static_assert(sizeof(ClusterRange) == sizeof(glm::uvec2), "ClusterRange is the shader's vec2u");
-	gpu_.queue.WriteBuffer(
-		clusterBuffer_,
-		0,
-		clusters_.clusters.data(),
-		clusters_.clusters.size() * sizeof(ClusterRange)
-	);
+	gpu_.queue
+		.WriteBuffer(clusterBuffer_, 0, clusters_.clusters.data(), clusters_.clusters.size() * sizeof(ClusterRange));
 	if (clusters_.indices.empty()) return;
 	indexData_.assign(clusters_.indices.begin(), clusters_.indices.end());
 	gpu_.queue.WriteBuffer(indexBuffer_, 0, indexData_.data(), indexData_.size() * sizeof(uint32_t));
@@ -358,7 +357,11 @@ void WebGpuRenderer::WriteLights() {
 void WebGpuRenderer::WriteMaterials(const RenderFrame& frame) {
 	const uint64_t needed = std::max<uint64_t>(frame.materials.size(), 1) * gfx::kUniformStride;
 	if (!materialBuffer_ || materialBuffer_.GetSize() < needed) {
-		materialBuffer_ = MakeBuffer(gpu_.device, GrownSize(needed, kInitialMaterials * gfx::kUniformStride), wgpu::BufferUsage::Uniform);
+		materialBuffer_ = MakeBuffer(
+			gpu_.device,
+			GrownSize(needed, kInitialMaterials * gfx::kUniformStride),
+			wgpu::BufferUsage::Uniform
+		);
 		materialGroups_.clear();
 	}
 	uniformData_.assign(needed, 0);
@@ -431,8 +434,10 @@ void WebGpuRenderer::CollectOpaqueDraws(const RenderFrame& frame, const View& vi
 	}
 	// Grouped so each run of one pipeline, material and shape is one instanced draw.
 	const auto key = [](const OpaqueDraw& draw) {
-		const uint32_t pipeline = (draw.variant.alpha_mask ? 1U : 0U) | (draw.variant.unlit ? 2U : 0U)
-								  | (draw.raster.double_sided ? 4U : 0U) | (draw.raster.mirrored ? 8U : 0U);
+		const uint32_t pipeline = (draw.variant.alpha_mask ? 1U : 0U)
+								  | (draw.variant.unlit ? 2U : 0U)
+								  | (draw.raster.double_sided ? 4U : 0U)
+								  | (draw.raster.mirrored ? 8U : 0U);
 		return std::tuple(pipeline, draw.material, draw.shape);
 	};
 	std::ranges::stable_sort(draws_, {}, key);
@@ -468,8 +473,11 @@ void WebGpuRenderer::DrawOpaque(const wgpu::RenderPassEncoder& pass, const Rende
 	for (size_t first = 0; first < draws_.size();) {
 		const OpaqueDraw& head = draws_[first];
 		size_t end = first + 1;
-		while (end < draws_.size() && draws_[end].variant == head.variant && draws_[end].raster == head.raster
-			   && draws_[end].material == head.material && draws_[end].shape == head.shape) {
+		while (end < draws_.size()
+			   && draws_[end].variant == head.variant
+			   && draws_[end].raster == head.raster
+			   && draws_[end].material == head.material
+			   && draws_[end].shape == head.shape) {
 			++end;
 		}
 		const auto count = static_cast<uint32_t>(end - first);

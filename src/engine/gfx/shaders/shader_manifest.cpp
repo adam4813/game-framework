@@ -21,7 +21,8 @@ constexpr std::array kEngineFlags{kAlphaMaskFlag, kUnlitFlag};
 bool IsIdentifier(const std::string_view name) {
 	const auto letter = [](const char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; };
 	const auto digit = [](const char c) { return c >= '0' && c <= '9'; };
-	return !name.empty() && letter(name.front())
+	return !name.empty()
+		   && letter(name.front())
 		   && std::ranges::all_of(name, [&](const char c) { return letter(c) || digit(c); });
 }
 

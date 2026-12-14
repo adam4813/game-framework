@@ -18,16 +18,19 @@ std::string WithoutComments(const std::string_view text) {
 		if (rest.starts_with("/*")) {
 			++block_depth;
 			++i;
-		} else if (block_depth > 0 && rest.starts_with("*/")) {
+		}
+		else if (block_depth > 0 && rest.starts_with("*/")) {
 			--block_depth;
 			++i;
-		} else if (block_depth == 0 && rest.starts_with("//")) {
+		}
+		else if (block_depth == 0 && rest.starts_with("//")) {
 			i = text.find('\n', i);
 			if (i == std::string_view::npos) {
 				break;
 			}
 			code += '\n';
-		} else if (block_depth == 0) {
+		}
+		else if (block_depth == 0) {
 			code += text[i];
 		}
 	}

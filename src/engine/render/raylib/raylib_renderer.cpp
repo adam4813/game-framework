@@ -35,8 +35,10 @@ const std::string& PathOf(const FrameAsset& asset) {
 template<typename Fn>
 bool ForEachShapePart(const DrawItem& item, Fn&& fn) {
 	static_assert(
-		static_cast<int>(UnitShape::Cube) == kCubeMesh && static_cast<int>(UnitShape::Sphere) == kSphereMesh
-			&& static_cast<int>(UnitShape::Plane) == kPlaneMesh && static_cast<int>(UnitShape::Cylinder) == kCylinderMesh,
+		static_cast<int>(UnitShape::Cube) == kCubeMesh
+			&& static_cast<int>(UnitShape::Sphere) == kSphereMesh
+			&& static_cast<int>(UnitShape::Plane) == kPlaneMesh
+			&& static_cast<int>(UnitShape::Cylinder) == kCylinderMesh,
 		"UnitMesh follows UnitShape's order"
 	);
 	return ForEachUnitPart(item, [&](const UnitShape shape, const glm::mat4& model) {

@@ -43,7 +43,7 @@ private:
 	gfx::Gpu gpu_;
 	const gfx::SurfaceLayouts& layouts_;
 	std::filesystem::path shaderDir_;
-	std::optional<gfx::ManifestEntry> standard_; // the manifest's standard.wgsl; none when it can't be read
+	std::optional<gfx::ManifestEntry> standard_;   // the manifest's standard.wgsl; none when it can't be read
 	std::unordered_map<uint32_t, Shader> shaders_; // by variant key
 	Shader fallback_;
 };

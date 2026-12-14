@@ -6,8 +6,8 @@ namespace engine::render {
 
 namespace {
 
-constexpr int kSphereRings = 16;  // rows of quads from pole to pole
-constexpr int kRoundSlices = 24;  // columns of quads around a sphere or cylinder
+constexpr int kSphereRings = 16; // rows of quads from pole to pole
+constexpr int kRoundSlices = 24; // columns of quads around a sphere or cylinder
 constexpr float kTwoPi = 2.0F * std::numbers::pi_v<float>;
 
 uint32_t VertexCount(const ShapeMesh& mesh) { return static_cast<uint32_t>(mesh.positions.size()); }
@@ -21,7 +21,13 @@ void AddVertex(ShapeMesh& mesh, const glm::vec3 position, const glm::vec3 normal
 // A square face of side 1 centered at `center`, facing `normal`, spanned by `right` and `up` (right x up = normal), so
 // its two triangles wind counter-clockwise seen from the front. Its uv runs (0, 0) to (1, 1) along right and up, as
 // raylib's generated cube's faces do.
-void AddFace(ShapeMesh& mesh, const glm::vec3 center, const glm::vec3 normal, const glm::vec3 right, const glm::vec3 up) {
+void AddFace(
+	ShapeMesh& mesh,
+	const glm::vec3 center,
+	const glm::vec3 normal,
+	const glm::vec3 right,
+	const glm::vec3 up
+) {
 	const uint32_t first = VertexCount(mesh);
 	AddVertex(mesh, center - 0.5F * right - 0.5F * up, normal, {0.0F, 0.0F});
 	AddVertex(mesh, center + 0.5F * right - 0.5F * up, normal, {1.0F, 0.0F});

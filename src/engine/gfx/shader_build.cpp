@@ -39,10 +39,10 @@ ShaderBuild::ShaderBuild(const Gpu& gpu, const ShaderSource& source, const std::
 	);
 	future_ = module_.GetCompilationInfo(
 		wgpu::CallbackMode::WaitAnyOnly,
-		[result = result_, source, name = std::string{label}](
-			const wgpu::CompilationInfoRequestStatus status,
-			const wgpu::CompilationInfo* info
-		) {
+		[result = result_,
+		 source,
+		 name =
+			 std::string{label}](const wgpu::CompilationInfoRequestStatus status, const wgpu::CompilationInfo* info) {
 			if (status != wgpu::CompilationInfoRequestStatus::Success || info == nullptr) {
 				result->errors.push_back(name + ": no compile result");
 				result->state = BuildState::Failed;
@@ -50,8 +50,8 @@ ShaderBuild::ShaderBuild(const Gpu& gpu, const ShaderSource& source, const std::
 			}
 			for (size_t i = 0; i < info->messageCount; ++i) {
 				const wgpu::CompilationMessage& message = info->messages[i];
-				const std::string where = source.Locate(static_cast<uint32_t>(message.lineNum)) + ":"
-										  + std::to_string(message.linePos);
+				const std::string where =
+					source.Locate(static_cast<uint32_t>(message.lineNum)) + ":" + std::to_string(message.linePos);
 				if (message.type == wgpu::CompilationMessageType::Error) {
 					result->errors.push_back(where + ": " + std::string{Text(message.message)});
 					spdlog::error("[gfx] {}: {}", where, Text(message.message));
@@ -79,17 +79,15 @@ PipelineBuild::PipelineBuild(
 	const Gpu& gpu,
 	const wgpu::RenderPipelineDescriptor& descriptor,
 	const std::string_view label
-) :
-		result_(std::make_shared<Result>()) {
+) : result_(std::make_shared<Result>()) {
 	gpu.device.PushErrorScope(wgpu::ErrorFilter::Validation);
 	pipeline_ = gpu.device.CreateRenderPipeline(&descriptor);
 	future_ = gpu.device.PopErrorScope(
 		wgpu::CallbackMode::WaitAnyOnly,
-		[result = result_, name = std::string{label}](
-			const wgpu::PopErrorScopeStatus status,
-			const wgpu::ErrorType type,
-			const wgpu::StringView message
-		) {
+		[result = result_,
+		 name = std::string{
+			 label
+		 }](const wgpu::PopErrorScopeStatus status, const wgpu::ErrorType type, const wgpu::StringView message) {
 			if (status == wgpu::PopErrorScopeStatus::Success && type == wgpu::ErrorType::NoError) {
 				result->state = BuildState::Ready;
 				return;

@@ -5,7 +5,6 @@
 
 #include <spdlog/spdlog.h>
 
-
 namespace engine::render {
 
 namespace {
@@ -20,8 +19,7 @@ SurfacePipelines::SurfacePipelines(
 	const gfx::Gpu& gpu,
 	const gfx::SurfaceLayouts& layouts,
 	std::filesystem::path shader_dir
-) :
-		gpu_(gpu), layouts_(layouts), shaderDir_(std::move(shader_dir)) {
+) : gpu_(gpu), layouts_(layouts), shaderDir_(std::move(shader_dir)) {
 	gfx::ShaderSource fallback;
 	fallback.AppendText(gfx::FallbackSurfaceWgsl(), "<fallback surface>");
 	fallback_.build = std::make_unique<gfx::ShaderBuild>(gpu_, fallback, "fallback surface");
@@ -33,7 +31,11 @@ SurfacePipelines::SurfacePipelines(
 	}
 	const auto standard = std::ranges::find(manifest->shaders, gfx::kStandardShaderFile, &gfx::ManifestEntry::path);
 	if (standard == manifest->shaders.end()) {
-		spdlog::error("[render] {} lists no {}; every surface draws magenta", gfx::kManifestFile, gfx::kStandardShaderFile);
+		spdlog::error(
+			"[render] {} lists no {}; every surface draws magenta",
+			gfx::kManifestFile,
+			gfx::kStandardShaderFile
+		);
 		return;
 	}
 	standard_ = *standard;

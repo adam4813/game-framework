@@ -23,11 +23,8 @@ wgpu::BindGroupLayoutEntry Buffer(
 	return entry;
 }
 
-wgpu::BindGroupLayoutEntry Texture(
-	const uint32_t binding,
-	const wgpu::TextureSampleType type,
-	const wgpu::TextureViewDimension dimension
-) {
+wgpu::BindGroupLayoutEntry
+Texture(const uint32_t binding, const wgpu::TextureSampleType type, const wgpu::TextureViewDimension dimension) {
 	wgpu::BindGroupLayoutEntry entry;
 	entry.binding = binding;
 	entry.visibility = wgpu::ShaderStage::Fragment;
@@ -73,7 +70,8 @@ constexpr std::array<wgpu::VertexAttribute, kVertexStreamCount> kAttributes{{
 }};
 constexpr std::array<uint64_t, kVertexStreamCount> kStrides{12, 12, 8, 4};
 
-constexpr auto kFallbackWgsl = R"(// The fallback surface shader (gfx::FallbackSurfaceWgsl): magenta wherever a failed shader would draw.
+constexpr auto kFallbackWgsl =
+	R"(// The fallback surface shader (gfx::FallbackSurfaceWgsl): magenta wherever a failed shader would draw.
 struct Frame {
 	view_proj: mat4x4f,
 }
@@ -100,10 +98,7 @@ fn fs_main() -> @location(0) vec4f {
 
 SurfaceLayouts MakeSurfaceLayouts(const wgpu::Device& device) {
 	SurfaceLayouts layouts;
-	layouts.frame = MakeLayout(
-		device,
-		{Buffer(0, kVertexAndFragment, wgpu::BufferBindingType::Uniform, true)}
-	);
+	layouts.frame = MakeLayout(device, {Buffer(0, kVertexAndFragment, wgpu::BufferBindingType::Uniform, true)});
 
 	std::vector<wgpu::BindGroupLayoutEntry> pass;
 	for (uint32_t i = 0; i < pass_binding::kTextureCount; ++i) {
@@ -112,7 +107,10 @@ SurfaceLayouts MakeSurfaceLayouts(const wgpu::Device& device) {
 	pass.push_back(Sampler(pass_binding::kSampler, wgpu::SamplerBindingType::Filtering));
 	pass.push_back(Sampler(pass_binding::kShadowSampler, wgpu::SamplerBindingType::Comparison));
 	for (const uint32_t binding :
-		 {pass_binding::kPointLights, pass_binding::kClusters, pass_binding::kClusterLights, pass_binding::kShadowMatrices}) {
+		 {pass_binding::kPointLights,
+		  pass_binding::kClusters,
+		  pass_binding::kClusterLights,
+		  pass_binding::kShadowMatrices}) {
 		pass.push_back(Buffer(binding, wgpu::ShaderStage::Fragment, wgpu::BufferBindingType::ReadOnlyStorage, false));
 	}
 	layouts.pass = MakeLayout(device, pass);
@@ -121,17 +119,12 @@ SurfaceLayouts MakeSurfaceLayouts(const wgpu::Device& device) {
 		Buffer(0, kVertexAndFragment, wgpu::BufferBindingType::Uniform, true)
 	};
 	for (uint32_t map = 0; map < kMaterialMapCount; ++map) {
-		material.push_back(
-			Texture(1 + map * 2, wgpu::TextureSampleType::Float, wgpu::TextureViewDimension::e2D)
-		);
+		material.push_back(Texture(1 + map * 2, wgpu::TextureSampleType::Float, wgpu::TextureViewDimension::e2D));
 		material.push_back(Sampler(2 + map * 2, wgpu::SamplerBindingType::Filtering));
 	}
 	layouts.material = MakeLayout(device, material);
 
-	layouts.draw = MakeLayout(
-		device,
-		{Buffer(0, kVertexAndFragment, wgpu::BufferBindingType::ReadOnlyStorage, false)}
-	);
+	layouts.draw = MakeLayout(device, {Buffer(0, kVertexAndFragment, wgpu::BufferBindingType::ReadOnlyStorage, false)});
 
 	const std::array groups{layouts.frame, layouts.pass, layouts.material, layouts.draw};
 	const wgpu::PipelineLayoutDescriptor descriptor{

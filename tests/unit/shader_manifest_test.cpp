@@ -135,16 +135,16 @@ TEST(SurfaceSource, AShaderWithoutVertexOffsetGetsTheDefault) {
 }
 
 TEST(SurfaceSource, AShaderDeclaringVertexOffsetKeepsItsOwn) {
-	const std::string text = ComposedText(
-		"compose_own_offset", "fn vertex_offset(in: VertexIn) -> vec3f {\n\treturn vec3f(1.0);\n}\n"
-	);
+	const std::string text =
+		ComposedText("compose_own_offset", "fn vertex_offset(in: VertexIn) -> vec3f {\n\treturn vec3f(1.0);\n}\n");
 	EXPECT_EQ(text.find(kDefaultVertexOffset), std::string::npos);
 }
 
 TEST(SurfaceSource, AVertexOffsetNamedOnlyInACommentStillGetsTheDefault) {
 	const std::string text = ComposedText(
 		"compose_comment_offset",
-		"// fn vertex_offset(in: VertexIn) would bend it\n/* fn vertex_offset( */\nfn surface(in: SurfaceIn) -> SurfaceOut { }\n"
+		"// fn vertex_offset(in: VertexIn) would bend it\n/* fn vertex_offset( */\nfn surface(in: SurfaceIn) -> "
+		"SurfaceOut { }\n"
 	);
 	EXPECT_NE(text.find(kDefaultVertexOffset), std::string::npos);
 }

@@ -112,10 +112,10 @@ private:
 	LightClusters clusters_;
 	LightBudgetWarnings warnedLights_;
 	DrawPasses passes_;
-	std::vector<OpaqueDraw> draws_;     // scratch: the Frame's opaque draws, sorted
-	std::vector<glm::mat4> drawData_;   // scratch: group 3's contents, model and normal matrix per draw
-	std::vector<uint8_t> uniformData_;  // scratch: a buffer's contents before it is written
-	std::vector<uint32_t> indexData_;   // scratch: the cluster light indices widened to u32
+	std::vector<OpaqueDraw> draws_;    // scratch: the Frame's opaque draws, sorted
+	std::vector<glm::mat4> drawData_;  // scratch: group 3's contents, model and normal matrix per draw
+	std::vector<uint8_t> uniformData_; // scratch: a buffer's contents before it is written
+	std::vector<uint32_t> indexData_;  // scratch: the cluster light indices widened to u32
 };
 
 } // namespace engine::render

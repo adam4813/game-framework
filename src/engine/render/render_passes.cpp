@@ -26,17 +26,16 @@ glm::mat4 DrawProjection(const View& view) {
 glm::mat4 ReversedZProjection(const View& view) {
 	const float half_w = 1.0F / view.proj[0][0];
 	const float half_h = 1.0F / view.proj[1][1];
-	const glm::mat4 zero_to_one =
-		view.projection == Projection::Orthographic
-			? glm::orthoRH_ZO(-half_w, half_w, -half_h, half_h, kClipNear, kClipFar)
-			: glm::frustumRH_ZO(
-				  -half_w * kClipNear,
-				  half_w * kClipNear,
-				  -half_h * kClipNear,
-				  half_h * kClipNear,
-				  kClipNear,
-				  kClipFar
-			  );
+	const glm::mat4 zero_to_one = view.projection == Projection::Orthographic
+									  ? glm::orthoRH_ZO(-half_w, half_w, -half_h, half_h, kClipNear, kClipFar)
+									  : glm::frustumRH_ZO(
+											-half_w * kClipNear,
+											half_w * kClipNear,
+											-half_h * kClipNear,
+											half_h * kClipNear,
+											kClipNear,
+											kClipFar
+										);
 	// Clip z becomes w - z: depth 0 to 1 turns into 1 to 0.
 	glm::mat4 reverse(1.0F);
 	reverse[2][2] = -1.0F;

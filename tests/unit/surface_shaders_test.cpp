@@ -29,8 +29,12 @@ BuildState Finish(const Gpu& gpu, Build& build) {
 }
 
 std::string Describe(const engine::gfx::ShaderVariant& variant) {
-	return "mask=" + std::to_string(variant.alpha_mask) + " unlit=" + std::to_string(variant.unlit)
-		   + " own=" + std::to_string(variant.own_flags);
+	return "mask="
+		   + std::to_string(variant.alpha_mask)
+		   + " unlit="
+		   + std::to_string(variant.unlit)
+		   + " own="
+		   + std::to_string(variant.own_flags);
 }
 
 } // namespace
@@ -78,9 +82,12 @@ TEST(SurfaceShaders, ABrokenShaderFailsNamingItsFileAndLine) {
 	auto gpu = engine::test::NullGpu();
 	ASSERT_TRUE(gpu) << "no Null device";
 	const test_support::TempDirectory dir("surface_shaders_broken");
-	dir.Write("broken.wgsl", "fn surface(in: SurfaceIn) -> SurfaceOut {\n"
-								  "\treturn no_such_function(in);\n"
-								  "}\n");
+	dir.Write(
+		"broken.wgsl",
+		"fn surface(in: SurfaceIn) -> SurfaceOut {\n"
+		"\treturn no_such_function(in);\n"
+		"}\n"
+	);
 	const engine::gfx::ManifestEntry entry{.path = "broken.wgsl"};
 	const auto source = engine::gfx::ComposeSurfaceSource(kEngineShaders, dir.Path(), entry, {});
 	ASSERT_TRUE(source) << source.error();
@@ -97,11 +104,14 @@ TEST(SurfaceShaders, ASurfaceReadingTheCameraIsNotPure) {
 	auto gpu = engine::test::NullGpu();
 	ASSERT_TRUE(gpu) << "no Null device";
 	const test_support::TempDirectory dir("surface_shaders_impure");
-	dir.Write("impure.wgsl", "fn surface(in: SurfaceIn) -> SurfaceOut {\n"
-								  "\tvar out = standard_surface(in);\n"
-								  "\tout.albedo = frame.eye.xyz;\n"
-								  "\treturn out;\n"
-								  "}\n");
+	dir.Write(
+		"impure.wgsl",
+		"fn surface(in: SurfaceIn) -> SurfaceOut {\n"
+		"\tvar out = standard_surface(in);\n"
+		"\tout.albedo = frame.eye.xyz;\n"
+		"\treturn out;\n"
+		"}\n"
+	);
 	const engine::gfx::ManifestEntry entry{.path = "impure.wgsl"};
 
 	const auto in_pass = engine::gfx::ComposeSurfaceSource(kEngineShaders, dir.Path(), entry, {});
