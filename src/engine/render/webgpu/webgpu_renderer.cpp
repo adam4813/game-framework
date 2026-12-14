@@ -22,11 +22,10 @@ wgpu::Color ToColor(const core::Rgba color) {
 } // namespace
 
 WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface) :
-	gpu_(std::move(gpu)),
-	surface_(surface)
+		gpu_(std::move(gpu)), surface_(surface)
 #ifdef ENGINE_DEBUG_UI
-	,
-	debug_ui_(gpu_.device, surface.Format())
+		,
+		debug_ui_(gpu_.device, surface.Format())
 #endif
 {
 }

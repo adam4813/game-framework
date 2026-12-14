@@ -205,8 +205,8 @@ void SdlWindow::Handle(const SDL_Event& event, [[maybe_unused]] const bool to_de
 	if (event.type == SDL_EVENT_QUIT) {
 		closeRequested_ = true;
 	}
-	if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-	    (event.button.button == SDL_BUTTON_LEFT || event.button.button == SDL_BUTTON_RIGHT)) {
+	if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN
+		&& (event.button.button == SDL_BUTTON_LEFT || event.button.button == SDL_BUTTON_RIGHT)) {
 		mousePressed_ = true;
 	}
 	input_.Handle(event);
@@ -299,8 +299,8 @@ WindowPoll SdlWindow::Poll(const input::CursorLock& cursor_lock, debug::IDebugUi
 	return {
 		.state =
 			{.width = pixel_width,
-		     .height = pixel_height,
-		     .focused = (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0},
+			 .height = pixel_height,
+			 .focused = (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0},
 		.clock = clock_,
 		.input = std::move(sample),
 #if defined(__EMSCRIPTEN__)

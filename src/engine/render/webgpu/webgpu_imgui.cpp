@@ -22,7 +22,7 @@ void ShutDownBinding() {
 } // namespace
 
 WebGpuImGui::WebGpuImGui(wgpu::Device device, const wgpu::TextureFormat target_format) :
-	device_(std::move(device)), targetFormat_(target_format) {}
+		device_(std::move(device)), targetFormat_(target_format) {}
 
 WebGpuImGui::~WebGpuImGui() { ShutDownBinding(); }
 

@@ -48,9 +48,7 @@ Surface::~Surface() {
 	}
 }
 
-Surface::Surface(Surface&& other) noexcept {
-	Swap(other);
-}
+Surface::Surface(Surface&& other) noexcept { Swap(other); }
 
 Surface& Surface::operator=(Surface&& other) noexcept {
 	Surface old(std::move(other)); // takes other's surface; its destructor then closes this one's
@@ -119,9 +117,7 @@ wgpu::Texture Surface::Acquire() {
 		Reconfigure(); // the window changed under it; the next Frame draws
 		return {};
 	case wgpu::SurfaceGetCurrentTextureStatus::Timeout: return {};
-	default:
-		spdlog::error("WebGPU surface gave no texture (status {})", static_cast<int>(current.status));
-		return {};
+	default: spdlog::error("WebGPU surface gave no texture (status {})", static_cast<int>(current.status)); return {};
 	}
 }
 
