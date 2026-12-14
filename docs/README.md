@@ -33,7 +33,8 @@ src/engine/
 │
 ├── core/                     # Shared utilities (math, hashing, etc.)
 ├── ecs/                      # ECS metadata (components, phases, pausable and fixed-step tags, pipeline builders)
-├── window/                   # The Window: input, frame pacing and the Canvas (raylib adapter in window/raylib/)
+├── window/                   # The Window: input, frame pacing and the Canvas (window/raylib/; window/sdl/ in the WebGPU build)
+├── gfx/                      # The WebGPU build's GPU start-up and window surface (not a Flecs module)
 │
 └── <moduleA>/, <moduleB>/, …  # Flecs modules (each imports via world.import<T>())
     ├── <module>_module.{hpp,cpp}   # Module entry point; registers systems & observers

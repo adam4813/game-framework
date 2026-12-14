@@ -1,6 +1,5 @@
 #include "raylib_window.hpp"
 
-#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -15,6 +14,7 @@
 #include "engine/debug/debug.hpp"
 #include "engine/input/input.hpp"
 #include "engine/profiling/profiling.hpp"
+#include "engine/window/canvas_fit.hpp"
 #include "raylib_canvas.hpp"
 #include "raylib_imgui_input.hpp"
 
@@ -28,14 +28,15 @@ RenderTexture2D g_canvas{};
 
 // Where the canvas lands in the window: as large as fits at its own aspect ratio, centered.
 Rectangle CanvasDest() {
-	const auto canvas_w = static_cast<float>(g_canvas.texture.width);
-	const auto canvas_h = static_cast<float>(g_canvas.texture.height);
-	const auto window_w = static_cast<float>(GetScreenWidth());
-	const auto window_h = static_cast<float>(GetScreenHeight());
-	const float scale = std::min(window_w / canvas_w, window_h / canvas_h);
-	const float w = canvas_w * scale;
-	const float h = canvas_h * scale;
-	return {.x = (window_w - w) / 2.0F, .y = (window_h - h) / 2.0F, .width = w, .height = h};
+	const Canvas canvas{.width = g_canvas.texture.width, .height = g_canvas.texture.height};
+	const CanvasFit fit =
+		FitCanvas(canvas, static_cast<float>(GetScreenWidth()), static_cast<float>(GetScreenHeight()));
+	return {
+		.x = fit.x,
+		.y = fit.y,
+		.width = static_cast<float>(canvas.width) * fit.scale,
+		.height = static_cast<float>(canvas.height) * fit.scale,
+	};
 }
 
 // Canvas pixels per window pixel. 1 while the window is minimized and has no size.

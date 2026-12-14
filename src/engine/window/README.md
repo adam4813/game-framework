@@ -14,6 +14,9 @@ poll, and showing the Canvas the Renderer drew. Games read and write data; only 
 | `raylib/raylib_window.hpp/.cpp` | `RaylibWindow`, the window for desktop and the web. |
 | `raylib/raylib_imgui_input.hpp/.cpp` | Feeds the poll's mouse, keys and text to ImGui (`engine/debug/README.md`). |
 | `raylib/raylib_canvas.hpp` | The Canvas texture the `RaylibWindow` and the `RaylibRenderer` share. |
+| `canvas_fit.hpp` | `FitCanvas`: where the Canvas lands in a window, and window points in Canvas pixels. |
+| `sdl/sdl_window.hpp/.cpp` | `SdlWindow`, the window of the WebGPU build (`ENGINE_RENDERER=webgpu`), on SDL3. |
+| `sdl/sdl_input.hpp/.cpp` | `SdlInput`: SDL's events as the `InputSample`. |
 
 ## Reading
 
@@ -84,6 +87,23 @@ engine::EngineContext server{std::move(window)};
 
 A headless loop passes its own measured dt to `fixed_step::RunFrame(world, dt)`. A test that needs the window to do
 something subclasses `Window` and overrides `Poll` (`tests/unit/window_test.cpp`).
+
+## The WebGPU build's window
+
+With `ENGINE_RENDERER=webgpu`, `RunApp` opens an `SdlWindow` instead of the `RaylibWindow`; game code doesn't change.
+It reads keys by their place on the keyboard (SDL scancodes), as raylib does, and keeps typed text to printable ASCII.
+It owns the window's graphics surface (`gfx::Surface`, made by `AttachGpu`): the WebGPU Renderer draws into it and
+`Present` shows it. VSync waits for the display; Capped and Uncapped show each Frame at once, and on desktop Capped
+sleeps until the next Frame is due. In a browser the page's animation frame paces every mode.
+
+On the web, SDL reports the pointer lock it asked for rather than the one the browser holds, so the window asks the
+browser, and turns SDL's relative mode off when the browser drops the lock (SDL would otherwise drop every mouse
+motion). Fullscreen goes straight to the browser after checking the page may use it. SDL notices a device pixel ratio
+change only on a page resize, so the poll raises one when the ratio changes alone. `tools/wasm_webgpu.js` sizes the
+canvas with CSS so SDL follows the page, and asks for the GPU device before `main` (`src/engine/gfx/README.md`).
+
+Known gaps: SDL takes the browser's key shortcuts (F5, F12) on the web; there is no web IME; on Linux, vcpkg's SDL3
+has no XInput2, so X11 has no cursor lock.
 
 ## Ownership
 

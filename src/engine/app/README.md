@@ -14,7 +14,9 @@ module: it registers no components or systems.
 ## Entry point
 
 Every Game Target's `main()` is one call. `RunApp` installs the spdlog console and file sinks, routes the Flecs log
-to spdlog (`[Flecs]` prefix), installs the Flecs system zones, opens the Raylib window, creates the `EngineContext`,
+to spdlog (`[Flecs]` prefix), installs the Flecs system zones, opens the window and the Renderer (raylib's, or with
+`ENGINE_RENDERER=webgpu` the SDL3 window, the GPU and the WebGPU Renderer, exiting with 1 when there is no GPU), creates
+the `EngineContext`,
 sets the ImGui debug UI (unless it is compiled out; `src/engine/debug/README.md`) and the save backend (`FileSaveStore`
 in `saves/` beside the executable on desktop, `LocalStorageSaveStore` on the web; `src/engine/save/README.md`), starts
 the Remote API and worker threads (desktop only), runs `setup`, then drives the frame loop (the browser main loop on

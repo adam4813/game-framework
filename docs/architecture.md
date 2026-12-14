@@ -5,7 +5,7 @@
 `engine::EngineContext` (`src/engine/engine_context.{hpp,cpp}`) owns what every subsystem needs and wires it
 together in a fixed order:
 
-- the `window::Window` (`RaylibWindow` on desktop/WASM, the null one headless), which outlives the rest,
+- the `window::Window` (`RaylibWindow` on desktop/WASM, `SdlWindow` in the WebGPU build, the null one headless), which outlives the rest,
 - the `render::Renderer`,
 - the single `flecs::world`, whose singletons own the audio, debug UI and save backends,
 - a `DeferredTaskQueue` for work that must run *outside* the ECS progress step.
