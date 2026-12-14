@@ -18,6 +18,11 @@ namespace engine::render {
 // planes kClipNear and kClipFar.
 [[nodiscard]] glm::mat4 DrawProjection(const View& view);
 
+// DrawProjection with reversed depth for a [0, 1] depth range (WebGPU's): kClipNear lands on depth 1 and kClipFar on
+// 0, so float depth keeps its precision far from the camera. Draw with a depth buffer cleared to 0 and the `greater`
+// compare. x and y land where DrawProjection puts them.
+[[nodiscard]] glm::mat4 ReversedZProjection(const View& view);
+
 // Where a view's eye is and the way it looks, in world space.
 struct ViewEye {
 	glm::vec3 position{0.0F};

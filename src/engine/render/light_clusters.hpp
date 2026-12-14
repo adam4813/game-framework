@@ -7,6 +7,7 @@
 #include <glm/glm.hpp>
 
 #include "render_frame.hpp"
+#include "render_stats.hpp"
 
 // Clustered forward shading's CPU half (ADR 0009), on the Renderer side: ranks the Frame's point lights, culls them to
 // the view, keeps the most important ones within the Frame's budget, and lists the lights that reach each cluster of
@@ -76,5 +77,21 @@ void SortLightsByImportance(std::span<const RenderLight> lights, glm::vec3 eye, 
 // Fills `out` from the Frame's lights, taking the point lights in SortLightsByImportance's order. A light whose `range`
 // sphere misses the view is left out and uses none of the budget.
 void BuildLightClusters(std::span<const RenderLight> lights, const ClusterView& view, LightClusters& out);
+
+// Which light budgets a Renderer has logged as exceeded. Keep one across Frames.
+struct LightBudgetWarnings {
+	bool visible = false;
+	bool cluster = false;
+};
+
+// Puts the Frame's light counts in `stats` (lights, lights_visible, lights_dropped, lights_cluster_dropped) from its
+// `lights` and the `clusters` built from them, and logs each budget the Frame exceeded: once, and again only after a
+// Frame has held few enough lights to fit it.
+void ReportLightClusters(
+	std::span<const RenderLight> lights,
+	const LightClusters& clusters,
+	RenderStats& stats,
+	LightBudgetWarnings& warned
+);
 
 } // namespace engine::render

@@ -1,0 +1,187 @@
+#include "surface_layouts.hpp"
+
+#include <array>
+#include <vector>
+
+namespace engine::gfx {
+
+namespace {
+
+constexpr auto kVertexAndFragment = wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment;
+
+wgpu::BindGroupLayoutEntry Buffer(
+	const uint32_t binding,
+	const wgpu::ShaderStage visibility,
+	const wgpu::BufferBindingType type,
+	const bool dynamic
+) {
+	wgpu::BindGroupLayoutEntry entry;
+	entry.binding = binding;
+	entry.visibility = visibility;
+	entry.buffer.type = type;
+	entry.buffer.hasDynamicOffset = dynamic;
+	return entry;
+}
+
+wgpu::BindGroupLayoutEntry Texture(
+	const uint32_t binding,
+	const wgpu::TextureSampleType type,
+	const wgpu::TextureViewDimension dimension
+) {
+	wgpu::BindGroupLayoutEntry entry;
+	entry.binding = binding;
+	entry.visibility = wgpu::ShaderStage::Fragment;
+	entry.texture.sampleType = type;
+	entry.texture.viewDimension = dimension;
+	return entry;
+}
+
+wgpu::BindGroupLayoutEntry Sampler(const uint32_t binding, const wgpu::SamplerBindingType type) {
+	wgpu::BindGroupLayoutEntry entry;
+	entry.binding = binding;
+	entry.visibility = wgpu::ShaderStage::Fragment;
+	entry.sampler.type = type;
+	return entry;
+}
+
+wgpu::BindGroupLayoutEntry EngineTexture(const uint32_t binding, const EngineTextureKind kind) {
+	switch (kind) {
+	case EngineTextureKind::DepthArray:
+		return Texture(binding, wgpu::TextureSampleType::Depth, wgpu::TextureViewDimension::e2DArray);
+	case EngineTextureKind::Depth:
+		return Texture(binding, wgpu::TextureSampleType::Depth, wgpu::TextureViewDimension::e2D);
+	case EngineTextureKind::Cube:
+		return Texture(binding, wgpu::TextureSampleType::Float, wgpu::TextureViewDimension::Cube);
+	case EngineTextureKind::Color2D:
+		return Texture(binding, wgpu::TextureSampleType::Float, wgpu::TextureViewDimension::e2D);
+	case EngineTextureKind::Color3D:
+		return Texture(binding, wgpu::TextureSampleType::Float, wgpu::TextureViewDimension::e3D);
+	}
+	return {};
+}
+
+wgpu::BindGroupLayout MakeLayout(const wgpu::Device& device, const std::vector<wgpu::BindGroupLayoutEntry>& entries) {
+	const wgpu::BindGroupLayoutDescriptor descriptor{.entryCount = entries.size(), .entries = entries.data()};
+	return device.CreateBindGroupLayout(&descriptor);
+}
+
+constexpr std::array<wgpu::VertexAttribute, kVertexStreamCount> kAttributes{{
+	{.format = wgpu::VertexFormat::Float32x3, .offset = 0, .shaderLocation = 0},
+	{.format = wgpu::VertexFormat::Float32x3, .offset = 0, .shaderLocation = 1},
+	{.format = wgpu::VertexFormat::Float32x2, .offset = 0, .shaderLocation = 2},
+	{.format = wgpu::VertexFormat::Unorm8x4, .offset = 0, .shaderLocation = 3},
+}};
+constexpr std::array<uint64_t, kVertexStreamCount> kStrides{12, 12, 8, 4};
+
+constexpr auto kFallbackWgsl = R"(// The fallback surface shader (gfx::FallbackSurfaceWgsl): magenta wherever a failed shader would draw.
+struct Frame {
+	view_proj: mat4x4f,
+}
+@group(0) @binding(0) var<uniform> frame: Frame;
+
+struct Draw {
+	model: mat4x4f,
+	normal: mat4x4f,
+}
+@group(3) @binding(0) var<storage, read> draws: array<Draw>;
+
+@vertex
+fn vs_main(@location(0) position: vec3f, @builtin(instance_index) instance: u32) -> @invariant @builtin(position) vec4f {
+	return frame.view_proj * draws[instance].model * vec4f(position, 1.0);
+}
+
+@fragment
+fn fs_main() -> @location(0) vec4f {
+	return vec4f(1.0, 0.0, 1.0, 1.0);
+}
+)";
+
+} // namespace
+
+SurfaceLayouts MakeSurfaceLayouts(const wgpu::Device& device) {
+	SurfaceLayouts layouts;
+	layouts.frame = MakeLayout(
+		device,
+		{Buffer(0, kVertexAndFragment, wgpu::BufferBindingType::Uniform, true)}
+	);
+
+	std::vector<wgpu::BindGroupLayoutEntry> pass;
+	for (uint32_t i = 0; i < pass_binding::kTextureCount; ++i) {
+		pass.push_back(EngineTexture(i, kEngineTextures[i]));
+	}
+	pass.push_back(Sampler(pass_binding::kSampler, wgpu::SamplerBindingType::Filtering));
+	pass.push_back(Sampler(pass_binding::kShadowSampler, wgpu::SamplerBindingType::Comparison));
+	for (const uint32_t binding :
+		 {pass_binding::kPointLights, pass_binding::kClusters, pass_binding::kClusterLights, pass_binding::kShadowMatrices}) {
+		pass.push_back(Buffer(binding, wgpu::ShaderStage::Fragment, wgpu::BufferBindingType::ReadOnlyStorage, false));
+	}
+	layouts.pass = MakeLayout(device, pass);
+
+	std::vector<wgpu::BindGroupLayoutEntry> material{
+		Buffer(0, kVertexAndFragment, wgpu::BufferBindingType::Uniform, true)
+	};
+	for (uint32_t map = 0; map < kMaterialMapCount; ++map) {
+		material.push_back(
+			Texture(1 + map * 2, wgpu::TextureSampleType::Float, wgpu::TextureViewDimension::e2D)
+		);
+		material.push_back(Sampler(2 + map * 2, wgpu::SamplerBindingType::Filtering));
+	}
+	layouts.material = MakeLayout(device, material);
+
+	layouts.draw = MakeLayout(
+		device,
+		{Buffer(0, kVertexAndFragment, wgpu::BufferBindingType::ReadOnlyStorage, false)}
+	);
+
+	const std::array groups{layouts.frame, layouts.pass, layouts.material, layouts.draw};
+	const wgpu::PipelineLayoutDescriptor descriptor{
+		.bindGroupLayoutCount = groups.size(),
+		.bindGroupLayouts = groups.data(),
+	};
+	layouts.pipeline = device.CreatePipelineLayout(&descriptor);
+	return layouts;
+}
+
+PipelineBuild BuildSurfacePipeline(
+	const Gpu& gpu,
+	const SurfaceLayouts& layouts,
+	const wgpu::ShaderModule& module,
+	const SurfaceRaster raster,
+	const std::string_view label
+) {
+	std::array<wgpu::VertexBufferLayout, kVertexStreamCount> buffers;
+	for (uint32_t i = 0; i < kVertexStreamCount; ++i) {
+		buffers[i].arrayStride = kStrides[i];
+		buffers[i].attributeCount = 1;
+		buffers[i].attributes = &kAttributes[i];
+	}
+	const wgpu::ColorTargetState target{.format = kColorFormat};
+	const wgpu::FragmentState fragment{
+		.module = module,
+		.entryPoint = "fs_main",
+		.targetCount = 1,
+		.targets = &target,
+	};
+	wgpu::DepthStencilState depth;
+	depth.format = kDepthFormat;
+	depth.depthWriteEnabled = wgpu::OptionalBool::True;
+	depth.depthCompare = wgpu::CompareFunction::Greater;
+
+	wgpu::RenderPipelineDescriptor descriptor;
+	descriptor.label = wgpu::StringView{label.data(), label.size()};
+	descriptor.layout = layouts.pipeline;
+	descriptor.vertex.module = module;
+	descriptor.vertex.entryPoint = "vs_main";
+	descriptor.vertex.bufferCount = buffers.size();
+	descriptor.vertex.buffers = buffers.data();
+	descriptor.primitive.topology = wgpu::PrimitiveTopology::TriangleList;
+	descriptor.primitive.frontFace = raster.mirrored ? wgpu::FrontFace::CW : wgpu::FrontFace::CCW;
+	descriptor.primitive.cullMode = raster.double_sided ? wgpu::CullMode::None : wgpu::CullMode::Back;
+	descriptor.depthStencil = &depth;
+	descriptor.fragment = &fragment;
+	return {gpu, descriptor, label};
+}
+
+std::string_view FallbackSurfaceWgsl() { return kFallbackWgsl; }
+
+} // namespace engine::gfx

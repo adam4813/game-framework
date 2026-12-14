@@ -12,7 +12,7 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/font/font.hpp"
-#include "engine/render/shader_source.hpp"
+#include "engine/gfx/shaders/shader_source.hpp"
 #include "engine/window/raylib/raylib_canvas.hpp"
 
 // The RaylibGpu's resources: its programs, unit meshes and light textures, and the Asset tables.
@@ -44,7 +44,7 @@ std::optional<Shader> LoadProgram(const std::string& vs_path, const std::string&
 	const std::string* paths[2] = {&vs_path, &fs_path};
 	for (int i = 0; i < 2; ++i) {
 		if (paths[i]->empty()) continue;
-		auto source = render::LoadShaderSource(*paths[i], kGlslHeader);
+		auto source = gfx::LoadShaderSource(*paths[i], kGlslHeader);
 		if (!source) {
 			spdlog::warn("[RaylibRenderer] {}", source.error());
 			return std::nullopt;
