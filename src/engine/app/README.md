@@ -52,6 +52,21 @@ The WASM build calls the same two methods from the `emscripten_set_main_loop` ca
 `Tick()` takes `dt` from `window::FrameClock` and hands the frame to `fixed_step::RunFrame`
 (see `engine/fixed_step/README.md`); it does no simulation of its own.
 
+### Stepping something of your own before the Frame
+
+`Tick()` is `PollFrame()` then `RunFrame()`. Use `Tick()` unless the Game must know this Frame's `dt` before the
+world runs, such as stepping a second, headless world beside the Client's:
+
+```cpp
+app.PollFrame();                                          // fills window::FrameClock and the InputSample
+const float dt = world.get<window::FrameClock>().dt;      // this Frame's dt
+server_world.progress(dt);                                // the Game's own work
+app.RunFrame();                                           // debug UI begin -> RunFrame -> Render -> Present
+```
+
+Call `RunFrame()` once after each `PollFrame()`. Without a poll in between it runs again on the last Frame's input
+and `dt`. Both calls are main-thread only, like `Tick()`.
+
 ### Deferring work past the frame
 
 Queue a task from a system, an observer or a UI callback when it must not run inside the frame, such as work that

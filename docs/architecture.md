@@ -41,7 +41,10 @@ bracketed by the window's poll and present:
 
 ```cpp
 void App::Tick() const {
-    window::PollWindow(world);           // settings, FrameClock, InputSample, window events
+    PollFrame();                         // window::PollWindow: settings, FrameClock, InputSample, window events
+    RunFrame();                          // the rest, below; a Game with work of its own between them calls the two itself
+}
+void App::RunFrame() const {
     debug_ui.BeginFrame(canvas_size, dt);
     fixed_step::RunFrame(world, dt); // sample input, run 0..N Ticks, then the Frame pipeline
     renderer->Render(world.get<render::RenderFrame>());

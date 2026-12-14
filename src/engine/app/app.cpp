@@ -14,13 +14,22 @@ App::App(EngineContext* context) : context_(context) {}
 App::~App() = default;
 
 void App::Tick() const {
+	PollFrame();
+	RunFrame();
+}
+
+void App::PollFrame() const {
+	// The window's poll fills the InputSample and the FrameClock.
+	window::PollWindow(*context_->GetWorld());
+}
+
+void App::RunFrame() const {
 	auto& world = *context_->GetWorld();
 	auto& window = *world.get<window::WindowRef>().ptr;
 	auto& debug_ui = debug::GetDebugUi(world);
 
-	// The window's poll fills the InputSample, the world runs on it and fills the RenderFrame, the one call to the
-	// Renderer draws that onto the Canvas, then the window shows it.
-	window::PollWindow(world);
+	// The world runs on the InputSample and fills the RenderFrame, the one call to the Renderer draws that onto the
+	// Canvas, then the window shows it.
 	const float dt = world.get<window::FrameClock>().dt;
 	const auto& canvas = world.get<window::Canvas>();
 	debug_ui.BeginFrame({static_cast<float>(canvas.width), static_cast<float>(canvas.height)}, dt);
