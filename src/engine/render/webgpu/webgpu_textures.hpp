@@ -5,7 +5,7 @@
 #include <webgpu/webgpu_cpp.h>
 
 #include "engine/assets/assets_components.hpp"
-#include "engine/gfx/gpu.hpp"
+#include "engine/gfx/gfx.hpp"
 
 namespace engine::render {
 
@@ -34,7 +34,9 @@ public:
 	[[nodiscard]] const wgpu::Sampler& For(assets::TextureSampler sampler) const;
 
 private:
-	std::array<wgpu::Sampler, 6> samplers_;
+	static constexpr size_t kFilterCount = 3; // Nearest, Linear, Mipmapped
+	static constexpr size_t kWrapCount = 2;   // Repeat, Clamp
+	std::array<wgpu::Sampler, kFilterCount * kWrapCount> samplers_;
 };
 
 } // namespace engine::render

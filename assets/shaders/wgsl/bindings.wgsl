@@ -1,4 +1,4 @@
-// The engine's fixed bind groups, read by every pass of every surface shader. gfx's MakeEngineLayouts
+// The engine's fixed bind groups, read by every pass of every surface shader. gfx's MakeSurfaceLayouts
 // (src/engine/gfx/surface_layouts.cpp) builds the same layout; change both together.
 
 // Group 0, frame/view: one view's uniforms, picked by dynamic offset.

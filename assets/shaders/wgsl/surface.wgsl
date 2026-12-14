@@ -21,7 +21,9 @@ struct SurfaceIn {
 
 struct SurfaceOut {
 	albedo: vec3f,
-	alpha: f32,       // opacity; with ALPHA_MASK, below the material's cutoff drops the fragment
+	alpha: f32,       // opacity
+	coverage: f32,    // with ALPHA_MASK, below the material's cutoff drops the fragment: the texture's alpha, so the
+	                  // vertex and material alpha stay plain opacity and a translucent cutout keeps its silhouette
 	emissive: vec3f,  // added after lighting
 	normal: vec3f,    // the shading normal, world space, unit length
 	metallic: f32,    // unused until PBR (phase 3)
@@ -44,6 +46,7 @@ fn standard_surface(in: SurfaceIn) -> SurfaceOut {
 	var out: SurfaceOut;
 	out.albedo = texel.rgb * material.color.rgb * in.color.rgb;
 	out.alpha = texel.a * material.color.a * in.color.a;
+	out.coverage = texel.a;
 	out.emissive = vec3f(0.0);
 	out.normal = in.normal;
 	out.metallic = 0.0;

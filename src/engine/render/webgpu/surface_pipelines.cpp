@@ -5,13 +5,10 @@
 
 #include <spdlog/spdlog.h>
 
-#include "engine/gfx/shaders/surface_source.hpp"
 
 namespace engine::render {
 
 namespace {
-
-constexpr auto kStandardShader = "standard.wgsl";
 
 uint32_t VariantKey(const gfx::ShaderVariant& variant) {
 	return (variant.alpha_mask ? 1U : 0U) | (variant.unlit ? 2U : 0U) | (variant.own_flags << 2U);
@@ -34,9 +31,9 @@ SurfacePipelines::SurfacePipelines(
 		spdlog::error("[render] {}; every surface draws magenta", manifest.error());
 		return;
 	}
-	const auto standard = std::ranges::find(manifest->shaders, kStandardShader, &gfx::ManifestEntry::path);
+	const auto standard = std::ranges::find(manifest->shaders, gfx::kStandardShaderFile, &gfx::ManifestEntry::path);
 	if (standard == manifest->shaders.end()) {
-		spdlog::error("[render] {} lists no {}; every surface draws magenta", gfx::kManifestFile, kStandardShader);
+		spdlog::error("[render] {} lists no {}; every surface draws magenta", gfx::kManifestFile, gfx::kStandardShaderFile);
 		return;
 	}
 	standard_ = *standard;
@@ -81,7 +78,7 @@ const wgpu::RenderPipeline* SurfacePipelines::Get(const gfx::ShaderVariant& vari
 		shader.build != nullptr ? shader.build->Poll(gpu_.instance) : gfx::BuildState::Failed;
 	if (compiled == gfx::BuildState::Pending) return nullptr;
 	if (compiled == gfx::BuildState::Ready) {
-		if (const auto* pipeline = PipelineOf(shader, raster, kStandardShader)) return pipeline;
+		if (const auto* pipeline = PipelineOf(shader, raster, gfx::kStandardShaderFile)) return pipeline;
 		if (shader.pipelines[RasterIndex(raster)]->State() == gfx::BuildState::Pending) return nullptr;
 	}
 	return Fallback(raster);

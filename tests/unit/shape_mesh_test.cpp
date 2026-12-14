@@ -46,7 +46,7 @@ void ExpectFacesOut(const ShapeMesh& mesh, const glm::vec3 inside) {
 
 } // namespace
 
-TEST(ShapeMesh, TheCubeIsOneMetreAboutTheOrigin) {
+TEST(ShapeMesh, TheCubeIsOneMeterAboutTheOrigin) {
 	const ShapeMesh cube = MakeUnitShape(UnitShape::Cube);
 
 	ExpectFacesOut(cube, glm::vec3(0.0F));

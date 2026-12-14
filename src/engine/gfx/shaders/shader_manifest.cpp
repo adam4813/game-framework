@@ -12,7 +12,10 @@ namespace engine::gfx {
 
 namespace {
 
-constexpr std::array<std::string_view, 2> kEngineFlags{"ALPHA_MASK", "UNLIT"};
+// The engine's own flags, as WGSL consts: a shader's flags can't take these names.
+constexpr std::string_view kAlphaMaskFlag = "ALPHA_MASK";
+constexpr std::string_view kUnlitFlag = "UNLIT";
+constexpr std::array kEngineFlags{kAlphaMaskFlag, kUnlitFlag};
 
 // A WGSL identifier as a flag needs one: a letter or underscore, then letters, digits and underscores.
 bool IsIdentifier(const std::string_view name) {
@@ -94,8 +97,8 @@ std::string VariantPrelude(const ManifestEntry& entry, const ShaderVariant& vari
 		prelude += name;
 		prelude += on ? " = true;\n" : " = false;\n";
 	};
-	declare(kEngineFlags[0], variant.alpha_mask);
-	declare(kEngineFlags[1], variant.unlit);
+	declare(kAlphaMaskFlag, variant.alpha_mask);
+	declare(kUnlitFlag, variant.unlit);
 	for (std::size_t i = 0; i < entry.flags.size(); ++i) {
 		declare(entry.flags[i], (variant.own_flags & (1U << i)) != 0U);
 	}

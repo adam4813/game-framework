@@ -44,25 +44,9 @@ bool ForEachShapePart(const DrawItem& item, Fn&& fn) {
 	});
 }
 
-// The RenderStats counter of batched draws of `shape`.
-int& BatchedCount(RenderStats& stats, const DrawShape shape) {
-	switch (shape) {
-	case DrawShape::Cube: return stats.batched_cubes;
-	case DrawShape::Sphere: return stats.batched_spheres;
-	case DrawShape::Quad: return stats.batched_quads;
-	case DrawShape::Capsule: return stats.batched_capsules;
-	case DrawShape::Mesh: break;
-	}
-	return stats.batched_meshes;
-}
-
 Color ToRay(const core::Rgba& c) { return Color{.r = c.r, .g = c.g, .b = c.b, .a = c.a}; }
 
 Vector3 ToRay(const glm::vec3& v) { return Vector3{.x = v.x, .y = v.y, .z = v.z}; }
-
-double MillisecondsSince(const std::chrono::steady_clock::time_point start) {
-	return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-}
 
 } // namespace
 

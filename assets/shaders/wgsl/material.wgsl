@@ -1,10 +1,10 @@
 // Group 2, material: the standard layout, the material's fields and its 4 PBR maps (only albedo is read until phase 3).
-// A shader's own textures and params are generated into this group later; gfx's MakeEngineLayouts builds the same
+// A shader's own textures and params are generated into this group later; gfx's MakeSurfaceLayouts builds the same
 // layout.
 
 struct Material {
 	color: vec4f,      // the material color, 0..1
-	alpha_cutoff: f32, // ALPHA_MASK drops a fragment whose alpha is below it
+	alpha_cutoff: f32, // ALPHA_MASK drops a fragment whose SurfaceOut.coverage is below it
 }
 @group(2) @binding(0) var<uniform> material: Material;
 @group(2) @binding(1) var tex_albedo: texture_2d<f32>;

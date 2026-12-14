@@ -46,7 +46,7 @@ fn fs_main(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> @loca
 		normal = -normal;
 	}
 	let s = surface(SurfaceIn(in.world_position, normal, in.uv0, vec2f(0.0), in.color, frame.eye.w));
-	if (ALPHA_MASK && s.alpha < material.alpha_cutoff) {
+	if (ALPHA_MASK && s.coverage < material.alpha_cutoff) {
 		discard;
 	}
 	var color = s.albedo;

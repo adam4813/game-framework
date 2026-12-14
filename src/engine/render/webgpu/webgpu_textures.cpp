@@ -62,7 +62,7 @@ void WriteLevels(const gfx::Gpu& gpu, const wgpu::Texture& texture, const assets
 }
 
 size_t SamplerIndex(const assets::TextureSampler sampler) {
-	return static_cast<size_t>(sampler.filter) * 2 + (sampler.wrap == assets::TextureWrap::Clamp ? 1 : 0);
+	return static_cast<size_t>(sampler.filter) * 2 + (sampler.wrap == assets::TextureWrap::Clamp ? 1U : 0U);
 }
 
 } // namespace

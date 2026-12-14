@@ -12,7 +12,7 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/font/font.hpp"
-#include "engine/gfx/shaders/shader_source.hpp"
+#include "engine/gfx/shaders/shaders.hpp"
 #include "engine/window/raylib/raylib_canvas.hpp"
 
 // The RaylibGpu's resources: its programs, unit meshes and light textures, and the Asset tables.

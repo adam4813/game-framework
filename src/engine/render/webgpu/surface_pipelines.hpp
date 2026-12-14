@@ -9,7 +9,6 @@
 #include <webgpu/webgpu_cpp.h>
 
 #include "engine/gfx/gfx.hpp"
-#include "engine/gfx/shaders/shader_manifest.hpp"
 
 namespace engine::render {
 
@@ -27,10 +26,12 @@ public:
 	[[nodiscard]] const wgpu::RenderPipeline* Get(const gfx::ShaderVariant& variant, gfx::SurfaceRaster raster);
 
 private:
+	static constexpr size_t kRasterCount = 4; // double-sided or not, times mirrored or not
+
 	// A variant's compiled shader; no build when its source couldn't be composed.
 	struct Shader {
 		std::unique_ptr<gfx::ShaderBuild> build;
-		std::array<std::optional<gfx::PipelineBuild>, 4> pipelines; // by RasterIndex
+		std::array<std::optional<gfx::PipelineBuild>, kRasterCount> pipelines; // by RasterIndex
 	};
 
 	static size_t RasterIndex(gfx::SurfaceRaster raster);

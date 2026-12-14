@@ -11,7 +11,6 @@
 #include <glm/gtc/matrix_inverse.hpp>
 #include <spdlog/spdlog.h>
 
-#include "engine/gfx/shaders/shader_source.hpp"
 #include "engine/profiling/profiling.hpp"
 #include "engine/render/frustum.hpp"
 
@@ -19,21 +18,26 @@ namespace engine::render {
 
 namespace {
 
-constexpr double kChannelMax = 255.0; // an Rgba channel at full
+constexpr float kChannelMax = 255.0F; // an Rgba channel at full
+// Room for this many materials and draws before their buffers first grow (each growth doubles).
+constexpr uint64_t kInitialMaterials = 16;
+constexpr uint64_t kInitialDraws = 256;
+// Below this |determinant| a draw's model matrix has no usable inverse (a shape scaled flat).
+constexpr float kSingularDeterminant = 1e-12F;
 
 wgpu::Color ToColor(const core::Rgba color) {
 	return {
-		.r = color.r / kChannelMax,
-		.g = color.g / kChannelMax,
-		.b = color.b / kChannelMax,
-		.a = color.a / kChannelMax,
+		.r = color.r / double{kChannelMax},
+		.g = color.g / double{kChannelMax},
+		.b = color.b / double{kChannelMax},
+		.a = color.a / double{kChannelMax},
 	};
 }
 
 // An Rgba as the shaders take it: rgb in 0..1, and `w` in a.
 glm::vec4 ToShaderColor(const core::Rgba color, const float w) {
-	return {static_cast<float>(color.r) / 255.0F, static_cast<float>(color.g) / 255.0F,
-			static_cast<float>(color.b) / 255.0F, w};
+	return {static_cast<float>(color.r) / kChannelMax, static_cast<float>(color.g) / kChannelMax,
+			static_cast<float>(color.b) / kChannelMax, w};
 }
 
 // Group 0's uniforms, laid out as bindings.wgsl's Frame.
@@ -139,21 +143,6 @@ wgpu::BindGroup MakeGroup(
 // The smallest power of two at least `needed` (and at least `floor`), so a growing buffer is remade rarely.
 uint64_t GrownSize(const uint64_t needed, const uint64_t floor) { return std::bit_ceil(std::max(needed, floor)); }
 
-int& BatchedCount(RenderStats& stats, const DrawShape shape) {
-	switch (shape) {
-	case DrawShape::Cube: return stats.batched_cubes;
-	case DrawShape::Sphere: return stats.batched_spheres;
-	case DrawShape::Quad: return stats.batched_quads;
-	case DrawShape::Capsule: return stats.batched_capsules;
-	case DrawShape::Mesh: break;
-	}
-	return stats.batched_meshes;
-}
-
-double MillisecondsSince(const std::chrono::steady_clock::time_point start) {
-	return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-}
-
 constexpr uint32_t kOutputVertices = 3; // the output step's one triangle
 
 } // namespace
@@ -169,7 +158,7 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 	if (timer_.Supported()) {
 		stats_.gpu_timing = gfx::GpuTimer::Coarse() ? GpuTiming::Coarse : GpuTiming::Precise;
 	}
-	const std::filesystem::path shader_dir = asset_dir / "shaders" / "wgsl";
+	const std::filesystem::path shader_dir = asset_dir / gfx::kEngineShaderDir;
 	pipelines_ = std::make_unique<SurfacePipelines>(gpu_, layouts_, shader_dir);
 
 	constexpr auto kVertex = wgpu::BufferUsage::Vertex;
@@ -241,11 +230,11 @@ void WebGpuRenderer::BuildOutputPipeline(const std::filesystem::path& shader_dir
 	outputPipelineLayout_ = gpu_.device.CreatePipelineLayout(&layout);
 
 	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shader_dir / "output.wgsl"); !loaded) {
+	if (auto loaded = source.AppendFile(shader_dir / gfx::kOutputShaderFile); !loaded) {
 		spdlog::error("[render] {}; nothing 3D shows", loaded.error());
 		return;
 	}
-	outputShader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, "output.wgsl");
+	outputShader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kOutputShaderFile);
 }
 
 const wgpu::RenderPipeline* WebGpuRenderer::OutputPipeline() {
@@ -369,14 +358,14 @@ void WebGpuRenderer::WriteLights() {
 void WebGpuRenderer::WriteMaterials(const RenderFrame& frame) {
 	const uint64_t needed = std::max<uint64_t>(frame.materials.size(), 1) * gfx::kUniformStride;
 	if (!materialBuffer_ || materialBuffer_.GetSize() < needed) {
-		materialBuffer_ = MakeBuffer(gpu_.device, GrownSize(needed, 16 * gfx::kUniformStride), wgpu::BufferUsage::Uniform);
+		materialBuffer_ = MakeBuffer(gpu_.device, GrownSize(needed, kInitialMaterials * gfx::kUniformStride), wgpu::BufferUsage::Uniform);
 		materialGroups_.clear();
 	}
 	uniformData_.assign(needed, 0);
 	for (size_t i = 0; i < frame.materials.size(); ++i) {
 		const Material& fields = frame.materials[i].fields;
 		const MaterialUniforms uniforms{
-			.color = ToShaderColor(fields.color, static_cast<float>(fields.color.a) / 255.0F),
+			.color = ToShaderColor(fields.color, static_cast<float>(fields.color.a) / kChannelMax),
 			.alpha_cutoff = fields.alpha_cutoff,
 		};
 		std::memcpy(uniformData_.data() + i * gfx::kUniformStride, &uniforms, sizeof(uniforms));
@@ -456,11 +445,11 @@ void WebGpuRenderer::CollectOpaqueDraws(const RenderFrame& frame, const View& vi
 		drawData_.push_back(draw.model);
 		// A shape scaled flat (a size of 0) has no inverse; its normals then go through the model matrix as they are.
 		const float det = glm::determinant(glm::mat3(draw.model));
-		drawData_.push_back(std::abs(det) > 1e-12F ? glm::inverseTranspose(draw.model) : draw.model);
+		drawData_.push_back(std::abs(det) > kSingularDeterminant ? glm::inverseTranspose(draw.model) : draw.model);
 	}
 	const uint64_t bytes = drawData_.size() * sizeof(glm::mat4);
 	if (!drawBuffer_ || drawBuffer_.GetSize() < bytes) {
-		drawBuffer_ = MakeBuffer(gpu_.device, GrownSize(bytes, 256 * kDrawSize), wgpu::BufferUsage::Storage);
+		drawBuffer_ = MakeBuffer(gpu_.device, GrownSize(bytes, kInitialDraws * kDrawSize), wgpu::BufferUsage::Storage);
 		drawGroup_ = MakeGroup(gpu_.device, layouts_.draw, {BufferEntry(0, drawBuffer_, drawBuffer_.GetSize())});
 	}
 	gpu_.queue.WriteBuffer(drawBuffer_, 0, drawData_.data(), bytes);

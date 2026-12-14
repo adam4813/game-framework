@@ -12,7 +12,7 @@
 // limits (4 bind groups, 8 storage buffers a stage). assets/shaders/wgsl/bindings.wgsl and material.wgsl declare the
 // same bindings; change both together.
 //
-//   0  frame/view   one uniform buffer holding every view, picked by dynamic offset (kFrameUniformStride apart)
+//   0  frame/view   one uniform buffer holding every view, picked by dynamic offset (kUniformStride apart)
 //   1  pass         the 9 engine textures (1x1 dummies until their passes come), 2 samplers, and storage for the point
 //                   lights, the cluster ranges, the cluster light indices and the shadow matrices
 //   2  material     the standard material: a uniform block (dynamic offset) and the 4 PBR maps with their samplers

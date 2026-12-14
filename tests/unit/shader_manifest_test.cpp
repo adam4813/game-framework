@@ -1,12 +1,13 @@
 // gfx's shader manifest (shaders.json) and variants, on the CPU: what an entry declares, which flag combinations are
-// valid for each pass kind, and the WGSL const prelude a variant is compiled with.
+// valid for each pass kind, the WGSL const prelude a variant is compiled with, and the source it's composed into.
 #include <gtest/gtest.h>
 
 #include <string>
 
 #include <nlohmann/json.hpp>
 
-#include "engine/gfx/shaders/shader_manifest.hpp"
+#include "engine/gfx/shaders/shaders.hpp"
+#include "temp_directory.hpp"
 
 using engine::gfx::ParseShaderManifest;
 using engine::gfx::PassKind;
@@ -106,4 +107,44 @@ TEST(ShaderVariants, ThePreludeDeclaresEveryFlagAsAConst) {
 		"const WIND = false;\n"
 		"const SWAY = true;\n"
 	);
+}
+
+namespace {
+
+// The default vertex_offset ComposeSurfaceSource adds when a shader declares none.
+constexpr auto kDefaultVertexOffset = "fn vertex_offset(in: VertexIn) -> vec3f {\n\treturn vec3f(0.0);\n}\n";
+
+// A surface shader's composed source, over stub engine files, for `shader_text`.
+std::string ComposedText(const std::string& name, const std::string& shader_text) {
+	const test_support::TempDirectory dir(name);
+	for (const char* file : {"bindings.wgsl", "surface.wgsl", "material.wgsl", "opaque.wgsl"}) {
+		dir.Write(file, "// stub\n");
+	}
+	dir.Write("mine.wgsl", shader_text);
+	const auto source =
+		engine::gfx::ComposeSurfaceSource(dir.Path(), dir.Path(), engine::gfx::ManifestEntry{.path = "mine.wgsl"}, {});
+	EXPECT_TRUE(source.has_value());
+	return source ? source->Text() : std::string{};
+}
+
+} // namespace
+
+TEST(SurfaceSource, AShaderWithoutVertexOffsetGetsTheDefault) {
+	const std::string text = ComposedText("compose_no_offset", "fn surface(in: SurfaceIn) -> SurfaceOut { }\n");
+	EXPECT_NE(text.find(kDefaultVertexOffset), std::string::npos);
+}
+
+TEST(SurfaceSource, AShaderDeclaringVertexOffsetKeepsItsOwn) {
+	const std::string text = ComposedText(
+		"compose_own_offset", "fn vertex_offset(in: VertexIn) -> vec3f {\n\treturn vec3f(1.0);\n}\n"
+	);
+	EXPECT_EQ(text.find(kDefaultVertexOffset), std::string::npos);
+}
+
+TEST(SurfaceSource, AVertexOffsetNamedOnlyInACommentStillGetsTheDefault) {
+	const std::string text = ComposedText(
+		"compose_comment_offset",
+		"// fn vertex_offset(in: VertexIn) would bend it\n/* fn vertex_offset( */\nfn surface(in: SurfaceIn) -> SurfaceOut { }\n"
+	);
+	EXPECT_NE(text.find(kDefaultVertexOffset), std::string::npos);
 }

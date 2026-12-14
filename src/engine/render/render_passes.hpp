@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -9,6 +10,7 @@
 
 #include "frustum.hpp"
 #include "render_frame.hpp"
+#include "render_stats.hpp"
 
 // The Renderer's CPU half: what to draw in which pass, worked out from a RenderFrame by pure functions, so it is tested
 // without a GPU (ADR 0010). The RaylibRenderer issues the draws.
@@ -29,6 +31,14 @@ struct ViewEye {
 	glm::vec3 forward{0.0F, 0.0F, -1.0F};
 };
 [[nodiscard]] ViewEye EyeOf(const View& view);
+
+// The RenderStats counter of batched draws of `shape` (batched_cubes and so on; batched_meshes for a Mesh).
+[[nodiscard]] int& BatchedCount(RenderStats& stats, DrawShape shape);
+
+// CPU milliseconds since `start`, for RenderStats' timings.
+[[nodiscard]] inline double MillisecondsSince(const std::chrono::steady_clock::time_point start) {
+	return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
 
 // The directional light the lit shaders take ("first DirectionalLight wins"): the first Directional entry of `lights`,
 // or one with a default DirectionalLight's fields when there is none.

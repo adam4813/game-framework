@@ -44,6 +44,17 @@ glm::mat4 ReversedZProjection(const View& view) {
 	return reverse * zero_to_one;
 }
 
+int& BatchedCount(RenderStats& stats, const DrawShape shape) {
+	switch (shape) {
+	case DrawShape::Cube: return stats.batched_cubes;
+	case DrawShape::Sphere: return stats.batched_spheres;
+	case DrawShape::Quad: return stats.batched_quads;
+	case DrawShape::Capsule: return stats.batched_capsules;
+	case DrawShape::Mesh: break;
+	}
+	return stats.batched_meshes;
+}
+
 ViewEye EyeOf(const View& view) {
 	const glm::mat4 camera = glm::inverse(view.view);
 	return {.position = glm::vec3(camera[3]), .forward = glm::normalize(-glm::vec3(camera[2]))};

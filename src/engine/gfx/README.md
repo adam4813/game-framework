@@ -2,7 +2,8 @@
 
 The WebGPU build's thin layer over WebGPU (render phase 2, #149): GPU start-up, the window's surface, GPU timestamps, the
 surface shaders' fixed layout, and shader compiling. Built only with `ENGINE_RENDERER=webgpu` (the `*-webgpu` presets),
-except `shaders/`, which is CPU only and builds in both (the raylib build's GLSL loads through it). The engine includes `webgpu/webgpu_cpp.h` and `webgpu.h` only,
+except `shaders/`, which is CPU only and builds in both (the raylib build's GLSL loads through it). Include gfx through
+`gfx.hpp`; code that must build without WebGPU includes `shaders/shaders.hpp`, the CPU half's index. The engine includes `webgpu/webgpu_cpp.h` and `webgpu.h` only,
 never `dawn/native/*`, so the same code builds on Dawn and on the browser's WebGPU (emdawnwebgpu).
 
 ## Structure
@@ -89,7 +90,10 @@ through the source's line map; the build is `Failed`, and the Renderer draws wha
 The game keeps running.
 
 `surface_shaders_test` compiles every manifest entry in every combination on Dawn's Null device and builds its
-pipelines on the fixed layouts, which checks them against the core limits.
+pipelines on the fixed layouts in every raster state, which checks them against the core limits. It also compiles each
+surface alone (`ComposeSurfaceAlone`: no bindings, no pass), so one that reads the camera, lights or per-draw data fails:
+that is the purity check. The alpha mask tests `SurfaceOut.coverage` (the texture's alpha), as the raylib build does,
+so vertex and material alpha stay opacity.
 
 Not yet here: the transient texture pool, the warm-up and asynchronous pipeline creation (#288), and custom shaders'
 textures and params.
