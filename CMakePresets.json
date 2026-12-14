@@ -55,6 +55,24 @@
 			}
 		},
 		{
+			"name": "desktop-test-webgpu",
+			"displayName": "Desktop Test, WebGPU renderer",
+			"inherits": "desktop-test",
+			"cacheVariables": {
+				"ENGINE_RENDERER": "webgpu",
+				"VCPKG_MANIFEST_FEATURES": "webgpu"
+			}
+		},
+		{
+			"name": "wasm-webgpu",
+			"displayName": "WebAssembly Build, WebGPU renderer",
+			"inherits": "wasm",
+			"cacheVariables": {
+				"ENGINE_RENDERER": "webgpu",
+				"VCPKG_MANIFEST_FEATURES": "webgpu"
+			}
+		},
+		{
 			"name": "macos-intel",
 			"displayName": "Desktop Build (Intel macOS, MacPorts LLVM 20)",
 			"inherits": "desktop",
@@ -133,6 +151,30 @@
 			"configuration": "Release"
 		},
 		{
+			"name": "desktop-test-webgpu-debug",
+			"displayName": "Desktop Test Debug, WebGPU renderer",
+			"configurePreset": "desktop-test-webgpu",
+			"configuration": "Debug"
+		},
+		{
+			"name": "desktop-test-webgpu-release",
+			"displayName": "Desktop Test Release, WebGPU renderer",
+			"configurePreset": "desktop-test-webgpu",
+			"configuration": "Release"
+		},
+		{
+			"name": "wasm-webgpu-debug",
+			"displayName": "WebAssembly Debug, WebGPU renderer",
+			"configurePreset": "wasm-webgpu",
+			"configuration": "Debug"
+		},
+		{
+			"name": "wasm-webgpu-release",
+			"displayName": "WebAssembly Release, WebGPU renderer",
+			"configurePreset": "wasm-webgpu",
+			"configuration": "Release"
+		},
+		{
 			"name": "macos-intel-debug",
 			"displayName": "Intel macOS Debug",
 			"configurePreset": "macos-intel",
@@ -185,6 +227,32 @@
 			"name": "desktop-test-release",
 			"displayName": "Desktop Tests (Release)",
 			"configurePreset": "desktop-test",
+			"configuration": "Release",
+			"output": {
+				"outputOnFailure": true
+			},
+			"execution": {
+				"noTestsAction": "error",
+				"stopOnFailure": false
+			}
+		},
+		{
+			"name": "desktop-test-webgpu-debug",
+			"displayName": "Desktop Tests (Debug), WebGPU renderer",
+			"configurePreset": "desktop-test-webgpu",
+			"configuration": "Debug",
+			"output": {
+				"outputOnFailure": true
+			},
+			"execution": {
+				"noTestsAction": "error",
+				"stopOnFailure": false
+			}
+		},
+		{
+			"name": "desktop-test-webgpu-release",
+			"displayName": "Desktop Tests (Release), WebGPU renderer",
+			"configurePreset": "desktop-test-webgpu",
 			"configuration": "Release",
 			"output": {
 				"outputOnFailure": true

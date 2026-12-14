@@ -1,3 +1,5 @@
+include(${CMAKE_CURRENT_LIST_DIR}/WebGpuRuntime.cmake)
+
 # Shared setup for every Game Target executable (ADR-0006): engine link, compile options, Tracy,
 # the asset copy next to the binary, and the Emscripten link flags. Call right after add_executable.
 # Reads GAME_COMPILE_OPTS from the root CMakeLists.txt.
@@ -33,6 +35,7 @@ function(setup_game_target target)
     target_compile_options(${target} PRIVATE ${GAME_COMPILE_OPTS})
     target_link_libraries(${target} PRIVATE game_framework::engine_lib)
     setup_tracy(${target})
+    engine_copy_webgpu_runtime(${target})
     # The calling game's project() version; empty for targets defined in the root project.
     if (PROJECT_VERSION)
         target_compile_definitions(${target} PRIVATE GAME_VERSION="${PROJECT_VERSION}")
