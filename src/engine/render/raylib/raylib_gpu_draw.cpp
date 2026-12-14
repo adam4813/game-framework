@@ -517,6 +517,20 @@ void RaylibGpu::DrawCanvas(
 		}
 		case UIDrawKind::Line: DrawLineEx(ToRay(cmd.p0), ToRay(cmd.p1), cmd.thickness, ToRay(cmd.color)); break;
 		case UIDrawKind::Circle: DrawCircleV(ToRay(cmd.p0), cmd.radius, ToRay(cmd.color)); break;
+		case UIDrawKind::Triangle:
+		{
+			// raylib culls a clockwise triangle, so put the vertices in counter-clockwise screen order.
+			const glm::vec2 e1 = cmd.p1 - cmd.p0;
+			const glm::vec2 e2 = cmd.p2 - cmd.p0;
+			const bool clockwise = e1.x * e2.y - e1.y * e2.x > 0.0F;
+			DrawTriangle(
+				ToRay(cmd.p0),
+				ToRay(clockwise ? cmd.p2 : cmd.p1),
+				ToRay(clockwise ? cmd.p1 : cmd.p2),
+				ToRay(cmd.color)
+			);
+			break;
+		}
 		case UIDrawKind::TexturedRect:
 		{
 			const Texture2D* texture = LoadedTexture(texture_of(cmd.texture));

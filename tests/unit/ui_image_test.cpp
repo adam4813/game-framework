@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -597,6 +598,77 @@ TEST(UiImageFill, HorizontalOverlayCoversTheRightUnfilledPart) {
 	ExpectRect(overlays[0].rect, {.x = 50, .y = 20, .w = 60, .h = 80});
 	EXPECT_EQ(overlays[0].color.r, 1);
 	EXPECT_EQ(overlays[0].color.a, 4);
+}
+
+// The area the queued Triangle commands cover (they fan from the center, so they never overlap).
+float TriangleArea(const std::vector<UIDrawCommand>& tris) {
+	float area = 0.0F;
+	for (const auto& t : tris) {
+		const glm::vec2 a = t.p1 - t.p0;
+		const glm::vec2 b = t.p2 - t.p0;
+		area += std::abs(a.x * b.y - a.y * b.x) / 2.0F;
+	}
+	return area;
+}
+
+TEST(UiImageFill, RadialOverlayAtHalfCoversTheLeftHalfSweptFromTheTop) {
+	const UiWorld w;
+	w.Add("Icon", kFillRect, {.fill = 0.5F, .fill_mode = engine::ui::FillMode::Radial});
+
+	const auto tris = w.Build(UIDrawKind::Triangle);
+
+	EXPECT_TRUE(Overlays(w).empty());
+	ASSERT_EQ(tris.size(), 3U);
+	// 50% filled: the clockwise sweep has covered the right half, so the overlay is the left half (50 x 80).
+	EXPECT_NEAR(TriangleArea(tris), 50.0F * 80.0F, 0.5F);
+	EXPECT_EQ(tris[0].color.a, 160);
+	// Every triangle fans from the rect's center (60, 60).
+	for (const auto& t : tris) {
+		EXPECT_FLOAT_EQ(t.p0.x, 60.0F);
+		EXPECT_FLOAT_EQ(t.p0.y, 60.0F);
+	}
+}
+
+TEST(UiImageFill, RadialOverlayAtEmptyCoversTheWholeImageAndFullDrawsNothing) {
+	const UiWorld empty;
+	empty.Add("Icon", kFillRect, {.fill = 0.0F, .fill_mode = engine::ui::FillMode::Radial});
+	const auto all = empty.Build(UIDrawKind::Triangle);
+	EXPECT_EQ(all.size(), 5U);
+	EXPECT_NEAR(TriangleArea(all), 100.0F * 80.0F, 0.5F);
+
+	const UiWorld full;
+	full.Add("Icon", kFillRect, {.fill = 1.0F, .fill_mode = engine::ui::FillMode::Radial});
+	EXPECT_TRUE(full.Build(UIDrawKind::Triangle).empty());
+}
+
+TEST(UiImageFill, RadialOverlayAreaShrinksAsTheFillGrows) {
+	// A quarter fill leaves the three quarters of a square sweep that are not top-right; the area is exact for a square.
+	const UiWorld quarter;
+	quarter.Add(
+		"Icon",
+		{.x = 0, .y = 0, .w = 100, .h = 100},
+		{.fill = 0.25F, .fill_mode = engine::ui::FillMode::Radial}
+	);
+	EXPECT_NEAR(TriangleArea(quarter.Build(UIDrawKind::Triangle)), 7500.0F, 0.5F);
+
+	const UiWorld eighth;
+	eighth.Add(
+		"Icon",
+		{.x = 0, .y = 0, .w = 100, .h = 100},
+		{.fill = 0.125F, .fill_mode = engine::ui::FillMode::Radial}
+	);
+	EXPECT_NEAR(TriangleArea(eighth.Build(UIDrawKind::Triangle)), 8750.0F, 0.5F);
+}
+
+TEST(UiImageFill, RadialFillBindsToABlackboardValue) {
+	const UiWorld w;
+	auto bb = w.World().entity("RadialState").set<engine::ai::Blackboard>({});
+	bb.get_mut<engine::ai::Blackboard>().SetFloat("charge", 0.5F);
+	const auto icon = w.Add("Icon", kFillRect, {.fill_mode = engine::ui::FillMode::Radial});
+	engine::ui::BindToBlackboard(icon, bb, "charge", engine::ui::BindMode::ToUI);
+	w.RunSystem("UIDataBindingSync");
+
+	EXPECT_NEAR(TriangleArea(w.Build(UIDrawKind::Triangle)), 50.0F * 80.0F, 0.5F);
 }
 
 TEST(UiImageFill, EmptyFillCoversTheWholeImageAndFullFillDrawsNoOverlay) {

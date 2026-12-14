@@ -46,6 +46,7 @@ enum class UIDrawKind : std::uint8_t {
 	Text,
 	Line,
 	Circle,
+	Triangle,     // the filled triangle p0, p1, p2 (either winding)
 	TexturedRect, // `src` texels of image Asset `texture` drawn into `rect`, modulated by `color` (tint)
 	BeginClip,    // push a scissor rectangle (intersected with any active clip)
 	EndClip,      // pop the last scissor rectangle
@@ -60,7 +61,8 @@ struct UIDrawCommand {
 	float roundness{0.0F};  // (Rounded)Rect(Lines)
 	float thickness{1.0F};  // *Lines, Line
 	glm::vec2 p0{0.0F};     // Text position / Line start / Circle centre
-	glm::vec2 p1{0.0F};     // Line end
+	glm::vec2 p1{0.0F};     // Line end / Triangle vertex
+	glm::vec2 p2{0.0F};     // Triangle vertex
 	float radius{0.0F};     // Circle
 	uint64_t texture{0};    // TexturedRect: the image Asset entity
 	core::Rect src{};       // TexturedRect: texel region drawn into `rect`; larger than the texture = repeats
@@ -172,6 +174,12 @@ struct UIDrawList {
 	void PushCircle(const glm::vec2 center, const float radius, const core::Rgba color) {
 		commands.push_back(
 			{.kind = UIDrawKind::Circle, .color = color, .p0 = center, .radius = radius, .layer = layer, .seq = seq++}
+		);
+	}
+
+	void PushTriangle(const glm::vec2 a, const glm::vec2 b, const glm::vec2 c, const core::Rgba color) {
+		commands.push_back(
+			{.kind = UIDrawKind::Triangle, .color = color, .p0 = a, .p1 = b, .p2 = c, .layer = layer, .seq = seq++}
 		);
 	}
 

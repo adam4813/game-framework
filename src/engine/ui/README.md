@@ -197,9 +197,11 @@ had no texture.
 
 `Image.fill` (0..1, clamped; default 1) draws `overlay_color` (default translucent black) over the unfilled part of the
 image, for a cooldown, charge or loading mask. `fill_mode` picks the direction: `Vertical` fills from the bottom (the
-overlay covers the top), `Horizontal` fills from the left (the overlay covers the right). The overlay is a solid
-`Rect` draw command over the fitted image rect, so it is clipped by a `ScrollRect` like the image. At `fill` 1 no
-command is emitted, so an `Image` that doesn't set `fill` draws as before. The overlay is not applied to `Button.icon`.
+overlay covers the top), `Horizontal` fills from the left (the overlay covers the right), `Radial` sweeps clockwise
+from the top (a cooldown wheel: the overlay is the sector from the sweep edge back up to 12 o'clock). The Vertical and
+Horizontal overlay is a solid `Rect` draw command over the fitted image rect; Radial is up to five `Triangle` commands
+fanned from the rect's center, so it needs no shader and draws the same on desktop and WASM. Either is clipped by a
+`ScrollRect` like the image. At `fill` 1 no command is emitted, so an `Image` that doesn't set `fill` draws as before. The overlay is not applied to `Button.icon`.
 
 `fill` is the Image's bindable value, like `ProgressBar.value`: `data_binding` (or `BindToBlackboard` /
 `BindToEntityField`) drives it with no game system. A cooldown icon binds to `timer::Cooldown.progress` (the elapsed

@@ -2,7 +2,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstddef>
+#include <limits>
 #include <utility>
+#include <vector>
 
 #include <glm/glm.hpp>
 
@@ -69,6 +73,57 @@ ResolveImageRects(const FitMode fit, const core::Rect dest, const core::Rect sou
 		return {.x = dest.x + dest.w - w, .y = dest.y, .w = w, .h = dest.h};
 	}
 	return {.x = dest.x, .y = dest.y, .w = dest.w, .h = dest.h * unfilled};
+}
+
+// The triangles of a Radial fill overlay: the unfilled sector of `dest`, from the fill's sweep edge clockwise to
+// straight up. The fill starts at the top and sweeps clockwise, so `fill` 0 covers the whole rect (five triangles
+// around the center) and `fill` 1 covers nothing. `fill` is clamped to 0..1 (NaN counts as 0). Every triangle has the
+// rect's center as its first vertex.
+struct OverlayTriangle {
+	std::array<glm::vec2, 3> v{};
+};
+[[nodiscard]] inline std::vector<OverlayTriangle> RadialOverlayTriangles(const core::Rect dest, const float fill) {
+	constexpr float kTwoPi = 6.28318530718F;
+	constexpr float kEpsilon = 1e-4F;
+	const float f = fill > 0.0F ? std::min(fill, 1.0F) : 0.0F;
+	if (f >= 1.0F || dest.w <= 0.0F || dest.h <= 0.0F) return {};
+
+	const glm::vec2 center{dest.x + dest.w / 2.0F, dest.y + dest.h / 2.0F};
+	const float hx = dest.w / 2.0F;
+	const float hy = dest.h / 2.0F;
+	const float start = f * kTwoPi;
+	// Where the ray from the center at `angle` (0 = up, increasing clockwise) leaves the rect.
+	const auto edge_point = [&](const float angle) {
+		const float dx = std::sin(angle);
+		const float dy = -std::cos(angle);
+		const float tx = std::abs(dx) > 1e-6F ? hx / std::abs(dx) : std::numeric_limits<float>::infinity();
+		const float ty = std::abs(dy) > 1e-6F ? hy / std::abs(dy) : std::numeric_limits<float>::infinity();
+		const float t = std::min(tx, ty);
+		return glm::vec2{center.x + dx * t, center.y + dy * t};
+	};
+
+	// The sector's outline, clockwise: the sweep edge, every corner past it, then the top-center.
+	const float corner = std::atan2(hx, hy); // the top-right corner's angle from straight up
+	const std::array<std::pair<float, glm::vec2>, 4> corners{{
+		{corner, {dest.x + dest.w, dest.y}},
+		{kTwoPi / 2.0F - corner, {dest.x + dest.w, dest.y + dest.h}},
+		{kTwoPi / 2.0F + corner, {dest.x, dest.y + dest.h}},
+		{kTwoPi - corner, {dest.x, dest.y}},
+	}};
+	std::vector<glm::vec2> outline{edge_point(start)};
+	for (const auto& [angle, point] : corners) {
+		if (angle > start + kEpsilon) outline.push_back(point);
+	}
+	outline.emplace_back(center.x, dest.y);
+
+	std::vector<OverlayTriangle> triangles;
+	for (std::size_t i = 0; i + 1 < outline.size(); ++i) {
+		const glm::vec2 a = outline[i] - center;
+		const glm::vec2 b = outline[i + 1] - center;
+		if (std::abs(a.x * b.y - a.y * b.x) <= kEpsilon) continue; // collinear with the center: no area
+		triangles.push_back({{center, outline[i], outline[i + 1]}});
+	}
+	return triangles;
 }
 
 // Splits a nine-slice into draw rects. `texture_size` is the whole texture in texels, `dest` the element's rect in

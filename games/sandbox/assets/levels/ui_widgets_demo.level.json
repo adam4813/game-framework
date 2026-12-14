@@ -172,6 +172,14 @@
 				},
 				{
 					"components": {
+						"ui_rect": [838, 506, 40, 40],
+						"image": {"texture": "textures/tileset_basic.png", "fit": "fit", "source": [0, 0, 32, 32], "fill": 0, "fill_mode": "radial", "overlay_color": [0, 0, 0, 200]},
+						"data_binding": {"source": "entity_field", "component": "engine::timer::TimerModule::Cooldown", "member": "progress", "mode": "to_ui"}
+					},
+					"refs": {"binding_source": "UIDemoCooldown"}
+				},
+				{
+					"components": {
 						"ui_rect": [460, 566, 120, 40],
 						"button": {"label": "Small", "font_size": 16, "texture": "textures/ui_frame.png", "nine_slice": [8, 8, 8, 8]}
 					}
