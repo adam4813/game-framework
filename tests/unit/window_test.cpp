@@ -64,6 +64,39 @@ TEST(HeadlessWindow, TheClockTicksASixtiethOfASecondAFrame) {
 	EXPECT_NEAR(ctx.GetWorld()->get<FrameClock>().time, 1.0, 1e-4);
 }
 
+TEST(HeadlessWindow, TheClockHoldsThisFramesDtBetweenPollFrameAndRunFrame) {
+	engine::EngineContext ctx;
+	const engine::App app{&ctx};
+	const auto& clock = ctx.GetWorld()->get<FrameClock>();
+	ASSERT_DOUBLE_EQ(clock.time, 0.0);
+
+	app.PollFrame();
+
+	// A Game stepping its own world before the Frame reads this Frame's dt here, not the last one.
+	EXPECT_FLOAT_EQ(clock.dt, 1.0F / 60.0F);
+	EXPECT_NEAR(clock.time, 1.0 / 60.0, 1e-6);
+
+	app.RunFrame();
+
+	EXPECT_NEAR(clock.time, 1.0 / 60.0, 1e-6);
+}
+
+TEST(HeadlessWindow, PollFrameThenRunFrameIsOneTick) {
+	engine::EngineContext split_ctx;
+	engine::EngineContext tick_ctx;
+	const engine::App split_app{&split_ctx};
+	const engine::App tick_app{&tick_ctx};
+
+	for (int i = 0; i < 10; ++i) {
+		split_app.PollFrame();
+		split_app.RunFrame();
+		tick_app.Tick();
+	}
+
+	EXPECT_DOUBLE_EQ(split_ctx.GetWorld()->get<FrameClock>().time, tick_ctx.GetWorld()->get<FrameClock>().time);
+	EXPECT_FLOAT_EQ(split_ctx.GetWorld()->get<FrameClock>().dt, tick_ctx.GetWorld()->get<FrameClock>().dt);
+}
+
 TEST(HeadlessWindow, AnAssetPathResolvesAgainstTheGivenDirectory) {
 	const engine::EngineContext ctx{std::make_unique<Window>("/srv/game/assets")};
 
