@@ -3,6 +3,9 @@ project(game LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# Nothing here uses C++ modules. With C++20 or newer, Ninja otherwise scans every source for module imports and
+# generates a dyndep file per target before it compiles, which costs minutes on a full CI build.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 # Only the Framework's own build gets the test by default; a game that fetches the Framework does not.
 option(BUILD_SCENE_EQUIVALENCE_TEST "Build the scene equivalence test application" ${PROJECT_IS_TOP_LEVEL})
@@ -112,6 +115,22 @@ add_library(engine_lib STATIC ${ENGINE_SOURCES})
 target_include_directories(engine_lib PUBLIC src ${STB_INCLUDE_DIRS})
 target_compile_definitions(engine_lib PUBLIC ${GAME_COMPILE_DEFS})
 target_compile_options(engine_lib PRIVATE ${GAME_COMPILE_OPTS})
+# Headers nearly every engine source and test includes. The unit tests reuse this PCH (add_engine_test) rather than
+# build their own, since each test is a single .cpp.
+target_precompile_headers(engine_lib PRIVATE
+    <flecs.h>
+    <glm/glm.hpp>
+    <nlohmann/json.hpp>
+    <spdlog/spdlog.h>
+    <algorithm>
+    <functional>
+    <memory>
+    <optional>
+    <string>
+    <string_view>
+    <unordered_map>
+    <vector>
+)
 target_link_libraries(engine_lib PUBLIC ${GAME_LINK_LIBS})
 setup_tracy(engine_lib)
 # The stats panel that auto-starts telemetry is compiled into engine_lib, so the switch lives here
