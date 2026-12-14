@@ -82,6 +82,9 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 	// The window first: on the web, SDL resets the canvas it opens on, so the surface comes after it.
 	auto window = std::make_unique<window::SdlWindow>();
 	window->Init(config.window_width, config.window_height, config.window_title);
+	if (!window->IsOpen()) {
+		return 1;
+	}
 	auto gpu = gfx::StartGpu();
 	if (!gpu) {
 		spdlog::critical("The game can't start its graphics: {}", gpu.error());

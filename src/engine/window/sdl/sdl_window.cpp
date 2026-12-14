@@ -79,12 +79,13 @@ wgpu::Surface CreateWgpuSurface(SDL_Window* window, const wgpu::Instance& instan
 SdlWindow::SdlWindow() : Window(AssetDirectoryPath()) {}
 
 SdlWindow::~SdlWindow() {
-	if (window_ == nullptr) {
-		return; // Init never ran
-	}
 	surface_ = {}; // before the window it shows
-	SDL_DestroyWindow(window_);
-	SDL_Quit();
+	if (window_ != nullptr) {
+		SDL_DestroyWindow(window_);
+	}
+	if (sdlStarted_) {
+		SDL_Quit();
+	}
 }
 
 void SdlWindow::Init(const int width, const int height, const std::string_view title) {
@@ -93,6 +94,7 @@ void SdlWindow::Init(const int width, const int height, const std::string_view t
 		spdlog::critical("SDL_Init: {}", SDL_GetError());
 		return;
 	}
+	sdlStarted_ = true;
 	window_ = SDL_CreateWindow(
 		std::string(title).c_str(),
 		width,
@@ -271,6 +273,9 @@ WindowPoll SdlWindow::Poll(const input::CursorLock& cursor_lock, debug::IDebugUi
 
 	const glm::vec2 size = DebugUiSize();
 	input::InputSample sample = input_.Sample(FitCanvas(CanvasSize(), size.x, size.y));
+	// SDL moves the mouse in window coordinates, which on a high-density display are larger than pixels.
+	const float density = SDL_GetWindowPixelDensity(window_);
+	sample.raw_delta = {.x = sample.raw_delta.x * density, .y = sample.raw_delta.y * density};
 	sample.cursor_locked = CursorLocked();
 
 #ifdef ENGINE_DEBUG_UI

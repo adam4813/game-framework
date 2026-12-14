@@ -8,9 +8,15 @@ namespace engine::render {
 
 namespace {
 
+constexpr double kChannelMax = 255.0; // an Rgba channel at full
+
 wgpu::Color ToColor(const core::Rgba color) {
-	constexpr double kMax = 255.0;
-	return {.r = color.r / kMax, .g = color.g / kMax, .b = color.b / kMax, .a = color.a / kMax};
+	return {
+		.r = color.r / kChannelMax,
+		.g = color.g / kChannelMax,
+		.b = color.b / kChannelMax,
+		.a = color.a / kChannelMax,
+	};
 }
 
 } // namespace

@@ -35,6 +35,8 @@ wgpu::PresentMode PickImmediateMode(const std::span<const wgpu::PresentMode> mod
 
 Surface::Surface(wgpu::Surface surface, const Gpu& gpu) : surface_(std::move(surface)), device_(gpu.device) {
 	wgpu::SurfaceCapabilities capabilities;
+	// On the web the adapter is null (the page made the device); emdawnwebgpu ignores the adapter here and reports
+	// the browser's preferred format and Fifo.
 	surface_.GetCapabilities(gpu.adapter, &capabilities);
 	format_ = PickFormat({capabilities.formats, capabilities.formatCount});
 	immediateMode_ = PickImmediateMode({capabilities.presentModes, capabilities.presentModeCount});
@@ -44,6 +46,28 @@ Surface::~Surface() {
 	if (configured_) {
 		surface_.Unconfigure();
 	}
+}
+
+Surface::Surface(Surface&& other) noexcept {
+	Swap(other);
+}
+
+Surface& Surface::operator=(Surface&& other) noexcept {
+	Surface old(std::move(other)); // takes other's surface; its destructor then closes this one's
+	Swap(old);
+	return *this;
+}
+
+void Surface::Swap(Surface& other) noexcept {
+	std::swap(surface_, other.surface_);
+	std::swap(device_, other.device_);
+	std::swap(format_, other.format_);
+	std::swap(immediateMode_, other.immediateMode_);
+	std::swap(width_, other.width_);
+	std::swap(height_, other.height_);
+	std::swap(vsync_, other.vsync_);
+	std::swap(configured_, other.configured_);
+	std::swap(acquired_, other.acquired_);
 }
 
 void Surface::Configure(const uint32_t width, const uint32_t height, const bool vsync) {

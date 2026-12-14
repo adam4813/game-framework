@@ -22,6 +22,8 @@ public:
 	~SdlWindow() override;
 
 	void Init(int width, int height, std::string_view title) override;
+	// Whether Init opened the window. Without one there is nothing to draw into; Init logged why.
+	[[nodiscard]] bool IsOpen() const { return window_ != nullptr; }
 	// Makes the window's graphics surface on `gpu` and sizes it. Call once, after Init and before the first poll.
 	void AttachGpu(const gfx::Gpu& gpu);
 	// The surface the Renderer draws into. Valid after AttachGpu, for as long as the window.
@@ -61,6 +63,7 @@ private:
 	uint64_t frameStartNs_{0};
 	uint64_t fpsStartNs_{0};
 	int fpsFrames_{0};
+	bool sdlStarted_{false}; // SDL_Init succeeded, so the destructor calls SDL_Quit
 #if defined(__EMSCRIPTEN__)
 	double pixelRatio_{0.0}; // the page's device pixel ratio at the last poll
 #endif

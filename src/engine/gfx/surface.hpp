@@ -18,8 +18,9 @@ public:
 	~Surface();
 	Surface(const Surface&) = delete;
 	Surface& operator=(const Surface&) = delete;
-	Surface(Surface&&) = default;
-	Surface& operator=(Surface&&) = default;
+	// Moves leave the source with no surface; assigning over a configured surface unconfigures it first.
+	Surface(Surface&& other) noexcept;
+	Surface& operator=(Surface&& other) noexcept;
 
 	// Sizes the surface in pixels and sets how Frames are shown: `vsync` waits for the display, otherwise it shows each
 	// Frame at once where the surface can (a browser always waits). A size of 0 (a minimized window) leaves it
@@ -36,6 +37,7 @@ public:
 
 private:
 	void Reconfigure();
+	void Swap(Surface& other) noexcept;
 
 	wgpu::Surface surface_;
 	wgpu::Device device_;
