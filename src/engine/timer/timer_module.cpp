@@ -52,6 +52,7 @@ float Ease(const EasingType type, float t) {
 }
 
 TimerModule::TimerModule(const flecs::world& world) {
+	ecs::RegisterPipelineTags(world); // a bare world has no Pausable
 	// === Reflection ===
 	world.component<Timer>()
 		.member<float>("remaining")

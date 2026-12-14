@@ -115,6 +115,7 @@ void SeedWorldTransform(const flecs::entity e, const bool is_descendant = false)
 } // namespace
 
 SpatialModule::SpatialModule(const flecs::world& world) {
+	scene::RegisterSceneTags(world); // a bare world has no mode or pipeline tags
 	// Reflect components for debugging via the Flecs Explorer and scripting.
 	world.component<Transform>().member<glm::vec3>("position").member<glm::vec3>("rotation").member<glm::vec3>("scale");
 	world.component<WorldTransform>()

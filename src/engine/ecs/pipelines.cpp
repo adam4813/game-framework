@@ -1,5 +1,7 @@
 #include "pipelines.hpp"
 
+#include "pausable.hpp"
+
 namespace engine::ecs {
 
 namespace {
@@ -7,8 +9,7 @@ namespace {
 // The terms Flecs' own default pipeline uses: systems in a phase, sorted by phase dependency, skipping a system
 // whose phase or parent is disabled.
 flecs::pipeline_builder<> PhasedSystems(const flecs::world& world) {
-	world.component<FixedStep>();
-	world.component<FrameSample>();
+	RegisterPipelineTags(world);
 	// clang-format off
 	return world.pipeline()
 		.with(flecs::System)
@@ -19,6 +20,12 @@ flecs::pipeline_builder<> PhasedSystems(const flecs::world& world) {
 }
 
 } // namespace
+
+void RegisterPipelineTags(const flecs::world& world) {
+	world.component<FixedStep>();
+	world.component<FrameSample>();
+	world.component<Pausable>();
+}
 
 flecs::pipeline_builder<> FramePipeline(const flecs::world& world) {
 	auto builder = PhasedSystems(world);

@@ -76,6 +76,7 @@ glm::vec3 Wander(
 } // namespace
 
 SteeringModule::SteeringModule(const flecs::world& world) {
+	scene::RegisterSceneTags(world); // a bare world has no mode or pipeline tags
 	// === Reflection ===
 	world.component<SteeringAgent>()
 		.member(&SteeringAgent::max_speed, "max_speed")

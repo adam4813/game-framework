@@ -551,6 +551,7 @@ void RegisterScripting(const flecs::world& world) {
 } // namespace
 
 DialogModule::DialogModule(const flecs::world& world) {
+	ecs::RegisterPipelineTags(world); // a bare world has no Pausable
 	// (1) Singletons
 	world.component<DialogFlags>();
 	world.set<DialogFlags>({});

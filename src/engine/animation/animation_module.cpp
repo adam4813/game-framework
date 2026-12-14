@@ -17,6 +17,7 @@
 namespace engine::animation {
 
 AnimationModule::AnimationModule(const flecs::world& world) {
+	scene::RegisterSceneTags(world); // a bare world has no mode or pipeline tags
 	// === Reflection ===
 	assets::RegisterAssetRole<UseAnimationSet>(world);
 	world.component<AnimationPlayer>()

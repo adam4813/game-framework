@@ -207,6 +207,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 } // namespace
 
 RenderModule::RenderModule(const flecs::world& world) {
+	scene::RegisterSceneTags(world); // a bare world has no mode or pipeline tags
 	world.component<LineQueue>();
 	world.set<LineQueue>({});
 	world.component<RenderStats>();

@@ -440,3 +440,8 @@ add_engine_test(opaque_containers_test
 add_engine_test(world_transform_orientation_test
     world_transform_orientation_test.cpp
 )
+
+# Each module imports alone into a bare flecs::world: the scene and pipeline types it uses are its own to register
+add_engine_test(bare_world_import_test
+    bare_world_import_test.cpp
+)
