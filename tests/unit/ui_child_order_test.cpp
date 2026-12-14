@@ -20,6 +20,9 @@ using engine::ui::UIRect;
 
 struct Marker {};
 
+// What else an element carries, so siblings land in different archetypes.
+enum class Extra { None, Element, Marker };
+
 struct UiWorld {
 	std::unique_ptr<engine::EngineContext> ctx = std::make_unique<engine::EngineContext>();
 
@@ -29,36 +32,39 @@ struct UiWorld {
 
 	void Step() const { engine::fixed_step::RunFrame(World(), 1.0F / 60.0F); }
 
-	// A label under `parent`; `variant` gives it a different archetype from the other variants.
-	flecs::entity MakeLabel(const flecs::entity parent, const std::string& text, const int variant = 0) const {
-		auto e = World().entity().child_of(parent).set<UIRect>({{.x = 0, .y = 0, .w = 100, .h = 20}});
+	flecs::entity
+	MakeLabel(const flecs::entity parent, const std::string& text, const Extra extra = Extra::None) const {
+		const auto e = World().entity().child_of(parent).set<UIRect>({{.x = 0, .y = 0, .w = 100, .h = 20}});
 		e.set<Label>({.text = text});
-		if (variant == 1) {
+		Add(e, extra);
+		return e;
+	}
+
+	flecs::entity MakePanel(const flecs::entity parent, const Extra extra = Extra::None) const {
+		const auto e = World().entity().child_of(parent).set<UIRect>({{.x = 0, .y = 0, .w = 100, .h = 20}});
+		e.set<Panel>({});
+		Add(e, extra);
+		return e;
+	}
+
+	static void Add(const flecs::entity e, const Extra extra) {
+		if (extra == Extra::Element) {
 			e.set<UIElement>({});
 		}
-		else if (variant == 2) {
+		else if (extra == Extra::Marker) {
 			e.add<Marker>();
 		}
-		return e;
 	}
 
-	flecs::entity MakePanel(const flecs::entity parent, const bool marked = false) const {
-		auto e = World().entity().child_of(parent).set<UIRect>({{.x = 0, .y = 0, .w = 100, .h = 20}});
-		e.set<Panel>({});
-		if (marked) {
-			e.add<Marker>();
-		}
-		return e;
-	}
-
-	// The canvas as "rect" and "text:<text>" entries, in paint order.
+	// The canvas as "rect" and "text:<text>" entries in paint order, with each run of rects as one (a panel may
+	// draw a fill and a border).
 	[[nodiscard]] std::vector<std::string> Canvas() const {
 		std::vector<std::string> draws;
 		for (const auto& cmd : World().get<engine::render::RenderFrame>().canvas) {
 			if (cmd.kind == engine::ui::UIDrawKind::Text) {
 				draws.push_back("text:" + cmd.text);
 			}
-			else if (cmd.kind == engine::ui::UIDrawKind::Rect) {
+			else if (cmd.kind == engine::ui::UIDrawKind::Rect && (draws.empty() || draws.back() != "rect")) {
 				draws.emplace_back("rect");
 			}
 		}
@@ -77,26 +83,22 @@ struct UiWorld {
 	}
 };
 
+using Draws = std::vector<std::string>;
+
 TEST(UiChildOrder, MixedSiblingsPaintInTheOrderTheyWereMade) {
 	const UiWorld w;
 	const auto parent = w.World().entity().set<UIRect>({{.x = 0, .y = 0, .w = 400, .h = 400}});
 	// The issue's mix, made 1 to 5: plain panel, label, panel with a tag, plain panel, label. By archetype they
-	// would come back 1 4 2 5 3.
+	// would come back 1 4 2 5 3, painting both plain panels first and both labels together.
 	w.MakePanel(parent);
 	w.MakeLabel(parent, "1");
-	w.MakePanel(parent, true);
+	w.MakePanel(parent, Extra::Marker);
 	w.MakePanel(parent);
 	w.MakeLabel(parent, "2");
 
 	w.Step();
 
-	const auto draws = w.Canvas();
-	const auto text1 = std::ranges::find(draws, "text:1") - draws.begin();
-	const auto text2 = std::ranges::find(draws, "text:2") - draws.begin();
-	ASSERT_LT(text2, static_cast<std::ptrdiff_t>(draws.size()));
-	ASSERT_LT(text1, text2);
-	EXPECT_NE(std::find(draws.begin(), draws.begin() + text1, "rect"), draws.begin() + text1); // a panel under 1
-	EXPECT_NE(std::find(draws.begin() + text1, draws.begin() + text2, "rect"), draws.begin() + text2); // between
+	EXPECT_EQ(w.Canvas(), (Draws{"rect", "text:1", "rect", "text:2"}));
 }
 
 TEST(UiChildOrder, AStackLaysOutMixedChildrenInTheOrderTheyWereMade) {
@@ -106,7 +108,7 @@ TEST(UiChildOrder, AStackLaysOutMixedChildrenInTheOrderTheyWereMade) {
 	const std::vector<flecs::entity> made{
 		w.MakePanel(stack),
 		w.MakeLabel(stack, "a"),
-		w.MakePanel(stack, true),
+		w.MakePanel(stack, Extra::Marker),
 		w.MakePanel(stack),
 		w.MakeLabel(stack, "b"),
 	};
@@ -118,32 +120,41 @@ TEST(UiChildOrder, AStackLaysOutMixedChildrenInTheOrderTheyWereMade) {
 	}
 }
 
-TEST(UiChildOrder, AParentThatGetsUIRectAfterItsFirstChildPaintsAllLaterChildrenInOrder) {
+TEST(UiChildOrder, AParentThatGetsUIRectLateStillPaintsEveryChildAndTheLaterOnesInOrder) {
 	const UiWorld w;
 	const auto parent = w.World().entity();
-	w.MakeLabel(parent, "1");
+	w.MakeLabel(parent, "a");
+	w.MakeLabel(parent, "b", Extra::Element);
 	parent.set<UIRect>({{.x = 0, .y = 0, .w = 400, .h = 400}});
-	w.MakeLabel(parent, "2", 1);
-	w.MakeLabel(parent, "3");
-	w.MakeLabel(parent, "4", 2);
-	w.MakeLabel(parent, "5", 1);
+	w.MakeLabel(parent, "1", Extra::Marker);
+	w.MakeLabel(parent, "2");
+	w.MakeLabel(parent, "3", Extra::Element);
+	w.MakePanel(parent);
+	w.MakeLabel(parent, "4");
 
 	w.Step();
 
-	EXPECT_EQ(w.Texts(), "12345");
+	// The two made before UIRect keep archetype order among themselves, so only the later ones are pinned.
+	const std::string texts = w.Texts();
+	EXPECT_EQ(texts.size(), 6U) << texts; // none dropped
+	EXPECT_NE(texts.find('a'), std::string::npos);
+	EXPECT_NE(texts.find('b'), std::string::npos);
+	std::string later = texts;
+	std::erase_if(later, [](const char c) { return c == 'a' || c == 'b'; });
+	EXPECT_EQ(later, "1234");
 }
 
-TEST(UiChildOrder, AnElementThatGainsAComponentKeepsItsPlace) {
+TEST(UiChildOrder, AnElementThatChangesArchetypeKeepsItsPlace) {
 	const UiWorld w;
 	const auto parent = w.World().entity().set<UIRect>({{.x = 0, .y = 0, .w = 400, .h = 400}});
 	w.MakeLabel(parent, "1");
-	const auto second = w.MakeLabel(parent, "2");
-	w.MakeLabel(parent, "3");
-	second.add<Marker>();
+	const auto panel = w.MakePanel(parent);
+	w.MakeLabel(parent, "2");
+	panel.add<Marker>().set<UIElement>({}); // moves it to a new archetype after its siblings were made
 
 	w.Step();
 
-	EXPECT_EQ(w.Texts(), "123");
+	EXPECT_EQ(w.Canvas(), (Draws{"text:1", "rect", "text:2"}));
 }
 
 TEST(UiChildOrder, ZIndexStillBeatsSiblingOrder) {
