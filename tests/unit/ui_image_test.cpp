@@ -311,6 +311,33 @@ TEST(UiTextureScript, ScriptsPointAnElementsTexturesAtPathsAndReadThemBack) {
 	EXPECT_FALSE(element.has<engine::ui::ButtonIcon>(flecs::Wildcard));
 }
 
+TEST(UiNineSliceScript, ScriptsSetAPanelsAndAButtonsNineSlice) {
+	test_support::EngineWorld w;
+	const flecs::world& world = w.World();
+	const auto element = world.entity("Element")
+							 .set<engine::ui::Panel>({.nine_slice = {.left = 1.0F, .top = 2.0F}})
+							 .set<engine::ui::Button>({});
+	const std::string source = R"(
+		void Tick(Entity self, float dt) {
+			Panel@ panel = self.GetPanel();
+			Button@ button = self.GetButton();
+			button.nine_slice = panel.nine_slice;
+			button.nine_slice.right = 3.0f;
+			button.nine_slice.tile = true;
+			panel.nine_slice.bottom = 4.0f;
+		}
+	)";
+	world.entity().child_of(element).set<engine::scripting::ScriptComponent>({.inline_source = source});
+	w.Step(1);
+
+	const engine::ui::NineSlice& button = element.get<engine::ui::Button>().nine_slice;
+	EXPECT_FLOAT_EQ(button.left, 1.0F);
+	EXPECT_FLOAT_EQ(button.top, 2.0F);
+	EXPECT_FLOAT_EQ(button.right, 3.0F);
+	EXPECT_TRUE(button.tile);
+	EXPECT_FLOAT_EQ(element.get<engine::ui::Panel>().nine_slice.bottom, 4.0F);
+}
+
 // --- Button icon ---
 
 using engine::ui::Button;

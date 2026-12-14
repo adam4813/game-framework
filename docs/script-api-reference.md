@@ -403,6 +403,12 @@ desktop, a `localStorage` entry on the web, nowhere in a headless world). A slot
 
 `UIRect`, `UIElement`, `Panel`, `Image`, `Button`, `ProgressBar`, `Spinner`, `Stack`, `ScrollRect`, `Modal`
 
+### Value types
+
+| Type        | Fields                                      | Used by                                   |
+|-------------|---------------------------------------------|-------------------------------------------|
+| `NineSlice` | `float left, top, right, bottom, bool tile` | `Panel.nine_slice`, `Button.nine_slice`   |
+
 ### Image fit constants
 
 `Image.fit` is an int.
