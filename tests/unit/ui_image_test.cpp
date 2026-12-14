@@ -644,11 +644,19 @@ TEST(UiImageFill, RadialOverlayAtEmptyCoversTheWholeImageAndFullDrawsNothing) {
 TEST(UiImageFill, RadialOverlayAreaShrinksAsTheFillGrows) {
 	// A quarter fill leaves the three quarters of a square sweep that are not top-right; the area is exact for a square.
 	const UiWorld quarter;
-	quarter.Add("Icon", {.x = 0, .y = 0, .w = 100, .h = 100}, {.fill = 0.25F, .fill_mode = engine::ui::FillMode::Radial});
+	quarter.Add(
+		"Icon",
+		{.x = 0, .y = 0, .w = 100, .h = 100},
+		{.fill = 0.25F, .fill_mode = engine::ui::FillMode::Radial}
+	);
 	EXPECT_NEAR(TriangleArea(quarter.Build(UIDrawKind::Triangle)), 7500.0F, 0.5F);
 
 	const UiWorld eighth;
-	eighth.Add("Icon", {.x = 0, .y = 0, .w = 100, .h = 100}, {.fill = 0.125F, .fill_mode = engine::ui::FillMode::Radial});
+	eighth.Add(
+		"Icon",
+		{.x = 0, .y = 0, .w = 100, .h = 100},
+		{.fill = 0.125F, .fill_mode = engine::ui::FillMode::Radial}
+	);
 	EXPECT_NEAR(TriangleArea(eighth.Build(UIDrawKind::Triangle)), 8750.0F, 0.5F);
 }
 
