@@ -126,6 +126,7 @@ std::vector<GOAPActionDef> ParseActions(const nlohmann::json& j) {
 } // namespace
 
 GOAPModule::GOAPModule(const flecs::world& world) {
+	ecs::RegisterPipelineTags(world); // a bare world has none
 	// === Singletons ===
 	world.component<GOAPActionRegistry>();
 	world.set<GOAPActionRegistry>({});

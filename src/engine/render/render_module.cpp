@@ -326,6 +326,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 } // namespace
 
 RenderModule::RenderModule(const flecs::world& world) {
+	ecs::RegisterPipelineTags(world); // a bare world has none
 	world.component<LineQueue>();
 	world.set<LineQueue>({});
 	world.component<GpuTiming>()

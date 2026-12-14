@@ -68,6 +68,7 @@ void RegisterTilemapLevelLoaders(const flecs::world& world) {
 } // namespace
 
 TilemapModule::TilemapModule(const flecs::world& world) {
+	ecs::RegisterPipelineTags(world); // a bare world has none
 	world.component<TileSet>("TileSet").add<scripting::ScriptTraversal>(world.component<level::UseRegistry>());
 	world.component<Tilemap>("Tilemap");
 	world.component<TilemapSpec>("TilemapSpec")

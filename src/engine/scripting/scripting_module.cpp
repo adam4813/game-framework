@@ -95,6 +95,7 @@ void TearDownInstances(
 } // namespace
 
 ScriptingModule::ScriptingModule(flecs::world& world) {
+	ecs::RegisterPipelineTags(world); // a bare world has none
 	{
 		IScriptBackend* backend = GetBackend(world);
 		if (!backend) {

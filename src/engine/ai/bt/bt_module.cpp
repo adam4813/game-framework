@@ -141,6 +141,7 @@ BTStatus TickBTNode(
 } // namespace
 
 BTModule::BTModule(flecs::world& world) {
+	ecs::RegisterPipelineTags(world); // a bare world has none
 	world.import<graph::GraphModule>();
 
 	// === Singletons ===

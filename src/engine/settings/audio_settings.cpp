@@ -6,6 +6,7 @@
 namespace engine::settings {
 
 void RegisterAudioSettings(const flecs::world& world) {
+	world.component<audio::AudioMix>(); // the section applies to it, with or without AudioModule imported
 	world.component<AudioSettings>()
 		.member<float>("music_volume")
 		.range(0.0, 1.0)

@@ -113,6 +113,7 @@ void SeedWorldTransform(const flecs::entity e, const bool is_descendant = false)
 } // namespace
 
 SpatialModule::SpatialModule(const flecs::world& world) {
+	ecs::RegisterPipelineTags(world); // a bare world has none
 	// Reflect components for debugging via the Flecs Explorer and scripting.
 	world.component<Transform>().member<glm::vec3>("position").member<glm::vec3>("rotation").member<glm::vec3>("scale");
 	world.component<WorldTransform>()
