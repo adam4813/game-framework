@@ -1,10 +1,31 @@
 #pragma once
 
+#include <string_view>
+#include <vector>
+
 namespace engine::render {
+
+// Whether the Renderer times its passes on the GPU, and how finely.
+enum class GpuTiming {
+	NotSupported, // no timestamp-query on this device (or a Renderer that doesn't time its passes)
+	Precise,      // native Dawn: pass costs are judged here
+	Coarse,       // a browser rounds timestamps to 100 us
+};
+
+// One pass's GPU time in a Frame.
+struct GpuPassTime {
+	std::string_view pass; // the pass's name, from static storage (a string literal)
+	double ms{0.0};
+};
 
 // Singleton: what the Renderer did with the last Frame, for the stats overlays and profiler plots. App copies it from
 // the Renderer after each Render; it stays zero in a world with no Renderer.
 struct RenderStats {
+	GpuTiming gpu_timing{GpuTiming::NotSupported};
+	// The GPU time of each pass of the newest Frame whose timestamps came back during the last Render, 2 to 3 Frames
+	// after it was drawn, in the order the passes ran. Empty when none came back (or GPU timing is not supported).
+	std::vector<GpuPassTime> gpu_passes;
+
 	int batched{0};       // unit meshes and model parts the opaque batch drew, after culling (a capsule counts three)
 	int culled{0};        // items outside the view
 	int draw_calls{0};    // GL draw calls the batch issued

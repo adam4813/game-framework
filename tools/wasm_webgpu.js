@@ -1,6 +1,6 @@
 // wasm_webgpu.js — injected before the WASM module via --pre-js, in the WebGPU build only (ENGINE_RENDERER=webgpu).
 //
-// 1. Asks for the GPU device while the wasm downloads. main waits for it (a run dependency), so the engine starts with a
+// 1. Asks for the GPU device (with timestamp-query where the browser offers it) while the wasm downloads. main waits for it (a run dependency), so the engine starts with a
 //    device and needs no Asyncify; gfx::StartGpu imports Module.webgpuDevice. Without one, the status line says why in
 //    one sentence, the console has the failing step, and main never runs.
 // 2. Sizes the canvas with CSS, so the SDL3 window follows the page instead of setting the canvas's size itself.
@@ -43,7 +43,9 @@
 			}
 			var info = adapter.info || {};
 			console.log("WebGPU adapter: " + [info.vendor, info.architecture, info.description].filter(Boolean).join(" "));
-			return adapter.requestDevice().catch(function (error) {
+			// GPU time per pass (gfx::GpuTimer) where the browser offers it; it rounds the times to 100 us.
+			var features = adapter.features.has("timestamp-query") ? ["timestamp-query"] : [];
+			return adapter.requestDevice({ requiredFeatures: features }).catch(function (error) {
 				throw ["Your GPU doesn't meet this game's needs. Try a recent Chrome or Edge on another device.",
 					"requestDevice failed: " + error];
 			});

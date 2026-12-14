@@ -13,6 +13,11 @@ field. Two panels are built in:
   under collapsible module rollups, colored by severity. The **Record telemetry** checkbox writes
   `stats-telemetry.jsonl` for `tools/stats-viewer.html`. It only draws: `profiling::SystemStats` holds the data,
   sampled by the profiling module while the panel is open or telemetry records (`src/engine/profiling/README.md`).
+- **GPU Timings**: the Renderer's GPU time per pass (`RenderStats::gpu_passes`, 2 to 3 Frames late): a row per pass
+  with its average over the last 30 samples, the total, and a stacked graph of the last 120. "Not supported" without
+  `timestamp-query` (and on raylib); a browser's numbers are marked coarse (100 us). `GpuTimingsRecord` keeps the
+  history in `GpuTimingsHistory` whether the panel is open or not. Registered only while the debug UI is built in, so a
+  shipped build (`ENABLE_DEBUG_UI=OFF`) has no panel.
 
 ## Structure
 
@@ -22,6 +27,7 @@ field. Two panels are built in:
 | `imgui/imgui_debug_ui.hpp/.cpp` | `ImGuiDebugUi`, the ImGui adapter: context, frame, widgets, input-capture flags. |
 | `debug_ui_module.hpp/.cpp` | `OnDebugUI` phase, `DebugUiFinish` system, built-in `EngineDebugPanel`. |
 | `system_stats_panel.hpp/.cpp` | Built-in `SystemStatsPanel`, drawn from `profiling::SystemStats`. |
+| `gpu_timings_panel.hpp/.cpp` | Built-in `GpuTimingsPanel` and its `GpuTimingsHistory`, from `render::RenderStats`. |
 
 ImGui's other two parts live with the module that has the library they need: the window feeds it input
 (`window/raylib/raylib_imgui_input.hpp/.cpp`; in the WebGPU build `window/sdl/sdl_window.cpp` through
@@ -64,7 +70,7 @@ world.system("FaultDebugPanel").kind(flecs::OnUpdate).run([](const flecs::iter& 
 
 Besides text, buttons, checkboxes, sliders and input fields, it has tree nodes (`TreeNode` / `TreePop`),
 tables (`BeginTable`, `TableSetupColumn`, `TableHeadersRow`, `TableNextRow`, `TableNextColumn`, `TableSorting`,
-`EndTable`) and a line graph over a float array (`PlotLines`). `SetNextPanelRect`, called just before `BeginPanel`,
+`EndTable`), a line graph over a float array (`PlotLines`) and a stacked area graph of several (`PlotStacked`). `SetNextPanelRect`, called just before `BeginPanel`,
 places a panel the first time it opens; afterwards the user's move or resize wins. Unlike `EndPanel`, `TreePop` and `EndTable` are called
 only when their opener returned true.
 
