@@ -116,7 +116,7 @@ void RegisterTransition(const flecs::world& world) {
 			if (run.phase != RunPhase::Transition) {
 				return;
 			}
-			const flecs::world w = it.world();
+			const flecs::world w = it.stage();
 			switch (run.step) {
 			case TransitionStep::ActClear:
 				run.transition_timer -= it.delta_time();

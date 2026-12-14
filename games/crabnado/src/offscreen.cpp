@@ -100,7 +100,7 @@ void RegisterOffscreen(const flecs::world& world) {
 
 	world.system("OffscreenThrow")
 		.kind(flecs::OnUpdate)
-		.run([](flecs::iter& it) { StepOffscreen(it.world(), it.delta_time()); })
+		.run([](flecs::iter& it) { StepOffscreen(it.stage(), it.delta_time()); })
 		.add<ecs::Pausable>()
 		.add<scene::GameScene>();
 }

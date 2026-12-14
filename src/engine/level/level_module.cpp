@@ -61,7 +61,7 @@ public:
 
 		// Create anonymously first, then parent, then name. The lookup-free anonymous create avoids a
 		// name collision when sibling subtrees under different parents share a child name (e.g. every
-		// renderable's material): under a deferred scene Load the child_of reparent is not yet applied,
+		// renderable's material): on a stage the child_of reparent is not yet applied,
 		// so a named create (world.entity(name) is lookup-or-create) would resolve the shared name to
 		// the same entity and silently merge them. Naming after child_of scopes the name under the
 		// parent, keeping each child distinct — and gives levels "instantiate fresh" semantics.

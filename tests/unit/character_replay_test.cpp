@@ -114,7 +114,7 @@ TEST(CharacterReplay, TheTickAfterARestoreStepsFromTheRestoredPosition) {
 	EXPECT_TRUE(walker.get<CharacterState>().grounded);
 }
 
-// The supported in-Tick replay: an immediate system at the start of the Tick, deferral suspended so the new
+// The supported in-Tick replay: an immediate system at the start of the Tick, on the real world so the new
 // CharacterMove reaches the step, restores and replays; then PhysicsStep steps the character once more from where the
 // replay left it.
 TEST(CharacterReplay, AnImmediateSystemBeforePhysicsStepCanRestoreAndReplay) {
@@ -128,11 +128,10 @@ TEST(CharacterReplay, AnImmediateSystemBeforePhysicsStepCanRestoreAndReplay) {
 					  .run([walker, &runs](flecs::iter& it) {
 						  while (it.next()) {}
 						  if (runs++ > 0) return;
-						  it.world().defer_suspend();
-						  engine::physics::RestoreCharacter(walker, {0.0F, 2.0F, 0.0F}, {0.0F, -2.0F, 0.0F});
-						  walker.set<CharacterMove>({.velocity = {3.0F, 0.0F, 0.0F}});
-						  engine::physics::StepCharacterTick(walker);
-						  it.world().defer_resume();
+						  const flecs::entity character = it.world().entity(walker);
+						  engine::physics::RestoreCharacter(character, {0.0F, 2.0F, 0.0F}, {0.0F, -2.0F, 0.0F});
+						  character.set<CharacterMove>({.velocity = {3.0F, 0.0F, 0.0F}});
+						  engine::physics::StepCharacterTick(character);
 					  })
 					  .add<engine::ecs::FixedStep>();
 

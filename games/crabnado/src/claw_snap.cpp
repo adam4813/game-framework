@@ -47,7 +47,7 @@ void RegisterClawSnap(const flecs::world& world) {
 			auto& ring = player.lookup(kClawRingName).get_mut<timer::Cooldown>();
 			ring.remaining = ring.duration;
 
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			const glm::vec2 position{transform.position.x, transform.position.z};
 			const auto& grid = world.get<CrowdGrid>();
 			bool hit = false;

@@ -220,7 +220,7 @@ Start with the **framework reference** in the `docs/` folder:
 | **[docs/README.md](docs/README.md)**                       | Overview and module map — start here                  |
 | **[docs/architecture.md](docs/architecture.md)**           | `EngineContext`, frame loop, phases, pause model      |
 | **[docs/ecs-components.md](docs/ecs-components.md)**       | Core ECS patterns, components, singletons, tags       |
-| **[docs/scenes.md](docs/scenes.md)**                       | Scene lifecycle, registration, deferred-write hazard  |
+| **[docs/scenes.md](docs/scenes.md)**                       | Scene lifecycle, registration, queued-write hazard    |
 | **[docs/systems-reference.md](docs/systems-reference.md)** | Every system and observer, by module                  |
 | **[docs/scripting-api.md](docs/scripting-api.md)**         | AngelScript integration, component accessors, globals |
 | **[docs/ui.md](docs/ui.md)**                               | Data-driven UI components, layout, interaction        |

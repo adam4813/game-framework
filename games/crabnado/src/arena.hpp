@@ -82,7 +82,7 @@ struct TidePools {
 void RegisterArena(const flecs::world& world);
 
 // Loads the arena level as children of `parent`, scatters its rocks from RngState, dresses it (rocks, barrier) and
-// fills the Rocks and TidePools caches. `keepClear` are points (with a radius) no rock may cover. The caller must not be deferring (see ArenaScene::BuildStage), or the level's entities won't exist yet.
+// fills the Rocks and TidePools caches. `keepClear` are points (with a radius) no rock may cover. `world` must be the real world, not a stage, or the level's entities won't exist yet.
 // Call before SpawnWaterTiles, which tints the pools.
 void BuildArena(const flecs::world& world, flecs::entity parent, std::span<const RockCircle> keepClear);
 

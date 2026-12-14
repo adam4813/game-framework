@@ -129,23 +129,30 @@ TEST(SystemStatsSeverity, SubMillisecondJitterIsSteady) {
 
 TEST(SystemStatsWorld, FirstSampleOnlySeedsTheTotals) {
 	SystemStats stats;
-	BeginSample(stats, {.frame_count = 600, .frame_s = 10.0, .system_s = 6.0, .merge_s = 2.0, .emit_s = 1.0});
+	BeginSample(
+		stats,
+		{.frame_count = 600, .frame_s = 10.0, .system_s = 6.0, .merge_s = 2.0, .emit_s = 1.0, .observers_ran = 1000}
+	);
 
 	EXPECT_DOUBLE_EQ(stats.world.frame.ms, 0.0) << "ten seconds before sampling began isn't one frame";
 	EXPECT_DOUBLE_EQ(stats.world.merge.ms, 0.0);
+	EXPECT_EQ(stats.world.observers_ran, 0);
 }
 
 TEST(SystemStatsWorld, LaterSamplesArePerFrameMsSinceTheLast) {
 	SystemStats stats;
-	BeginSample(stats, {.frame_count = 600, .frame_s = 10.0, .system_s = 6.0, .merge_s = 2.0, .emit_s = 1.0});
+	BeginSample(
+		stats,
+		{.frame_count = 600, .frame_s = 10.0, .system_s = 6.0, .merge_s = 2.0, .emit_s = 1.0, .observers_ran = 1000}
+	);
 	BeginSample(
 		stats,
 		{.frame_count = 605,
-		 .frame_s = 10.080, // 80 ms over 5 frames
-		 .system_s = 6.050, // 50 ms
-		 .merge_s = 2.480,  // 480 ms: one 96 ms merge spike a frame
-		 .emit_s = 1.005,   // 5 ms
-		 .observers_ran = 1234}
+		 .frame_s = 10.080,     // 80 ms over 5 frames
+		 .system_s = 6.050,     // 50 ms
+		 .merge_s = 2.480,      // 480 ms: one 96 ms merge spike a frame
+		 .emit_s = 1.005,       // 5 ms
+		 .observers_ran = 7170} // 6170 runs over 5 frames
 	);
 
 	EXPECT_NEAR(stats.world.frame.ms, 16.0, 1e-6);

@@ -62,7 +62,7 @@ UtilityModule::UtilityModule(const flecs::world& world) {
 	world.set<UtilityActionRegistry>({});
 
 	// === Reflection ===
-	world.component<UtilityAgent>().member("current_action", &UtilityAgent::current_action);
+	world.component<UtilityAgent>().member(&UtilityAgent::current_action, "current_action");
 
 	// === Scripting ===
 	scripting::RegisterComponentForScripts(world, world.component<UtilityAgent>());
@@ -127,7 +127,7 @@ UtilityModule::UtilityModule(const flecs::world& world) {
 			.kind(flecs::OnUpdate)
 			.each([](const flecs::iter& it, const size_t i, UtilityAgent& agent) {
 				if (agent.current_action.empty()) return;
-				const auto& [handlers] = it.world().get<UtilityActionRegistry>();
+				const auto& [handlers] = it.stage().get<UtilityActionRegistry>();
 				if (const auto handler_it = handlers.find(agent.current_action); handler_it != handlers.end()) {
 					handler_it->second(it.entity(i), agent, it.delta_time());
 				}

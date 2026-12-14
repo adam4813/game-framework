@@ -79,8 +79,8 @@ void RegisterAssetRoleForScripts(const flecs::world& world, const std::string& n
 				return;
 			}
 			const flecs::entity asset = ScriptEntityArg(ctx, 0);
-			// Deferred, an Asset made in the same batch doesn't have its AssetKind yet.
-			if (asset.is_valid() && !asset.has<assets::AssetKind>() && !asset.world().is_deferred()) {
+			// On a stage, an Asset made in the same batch doesn't have its AssetKind yet.
+			if (asset.is_valid() && !asset.has<assets::AssetKind>() && !asset.world().is_stage()) {
 				ecs::Log(asset.world())
 					.warn(
 						"[Script] '{}' is not an Asset, so '{}' can't use it",

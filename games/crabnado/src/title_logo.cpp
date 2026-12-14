@@ -120,7 +120,7 @@ void RegisterTitleLogo(const flecs::world& world) {
 		.kind(flecs::PreStore)
 		.each([](const flecs::iter& it, size_t, TitleLogo& logo) {
 			logo.time += it.delta_time();
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			auto& list = world.get_mut<ui::UIDrawList>();
 			list.SetLayer(0);
 

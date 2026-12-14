@@ -113,10 +113,10 @@ theme.label_color = navy;
 font::SetDefaultFont(world, font::LoadFont(world, assets::ResolveAsset(world, "fonts/my_game/Display.ttf")));
 ```
 
-> **Deferred context:** a scene's `Load()` runs inside the scene-activation observer, so component
-> writes are deferred. Do **not** `get_mut<>()` a component you just `set<>()` in the same `Load()`
-> call — it will assert (`entity does not have component`). Pass initial state through the factory /
-> `set<>()`, and guard per-frame `get_mut<>()` in `Tick()` with `has<>()`.
+> **Queued writes:** a scene's `Tick()` and a UI callback work on a stage, so component writes queue until
+> the next merge. Do **not** `get_mut<>()` a component you just `set<>()` there — it will assert (`entity
+> does not have component`). Pass initial state through the factory / `set<>()`, and guard per-frame
+> `get_mut<>()` in `Tick()` with `has<>()`. `Load()` gets the real world and can read back what it made.
 
 ## Data Binding
 

@@ -121,7 +121,7 @@ void TitleScene::Load(flecs::world& world) {
 							.child_of(uiRoot_), buttonsTop, 1.0F);
 	BuildCreditsModal(world, w, h);
 
-	// A whole set, not get_mut, for the smaller style: Load() runs deferred, so CreateButton's Button isn't readable yet.
+	// The smaller style, set whole over the one CreateButton gave it.
 	ui::Button smallStyle = world.get<ui::UIConfig>().button;
 	smallStyle.label = "Settings";
 	smallStyle.font_size = kSmallButtonFontSize;

@@ -104,7 +104,7 @@ void RegisterOperatorMovement(const flecs::world& world, const flecs::entity roo
 		.with<Operator>()
 		.kind(flecs::OnUpdate)
 		.run([](flecs::iter& it) {
-			const auto world = it.world();
+			const auto world = it.stage();
 			const float dt = it.delta_time();
 			const auto& tuning = world.get<MovementTuning>();
 

@@ -54,7 +54,7 @@ void RegisterGridMovementSystems(
 					  tilemap::GridPosition& grid_pos,
 					  const spatial::Transform& transform
 				  ) {
-				const auto& input = it.world().get<input::InputState>();
+				const auto& input = it.stage().get<input::InputState>();
 				int dx = 0, dz = 0;
 				bool just_pressed = false;
 

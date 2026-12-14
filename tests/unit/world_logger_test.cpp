@@ -98,7 +98,7 @@ TEST(WorldLogger, ASystemOnAMultiThreadedEngineWorldWithoutALoggerFallsBackToThe
 	world.set_threads(2);
 	world.system("LogOnce").kind(flecs::OnUpdate).multi_threaded().run([](flecs::iter& it) {
 		while (it.next()) {}
-		Log(it.world()).info("from a system");
+		Log(it.stage()).info("from a system");
 	});
 	const ScopedDefaultLogger log;
 

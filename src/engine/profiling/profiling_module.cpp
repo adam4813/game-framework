@@ -27,11 +27,11 @@ flecs::entity RegisterStatsEmitter(
 	return world.system(system_name)
 		.kind(flecs::PostFrame)
 		.run([source, emit = std::move(emit)](const flecs::iter& it) {
-			auto* stats = it.world().entity(source).try_get_mut<ProfileStats>();
+			auto* stats = it.stage().entity(source).try_get_mut<ProfileStats>();
 			if (!stats) {
 				return;
 			}
-			emit(it.world(), *stats);
+			emit(it.stage(), *stats);
 		});
 }
 
@@ -48,13 +48,14 @@ ProfilerModule::ProfilerModule(const flecs::world& world) {
 	const flecs::entity flush_phase = world.entity("ProfilerFlushPhase").add(flecs::Phase).depends_on(flecs::PostFrame);
 
 	// (3) World ECS health metrics — dogfoods the same emitter helper modules use.
-	// The per-frame times are deltas of the world's running totals. Merge time holds the observers that deferred
-	// commands fire, work no system's own time includes.
+	// The per-frame times and observer runs are deltas of the world's running totals. Merge time holds the observers
+	// that deferred commands fire, work no system's own time includes.
 	struct WorldTotals {
 		double frame{0.0};
 		double system{0.0};
 		double merge{0.0};
 		double emit{0.0};
+		int64_t observers_ran{0};
 	};
 	RegisterStatsEmitter(
 		world,
@@ -63,7 +64,8 @@ ProfilerModule::ProfilerModule(const flecs::world& world) {
 			const ecs_world_info_t* info = ecs_get_world_info(w.c_ptr());
 			stats.Plot("World", "world.entities", static_cast<int64_t>(w.count<spatial::Transform>()));
 			stats.Plot("World", "world.tables", static_cast<int64_t>(info->table_count));
-			stats.Plot("World", "world.observers_ran", static_cast<int64_t>(info->observers_ran_frame));
+			stats.Plot("World", "world.observers_ran", info->observers_ran_total - prev.observers_ran);
+			prev.observers_ran = info->observers_ran_total;
 			const auto plot_ms = [&stats](const char* name, const double total, double& last) {
 				stats.Plot("World", name, std::max(0.0, total - last) * 1000.0);
 				last = total;
@@ -91,7 +93,7 @@ ProfilerModule::ProfilerModule(const flecs::world& world) {
 					return;
 				}
 
-				const auto* cfg = it.world().try_get<ProfilerConfig>();
+				const auto* cfg = it.stage().try_get<ProfilerConfig>();
 				const bool file_out = cfg && cfg->file_enabled && cfg->file && cfg->file->is_open();
 
 				for (const auto& entry : stats.entries) {

@@ -53,7 +53,7 @@ void RegisterRoomPanel(const flecs::world& world, const flecs::entity roomRoot) 
 		.run([shiftFiles = ListShiftFiles(world),
 			  roomRoot,
 			  shiftPanel = std::make_shared<ShiftPanelState>()](const flecs::iter& it) {
-			const auto world = it.world();
+			const auto world = it.stage();
 			auto& ui = debug::GetDebugUi(world);
 			if (ui.BeginPanel("Room")) {
 				const auto& state = world.get<RoomState>();
@@ -97,9 +97,11 @@ void RegisterRoomPanel(const flecs::world& world, const flecs::entity roomRoot) 
 						if (ui.Button(std::format("{}: {}", id, label))) {
 							if (it == forced.end()) {
 								forced.push_back({.id = id, .on = true});
-							} else if (it->on) {
+							}
+							else if (it->on) {
 								it->on = false;
-							} else {
+							}
+							else {
 								forced.erase(it);
 							}
 						}

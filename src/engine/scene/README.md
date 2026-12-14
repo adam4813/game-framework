@@ -44,9 +44,9 @@ Scripts pause with `PauseScene()` and `ResumeScene()`.
 ### Lifecycle
 
 - **Register**: `set<SceneComponent>` fires `OnSceneComponentAdded`, which calls `InitializePipeline`.
-- **Activate**: adding `Active` fires `OnSceneActivate`, which sets the scene's pipeline and calls `Load`. `Load` runs
-  undeferred so it can read back what it just created. Don't `defer_suspend` inside `Load`; the observer already does.
-- **Deactivate**: removing `Active` fires `OnSceneDeactivate`, which calls `Unload`.
+- **Activate**: adding `Active` fires `OnSceneActivate`, which sets the scene's pipeline and calls `Load`. `Load` gets
+  the real world, so its changes apply at once and it can read back what it just created.
+- **Deactivate**: removing `Active` fires `OnSceneDeactivate`, which calls `Unload` on the stage.
 - **Pause**: adding or removing `Paused` on the world fires `OnPauseStateChanged`, which swaps the active scene's
   pipeline between `GetPipeline()` and `GetPausedPipeline()`. The paused pipeline leaves out `ecs::Pausable` systems.
   `GetPausedPipeline()` falls back to the running pipeline when a scene builds no paused one.

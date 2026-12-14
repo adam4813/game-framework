@@ -26,7 +26,7 @@ void RegisterShells(const flecs::world& world) {
 	world.system<Shell, spatial::Transform>("ShellPickup")
 		.kind(flecs::OnUpdate)
 		.run([](flecs::iter& it) {
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			const flecs::entity player = FindPlayer(world);
 			if (!player) {
 				while (it.next()) {

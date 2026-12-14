@@ -87,23 +87,23 @@ void StartScore(const flecs::world& world, const Shift& shift) {
 void RegisterScoreSystems(const flecs::world& world, const flecs::entity roomRoot) {
 	world.observer<const Ticket>("ScoreClear")
 		.event<TicketCleared>()
-		.each([](flecs::iter& it, size_t, const Ticket& ticket) { OnCleared(it.world(), ticket); })
+		.each([](flecs::iter& it, size_t, const Ticket& ticket) { OnCleared(it.stage(), ticket); })
 		.child_of(roomRoot);
 	world.observer<const Ticket>("ScoreLostIntercept")
 		.event<LostIntercept>()
-		.each([](flecs::iter& it, size_t, const Ticket&) { OnLost(it.world()); })
+		.each([](flecs::iter& it, size_t, const Ticket&) { OnLost(it.stage()); })
 		.child_of(roomRoot);
 	world.observer<const Ticket>("ScorePar")
 		.event<TicketOnAir>()
 		.each([](flecs::iter& it, size_t, const Ticket& ticket) {
-			const auto world = it.world();
+			const auto world = it.stage();
 			world.get_mut<Score>().par += world.get<TicketRules>().tiers.Get(ticket.tier)->base;
 		})
 		.child_of(roomRoot);
 	world.observer<ShiftWindow>("ScoreStars")
 		.event<ShiftEnded>()
 		.each([](flecs::iter& it, size_t, ShiftWindow&) {
-			const auto world = it.world();
+			const auto world = it.stage();
 			auto& score = world.get_mut<Score>();
 			score.stars = StarsFor(score, world.get<StarRules>());
 		})

@@ -255,14 +255,14 @@ void RegisterPhysicsScriptBindings(const flecs::world& world) {
 	if (!ecs::HasSingleton<scripting::ScriptBackendSingleton>(world)) return;
 
 	world.component<ScriptRaycastHit>("RaycastHit")
-		.member("hit", &ScriptRaycastHit::hit)
-		.member("entity", &ScriptRaycastHit::entity)
-		.member("point", &ScriptRaycastHit::point)
-		.member("normal", &ScriptRaycastHit::normal)
-		.member("distance", &ScriptRaycastHit::distance);
+		.member(&ScriptRaycastHit::hit, "hit")
+		.member(&ScriptRaycastHit::entity, "entity")
+		.member(&ScriptRaycastHit::point, "point")
+		.member(&ScriptRaycastHit::normal, "normal")
+		.member(&ScriptRaycastHit::distance, "distance");
 	world.component<ScriptRaycastFilter>("RaycastFilter")
-		.member("layer_mask", &ScriptRaycastFilter::layer_mask)
-		.member("ignore", &ScriptRaycastFilter::ignore);
+		.member(&ScriptRaycastFilter::layer_mask, "layer_mask")
+		.member(&ScriptRaycastFilter::ignore, "ignore");
 	scripting::RegisterValueTypeForScripts(world, world.component<ScriptRaycastHit>());
 	scripting::RegisterValueTypeForScripts(world, world.component<ScriptRaycastFilter>());
 

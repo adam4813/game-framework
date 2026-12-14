@@ -48,7 +48,7 @@ sets its own subclass (`tests/unit/debug_ui_test.cpp`).
 
 ```cpp
 world.system("FaultDebugPanel").kind(flecs::OnUpdate).run([](const flecs::iter& it) {
-	auto& ui = debug::GetDebugUi(it.world());
+	auto& ui = debug::GetDebugUi(it.stage());
 	if (ui.BeginPanel("Faults")) {
 		if (ui.Button("Force jam")) { /* ... */ }
 	}

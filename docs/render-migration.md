@@ -453,7 +453,7 @@ overrode `Width`, `SetFullscreen` or `BeginFrame` becomes a `window::Window` sub
 ### `Platform::GetDebugUi` → `debug::GetDebugUi(world)` (#227)
 
 Old: `auto& ui = world.get<platform::PlatformRef>().ptr->GetDebugUi();`
-New: `auto& ui = debug::GetDebugUi(world);` (`it.world()` in a system), from `engine/debug/debug.hpp`
+New: `auto& ui = debug::GetDebugUi(world);` (`it.stage()` in a system), from `engine/debug/debug.hpp`
 Used by: Crabnado (`arena_scene.cpp`), Signal Room (`room_panel.cpp`, `shift_panel.cpp`).
 
 The widgets are unchanged. A headless world still gets a debug UI whose panels never open.

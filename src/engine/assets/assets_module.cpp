@@ -101,11 +101,11 @@ AssetModule::AssetModule(const flecs::world& world) {
 	world.component<TextureSampler>().member<TextureFilter>("filter").member<TextureWrap>("wrap");
 	// The pixels and vertices stay out of reflection: the Explorer and REST API would otherwise list every byte.
 	world.component<ImageData>()
-		.member("width", &ImageData::width)
-		.member("height", &ImageData::height)
-		.member("version", &ImageData::version)
-		.member("sampler", &ImageData::sampler);
-	world.component<MeshData>().member("version", &MeshData::version);
+		.member(&ImageData::width, "width")
+		.member(&ImageData::height, "height")
+		.member(&ImageData::version, "version")
+		.member(&ImageData::sampler, "sampler");
+	world.component<MeshData>().member(&MeshData::version, "version");
 	world.component<MeshBounds>().member<glm::vec3>("min").member<glm::vec3>("max");
 	ecs::RegisterVector<MeshBounds>(world);
 	world.component<MeshParts>().member<std::vector<MeshBounds>>("parts");
@@ -136,16 +136,22 @@ AssetModule::AssetModule(const flecs::world& world) {
 			}
 		});
 
-	// The destroy half of ReleaseAssetUser. Deferred like the command that added the tag, so it sees every pair
-	// added in the same batch: an Asset taken up again keeps living.
-	world.observer<>("DestroyUnusedAsset").with<AssetUnused>().event(flecs::OnAdd).each([](const flecs::entity asset) {
-		const auto* users = asset.try_get<AssetUsers>();
-		if (users != nullptr && users->count > 0) {
-			asset.remove<AssetUnused>();
-			return;
-		}
-		asset.destruct();
-	});
+	// The destroy half of ReleaseAssetUser. A system, not an observer of the tag: what an observer queues is applied
+	// before the rest of the batch that triggered it, so a user added later in that batch would lose the Asset.
+	// Immediate, so every change queued before it is merged and the count is final.
+	world.system<const AssetUsers>("DestroyUnusedAssets")
+		.kind(flecs::PostFrame)
+		.with<AssetUnused>()
+		.immediate()
+		.each([](const flecs::iter& it, const size_t i, const AssetUsers& users) {
+			const flecs::entity asset = it.entity(i);
+			if (users.count > 0) {
+				asset.remove<AssetUnused>();
+			}
+			else {
+				asset.destruct();
+			}
+		});
 
 	RegisterRuntimeAssetScripts(world);
 
@@ -280,7 +286,7 @@ void ReleaseAssetUser(const flecs::world& world, const flecs::entity_t asset) {
 		return;
 	}
 	if (entity.has<AssetPath>()) {
-		entity.add<AssetUnused>(); // DestroyUnusedAsset destroys it unless a user returns first
+		entity.add<AssetUnused>(); // DestroyUnusedAssets destroys it unless a user returns first
 	}
 }
 

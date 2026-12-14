@@ -52,7 +52,7 @@ TEST_P(TransformFirstFrame, ASpawnedEntityAndItsChildrenAreComposedBeforePreStor
 		while (it.next()) {}
 		if (spawned) return;
 		spawned = true;
-		const flecs::world world = it.world();
+		const flecs::world world = it.stage();
 		parent = world.entity();
 		parent.add<Tag>().set<Payload>({7});
 		const auto make_children = [&] {
@@ -94,7 +94,7 @@ TEST_P(TransformFirstFrame, TheSameHoldsWhileTheSceneIsPaused) {
 		while (it.next()) {}
 		if (spawned) return;
 		spawned = true;
-		const flecs::world world = it.world();
+		const flecs::world world = it.stage();
 		parent = world.entity();
 		parent.add<Tag>().set<Payload>({7});
 		if (children_first) child_a = world.entity().child_of(parent).set<Transform>({.position = {0.0F, 2.0F, 0.0F}});

@@ -110,7 +110,7 @@ AudioModule::AudioModule(const flecs::world& world) {
 			if (!sfx.playing) return;
 			sfx.playing = false;
 			PlaySound(
-				it.world(),
+				it.stage(),
 				SoundHandleOf(it.entity(i)),
 				{.min_gap = sfx.min_gap, .pitch_spread = sfx.pitch_spread}
 			);
@@ -123,9 +123,9 @@ AudioModule::AudioModule(const flecs::world& world) {
 		.each([](const flecs::iter& it, const size_t i, Music& music) {
 			const int handle = MusicHandleOf(it.entity(i));
 			if (handle < 0) return;
-			auto& backend = *it.world().get<AudioBackendSingleton>().backend;
+			auto& backend = *it.stage().get<AudioBackendSingleton>().backend;
 			// First, so a track never starts at the level it last had.
-			backend.SetMusicVolume(handle, music.volume * it.world().get<AudioMix>().music_gain);
+			backend.SetMusicVolume(handle, music.volume * it.stage().get<AudioMix>().music_gain);
 			if (!music.playing) {
 				music.playing = true;
 				backend.PlayMusic(handle, music.loop);

@@ -44,12 +44,12 @@ Three variants are registered for each component:
 - **`MutT()`** (`ComponentGetMutRefGeneric`) — mutable handle that calls `host.modified(component_id)`, firing `OnSet` observers.
 - **`GetT() const`** (`ComponentGetConstRefGeneric`) — const handle, only on const entity references. Read-only only.
 
-## `AddT()` and deferred structural changes
+## `AddT()` and queued structural changes
 
-`ComponentAddGeneric` calls `ecs_ensure_id`, which adds the component (zero-initialised) if absent. In deferred mode
-(inside a system tick), the add is queued and a pointer to temporary command-buffer storage is returned. Scripts write
-to this pointer; when deferred commands flush, Flecs applies the value. This is safe and is the standard Flecs pattern
-for adding components from within a system.
+`ComponentAddGeneric` calls `ecs_ensure_id`, which adds the component (zero-initialized) if absent. In `OnInit`,
+`PreTick` and `Tick` the script has the real world, so the add applies at once. In `PostTick` and callbacks it has a
+stage: the add is queued and a pointer to temporary command storage is returned. Scripts write to this pointer, and
+Flecs applies the value at the merge.
 
 ## String member support
 

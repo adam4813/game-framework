@@ -37,7 +37,7 @@ struct KeyboardWorld {
 	InputState Frame() {
 		InputState seen{};
 		const auto probe = world.system("Probe").kind(flecs::OnUpdate).run([&](const flecs::iter& it) {
-			seen = it.world().get<InputState>();
+			seen = it.stage().get<InputState>();
 		});
 		engine::fixed_step::RunFrame(world, 1.0F / 60.0F);
 		probe.destruct();

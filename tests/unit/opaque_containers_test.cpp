@@ -37,12 +37,12 @@ flecs::world MakeWorld() {
 	engine::ecs::RegisterSet<int>(world);
 	engine::ecs::RegisterMap<std::string, int>(world);
 	world.component<Bag>()
-		.member("ints", &Bag::ints)
-		.member("points", &Bag::points)
-		.member("names", &Bag::names)
-		.member("chain", &Bag::chain)
-		.member("ids", &Bag::ids)
-		.member("counts", &Bag::counts);
+		.member(&Bag::ints, "ints")
+		.member(&Bag::points, "points")
+		.member(&Bag::names, "names")
+		.member(&Bag::chain, "chain")
+		.member(&Bag::ids, "ids")
+		.member(&Bag::counts, "counts");
 	return world;
 }
 

@@ -41,13 +41,13 @@ struct AssetPath {
 // each pair counts as one user of a path Asset (AssetUsers).
 struct AssetRole {};
 
-// How many Asset Role pairs target this Asset. A path Asset is destroyed when it drops to zero.
+// How many Asset Role pairs target this Asset. A path Asset left at zero is destroyed at the end of the Frame.
 struct AssetUsers {
 	int count{0};
 };
 
-// Tag: a path Asset's user count dropped to zero. Its OnAdd observer destroys the Asset if the count is still zero
-// when the tag lands, so a user that takes the Asset up again in the same deferred batch keeps it.
+// Tag: a path Asset's user count dropped to zero. DestroyUnusedAssets destroys the Asset at the end of the Frame if the
+// count is still zero, so a user that takes the Asset up before then keeps it.
 struct AssetUnused {};
 
 // Relationship from a runtime Asset to the entity it is destroyed with: `image.add<OwnedBy>(owner)`. Destroying the

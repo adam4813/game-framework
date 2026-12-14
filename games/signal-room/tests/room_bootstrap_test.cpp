@@ -84,7 +84,7 @@ TEST(RoomHarness, TappedKeyIsPressedForOneFrameAndHeldKeyStaysDown) {
 	int spacePresses = 0;
 	int wDownFrames = 0;
 	room.World().system("KeyProbe").kind(flecs::OnUpdate).run([&](const flecs::iter& it) {
-		const auto& input = it.world().get<InputState>();
+		const auto& input = it.stage().get<InputState>();
 		spacePresses += input.WasKeyPressed(KeyCode::Space) ? 1 : 0;
 		wDownFrames += input.IsKeyDown(KeyCode::W) ? 1 : 0;
 	});

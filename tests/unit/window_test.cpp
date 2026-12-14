@@ -181,7 +181,7 @@ TEST(WindowEvents, TheCursorLockChangingIsRaisedWithThisFramesInput) {
 	w.world.observer<const WindowState>().event<CursorLockChanged>().each(
 		[&locks](flecs::iter& it, size_t, const WindowState&) {
 			const bool locked = it.param<CursorLockChanged>()->locked;
-			EXPECT_EQ(it.world().get<engine::input::InputSample>().cursor_locked, locked);
+			EXPECT_EQ(it.stage().get<engine::input::InputSample>().cursor_locked, locked);
 			locks.push_back(locked);
 		}
 	);
@@ -223,7 +223,7 @@ TEST(CloseRequest, AHandlerKeepsTheGameOpenUntilTheGameQuitsItself) {
 	w.world.observer<const WindowState>().event<CloseRequested>().each(
 		[&asked](flecs::iter& it, size_t, const WindowState&) {
 			++asked;
-			it.world().set<QuitRequest>({.wanted = false});
+			it.stage().set<QuitRequest>({.wanted = false});
 		}
 	);
 	w.window.next.close_requested = true;

@@ -374,7 +374,7 @@ void RegisterBoss(const flecs::world& world) {
 	world.system<Crabnado, spatial::Transform>("BossUpdate")
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, const size_t i, Crabnado& crabnado, spatial::Transform& transform) {
-			StepBoss(it.world(), it.entity(i), crabnado, transform, it.delta_time());
+			StepBoss(it.stage(), it.entity(i), crabnado, transform, it.delta_time());
 		})
 		.add<ecs::Pausable>()
 		.add<scene::GameScene>();
@@ -383,7 +383,7 @@ void RegisterBoss(const flecs::world& world) {
 	world.system<const VolleyDisc>("VolleyDiscLand")
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, const size_t i, const VolleyDisc& disc) {
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			if (world.is_alive(disc.enemy) && world.entity(disc.enemy).has<Airborne>()) {
 				return;
 			}

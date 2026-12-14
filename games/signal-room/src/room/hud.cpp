@@ -201,7 +201,7 @@ void RegisterHudUpdate(const flecs::world& world, const flecs::entity roomRoot) 
 			  score = world.query_builder<>().with<HudScore>().build(),
 			  chain = world.query_builder<>().with<HudChain>().build()](flecs::iter& it) {
 			while (it.next()) {
-				const auto world = it.world();
+				const auto world = it.stage();
 				const auto& hud = world.get<HudLayout>();
 				const auto& rules = world.get<TicketRules>();
 				const float dt = it.delta_time();
@@ -280,7 +280,7 @@ void RegisterHudObservers(const flecs::world& world, const flecs::entity roomRoo
 			bool known = false;
 			cards.each([&](const HudCard& card) { known = known || card.ticket == ticketEntity.id(); });
 			if (!known) {
-				BuildCard(it.world(), roomRoot, ticketEntity, ticket);
+				BuildCard(it.stage(), roomRoot, ticketEntity, ticket);
 			}
 		})
 		.child_of(roomRoot);
@@ -289,7 +289,7 @@ void RegisterHudObservers(const flecs::world& world, const flecs::entity roomRoo
 	world.observer<const Ticket>("HudTicketCleared")
 		.event<TicketCleared>()
 		.each([cards = world.query<HudCard>()](flecs::iter& it, const size_t i, const Ticket&) {
-			const float flash = it.world().get<HudLayout>().exitFlash;
+			const float flash = it.stage().get<HudLayout>().exitFlash;
 			cards.each([&](HudCard& card) {
 				if (card.ticket == it.entity(i).id()) {
 					card.exiting = true;
@@ -302,7 +302,7 @@ void RegisterHudObservers(const flecs::world& world, const flecs::entity roomRoo
 	world.observer<const Ticket>("HudLostIntercept")
 		.event<LostIntercept>()
 		.each([cards = world.query<HudCard>()](flecs::iter& it, const size_t i, const Ticket&) {
-			const float flash = it.world().get<HudLayout>().exitFlash;
+			const float flash = it.stage().get<HudLayout>().exitFlash;
 			cards.each([&](HudCard& card) {
 				if (card.ticket == it.entity(i).id()) {
 					card.exiting = true;
@@ -316,13 +316,13 @@ void RegisterHudObservers(const flecs::world& world, const flecs::entity roomRoo
 	world.observer<Score>("HudScorePop")
 		.event<ScoreChanged>()
 		.each([](flecs::iter& it, size_t, Score&) {
-			it.world().get_mut<HudPulse>().score = it.world().get<HudLayout>().popSeconds;
+			it.stage().get_mut<HudPulse>().score = it.stage().get<HudLayout>().popSeconds;
 		})
 		.child_of(roomRoot);
 	world.observer<Score>("HudChainPop")
 		.event<ChainChanged>()
 		.each([](flecs::iter& it, size_t, Score&) {
-			it.world().get_mut<HudPulse>().chain = it.world().get<HudLayout>().popSeconds;
+			it.stage().get_mut<HudPulse>().chain = it.stage().get<HudLayout>().popSeconds;
 		})
 		.child_of(roomRoot);
 }

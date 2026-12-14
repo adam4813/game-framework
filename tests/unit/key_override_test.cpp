@@ -31,7 +31,7 @@ struct OverrideWorld {
 	// Records InputState mid-Frame (as game logic reads it), after the InputPoll sample and before the Frame reset.
 	OverrideWorld() {
 		world.system("Probe").kind(flecs::OnUpdate).run([this](const flecs::iter& it) {
-			seen = it.world().get<InputState>();
+			seen = it.stage().get<InputState>();
 		});
 	}
 

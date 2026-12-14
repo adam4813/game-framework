@@ -33,7 +33,7 @@ its own.
 engine::ecs::SetWorldLogger(client_world, "client");
 engine::ecs::SetWorldLogger(server_world, "server");
 
-// Code holding a world, a system included (pass it.world()), logs through that world's logger.
+// Code holding a world, a system included (pass it.stage()), logs through that world's logger.
 engine::ecs::Log(world).info("Player {} joined", id);
 // [2026-11-12 22:07:06.511] [server] [info] Player 3 joined
 ```

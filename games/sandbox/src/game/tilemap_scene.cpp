@@ -66,7 +66,7 @@ void TilemapScene::Load(flecs::world& world) {
 							   it.system().disable();
 							   return;
 						   }
-						   SetupPathfindingStressTest(it.world());
+						   SetupPathfindingStressTest(it.stage());
 					   })
 					   .add<ecs::Pausable>()
 					   .add<scene::GameScene>();

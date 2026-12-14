@@ -11,7 +11,7 @@ namespace signal_room {
 
 // Reset the Shift Window for a Shift just loaded: the full Window, the Briefing phase (Room paused), a
 // fresh seed (or the pinned one in SeedPin) driving the schedule's random stream, and the first arrival's
-// wait. Needs the TicketRules singleton. Called from the Room load, which suspends deferral.
+// wait. Needs the TicketRules singleton. Called from the Room load.
 void StartShiftWindow(const flecs::world& world, const Shift& shift);
 
 // Move the Shift to `phase` and raise ShiftPhaseChanged. Briefing and Ended pause the Room's simulation
@@ -42,6 +42,7 @@ void SpawnTicket(
 
 // Transmit on a frequency: raises Transmission on the Shift Window, which clears the most urgent On Air
 // Ticket of that frequency (none: nothing happens). The Telex raises it; tests and the debug panel too.
+// On a stage the event waits for the merge.
 void RaiseTransmission(const flecs::world& world, const std::string& frequency, flecs::entity_t station = 0);
 
 } // namespace signal_room

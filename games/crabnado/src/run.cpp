@@ -88,18 +88,18 @@ void RegisterRun(const flecs::world& world) {
 			if (run.countdown <= -constants::kGoTime) {
 				return;
 			}
-			if (run.phase == RunPhase::Countdown && !it.world().has<scene::Paused>()) {
-				it.world().add<scene::Paused>();
+			if (run.phase == RunPhase::Countdown && !it.stage().has<scene::Paused>()) {
+				it.stage().add<scene::Paused>();
 			}
 			const float before = run.countdown;
 			run.countdown -= it.delta_time();
 			if (before >= constants::kCountdownTime || (run.countdown > 0.0F && std::ceil(run.countdown) < std::ceil(before))) {
-				PlaySfx(it.world(), Sfx::ClawClick);
+				PlaySfx(it.stage(), Sfx::ClawClick);
 			}
 			if (run.phase == RunPhase::Countdown && run.countdown <= 0.0F) {
 				run.phase = run.resume_phase;
-				it.world().remove<scene::Paused>();
-				PlaySfx(it.world(), Sfx::ClawSnap);
+				it.stage().remove<scene::Paused>();
+				PlaySfx(it.stage(), Sfx::ClawSnap);
 			}
 		})
 		.add<scene::GameScene>();
@@ -113,7 +113,7 @@ void RegisterRun(const flecs::world& world) {
 		.kind(flecs::PreUpdate)
 		.each([](const flecs::iter& it, size_t, const PlayerIntent& intent, const RunState& run) {
 			if (intent.pause) {
-				SetMenuPaused(it.world(), !run.menu_paused);
+				SetMenuPaused(it.stage(), !run.menu_paused);
 			}
 		})
 		.add<scene::GameScene>();

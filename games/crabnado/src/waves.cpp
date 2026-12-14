@@ -215,22 +215,25 @@ void RegisterWaves(const flecs::world& world) {
 		.term_at(0)
 		.src<WaveField>()
 		.kind(flecs::OnUpdate)
-		.each([](const flecs::iter& it, size_t, WaveField& field) { StepWaves(it.world(), field, it.delta_time()); })
+		.each([](const flecs::iter& it, size_t, WaveField& field) { StepWaves(it.stage(), field, it.delta_time()); })
 		.add<ecs::Pausable>()
 		.add<scene::GameScene>();
 
 	// Height and tint of every water tile from the one wave field.
 	world.system<const WaterTile, spatial::Transform, render::Material>("WaterTiles")
 		.kind(flecs::OnUpdate)
-		.each([](const flecs::iter& it, size_t, const WaterTile& tile, spatial::Transform& transform,
+		.each([](const flecs::iter& it,
+				 size_t,
+				 const WaterTile& tile,
+				 spatial::Transform& transform,
 				 render::Material& material) {
-			const auto& field = it.world().get<WaveField>();
-			const auto& pools = it.world().get<TidePools>().pools;
+			const auto& field = it.stage().get<WaveField>();
+			const auto& pools = it.stage().get<TidePools>().pools;
 			const float height = SampleWaves(field, pools, {transform.position.x, transform.position.z}).height;
 			transform.position.y = height * constants::kWaterHeightScale - constants::kWaterTileThickness / 2.0F;
 			const float foam = std::clamp((height - constants::kFoamMinHeight) / constants::kFoamRamp, 0.0F, 1.0F);
 			material.color = Lerp(tile.base, kFoamColor, foam);
-			const auto& infested = it.world().get<InfestState>();
+			const auto& infested = it.stage().get<InfestState>();
 			if (infested.active) {
 				const float tint = InfestedTint(infested, field, {transform.position.x, transform.position.z});
 				material.color = Lerp(material.color, kInfestedFoamColor, tint);

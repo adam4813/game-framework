@@ -519,7 +519,7 @@ void FarmWorldScene::RegisterObjectStreamingSystem(flecs::world& world) {
 			if (!visibleChanged && occluders == occluderIndices_) continue;
 			occluderIndices_ = std::move(occluders);
 
-			RebuildObjectMeshes(it.world(), tileSize);
+			RebuildObjectMeshes(it.stage(), tileSize);
 		}
 	});
 	sys.child_of(sceneRoot_).add<ecs::Pausable>();
@@ -618,7 +618,7 @@ void FarmWorldScene::RegisterHudSystems(flecs::world& world) {
 						   .with<PlayerControlled>()
 						   .kind(flecs::PreUpdate)
 						   .each([](const flecs::iter& it, size_t, PlayerInventory& inv) {
-							   const auto& in = it.world().get<input::InputState>();
+							   const auto& in = it.stage().get<input::InputState>();
 							   for (int i = 0; i < 8; ++i) {
 								   if (in.keys[static_cast<std::size_t>(input::KeyCode::Key1 + i)].pressed) {
 									   inv.equippedSlot = i;
@@ -636,8 +636,8 @@ void FarmWorldScene::RegisterHudSystems(flecs::world& world) {
 	// Not pausable so it stays visible when the world is paused.
 	auto timeHud = world.system("FarmWorldTimeHud").kind<ecs::OnUI>().run([this](flecs::iter& it) {
 		while (it.next()) {
-			if (!timeLabelEntity_.is_valid() || !it.world().has<GameTime>()) continue;
-			const auto& gt = it.world().get<GameTime>();
+			if (!timeLabelEntity_.is_valid() || !it.stage().has<GameTime>()) continue;
+			const auto& gt = it.stage().get<GameTime>();
 			const std::string text = "Day "
 									 + std::to_string(gt.day)
 									 + "  "
@@ -704,7 +704,7 @@ void FarmWorldScene::RegisterHudSystems(flecs::world& world) {
 				}
 			}
 
-			UpdateIndicators(it.world());
+			UpdateIndicators(it.stage());
 		}
 	});
 	minimapUpdate.child_of(sceneRoot_);

@@ -200,8 +200,8 @@ void RegisterHorde(const flecs::world& world) {
 	world.component<HordeReadout>().member<int>("enemy_count").member<int>("fps");
 	world.set<HordeReadout>({});
 	world.component<CrowdGrid>()
-		.member("cells_per_side", &CrowdGrid::cells_per_side)
-		.member("max_radius", &CrowdGrid::max_radius);
+		.member(&CrowdGrid::cells_per_side, "cells_per_side")
+		.member(&CrowdGrid::max_radius, "max_radius");
 	CrowdGrid grid;
 	grid.Resize(constants::kCrowdCellSize, constants::kArenaRadius + 2.0F * constants::kCrowdCellSize);
 	world.set<CrowdGrid>(std::move(grid));
@@ -226,7 +226,7 @@ void RegisterHorde(const flecs::world& world) {
 	world.system<LandingShadow, spatial::Transform>("LandingShadowGrow")
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, const size_t i, LandingShadow& shadow, spatial::Transform& transform) {
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			if (!world.is_alive(shadow.enemy) || !world.entity(shadow.enemy).has<Airborne>()) {
 				it.entity(i).destruct();
 				return;
@@ -242,7 +242,7 @@ void RegisterHorde(const flecs::world& world) {
 		.without<Airborne>()
 		.kind(flecs::OnUpdate)
 		.run([](flecs::iter& it) {
-			auto& grid = it.world().get_mut<CrowdGrid>();
+			auto& grid = it.stage().get_mut<CrowdGrid>();
 			grid.scratch.clear();
 			while (it.next()) {
 				const auto enemies = it.field<const Enemy>(0);
@@ -268,7 +268,7 @@ void RegisterHorde(const flecs::world& world) {
 		.without<Airborne>()
 		.kind(flecs::OnUpdate)
 		.run([](flecs::iter& it) {
-			const flecs::entity player = FindPlayer(it.world());
+			const flecs::entity player = FindPlayer(it.stage());
 			if (!player) {
 				while (it.next()) {
 				}
@@ -276,21 +276,22 @@ void RegisterHorde(const flecs::world& world) {
 			}
 			const glm::vec3 playerPosition = player.get<spatial::Transform>().position;
 			const glm::vec2 target{playerPosition.x, playerPosition.z};
-			const auto& grid = it.world().get<CrowdGrid>();
+			const auto& grid = it.stage().get<CrowdGrid>();
 			const float dt = it.delta_time();
-			const glm::vec2 drift = WindPush(it.world().get<Wind>(), constants::kEnemyWindPush) * dt;
-			const auto& waves = it.world().get<WaveField>();
-			const auto& pools = it.world().get<TidePools>().pools;
-			const auto& rocks = it.world().get<Rocks>().circles;
-			const auto& types = it.world().get<EnemyRegistry>().types;
+			const glm::vec2 drift = WindPush(it.stage().get<Wind>(), constants::kEnemyWindPush) * dt;
+			const auto& waves = it.stage().get<WaveField>();
+			const auto& pools = it.stage().get<TidePools>().pools;
+			const auto& rocks = it.stage().get<Rocks>().circles;
+			const auto& types = it.stage().get<EnemyRegistry>().types;
 			const float edge = constants::kArenaRadius + kEdgeSlack;
 			const SeahorseContext seahorseContext{
 				.waves = waves,
 				.pools = pools,
 				.target = target,
-				.upwind = -BearingDirection(it.world().get<Wind>().direction),
+				.upwind = -BearingDirection(it.stage().get<Wind>().direction),
 				.edge = edge,
-				.dt = dt};
+				.dt = dt
+			};
 			while (it.next()) {
 				auto enemies = it.field<Enemy>(0);
 				auto transforms = it.field<spatial::Transform>(1);
@@ -320,7 +321,8 @@ void RegisterHorde(const flecs::world& world) {
 					SeahorseMove seahorse;
 					if (type.surfs) {
 						seahorse = StepSeahorse(enemy, type, self, position, wave.height, seahorseContext);
-					} else if (enemy.tumble > 0.0F) {
+					}
+					else if (enemy.tumble > 0.0F) {
 						enemy.ride_age += dt;
 						if (onCrest) {
 							enemy.ride_peak = std::max(enemy.ride_peak, wave.height);
@@ -330,7 +332,8 @@ void RegisterHorde(const flecs::world& world) {
 						if (enemy.tumble <= 0.0F) {
 							endRide();
 						}
-					} else if (onCrest && enemy.immune <= 0.0F) {
+					}
+					else if (onCrest && enemy.immune <= 0.0F) {
 						enemy.ride_age = 0.0F;
 						enemy.ride_peak = wave.height;
 						enemy.tumble = RideDuration(type, wave.height);
@@ -338,7 +341,8 @@ void RegisterHorde(const flecs::world& world) {
 						enemy.windup = 0.0F;
 						enemy.charge = 0.0F;
 						SetTint(self, enemy.color);
-					} else {
+					}
+					else {
 						enemy.knock = onCrest ? wave.push * constants::kImmunePush : enemy.knock * decay;
 					}
 					if (enemy.windup > 0.0F) {
@@ -351,7 +355,8 @@ void RegisterHorde(const flecs::world& world) {
 							enemy.charge_dir = aimLength > 0.0001F ? aim / aimLength : glm::vec2{0.0F};
 							SetTint(self, kChargeColor);
 						}
-					} else if (enemy.charge > 0.0F) {
+					}
+					else if (enemy.charge > 0.0F) {
 						enemy.charge -= dt;
 						if (enemy.charge <= 0.0F) {
 							enemy.charge = 0.0F;
@@ -376,7 +381,8 @@ void RegisterHorde(const flecs::world& world) {
 						// A crouch-and-shiver tell.
 						transform.position.y -= constants::kWindupCrouch;
 						transform.rotation.z = std::sin(enemy.windup * constants::kWindupShiverRate) * constants::kWindupShiver;
-					} else {
+					}
+					else {
 						transform.rotation.z = 0.0F;
 					}
 
@@ -446,7 +452,7 @@ void RegisterHorde(const flecs::world& world) {
 	world.system("HordeContactDamage")
 		.kind(flecs::OnUpdate)
 		.run([](flecs::iter& it) {
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			const flecs::entity player = FindPlayer(world);
 			if (!player) {
 				return;
@@ -478,7 +484,7 @@ void RegisterHorde(const flecs::world& world) {
 			if (enemy.hp > 0.0F) {
 				return;
 			}
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			const flecs::entity defeated = it.entity(i);
 			auto& run = world.get_mut<RunState>();
 			++run.kills;

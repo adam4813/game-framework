@@ -106,7 +106,7 @@ profiling::RegisterStatsEmitter(world, "RenderStatsPlot",
 
 | System / Observer   | Phase                | Role                                                                 |
 |---------------------|----------------------|----------------------------------------------------------------------|
-| `WorldStatsEmit`    | `PostFrame`          | Pushes `world.entities` / `world.tables`, `world.observers_ran` and the per-frame `world.frame_ms` / `system_ms` / `merge_ms` / `emit_ms` (via RegisterStatsEmitter). |
+| `WorldStatsEmit`    | `PostFrame`          | Pushes `world.entities` / `world.tables` and the per-frame `world.observers_ran` and `world.frame_ms` / `system_ms` / `merge_ms` / `emit_ms` (via RegisterStatsEmitter). |
 | `SystemStatsSample` | `PostFrame`          | Samples per-system and world timing into `SystemStats`; writes telemetry and per-system plots. |
 | `<name>` emitters   | `PostFrame`          | One per `RegisterStatsEmitter` call (render, pathfinding, …).        |
 | `ProfilerFlush`     | `ProfilerFlushPhase` | Drains every `ProfileStats`: emits to backend + file, clears.        |

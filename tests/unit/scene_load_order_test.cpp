@@ -29,8 +29,8 @@ constexpr auto kParentedLevel = R"({"entities": [
 
 enum class LoadMode { Undeferred, Deferred };
 
-// Same engine stack as the game. Load() runs the level the way a scene Load can: undeferred (the
-// scene module suspends deferral) or inside a deferred region (merged on defer_end).
+// Same engine stack as the game. Load() runs the level on the real world, the way a scene Load does, or on a stage,
+// the way a system that loads a level does (the changes land at the merge).
 struct LoadWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
@@ -42,13 +42,13 @@ struct LoadWorld {
 	[[nodiscard]] flecs::world& World() const { return *ctx->GetWorld(); }
 
 	void Load(const LoadMode mode, const char* level) const {
-		if (mode == LoadMode::Deferred) {
-			World().defer_begin();
+		if (mode == LoadMode::Undeferred) {
+			engine::level::LoadLevelFromSource(World(), level);
+			return;
 		}
-		engine::level::LoadLevelFromSource(World(), level);
-		if (mode == LoadMode::Deferred) {
-			World().defer_end();
-		}
+		flecs::world stage = World().get_stage(0);
+		engine::level::LoadLevelFromSource(stage, level);
+		stage.merge();
 	}
 };
 

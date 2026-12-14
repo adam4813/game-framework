@@ -6,7 +6,7 @@ namespace signal_room {
 
 // Stand `item` on `counter`'s top (the GreyboxCatalogue's Counter model Top()). Reads the Counter's
 // Transform, never its WorldTransform, so it works during a Room load once BuildLayoutGreybox has set
-// that Transform outside deferral.
+// that Transform.
 void PlaceOnCounter(flecs::entity item, flecs::entity counter);
 
 // Stand `item` on `station`: just in front of its south edge, at table height. Reads the Station's

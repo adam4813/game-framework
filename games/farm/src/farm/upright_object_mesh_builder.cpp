@@ -176,13 +176,12 @@ void UprightObjectMeshBuilder::Register(const flecs::world& world) {
 
 			// Drop any previous mesh and all previous overflow chunks (with theirs) so a rebuild is always clean.
 			ReplaceOwnedMesh(e.world(), e, {});
-			e.world().defer_begin();
+			// An observer's entity is on the stage, so the destructs queue and don't move the table being walked.
 			e.children([](flecs::entity child) {
 				if (const char* n = child.name(); n && strstr(n, "_UprightChunk") != nullptr) {
 					child.destruct();
 				}
 			});
-			e.world().defer_end();
 
 			if (layer.objects.empty()) {
 				return;

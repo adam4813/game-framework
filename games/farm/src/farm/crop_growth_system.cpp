@@ -22,7 +22,7 @@ void RegisterCropGrowthSystem(flecs::world& world, flecs::entity sceneRoot) {
 				   .kind(flecs::OnUpdate)
 				   .run([cropQuery, bareQuery](flecs::iter& it) {
 					   while (it.next()) {
-						   flecs::world w = it.world();
+						   flecs::world w = it.stage();
 						   if (!w.has<game::GameTime>() || !w.has<CropRegistry>()) return;
 						   const auto& gt = w.get<game::GameTime>();
 						   auto& tracker = w.get_mut<CropGrowthTracker>();

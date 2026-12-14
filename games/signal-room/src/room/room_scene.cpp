@@ -63,13 +63,6 @@ std::string JoinIds(const std::vector<std::string>& ids) {
 } // namespace
 
 void RoomScene::Load(flecs::world& world) {
-	// Activated from a system (panel buttons), Load runs inside a deferred merge: suspend deferral so
-	// the Layout's entities and singletons exist before the floor is built from them.
-	const bool deferred = world.is_deferred();
-	if (deferred) {
-		world.defer_suspend();
-	}
-
 	roomRoot_ = world.entity("RoomRoot");
 	LoadRoom(world);
 	RegisterOperatorInput(world, roomRoot_);
@@ -90,10 +83,6 @@ void RoomScene::Load(flecs::world& world) {
 		RegisterShiftFlow(world, roomRoot_);
 	}
 	RegisterRoomPanel(world, roomRoot_);
-
-	if (deferred) {
-		world.defer_resume();
-	}
 }
 
 void RoomScene::LoadRoom(const flecs::world& world) const {

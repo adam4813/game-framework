@@ -226,8 +226,9 @@ void ExecuteInteraction(
 		break;
 
 	case InteractionKind::Interact:
-		// Associate the event with Interactable so observers filtered on that component match.
-		world.event<InteractWith>().id<Interactable>().entity(facingEntity).emit();
+		// Associate the event with Interactable so observers filtered on that component match. Enqueued, so observers run
+		// at the merge: what they change (opening a dialog) can't be applied while systems run.
+		world.event<InteractWith>().id<Interactable>().entity(facingEntity).enqueue();
 		engine::ecs::Log(world).debug("[WorldInteraction] Fired InteractWith at ({},{})", facingX, facingZ);
 		break;
 
@@ -273,14 +274,14 @@ void RegisterWorldInteractionSystems(flecs::world& world, flecs::entity sceneRoo
 	auto tileQuery = world.query_builder<const tilemap::GridPosition>().with<FarmInteractable>().build();
 
 	// FarmWorldInteraction: single dispatch seam for all player→world interactions.
-	// it.world() returns a value (lightweight flecs::world wrapper around ecs_world_t*),
+	// it.stage() returns a value (lightweight flecs::world wrapper around ecs_world_t*),
 	// so capture as a value not a reference to avoid binding a non-const ref to a temporary.
 	auto interactionSys =
 		world.system("FarmWorldInteraction")
 			.kind(flecs::OnUpdate)
 			.run([playerQuery, tileQuery, tilemapEntity](flecs::iter& it) {
 				while (it.next()) {
-					flecs::world w = it.world();
+					flecs::world w = it.stage();
 
 					flecs::entity playerEntity;
 					playerQuery.each([&](flecs::entity e,
@@ -337,7 +338,7 @@ void RegisterWorldInteractionSystems(flecs::world& world, flecs::entity sceneRoo
 	// Not Pausable — hint remains visible while the world is paused.
 	auto hintHud = world.system("FarmInteractionHintHud").kind<ecs::OnUI>().run([](flecs::iter& it) {
 		while (it.next()) {
-			const flecs::world w = it.world();
+			const flecs::world w = it.stage();
 			if (!w.has<InteractionHint>()) return;
 
 			const auto& hint = w.get<InteractionHint>();

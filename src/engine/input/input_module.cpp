@@ -113,22 +113,22 @@ InputModule::InputModule(const flecs::world& world) {
 	// The window's side of input: the sample its poll fills, and the cursor lock it is asked for. The key bitsets aren't
 	// reflected, as with InputState's keys.
 	world.component<InputSample>()
-		.member("left_down", &InputSample::left_down)
-		.member("right_down", &InputSample::right_down)
-		.member("middle_down", &InputSample::middle_down)
-		.member("position", &InputSample::position)
-		.member("delta", &InputSample::delta)
-		.member("raw_delta", &InputSample::raw_delta)
-		.member("wheel", &InputSample::wheel)
-		.member("text", &InputSample::text)
-		.member("cursor_locked", &InputSample::cursor_locked);
+		.member(&InputSample::left_down, "left_down")
+		.member(&InputSample::right_down, "right_down")
+		.member(&InputSample::middle_down, "middle_down")
+		.member(&InputSample::position, "position")
+		.member(&InputSample::delta, "delta")
+		.member(&InputSample::raw_delta, "raw_delta")
+		.member(&InputSample::wheel, "wheel")
+		.member(&InputSample::text, "text")
+		.member(&InputSample::cursor_locked, "cursor_locked");
 	world.set<InputSample>({});
 	world.component<CursorLock>().member<bool>("wanted");
 	world.set<CursorLock>({});
 
 	scripting::RegisterValueTypeForScripts(world, world.component<MouseCoord>());
 	// Pre-registered before the singleton is set; keys (a large array) aren't reflected, as with InputState.
-	world.component<RawInput>().member("mouse", &RawInput::mouse).member("text", &RawInput::text);
+	world.component<RawInput>().member(&RawInput::mouse, "mouse").member(&RawInput::text, "text");
 	world.set<RawInput>({});
 	scripting::RegisterValueTypeForScripts(world, world.component<KeyState>());
 	scripting::RegisterValueTypeForScripts(world, world.component<MouseState>());
@@ -136,7 +136,7 @@ InputModule::InputModule(const flecs::world& world) {
 	// Reflect only InputState.mouse. The member-pointer overload derives the correct offset
 	// from &InputState::mouse, so we can expose mouse without reflecting the preceding keys
 	// std::array.
-	world.component<InputState>().member("mouse", &InputState::mouse);
+	world.component<InputState>().member(&InputState::mouse, "mouse");
 
 	world.component<KeyOverride>().member<std::string>("held").add(EcsSingleton);
 	world.set<KeyOverride>({});
@@ -145,7 +145,7 @@ InputModule::InputModule(const flecs::world& world) {
 		.each([](const flecs::iter& it, size_t, const KeyOverride& keyOverride) {
 			for (const auto name : OverrideKeyNames(keyOverride)) {
 				if (!KeyCodeFromName(name)) {
-					ecs::Log(it.world())
+					ecs::Log(it.stage())
 						.warn("[InputModule] KeyOverride names unknown key '{}' (use a KeyCode name)", name);
 				}
 			}
@@ -171,22 +171,22 @@ InputModule::InputModule(const flecs::world& world) {
 		.write<RawInput>()
 		.write<UICapture>()
 		.run([](const flecs::iter& it) {
-			auto& input_state = it.world().get_mut<InputState>();
+			auto& input_state = it.stage().get_mut<InputState>();
 			auto& keys = input_state.keys;
 			auto& mouse = input_state.mouse;
-			const auto& sample = it.world().get<InputSample>();
+			const auto& sample = it.stage().get<InputSample>();
 			// Input the debug UI captured this frame (pointer over a panel, text field active) is withheld
 			// so the game doesn't also act on it. Mouse position still flows for hover/picking.
-			const auto& debug_ui = debug::GetDebugUi(it.world());
+			const auto& debug_ui = debug::GetDebugUi(it.stage());
 			// The UI's own capture (UICapture) gates the same inputs, below.
 			const bool debug_keyboard_free = !debug_ui.CapturesKeyboard();
-			const bool keyboard_free = debug_keyboard_free && !it.world().get<UICapture>().keyboard;
-			auto& raw_state = it.world().get_mut<RawInput>();
+			const bool keyboard_free = debug_keyboard_free && !it.stage().get<UICapture>().keyboard;
+			auto& raw_state = it.stage().get_mut<RawInput>();
 			// A locked cursor is hidden, so it can't be over a panel: the mouse gate would only zero the look delta.
 			const bool mouse_free = sample.cursor_locked || !debug_ui.CapturesMouse();
 
 			// Poll keyboard input; keys the KeyOverride holds count as physically down.
-			const auto overridden = OverrideKeys(it.world().get<KeyOverride>());
+			const auto overridden = OverrideKeys(it.stage().get<KeyOverride>());
 			for (size_t i = 0; i < keys.size(); ++i) {
 				const bool held = std::ranges::contains(overridden, static_cast<int>(i));
 				UpdateKeyState(keys[i], (keyboard_free && sample.keys_down[i]) || held);
@@ -210,7 +210,7 @@ InputModule::InputModule(const flecs::world& world) {
 			// UI capture of the pointer. A press that lands while the UI holds the pointer latches, so the drag keeps
 			// going to the UI after the cursor leaves the element and the release isn't split from its press. A press
 			// that began in gameplay stays there, even if it is dragged across a UI element.
-			auto& capture = it.world().get_mut<UICapture>();
+			auto& capture = it.stage().get_mut<UICapture>();
 			if (!any_down) {
 				capture.pointer_latched = false;
 			}
@@ -240,7 +240,7 @@ InputModule::InputModule(const flecs::world& world) {
 
 			// Printable text typed this frame. Gameplay's copy is withheld under keyboard capture, the UI's isn't.
 			raw_state.text = debug_keyboard_free ? sample.text : std::string{};
-			it.world().get_mut<TypedText>().text = keyboard_free ? raw_state.text : std::string{};
+			it.stage().get_mut<TypedText>().text = keyboard_free ? raw_state.text : std::string{};
 		})
 		.add<ecs::FrameSample>();
 
@@ -251,7 +251,7 @@ InputModule::InputModule(const flecs::world& world) {
 		.write<InputState>()
 		.write<RawInput>()
 		.run([](const flecs::iter& it) {
-			const auto ecs_world = it.world();
+			const auto ecs_world = it.stage();
 			auto& input_state = ecs_world.get_mut<InputState>();
 
 			// Reset key pressed flags

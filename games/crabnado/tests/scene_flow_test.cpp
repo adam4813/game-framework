@@ -26,14 +26,14 @@ struct CrabnadoWorld {
 		return scene::FindScene<SceneTag>(World()).template has<scene::Active>();
 	}
 
-	// Clicks a button the way the UI system does: inside a deferred frame, so the scene switch it
-	// triggers (which destroys the button) lands after the callback returns.
+	// Clicks a button the way the UI system does: on a stage, so the scene switch it triggers (which
+	// destroys the button) lands at the merge, after the callback returns.
 	void Click(const char* path) const {
 		const flecs::entity button = World().lookup(path);
 		ASSERT_TRUE(button.is_valid()) << path;
-		World().defer_begin();
-		button.get<ui::OnClick>().callback(button);
-		World().defer_end();
+		const flecs::world stage = World().get_stage(0);
+		button.get<ui::OnClick>().callback(stage.entity(button));
+		stage.merge();
 	}
 
 	// Runs frames until `done` holds (or a time limit passes).
@@ -104,6 +104,21 @@ TEST(CrabnadoSceneFlow, NextThroughEveryStoryPanelOpensTheGameScene) {
 	game.RunUntil([&game] { return game.IsActive<crabnado::ArenaSceneTag>(); });
 
 	EXPECT_TRUE(game.IsActive<crabnado::ArenaSceneTag>());
+}
+
+// Retry runs after the frame (the DeferredTaskQueue), so the arena is torn down and built again.
+TEST(CrabnadoSceneFlow, RetryRebuildsTheArena) {
+	const CrabnadoWorld game;
+	game.Play();
+	const flecs::entity oldArena = game.World().lookup("Arena");
+	ASSERT_TRUE(oldArena.is_valid());
+
+	game.Click("ArenaUI::ResultsModal::RetryButton");
+	game.ctx->GetDeferredTaskQueue().ProcessTasks();
+
+	EXPECT_TRUE(game.IsActive<crabnado::ArenaSceneTag>());
+	EXPECT_FALSE(oldArena.is_alive());
+	EXPECT_TRUE(game.World().lookup("Arena").is_valid());
 }
 
 TEST(CrabnadoSceneFlow, PauseMenuQuitReturnsToTheTitleScene) {

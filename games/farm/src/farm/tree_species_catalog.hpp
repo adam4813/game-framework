@@ -51,10 +51,8 @@ struct TreeSpeciesCatalog {
 [[nodiscard]] TreeSpeciesCatalog DefaultTreeSpeciesCatalog();
 
 // Load games/farm/assets/data/trees.json, set the TreeSpeciesCatalog singleton (for later render
-// lookups), and return the catalog BY VALUE. Returning a copy — not a reference to the singleton —
-// is deliberate: the scene calls this inside a DEFERRED observer context (scene activation), where
-// the singleton `set` is queued and a `get` reference would be stale; the returned value is always a
-// valid, stable copy safe to hand to the pure generation pass. Falls back to
+// lookups), and return the catalog BY VALUE: a copy stays valid on any world, where a `get` after a
+// `set` on a stage would read the old value, and is safe to hand to the pure generation pass. Falls back to
 // DefaultTreeSpeciesCatalog when the file is missing or empty so downstream generation always has
 // species to place.
 [[nodiscard]] TreeSpeciesCatalog LoadTreeSpeciesCatalog(const flecs::world& world);

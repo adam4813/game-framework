@@ -407,6 +407,40 @@ TEST(WorldInteractionSystemTest, NoDoubleFire_ConfirmConsumedOnPress) {
 	EXPECT_EQ(countTiles(), 1) << "No second interaction should fire when key is held (not pressed)";
 }
 
+/// An InteractWith observer may change entities: it runs at the merge, not while the interaction system does.
+TEST(WorldInteractionSystemTest, InteractWithObserverCanChangeEntities) {
+	flecs::world world;
+	RegisterTestComponents(world);
+	world.set<input::InputState>({});
+	world.set<CropRegistry>({});
+	world.set<InteractionHint>({});
+
+	auto player = world.entity("Player");
+	player.add<PlayerControlled>();
+	player.set<GridPosition>({.x = 5, .z = 5});
+	player.set<FacingDirection>({.dx = 0, .dz = 1});
+	player.set<GridMover>({});
+	player.set<PlayerInventory>({});
+
+	auto door = world.entity("Door");
+	door.set<GridPosition>({.x = 5, .z = 6});
+	door.add<FarmInteractable>(); // the interaction system only looks at these
+	door.add<Interactable>();
+	world.observer("OpenOnInteract")
+		.event<InteractWith>()
+		.with<Interactable>()
+		.each([](flecs::iter& it, const size_t i) {
+			it.entity(i).set<DoorOpen>({.open = true}); // not on the entity yet, so it changes table
+		});
+
+	RegisterWorldInteractionSystems(world, world.entity("SceneRoot"));
+	world.get_mut<input::InputState>().keys[input::KeyCode::E].pressed = true;
+	world.progress(0.016F);
+
+	ASSERT_TRUE(door.has<DoorOpen>());
+	EXPECT_TRUE(door.get<DoorOpen>().open);
+}
+
 // ── Player starting inventory ─────────────────────────────────────────────────
 
 /// The FarmWorldScene gives the player hoe + watering_can + scythe at startup.

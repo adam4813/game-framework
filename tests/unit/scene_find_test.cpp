@@ -82,3 +82,18 @@ TEST(ReloadScene, RunsUnloadThenLoadWithATaggedSystemPresent) {
 	EXPECT_FALSE(w.decoy.has<Active>());
 	EXPECT_EQ(w.log, (std::vector<std::string>{"Unload", "Load"}));
 }
+
+// On a stage the reload's remove and add of Active queue together; the merge must still run both.
+TEST(ReloadScene, RunsUnloadThenLoadFromASystem) {
+	FindSceneWorld w;
+	engine::scene::ActivateScene<FindTestScene>(w.world);
+	w.log.clear();
+
+	const auto reload = w.world.system("Reload").kind(0).run([](const flecs::iter& it) {
+		engine::scene::ReloadScene<FindTestScene>(it.stage());
+	});
+	reload.run();
+
+	EXPECT_TRUE(w.scene.has<Active>());
+	EXPECT_EQ(w.log, (std::vector<std::string>{"Unload", "Load"}));
+}

@@ -29,7 +29,7 @@ void SetWorldLogger(flecs::world& world, const std::string& name);
  * The logger code holding `world` writes through: the world's own logger, or spdlog's default logger when the world
  * has none. Code with no world in reach keeps using `spdlog::info` and friends.
  *
- * Safe inside a system (`it.world()` is a stage), and on a bare world that never registered WorldLogger.
+ * Safe on a stage (`it.stage()` inside a system), and on a bare world that never registered WorldLogger.
  */
 spdlog::logger& Log(const flecs::world& world);
 

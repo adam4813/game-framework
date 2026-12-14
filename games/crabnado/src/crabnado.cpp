@@ -67,7 +67,7 @@ int NearestRing(const float y) {
 	return std::clamp(static_cast<int>(y / kFunnelRingHeight), 0, kFunnelRings - 1);
 }
 
-// How high ring `ring`'s pivot sits. Read from here, not the pivot's Transform: a scene load defers the set.
+// How high ring `ring`'s pivot sits.
 float RingHeight(const int ring) {
 	return kFunnelRingHeight * (static_cast<float>(ring) + 0.5F);
 }
@@ -202,7 +202,7 @@ void RegisterCrabnado(const flecs::world& world) {
 	world.system<const Crabnado, const spatial::Transform>("CrabnadoPointerDraw")
 		.kind(flecs::PreStore)
 		.each([](const flecs::iter& it, size_t, const Crabnado& crabnado, const spatial::Transform& transform) {
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			const flecs::entity player = FindPlayer(world);
 			if (!player || crabnado.mode != CrabnadoMode::Orbit) {
 				return;
@@ -226,7 +226,8 @@ void RegisterCrabnado(const flecs::world& world) {
 			glm::vec2 ndc{clip.x, clip.y};
 			if (clip.w <= 0.0F) {
 				ndc = -ndc; // behind the camera: the arrow points the opposite way
-			} else {
+			}
+			else {
 				ndc /= clip.w;
 				if (std::abs(ndc.x) < 1.0F && std::abs(ndc.y) < 1.0F) {
 					return;
@@ -262,13 +263,14 @@ void RegisterCrabnado(const flecs::world& world) {
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, size_t, Crabnado& crabnado, FunnelStorm& storm, spatial::Transform& transform) {
 			const float dt = it.delta_time();
-			const auto& run = it.world().get<RunState>();
-			if (const BossDef* boss = CurrentBoss(it.world())) {
+			const auto& run = it.stage().get<RunState>();
+			if (const BossDef* boss = CurrentBoss(it.stage())) {
 				storm.storm_color = boss->slam.storm_color;
 			}
 			// The storm calms as the beaten crabnado is blown back out.
-			storm.storm = crabnado.mode == CrabnadoMode::Retreat ? std::max(0.0F, storm.storm - dt / constants::kRetreatTime)
-																  : StormLevel(it.world());
+			storm.storm = crabnado.mode == CrabnadoMode::Retreat
+							  ? std::max(0.0F, storm.storm - dt / constants::kRetreatTime)
+							  : StormLevel(it.stage());
 			if (run.slams > storm.slams_seen) {
 				storm.slams_seen = run.slams;
 				storm.flash = 1.0F;
@@ -317,7 +319,7 @@ void RegisterCrabnado(const flecs::world& world) {
 	world.system<Crabnado, spatial::Transform>("CrabnadoOrbit")
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, size_t, Crabnado& crabnado, spatial::Transform& transform) {
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			const float dt = it.delta_time();
 			const auto& run = world.get<RunState>();
 			const auto& wind = world.get<Wind>();
@@ -378,7 +380,7 @@ void RegisterCrabnado(const flecs::world& world) {
 	world.system<Crabnado, const spatial::Transform>("CrabnadoThrow")
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, const size_t i, Crabnado& crabnado, const spatial::Transform& transform) {
-			const flecs::world world = it.world();
+			const flecs::world world = it.stage();
 			const auto& run = world.get<RunState>();
 			const auto plan = CurrentSpawnPlan(world);
 			// No new throws while the storm rises, and none from a crabnado that isn't throwing: breaching, retreating or

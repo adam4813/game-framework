@@ -216,7 +216,7 @@ TEST(FontScript, ScriptsMeasureTextAndSetAnEntitysFont) {
 	const std::string path = WriteEngineFont().string();
 	test_support::EngineWorld w;
 	const flecs::world& world = w.World();
-	world.component<FontProbe>().member("width", &FontProbe::width).member("font", &FontProbe::font);
+	world.component<FontProbe>().member(&FontProbe::width, "width").member(&FontProbe::font, "font");
 	engine::scripting::RegisterComponentForScripts(world, world.component<FontProbe>());
 	const auto prober = world.entity("Prober").set<FontProbe>({});
 	const std::string source = R"(

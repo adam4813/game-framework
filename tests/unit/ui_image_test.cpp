@@ -288,7 +288,7 @@ struct TextureProbe {
 TEST(UiTextureScript, ScriptsPointAnElementsTexturesAtPathsAndReadThemBack) {
 	test_support::EngineWorld w;
 	const flecs::world& world = w.World();
-	world.component<TextureProbe>().member("image", &TextureProbe::image).member("icon", &TextureProbe::icon);
+	world.component<TextureProbe>().member(&TextureProbe::image, "image").member(&TextureProbe::icon, "icon");
 	engine::scripting::RegisterComponentForScripts(world, world.component<TextureProbe>());
 	const auto element = world.entity("Element").set<TextureProbe>({});
 	const std::string source = R"(

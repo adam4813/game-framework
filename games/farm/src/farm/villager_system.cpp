@@ -278,16 +278,16 @@ static void RegisterVillagerInteractObserver(const flecs::world& world, flecs::e
 							   if (!villager.has<DialogTrigger>()) continue;
 							   const auto& trigger = villager.get<DialogTrigger>();
 							   if (!trigger.tree.is_valid()) continue;
-							   if (it.world().has<dialog::DialogActive>()) continue; // dialog already open
+							   if (it.stage().has<dialog::DialogActive>()) continue; // dialog already open
 							   // Find the player entity to use as actor.
 							   flecs::entity actor;
-							   it.world().query_builder<const PlayerInventory>().with<PlayerControlled>().build().each(
+							   it.stage().query_builder<const PlayerInventory>().with<PlayerControlled>().build().each(
 								   [&actor](flecs::entity e, const PlayerInventory&) {
 									   if (!actor.is_valid()) actor = e;
 								   }
 							   );
 							   if (!actor.is_valid()) actor = villager; // fallback
-							   dialog::StartDialog(it.world(), trigger.tree, actor);
+							   dialog::StartDialog(it.stage(), trigger.tree, actor);
 						   }
 					   }
 				   });

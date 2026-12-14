@@ -119,7 +119,7 @@ Low-severity items). Use the severity emojis for quick scanning.
 
 | # | Severity     | Confidence | File:Line                 | Category    | Issue                                             | Recommendation              |
 |---|--------------|-----------|---------------------------|-------------|---------------------------------------------------|-----------------------------|
-| 1 | 🔴 Critical  | 9/10      | src/game/foo_system.cpp:45 | Correctness | `get_mut<Bar>()` in `Load()` after `set` — deferred-write assert | Pass Bar via the `set<>()` factory call |
+| 1 | 🔴 Critical  | 9/10      | src/game/foo_system.cpp:45 | Correctness | `get_mut<Bar>()` in `Tick()` after `set` — queued-write assert | Pass Bar via the `set<>()` factory call |
 | 2 | 🟠 High      | 8/10      | src/engine/x/y.hpp:120     | Duplication | Two identical update loops in systems X and Y     | Unify into a shared component/system |
 | 3 | 🟡 Medium    | 7/10      | src/engine/scene/mgr.cpp   | Docs        | Lifecycle docs don't match `Load`/`Unload` order  | Update `docs/scenes.md`     |
 | 4 | ⚪ Low       | 6/10      | src/game/hud.cpp:12        | Style       | Spaces instead of tabs                            | Reformat per `.editorconfig`|

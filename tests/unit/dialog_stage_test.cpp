@@ -31,8 +31,8 @@ TEST(DialogStage, AHandlerResolvedFromASystemGetsItsEntitiesInTheSystemsWorld) {
 	const flecs::world_t* stage = nullptr;
 	world.system()
 		.run([&](const flecs::iter& it) {
-			stage = it.world().c_ptr();
-			dialog::ResolveDialog(it.world(), runner, next);
+			stage = it.stage().c_ptr();
+			dialog::ResolveDialog(it.stage(), runner, next);
 		})
 		.run();
 

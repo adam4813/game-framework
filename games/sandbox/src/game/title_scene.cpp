@@ -194,7 +194,7 @@ void TitleScene::Load(flecs::world& world) {
 
 	// UI data-binding demo authored entirely in JSON (see assets/levels/ui_widgets_demo.level.json):
 	// a closed Modal of data-bound widgets, opened by this button and dismissed by clicking outside.
-	// The modal entity is looked up under uiRoot_ at click time (level entities are created deferred).
+	// The modal entity is looked up under uiRoot_ at click time.
 	std::ignore = level::LoadLevel(world, assets::ResolveAsset(world, "levels/ui_widgets_demo.level.json"), uiRoot_);
 	std::ignore =
 		ui::CreateButton(

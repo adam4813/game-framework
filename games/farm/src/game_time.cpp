@@ -74,7 +74,7 @@ void RegisterGameTime(const flecs::world& world) {
 					  .kind(flecs::OnUpdate)
 					  .run([](flecs::iter& it) {
 						  while (it.next()) {
-							  auto& gt = it.world().get_mut<GameTime>();
+							  auto& gt = it.stage().get_mut<GameTime>();
 
 							  ++gt.tick;
 							  if (gt.tick % gt.ticksPerHour != 0) continue; // not a complete hour yet
@@ -94,17 +94,17 @@ void RegisterGameTime(const flecs::world& world) {
 							  gt.phase = PhaseFromHour(gt.hour);
 
 							  // Fire any hooks whose hour has been reached for the first time today.
-							  auto& registry = it.world().get_mut<TimeHookRegistry>();
+							  auto& registry = it.stage().get_mut<TimeHookRegistry>();
 							  for (auto& hook : registry.hooks) {
 								  if (hook.lastFiredAbsDay != gt.absoluteDay && gt.hour >= hook.hour) {
 									  hook.lastFiredAbsDay = gt.absoluteDay;
 									  TimeHookFired payload{.name = hook.name.c_str(), .hour = hook.hour};
 									  // Use the event builder with .id<GameTime>() so the ids field is
 									  // populated; this lets observers with .with<GameTime>() match.
-									  it.world()
+									  it.stage()
 										  .event<TimeHookFired>()
 										  .id<GameTime>()
-										  .entity(it.world().entity<GameTime>())
+										  .entity(it.stage().entity<GameTime>())
 										  .ctx(payload)
 										  .emit();
 								  }

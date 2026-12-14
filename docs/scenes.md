@@ -64,10 +64,10 @@ Identity lives in ECS data: each scene entity pairs its `SceneComponent` with a 
 found/switched **by identity** — in C++ and over the Flecs Remote API by name — without depending on runtime-assigned
 entity ids. `Active` is an `Exclusive` relationship, so only one scene is active at a time.
 
-`ActivateScene`/`ReloadScene` are **safe to call from inside a system**: they use deferred structural changes, so the
+`ActivateScene`/`ReloadScene` are **safe to call from inside a system**: from there (`it.stage()`) their changes queue, so the
 removal of `Active` on the old scene and the add on the new are applied in order at the next merge, firing `Unload`
 (old) then `Load` (new). `ActivateScene` collects the currently-active scenes into a vector *before* mutating, so it
-never removes from a query while iterating it during non-deferred startup.
+never removes from a query while iterating it on the real world at startup.
 
 Example wiring (`games/sandbox/src/game/game.cpp`):
 
@@ -87,16 +87,15 @@ See [architecture.md](architecture.md#the-pause-model). A pausable scene takes t
 takes the default; `TitleScene` has nothing to pause, so it passes `.pausable = false` and relies on the
 `GetPausedPipeline()` fallback.
 
-## The deferred-write hazard (read this before writing `Load()`)
+## The queued-write hazard (read this before writing `Tick()`)
 
-`Load()` runs **inside** the scene-activation observer, so component writes are **deferred**. Do **not** `get_mut<>()` a
-component you just `set<>()` in the same `Load()` — Flecs will assert (`entity does not have component`) because the add
-hasn't merged yet. Rules of thumb:
+`Load()` gets the real world, so its changes apply at once and it can read back what it just created
+([ADR 0007](adr/0007-scene-load-undeferred.md)). `Tick()`, `HandleInput()`, `DrawUI()`, `Unload()` and UI callbacks get a
+**stage**, so component writes **queue** until the next merge. There, do **not** `get_mut<>()` a component you just
+`set<>()` — Flecs will assert (`entity does not have component`) because the add hasn't merged yet. Rules of thumb:
 
 - Pass initial state through the factory / `set<>()` call, not a follow-up `get_mut<>()`.
 - Guard any per-frame `get_mut<>()` in `Tick()` with `has<>()`.
-
-(See the "Deferred context" note in [ui/README.md](../src/engine/ui/README.md).)
 
 ## Cleanup contract
 

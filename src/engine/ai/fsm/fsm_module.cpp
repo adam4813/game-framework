@@ -44,10 +44,10 @@ FSMStateDef ParseState(const nlohmann::json& j) {
 FSMModule::FSMModule(const flecs::world& world) {
 	// === Reflection ===
 	world.component<FSMAgent>()
-		.member("current_state", &FSMAgent::current_state)
-		.member("previous_state", &FSMAgent::previous_state)
-		.member("state_elapsed", &FSMAgent::state_elapsed)
-		.member("state_changed", &FSMAgent::state_changed);
+		.member(&FSMAgent::current_state, "current_state")
+		.member(&FSMAgent::previous_state, "previous_state")
+		.member(&FSMAgent::state_elapsed, "state_elapsed")
+		.member(&FSMAgent::state_changed, "state_changed");
 
 	// === Scripting ===
 	scripting::RegisterComponentForScripts(world, world.component<FSMAgent>());

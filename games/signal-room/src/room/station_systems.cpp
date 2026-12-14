@@ -18,7 +18,7 @@ void RegisterStationHolding(const flecs::world& world, const flecs::entity roomR
 		.write<Holding>()
 		.kind(flecs::OnUpdate)
 		.each([](flecs::iter& it, const size_t i, Holding& holding, const OperatorActions& actions) {
-			const auto station = it.world().entity(holding.station);
+			const auto station = it.stage().entity(holding.station);
 			const bool moved = actions.move != glm::vec2{0.0F} || actions.dash;
 			const bool working =
 				station.is_alive() && station.has<Job>() && station.get<Job>().phase == JobPhase::Running;
@@ -52,7 +52,7 @@ void RegisterStationSystems(const flecs::world& world, const flecs::entity roomR
 			if (!station.has<Station>() || !station.has<Job>()) {
 				return;
 			}
-			PressStation(it.world(), it.entity(i), station, holders);
+			PressStation(it.stage(), it.entity(i), station, holders);
 		})
 		.add<ecs::Pausable>()
 		.child_of(roomRoot);
@@ -63,9 +63,11 @@ void RegisterStationSystems(const flecs::world& world, const flecs::entity roomR
 		.write<Holds>(flecs::Wildcard)
 		.kind(flecs::OnUpdate)
 		.each([operators = world.query_builder<const Operator>().with<Targets>(flecs::Wildcard).build()](
-				  flecs::iter& it, const size_t i) {
-			if (it.world().get<RoomOptions>().autoGrab && it.entity(i).get<Job>().phase == JobPhase::Done) {
-				AutoGrabOutput(it.world(), it.entity(i), operators);
+				  flecs::iter& it,
+				  const size_t i
+			  ) {
+			if (it.stage().get<RoomOptions>().autoGrab && it.entity(i).get<Job>().phase == JobPhase::Done) {
+				AutoGrabOutput(it.stage(), it.entity(i), operators);
 			}
 		})
 		.add<ecs::Pausable>()
@@ -76,7 +78,7 @@ void RegisterStationSystems(const flecs::world& world, const flecs::entity roomR
 		.kind(flecs::OnUpdate)
 		.each([](flecs::iter& it, const size_t i) {
 			const auto station = it.entity(i);
-			const auto* model = it.world().get<GreyboxCatalogue>().stations.Get(station.get<Station>().kind);
+			const auto* model = it.stage().get<GreyboxCatalogue>().stations.Get(station.get<Station>().kind);
 			const auto phase = station.get<Job>().phase;
 			if (model == nullptr || !model->itemSlide || (phase != JobPhase::Running && phase != JobPhase::Done)) {
 				return;
@@ -96,7 +98,7 @@ void RegisterStationSystems(const flecs::world& world, const flecs::entity roomR
 		.each([holders = world.query<const Holding>()](flecs::iter& it, const size_t i) {
 			const auto station = it.entity(i);
 			const bool held = holders.find([&](const Holding& holding) { return holding.station == station.id(); });
-			AdvanceJob(it.world(), station, it.delta_time(), held);
+			AdvanceJob(it.stage(), station, it.delta_time(), held);
 		})
 		.add<ecs::Pausable>()
 		.child_of(roomRoot);

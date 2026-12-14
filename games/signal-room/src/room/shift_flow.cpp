@@ -165,7 +165,7 @@ void RegisterFlowUpdate(const flecs::world& world, const flecs::entity roomRoot)
 		.kind(flecs::OnUpdate)
 		.run([actions = world.query<const OperatorActions>()](flecs::iter& it) {
 			while (it.next()) {
-				const auto world = it.world();
+				const auto world = it.stage();
 				const auto& hud = world.get<HudLayout>();
 				const auto& info = world.get<ShiftBriefing>();
 				auto& flow = world.get_mut<FlowUi>();

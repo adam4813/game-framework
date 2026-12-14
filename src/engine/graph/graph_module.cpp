@@ -14,10 +14,10 @@ namespace engine::graph {
 GraphModule::GraphModule(const flecs::world& world) {
 	// === Reflection ===
 	world.component<NodeId>();
-	world.component<GraphNode>().member("label", &GraphNode::label).member("order", &GraphNode::order);
+	world.component<GraphNode>().member(&GraphNode::label, "label").member(&GraphNode::order, "order");
 	world.component<GraphRoot>();
 	world.component<GraphEdge>();
-	world.component<GraphEdgeWeight>().member("weight", &GraphEdgeWeight::weight).member("tag", &GraphEdgeWeight::tag);
+	world.component<GraphEdgeWeight>().member(&GraphEdgeWeight::weight, "weight").member(&GraphEdgeWeight::tag, "tag");
 
 	// === Scripting ===
 	scripting::RegisterValueTypeForScripts(world, world.component<NodeId>());

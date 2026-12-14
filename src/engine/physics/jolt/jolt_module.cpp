@@ -74,7 +74,7 @@ void InstallDebugRenderer(const flecs::world& world, JoltBackend& physics) {
 					  .each([adapter](flecs::iter& it, size_t, const JoltBackend& sys) {
 						  if (!adapter->Enabled()) return;
 						  sys.DebugDrawBodies();
-						  adapter->Flush(it.world().get_mut<render::LineQueue>().lines);
+						  adapter->Flush(it.stage().get_mut<render::LineQueue>().lines);
 					  });
 
 	// === SYSTEM: Toggle debug rendering on the debug render key ===
@@ -177,7 +177,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 					  .with<CharacterBody>()
 					  .kind(flecs::OnUpdate)
 					  .each([](const flecs::iter& it, const size_t i, const spatial::Transform& local) {
-						  auto& sys = it.world().get_mut<JoltBackend>();
+						  auto& sys = it.stage().get_mut<JoltBackend>();
 						  const flecs::entity_t id = it.entity(i).id();
 						  if (sys.HasCharacter(id) && local.position != sys.GetCharacterWrittenPosition(id)) {
 							  sys.SetCharacterPosition(id, local.position);
@@ -193,7 +193,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 					  .term_at<JoltBackend>()
 					  .src<JoltBackend>()
 					  .run([](flecs::iter& it) {
-						  auto& sys = it.world().get_mut<JoltBackend>();
+						  auto& sys = it.stage().get_mut<JoltBackend>();
 						  while (it.next()) {
 							  for (const size_t i : it) {
 								  CreateCharacter(sys, it.entity(i));
@@ -207,7 +207,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 					  .term_at<JoltBackend>()
 					  .src<JoltBackend>()
 					  .run([](flecs::iter& it) {
-						  auto& sys = it.world().get_mut<JoltBackend>();
+						  auto& sys = it.stage().get_mut<JoltBackend>();
 						  while (it.next()) {
 							  for (const size_t i : it) {
 								  CreateCharacter(sys, it.entity(i));
@@ -274,8 +274,8 @@ JoltModule::JoltModule(const flecs::world& world) {
 					  .read<Gravity>()
 					  .read<RigidBody>()
 					  .run([characters, body_gravity](flecs::iter& it) {
-						  auto& sys = it.world().get_mut<JoltBackend>();
-						  const auto& cfg = it.world().get<PhysicsWorldConfig>();
+						  auto& sys = it.stage().get_mut<JoltBackend>();
+						  const auto& cfg = it.stage().get<PhysicsWorldConfig>();
 						  const float dt = it.delta_time();
 
 						  sys.SetGravity(cfg.gravity);
@@ -298,7 +298,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 					  .add<scene::GameScene>();
 
 	// === OBSERVER: Create, update or recreate the physics body when RigidBody is set ===
-	// Reacts to OnSet, not OnAdd: inside a defer_suspend()ed region (a scene's own level load) `set<RigidBody>` adds the
+	// Reacts to OnSet, not OnAdd: on the real world (a scene's own level load) `set<RigidBody>` adds the
 	// component default-constructed and fires OnAdd before copying the value in, so an OnAdd observer would see
 	// MotionType::Dynamic and build the wrong body. A set after the body exists updates it (in place where Jolt
 	// allows, else by recreating it); a set with the values already applied does nothing, so repeated sets during a
@@ -372,7 +372,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 					  .kind(flecs::OnValidate)
 					  .detect_changes()
 					  .run([](flecs::iter& it) {
-						  auto& sys = it.world().get_mut<JoltBackend>();
+						  auto& sys = it.stage().get_mut<JoltBackend>();
 
 						  while (it.next()) {
 							  if (!it.changed()) {
@@ -394,7 +394,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 		world.system<const spatial::WorldTransform, const PhysicsVelocity, const RigidBody>("PhysicsSyncFromBackend")
 			.kind(flecs::PostUpdate)
 			.run([](flecs::iter& it) {
-				auto& sys = it.world().get<JoltBackend>();
+				auto& sys = it.stage().get<JoltBackend>();
 
 				while (it.next()) {
 					auto wt_array = it.field<const spatial::WorldTransform>(0);
@@ -426,7 +426,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 			.with<CharacterBody>()
 			.kind(flecs::PostUpdate)
 			.each([](const flecs::iter& it, const size_t i, spatial::Transform& local, CharacterState& state) {
-				WriteCharacterBack(it.world().get_mut<JoltBackend>(), it.entity(i).id(), local, state);
+				WriteCharacterBack(it.stage().get_mut<JoltBackend>(), it.entity(i).id(), local, state);
 			})
 			.add<ecs::FixedStep>()
 			.add<scene::GameScene>();
@@ -440,7 +440,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 			.kind(flecs::PostFrame)
 			.read<CollisionEvents>()
 			.run([](const flecs::iter& it) {
-				const auto ecs_world = it.world();
+				const auto ecs_world = it.stage();
 				auto& sys = ecs_world.get_mut<JoltBackend>();
 
 				// Clear previous frame's events

@@ -84,7 +84,7 @@ void Sample(
 	StatsTelemetry& telemetry,
 	ProfileStats& plots
 ) {
-	// it.world() is a stage inside a system; the stats getters read world storage.
+	// `world` may be a stage; the stats getters read world storage.
 	const ecs_world_t* real = ecs_get_world(world.c_ptr());
 	const ecs_world_info_t* info = ecs_get_world_info(real);
 	BeginSample(
@@ -95,7 +95,7 @@ void Sample(
 			.system_s = info->system_time_total,
 			.merge_s = info->merge_time_total,
 			.emit_s = info->emit_time_total,
-			.observers_ran = info->observers_ran_frame,
+			.observers_ran = info->observers_ran_total,
 		}
 	);
 
@@ -215,8 +215,10 @@ void BeginSample(SystemStats& stats, const WorldTotals& totals) {
 	PushWorldStat(world.system, totals.system_s, stats.frames, seeded, history);
 	PushWorldStat(world.merge, totals.merge_s, stats.frames, seeded, history);
 	PushWorldStat(world.emit, totals.emit_s, stats.frames, seeded, history);
-	world.observers_ran = totals.observers_ran;
-	world.observers_history.Push(static_cast<float>(totals.observers_ran), history);
+	const int64_t ran = seeded ? std::max<int64_t>(0, totals.observers_ran - world.prev_observers_ran) : 0;
+	world.prev_observers_ran = totals.observers_ran;
+	world.observers_ran = std::llround(static_cast<double>(ran) / stats.frames);
+	world.observers_history.Push(static_cast<float>(world.observers_ran), history);
 }
 
 SystemTiming&
