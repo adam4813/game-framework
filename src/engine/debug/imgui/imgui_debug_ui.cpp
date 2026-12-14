@@ -229,7 +229,11 @@ void ImGuiDebugUi::PlotStacked(
 				const float top0 = base0 + sample(s, i);
 				const float top1 = base1 + sample(s, i + 1);
 				draw.AddQuadFilled(
-					{x0, y(base0)}, {x0, y(top0)}, {x1, y(top1)}, {x1, y(base1)}, IM_COL32(s.color.r, s.color.g, s.color.b, s.color.a)
+					{x0, y(base0)},
+					{x0, y(top0)},
+					{x1, y(top1)},
+					{x1, y(base1)},
+					IM_COL32(s.color.r, s.color.g, s.color.b, s.color.a)
 				);
 				base0 = top0;
 				base1 = top1;

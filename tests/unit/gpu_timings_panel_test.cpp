@@ -79,8 +79,8 @@ public:
 	void Text(const std::string_view line) override { text.append(line).append("\n"); }
 	void TextColored(engine::core::Rgba, const std::string_view line) override { Text(line); }
 	bool BeginTable(std::string_view, int, bool) override { return true; }
-	void PlotStacked(std::string_view, const std::span<const PlotSeries> series, size_t, std::string_view, float)
-		override {
+	void
+	PlotStacked(std::string_view, const std::span<const PlotSeries> series, size_t, std::string_view, float) override {
 		stacked_series = static_cast<int>(series.size());
 	}
 };

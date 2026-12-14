@@ -126,9 +126,7 @@ void RegisterGpuTimingsPanel(const flecs::world& world) {
 		auto& ui = GetDebugUi(it.stage());
 		ui.SetNextPanelRect(kPanelRect);
 		if (ui.BeginPanel("GPU Timings")) {
-			DrawTimings(
-				ui, it.stage().get<render::RenderStats>().gpu_timing, it.stage().get<GpuTimingsHistory>()
-			);
+			DrawTimings(ui, it.stage().get<render::RenderStats>().gpu_timing, it.stage().get<GpuTimingsHistory>());
 		}
 		ui.EndPanel();
 	});

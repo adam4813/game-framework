@@ -100,7 +100,8 @@ public:
 	// A stacked area graph: each series drawn on top of the ones before it, its values read as a ring from `offset`
 	// (the oldest sample). Every series has as many values as the first. Fills the available width at `height` pixels
 	// (0 = default), with `overlay` drawn on top. The vertical scale starts at 0 and fits the tallest stack.
-	virtual void PlotStacked(std::string_view, std::span<const PlotSeries>, size_t /*offset*/, std::string_view, float) {}
+	virtual void
+	PlotStacked(std::string_view, std::span<const PlotSeries>, size_t /*offset*/, std::string_view, float) {}
 
 	// ── Trees ──
 	// Expandable node; the expanded state persists by label (or id). Call TreePop only when it returned true.

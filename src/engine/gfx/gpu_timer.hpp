@@ -31,7 +31,7 @@ namespace engine::gfx {
 // in Instance::ProcessEvents, which the Renderer calls each Frame.
 class GpuTimer {
 public:
-	static constexpr uint32_t kMaxPasses = 16;     // passes timed per Frame; more go untimed
+	static constexpr uint32_t kMaxPasses = 16;   // passes timed per Frame; more go untimed
 	static constexpr size_t kFramesInFlight = 3; // readback buffers
 
 	// One pass's GPU time in a Frame.

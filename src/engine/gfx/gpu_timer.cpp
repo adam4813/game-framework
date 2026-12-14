@@ -46,7 +46,8 @@ void GpuTimer::BeginFrame() {
 	if (!Supported()) {
 		return;
 	}
-	const auto free = std::ranges::find_if(ring_, [](const auto& slot) { return slot->state == Readback::State::Free; });
+	const auto free =
+		std::ranges::find_if(ring_, [](const auto& slot) { return slot->state == Readback::State::Free; });
 	if (free == ring_.end()) {
 		return; // every buffer is still on its way back: this Frame goes untimed rather than wait
 	}
