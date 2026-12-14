@@ -68,6 +68,7 @@ void RegisterTilemapLevelLoaders(const flecs::world& world) {
 } // namespace
 
 TilemapModule::TilemapModule(const flecs::world& world) {
+	scene::RegisterSceneTags(world); // a bare world has no mode or pipeline tags
 	world.component<TileSet>("TileSet").add<scripting::ScriptTraversal>(world.component<level::UseRegistry>());
 	world.component<Tilemap>("Tilemap");
 	world.component<TilemapSpec>("TilemapSpec")

@@ -127,6 +127,7 @@ std::vector<GOAPActionDef> ParseActions(const nlohmann::json& j) {
 } // namespace
 
 GOAPModule::GOAPModule(const flecs::world& world) {
+	scene::RegisterSceneTags(world); // a bare world has no mode or pipeline tags
 	// === Singletons ===
 	world.component<GOAPActionRegistry>();
 	world.set<GOAPActionRegistry>({});

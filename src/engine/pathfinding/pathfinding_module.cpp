@@ -207,6 +207,7 @@ thread_local int64_t tl_path_frame_gen = -1;
 } // namespace
 
 PathfindingModule::PathfindingModule(const flecs::world& world) {
+	scene::RegisterSceneTags(world); // a bare world has no mode or pipeline tags
 	// (1) Singletons
 	world.component<NavEnvironment>();
 	world.component<PathfinderRegistry>();
@@ -462,6 +463,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 	// Build the camera query once and capture it, rather than constructing a query per agent per
 	// frame (the previous shape). Converted to .run so the Canvas, camera and screen projector are
 	// resolved once per frame instead of once per agent.
+	world.component<render::Camera>(); // a bare world has no RenderModule; it reflects Camera when imported
 	const auto debug_camera_query = world.query_builder<const spatial::WorldTransform, const render::Camera>().build();
 
 	const auto debug_draw_sys = world.system<const PathAgent>("PathDebugDrawSystem")

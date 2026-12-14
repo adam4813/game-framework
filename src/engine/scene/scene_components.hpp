@@ -1,6 +1,9 @@
 #pragma once
 
 #include <memory>
+
+#include <flecs.h>
+
 #include "scene-base.hpp"
 
 namespace engine::scene {
@@ -26,5 +29,12 @@ struct Active {};
 
 // State tag added to the world (world.add<Paused>()) to pause the active scene.
 struct Paused {};
+
+// Registers what a module needs to tag a system with a mode (`GameScene`, `MenuScene`) or to query the active scene
+// (`SceneComponent`, `Active`), plus the pipeline tags (`ecs::RegisterPipelineTags`: `Pausable`, `FixedStep`,
+// `FrameSample`). Idempotent. A module that tags systems this way calls it first, so it imports into a bare
+// `flecs::world` without `SceneManagementModule`; a module that only needs `Pausable` calls
+// `ecs::RegisterPipelineTags`.
+void RegisterSceneTags(const flecs::world& world);
 
 } // namespace engine::scene

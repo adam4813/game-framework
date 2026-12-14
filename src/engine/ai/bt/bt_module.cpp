@@ -142,6 +142,7 @@ BTStatus TickBTNode(
 } // namespace
 
 BTModule::BTModule(flecs::world& world) {
+	scene::RegisterSceneTags(world); // a bare world has no mode or pipeline tags
 	world.import<graph::GraphModule>();
 
 	// === Singletons ===

@@ -10,8 +10,7 @@
 namespace engine::fixed_step {
 
 FixedStepModule::FixedStepModule(const flecs::world& world) {
-	world.component<ecs::FixedStep>();
-	world.component<ecs::FrameSample>();
+	scene::RegisterSceneTags(world); // the active_scene query below names SceneComponent and Active
 	world.component<FixedStepPipelines>();
 
 	world.component<FixedStepConfig>()

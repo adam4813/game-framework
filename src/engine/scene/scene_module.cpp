@@ -15,12 +15,17 @@
 
 namespace engine::scene {
 
-SceneManagementModule::SceneManagementModule(const flecs::world& world) {
+void RegisterSceneTags(const flecs::world& world) {
+	ecs::RegisterPipelineTags(world);
 	world.component<SceneComponent>();
 	world.component<GameScene>();
 	world.component<MenuScene>();
-	// Single-active is enforced procedurally in ActivateScene.
 	world.component<Active>();
+}
+
+SceneManagementModule::SceneManagementModule(const flecs::world& world) {
+	// Mode/filter tags and the active-scene types. Identity tags are defined and registered by each concrete scene.
+	RegisterSceneTags(world);
 	world.component<Paused>();
 
 	// PauseScene() / ResumeScene() — scene control from scripts.
@@ -35,10 +40,6 @@ SceneManagementModule::SceneManagementModule(const flecs::world& world) {
 		{.name = "ResumeScene", .return_type = scripting::ScriptValueType::MakeVoid(), .params = {}},
 		[](scripting::ScriptCallContext&, const flecs::world& w) { w.remove<Paused>(); }
 	);
-
-	// Register mode/filter tags. Identity tags are defined and registered by each concrete scene.
-	world.component<GameScene>();
-	world.component<MenuScene>();
 
 	// OnUI runs after all flecs::OnStore systems — 2D overlays always composite on top of 3D. OnUIFlush follows it, so
 	// the 2D list is drawn once everything in OnUI has pushed onto it.

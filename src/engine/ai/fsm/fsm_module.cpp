@@ -42,6 +42,7 @@ FSMStateDef ParseState(const nlohmann::json& j) {
 } // namespace
 
 FSMModule::FSMModule(const flecs::world& world) {
+	scene::RegisterSceneTags(world); // a bare world has no mode or pipeline tags
 	// === Reflection ===
 	world.component<FSMAgent>()
 		.member(&FSMAgent::current_state, "current_state")

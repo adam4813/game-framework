@@ -57,6 +57,7 @@ std::vector<UtilityActionDef> ParseUtilityActions(const nlohmann::json& j) {
 } // namespace
 
 UtilityModule::UtilityModule(const flecs::world& world) {
+	scene::RegisterSceneTags(world); // a bare world has no mode or pipeline tags
 	// === Singletons ===
 	world.component<UtilityActionRegistry>();
 	world.set<UtilityActionRegistry>({});

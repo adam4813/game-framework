@@ -17,6 +17,11 @@ struct FixedStep {};
 // pipeline.
 struct FrameSample {};
 
+// Registers the tags a system carries to pick its pipelines (`Pausable`, `FixedStep`, `FrameSample`). Idempotent. A
+// module that tags a system with one calls this first: a bare `flecs::world` has none registered, and the
+// `EngineContext` only does it up front for the worlds it builds.
+void RegisterPipelineTags(const flecs::world& world);
+
 // Starts a Frame pipeline: every system in a phase, in phase order, minus disabled systems and the FixedStep and
 // FrameSample systems the fixed step runs on its own. A scene doesn't build it by hand: `SceneBase::BuildPipelines` adds the mode filter to this and the fixed-step pipeline:
 //

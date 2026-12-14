@@ -16,6 +16,7 @@
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
 #include "engine/scripting/scripting.hpp"
+#include "engine/spatial/spatial.hpp"
 #include "physics_components.hpp"
 #include "physics_script_bindings.hpp"
 
@@ -152,7 +153,9 @@ void RegisterPhysicsLevelLoaders(const flecs::world& world) {
 }
 } // namespace
 
-PhysicsModule::PhysicsModule(const flecs::world& world) {
+PhysicsModule::PhysicsModule(flecs::world& world) {
+	world.import<core::CoreModule>();       // the vec3 and quat the physics components reflect
+	world.import<spatial::SpatialModule>(); // Transform, which rigid bodies read
 	// Ensure PhysicsWorldConfig singleton exists
 	world.component<PhysicsWorldConfig>();
 	world.component<PhysicsConfig>();
