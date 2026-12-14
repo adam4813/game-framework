@@ -1,6 +1,8 @@
 #include "surface_pipelines.hpp"
 
 #include <algorithm>
+#include <format>
+#include <string>
 #include <utility>
 
 #include <spdlog/spdlog.h>
@@ -9,9 +11,22 @@ namespace engine::render {
 
 namespace {
 
-uint32_t VariantKey(const gfx::ShaderVariant& variant) {
-	return (variant.alpha_mask ? 1U : 0U) | (variant.unlit ? 2U : 0U) | (variant.own_flags << 2U);
+// How long a draw waits for its warmed pipeline to finish compiling before it builds its own.
+constexpr uint64_t kWarmUpWaitNs = 5'000'000'000;
+
+#ifdef ENGINE_DEBUG_UI
+std::string Describe(const gfx::SurfacePipelineKey& key) {
+	return std::format(
+		"{} pass, {}{}{}{}{} samples",
+		key.variant.pass == gfx::PassKind::Translucent ? "translucent" : "opaque",
+		key.variant.alpha_mask ? "ALPHA_MASK, " : "",
+		key.variant.unlit ? "UNLIT, " : "",
+		key.raster.double_sided ? "double-sided, " : "",
+		key.raster.mirrored ? "mirrored, " : "",
+		key.samples
+	);
 }
+#endif
 
 } // namespace
 
@@ -41,12 +56,12 @@ SurfacePipelines::SurfacePipelines(
 	standard_ = *standard;
 }
 
-size_t SurfacePipelines::RasterIndex(const gfx::SurfaceRaster raster) {
-	return (raster.double_sided ? 1U : 0U) | (raster.mirrored ? 2U : 0U);
+uint32_t SurfacePipelines::ModuleKey(const gfx::ShaderVariant& variant) {
+	return (variant.alpha_mask ? 1U : 0U) | (variant.unlit ? 2U : 0U) | (variant.own_flags << 2U);
 }
 
 SurfacePipelines::Shader& SurfacePipelines::ShaderOf(const gfx::ShaderVariant& variant) {
-	auto [it, added] = shaders_.try_emplace(VariantKey(variant));
+	auto [it, added] = shaders_.try_emplace(ModuleKey(variant));
 	Shader& shader = it->second;
 	if (added && standard_) {
 		auto source = gfx::ComposeSurfaceSource(shaderDir_, shaderDir_, *standard_, variant);
@@ -60,30 +75,60 @@ SurfacePipelines::Shader& SurfacePipelines::ShaderOf(const gfx::ShaderVariant& v
 	return shader;
 }
 
-const wgpu::RenderPipeline*
-SurfacePipelines::PipelineOf(Shader& shader, const gfx::SurfaceRaster raster, const char* label) {
-	if (shader.build == nullptr || shader.build->Poll(gpu_.instance) != gfx::BuildState::Ready) return nullptr;
-	auto& pipeline = shader.pipelines[RasterIndex(raster)];
-	if (!pipeline) {
-		pipeline = gfx::BuildSurfacePipeline(gpu_, layouts_, shader.build->Module(), raster, label);
+gfx::PipelineBuild& SurfacePipelines::Build(
+	std::map<gfx::SurfacePipelineKey, gfx::PipelineBuild>& pipelines,
+	const Shader& shader,
+	const gfx::SurfacePipelineKey& key,
+	const gfx::PipelineMode mode,
+	const char* label
+) {
+	auto [it, added] = pipelines.try_emplace(key);
+	if (added || (mode == gfx::PipelineMode::Sync && !it->second.Usable())) {
+		it->second = gfx::BuildSurfacePipeline(gpu_, layouts_, shader.build->Module(), key, label, mode);
 	}
-	return pipeline->Poll(gpu_.instance) == gfx::BuildState::Ready ? &pipeline->Pipeline() : nullptr;
+	return it->second;
 }
 
-const wgpu::RenderPipeline* SurfacePipelines::Fallback(const gfx::SurfaceRaster raster) {
-	return PipelineOf(fallback_, raster, "fallback surface");
+void SurfacePipelines::WarmUp(const std::span<const gfx::SurfacePipelineKey> keys) {
+	for (const gfx::SurfacePipelineKey& key : keys) {
+		if (pipelines_.contains(key)) continue;
+		const Shader& shader = ShaderOf(key.variant);
+		// A module still compiling is fine to build from; one that failed draws the fallback instead.
+		if (shader.build == nullptr || shader.build->Poll(gpu_.instance) == gfx::BuildState::Failed) continue;
+		Build(pipelines_, shader, key, gfx::PipelineMode::Async, gfx::kStandardShaderFile);
+	}
 }
 
-const wgpu::RenderPipeline* SurfacePipelines::Get(const gfx::ShaderVariant& variant, const gfx::SurfaceRaster raster) {
-	Shader& shader = ShaderOf(variant);
-	const gfx::BuildState compiled =
-		shader.build != nullptr ? shader.build->Poll(gpu_.instance) : gfx::BuildState::Failed;
-	if (compiled == gfx::BuildState::Pending) return nullptr;
-	if (compiled == gfx::BuildState::Ready) {
-		if (const auto* pipeline = PipelineOf(shader, raster, gfx::kStandardShaderFile)) return pipeline;
-		if (shader.pipelines[RasterIndex(raster)]->State() == gfx::BuildState::Pending) return nullptr;
+const wgpu::RenderPipeline* SurfacePipelines::Fallback(const gfx::SurfacePipelineKey& key) {
+	gfx::SurfacePipelineKey fallback = key;
+	fallback.variant = {.pass = key.variant.pass};
+	gfx::PipelineBuild& build = Build(fallbacks_, fallback_, fallback, gfx::PipelineMode::Sync, "fallback surface");
+	build.Poll(gpu_.instance);
+	return build.Usable() ? &build.Pipeline() : nullptr;
+}
+
+const wgpu::RenderPipeline* SurfacePipelines::Get(const gfx::SurfacePipelineKey& key) {
+	const Shader& shader = ShaderOf(key.variant);
+	if (shader.build == nullptr || shader.build->Poll(gpu_.instance) == gfx::BuildState::Failed) return Fallback(key);
+
+	const auto found = pipelines_.find(key);
+	if (found != pipelines_.end()) {
+		// Warmed but still compiling: wait for it where the GPU can (desktop), rather than compile it a second time.
+		found->second.Wait(gpu_, kWarmUpWaitNs);
+		if (found->second.Usable()) return &found->second.Pipeline();
+		if (found->second.State() == gfx::BuildState::Failed) return Fallback(key);
 	}
-	return Fallback(raster);
+#ifdef ENGINE_DEBUG_UI
+	spdlog::warn(
+		"[render] Pipeline '{} {}' {}; created synchronously this Frame",
+		gfx::kStandardShaderFile,
+		Describe(key),
+		found == pipelines_.end() ? "was not in the warm-up" : "was still warming up"
+	);
+#endif
+	++syncBuilds_;
+	gfx::PipelineBuild& build = Build(pipelines_, shader, key, gfx::PipelineMode::Sync, gfx::kStandardShaderFile);
+	return build.Usable() ? &build.Pipeline() : Fallback(key);
 }
 
 } // namespace engine::render

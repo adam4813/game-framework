@@ -28,6 +28,7 @@
 #include "point_light_range.hpp"
 #include "render_components.hpp"
 #include "render_extraction.hpp"
+#include "render_settings.hpp"
 #include "render_stats.hpp"
 #include "renderer.hpp"
 
@@ -214,6 +215,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.set<RenderStats>({});
 	world.component<RendererRef>();
 	world.set<RendererRef>({});
+	world.component<RenderSettings>().member<int32_t>("msaa_samples");
+	world.set<RenderSettings>(LoadRenderSettings(world.get<window::AssetRoot>().path));
 
 	// === Asset Roles ===
 	assets::RegisterAssetRole<Albedo>(world);

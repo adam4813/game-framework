@@ -132,6 +132,7 @@ struct FrameAsset {
 // Canvas to `clear_color`.
 struct FrameSettings {
 	core::Rgba clear_color{core::colors::Background};
+	uint32_t msaa_samples{4}; // the RenderSettings singleton's, as MsaaSamples reads it: 1 or 4
 };
 
 // Singleton: the Frame. Reused from Frame to Frame (vectors cleared, capacity kept). The first OnStore system clears it,

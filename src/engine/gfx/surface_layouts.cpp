@@ -139,8 +139,9 @@ PipelineBuild BuildSurfacePipeline(
 	const Gpu& gpu,
 	const SurfaceLayouts& layouts,
 	const wgpu::ShaderModule& module,
-	const SurfaceRaster raster,
-	const std::string_view label
+	const SurfacePipelineKey& key,
+	const std::string_view label,
+	const PipelineMode mode
 ) {
 	std::array<wgpu::VertexBufferLayout, kVertexStreamCount> buffers;
 	for (uint32_t i = 0; i < kVertexStreamCount; ++i) {
@@ -148,7 +149,9 @@ PipelineBuild BuildSurfacePipeline(
 		buffers[i].attributeCount = 1;
 		buffers[i].attributes = &kAttributes[i];
 	}
-	const wgpu::ColorTargetState target{.format = kColorFormat};
+	const bool translucent = key.variant.pass == PassKind::Translucent;
+	const wgpu::BlendState blend = AlphaBlend();
+	const wgpu::ColorTargetState target{.format = kColorFormat, .blend = translucent ? &blend : nullptr};
 	const wgpu::FragmentState fragment{
 		.module = module,
 		.entryPoint = "fs_main",
@@ -157,8 +160,9 @@ PipelineBuild BuildSurfacePipeline(
 	};
 	wgpu::DepthStencilState depth;
 	depth.format = kDepthFormat;
-	depth.depthWriteEnabled = wgpu::OptionalBool::True;
+	depth.depthWriteEnabled = translucent ? wgpu::OptionalBool::False : wgpu::OptionalBool::True;
 	depth.depthCompare = wgpu::CompareFunction::Greater;
+	const SurfaceRaster raster = key.raster;
 
 	wgpu::RenderPipelineDescriptor descriptor;
 	descriptor.label = wgpu::StringView{label.data(), label.size()};
@@ -171,8 +175,18 @@ PipelineBuild BuildSurfacePipeline(
 	descriptor.primitive.frontFace = raster.mirrored ? wgpu::FrontFace::CW : wgpu::FrontFace::CCW;
 	descriptor.primitive.cullMode = raster.double_sided ? wgpu::CullMode::None : wgpu::CullMode::Back;
 	descriptor.depthStencil = &depth;
+	descriptor.multisample.count = key.samples;
 	descriptor.fragment = &fragment;
-	return {gpu, descriptor, label};
+	return {gpu, descriptor, label, mode};
+}
+
+wgpu::BlendState AlphaBlend() {
+	const wgpu::BlendComponent over{
+		.operation = wgpu::BlendOperation::Add,
+		.srcFactor = wgpu::BlendFactor::SrcAlpha,
+		.dstFactor = wgpu::BlendFactor::OneMinusSrcAlpha,
+	};
+	return {.color = over, .alpha = over};
 }
 
 std::string_view FallbackSurfaceWgsl() { return kFallbackWgsl; }

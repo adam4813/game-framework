@@ -118,6 +118,16 @@ add_engine_test(render_passes_test
     render_passes_test.cpp
 )
 
+# RenderSettings: its defaults, the game's config/render.json, and the copy into the RenderFrame each Frame
+add_engine_test(render_settings_test
+    render_settings_test.cpp
+)
+
+# Pipeline warm-up: the surface pipelines a RenderFrame's materials and draws need, and when its asset list moves
+add_engine_test(pipeline_warm_up_test
+    pipeline_warm_up_test.cpp
+)
+
 # UI Image: fit modes, atlas sub-rect, tint, fill overlay resolved into the draw list, under ScrollRect and Modal, and JSON
 add_engine_test(ui_image_test
     ui_image_test.cpp

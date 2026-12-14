@@ -18,6 +18,7 @@
 #include "engine/spatial/spatial.hpp"
 #include "engine/window/window.hpp"
 #include "line_queue.hpp"
+#include "render_settings.hpp"
 #include "point_light_range.hpp"
 #include "render_components.hpp"
 #include "render_frame.hpp"
@@ -384,7 +385,9 @@ void RegisterRenderExtraction(const flecs::world& world) {
 
 	// First OnStore system, in every scene: a scene without the 3D extraction systems (a menu) holds no stale draws.
 	world.system("ClearRenderFrame").kind(flecs::OnStore).run([](const flecs::iter& it) {
-		it.stage().get_mut<RenderFrame>().Clear();
+		auto& frame = it.stage().get_mut<RenderFrame>();
+		frame.Clear();
+		frame.settings.msaa_samples = MsaaSamples(it.stage().get<RenderSettings>().msaa_samples);
 		it.stage().get_mut<MaterialIndexCache>().indices.clear();
 	});
 

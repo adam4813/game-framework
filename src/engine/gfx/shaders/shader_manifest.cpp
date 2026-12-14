@@ -82,9 +82,11 @@ std::vector<ShaderVariant> ValidVariants(const ManifestEntry& entry) {
 	std::vector<ShaderVariant> variants;
 	const uint32_t own_combinations = 1U << entry.flags.size();
 	for (uint32_t own = 0; own < own_combinations; ++own) {
-		for (const bool mask : {false, true}) {
-			for (const bool unlit : {false, true}) {
-				variants.push_back({.pass = PassKind::Opaque, .alpha_mask = mask, .unlit = unlit, .own_flags = own});
+		for (const PassKind pass : {PassKind::Opaque, PassKind::Translucent}) {
+			for (const bool mask : {false, true}) {
+				for (const bool unlit : {false, true}) {
+					variants.push_back({.pass = pass, .alpha_mask = mask, .unlit = unlit, .own_flags = own});
+				}
 			}
 		}
 	}

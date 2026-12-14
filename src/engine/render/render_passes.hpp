@@ -54,7 +54,7 @@ struct DrawPasses {
 	std::vector<uint32_t> direct;
 	// Opaque shapes and model parts for the instanced batch, in Frame order.
 	std::vector<uint32_t> batched;
-	// Translucent items, farthest from the eye first; items at equal distance keep their Frame order.
+	// Translucent items in SortTranslucent's order.
 	std::vector<uint32_t> translucent;
 	int culled{0}; // items left out because the view can't see them
 
@@ -64,8 +64,12 @@ struct DrawPasses {
 };
 
 // Sorts the draws of `frame` into `out` for a view seen through `frustum` from `eye`. An item whose bounds (grown by
-// kCullMargin) the frustum misses is culled, except a skinned one, whose pose can leave its bind-pose bounds. The
-// translucent order measures from each item's origin (its transform's translation).
+// kCullMargin) the frustum misses is culled, except a skinned one, whose pose can leave its bind-pose bounds.
 void SplitDrawPasses(const RenderFrame& frame, const Frustum& frustum, glm::vec3 eye, DrawPasses& out);
+
+// Orders `items` (indices into `draws`) back to front for one view seen from `eye`: by the distance to each item's
+// bounds-sphere center, farthest first, ties by (entity, part). The Frame order never decides it, so a table move that
+// reorders the extraction can't make overlapping items flicker.
+void SortTranslucent(std::span<const DrawItem> draws, glm::vec3 eye, std::vector<uint32_t>& items);
 
 } // namespace engine::render

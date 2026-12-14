@@ -22,6 +22,7 @@ struct ShaderBuild::Result {
 
 struct PipelineBuild::Result {
 	BuildState state{BuildState::Pending};
+	wgpu::RenderPipeline pipeline;
 };
 
 ShaderBuild::ShaderBuild(const Gpu& gpu, const ShaderSource& source, const std::string_view label) :
@@ -78,10 +79,32 @@ const std::vector<std::string>& ShaderBuild::Errors() const { return result_->er
 PipelineBuild::PipelineBuild(
 	const Gpu& gpu,
 	const wgpu::RenderPipelineDescriptor& descriptor,
-	const std::string_view label
-) : result_(std::make_shared<Result>()) {
+	const std::string_view label,
+	const PipelineMode mode
+) : mode_(mode), result_(std::make_shared<Result>()) {
+	if (mode == PipelineMode::Async) {
+		future_ = gpu.device.CreateRenderPipelineAsync(
+			&descriptor,
+			wgpu::CallbackMode::WaitAnyOnly,
+			[result = result_, name = std::string{label}](
+				const wgpu::CreatePipelineAsyncStatus status,
+				wgpu::RenderPipeline pipeline,
+				const wgpu::StringView message
+			) {
+				if (status == wgpu::CreatePipelineAsyncStatus::Success) {
+					result->pipeline = std::move(pipeline);
+					result->state = BuildState::Ready;
+					return;
+				}
+				spdlog::error("[gfx] Pipeline '{}' failed: {}", name, Text(message));
+				result->state = BuildState::Failed;
+			}
+		);
+		Poll(gpu.instance);
+		return;
+	}
 	gpu.device.PushErrorScope(wgpu::ErrorFilter::Validation);
-	pipeline_ = gpu.device.CreateRenderPipeline(&descriptor);
+	result_->pipeline = gpu.device.CreateRenderPipeline(&descriptor);
 	future_ = gpu.device.PopErrorScope(
 		wgpu::CallbackMode::WaitAnyOnly,
 		[result = result_,
@@ -105,6 +128,22 @@ BuildState PipelineBuild::Poll(const wgpu::Instance& instance) {
 	return result_->state;
 }
 
+BuildState PipelineBuild::Wait(const Gpu& gpu, const uint64_t timeout_ns) {
+	if (result_ == nullptr) return BuildState::Failed;
+	if (result_->state == BuildState::Pending) gpu.instance.WaitAny(future_, gpu.timed_wait ? timeout_ns : 0);
+	return result_->state;
+}
+
 BuildState PipelineBuild::State() const { return result_ != nullptr ? result_->state : BuildState::Failed; }
+
+bool PipelineBuild::Usable() const {
+	const BuildState state = State();
+	return state == BuildState::Ready || (state == BuildState::Pending && mode_ == PipelineMode::Sync);
+}
+
+const wgpu::RenderPipeline& PipelineBuild::Pipeline() const {
+	static const wgpu::RenderPipeline kNone;
+	return result_ != nullptr ? result_->pipeline : kNone;
+}
 
 } // namespace engine::gfx

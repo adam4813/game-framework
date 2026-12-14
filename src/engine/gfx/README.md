@@ -14,9 +14,9 @@ never `dawn/native/*`, so the same code builds on Dawn and on the browser's WebG
 | `surface.hpp/.cpp` | `Surface`: a window's surface, sized and paced by the window, drawn into by the Renderer. |
 | `gpu_timer.hpp/.cpp` | `GpuTimer`: GPU time per pass, read back Frames later without waiting. |
 | `shader_build.hpp/.cpp` | `ShaderBuild` and `PipelineBuild`: a module or pipeline being made, its result checked without waiting. |
-| `surface_layouts.hpp/.cpp` | The fixed bind group layouts, the rigid vertex layout, the opaque pipeline and the magenta fallback. |
+| `surface_layouts.hpp/.cpp` | The fixed bind group layouts, the rigid vertex layout, a surface pipeline per key and the magenta fallback. |
 | `shaders/shader_source.hpp/.cpp` | `ShaderSource`: source spliced from generated text and files (`#include`), with a line map. |
-| `shaders/shader_manifest.hpp/.cpp` | `shaders.json`, each surface shader's valid variants and their `const` prelude. |
+| `shaders/shader_manifest.hpp/.cpp` | `shaders.json`, each surface shader's valid variants and their `const` prelude, and `SurfacePipelineKey`. |
 | `shaders/surface_source.hpp/.cpp` | `ComposeSurfaceSource`: one variant's whole source, in the order the engine composes it. |
 
 The handles are `webgpu_cpp.h`'s, which count references and release on destruction, so they are the RAII wrappers:
@@ -27,7 +27,8 @@ gfx adds none of its own.
 `RunApp` opens the `window::SdlWindow`, calls `StartGpu`, then `SdlWindow::AttachGpu` (which makes the `Surface`), and
 gives the `Gpu` and the window's `Surface` to the `render::WebGpuRenderer`.
 
-- **Desktop**: Dawn's high-performance adapter and a device on it. One log line names the GPU and its backend; the
+- **Desktop**: Dawn's high-performance adapter and a device on it, on an instance with `TimedWaitAny`
+  (`Gpu::timed_wait`), so `PipelineBuild::Wait` can wait for an asynchronous pipeline. One log line names the GPU and its backend; the
   backend type (`WGPUBackendType`) appears nowhere else. Validation errors are logged as `[error] WebGPU validation
   error: …`, and a lost device as `[error] WebGPU device lost: …`. No GPU: `RunApp` logs why and exits with 1.
 - **Web**: `tools/wasm_webgpu.js` (a `--pre-js` of the WebGPU build) asks for the device while the wasm downloads and
@@ -57,7 +58,8 @@ Frame. There are no Tracy GPU zones.
 The `WebGpuRenderer` puts each Frame's result in `RenderStats` (`gpu_timing`: not supported, precise or coarse;
 `gpu_passes`), which the render module plots as `gpu/<pass>` in ms and the debug UI's GPU Timings panel shows
 (`src/engine/debug/README.md`). Without `timestamp-query` nothing is timed. Pass costs are judged on native Dawn. Today
-there are two passes, `opaque` (the 3D shapes) and `output` (the copy onto the surface, and the debug UI).
+there are three passes: `scene` (opaque shapes, 3D lines, translucent shapes), `resolve` (the MSAA resolve, only with
+`RenderSettings.msaa_samples` 4) and `output` (the copy onto the surface, and the debug UI).
 
 ## Bind groups
 
@@ -75,17 +77,30 @@ Storage buffers: 5 of 8 in the fragment stage, 1 of 8 in the vertex stage. `asse
 color0, each in its own buffer. Depth is reversed-Z `depth32float` (cleared to 0, compare `greater`); color is
 `rgba16float`.
 
+## Pipelines
+
+`BuildSurfacePipeline` makes the pipeline a `SurfacePipelineKey` names: the surface shader (0, the standard one, until
+custom shaders come), its variant (pass kind and flags), the raster state (cull and winding) and the sample count. The
+pass kind stands for the blend and depth state: opaque writes depth with no blending; translucent blends by source
+alpha (raylib's) and tests depth without writing it. The vertex layout and the target formats have one value each this
+phase, so they aren't in the key. The Renderer's pipeline cache and warm-up are in
+`src/engine/render/webgpu/surface_pipelines.hpp` and `src/engine/render/pipeline_warm_up.hpp`.
+
 ## Shaders
 
 The engine's WGSL is in the root assets' `shaders/wgsl/`, beside its manifest, `shaders.json`. The manifest lists each
 surface shader and its own flags (at most 4); `ValidVariants` gives every combination with the engine's flags
-(`ALPHA_MASK`, `UNLIT`) for each pass kind (only opaque so far). A variant's source is `ComposeSurfaceSource`'s: a
-prelude of WGSL `const` flags, then `bindings.wgsl`, `surface.wgsl` (the contract, ADR 0013), `material.wgsl`, the
-shader's own file, a no-op `vertex_offset` when it declares none, and the pass file (`opaque.wgsl`).
+(`ALPHA_MASK`, `UNLIT`) for each pass kind: opaque and translucent, 4 each. Translucent keeps `ALPHA_MASK`, so a
+see-through cutout keeps its holes. A variant's source is `ComposeSurfaceSource`'s: a prelude of WGSL `const` flags,
+then `bindings.wgsl`, `surface.wgsl` (the contract, ADR 0013), `material.wgsl`, the shader's own file, a no-op
+`vertex_offset` when it declares none, and the pass file (`opaque.wgsl`; translucent shades the same way, so it uses
+it too, and blending and depth write are pipeline state).
 
-`ShaderBuild` compiles a source and reads its compilation info; `PipelineBuild` makes a pipeline in an error scope. Both
-are checked with `WaitAny` at a timeout of 0, so nothing waits: Dawn answers at once, a browser a Frame or so later
-(`Pending` until then). A compile error is logged as `[gfx] <file>:<line>:<column>: <message>`, the line found
+`ShaderBuild` compiles a source and reads its compilation info. `PipelineBuild` makes a pipeline one of two ways
+(`PipelineMode`): `Sync` (`CreateRenderPipeline` in an error scope), whose pipeline a draw can use at once, or `Async`
+(`CreateRenderPipelineAsync`), whose pipeline exists once it is `Ready`; `Usable()` says which applies. Both are checked
+with `WaitAny` at a timeout of 0, so nothing waits: Dawn answers at once, a browser a Frame or so later (`Pending` until
+then). A compile error is logged as `[gfx] <file>:<line>:<column>: <message>`, the line found
 through the source's line map; the build is `Failed`, and the Renderer draws what used it with the fallback, magenta.
 The game keeps running.
 
@@ -95,5 +110,6 @@ surface alone (`ComposeSurfaceAlone`: no bindings, no pass), so one that reads t
 that is the purity check. The alpha mask tests `SurfaceOut.coverage` (the texture's alpha), as the raylib build does,
 so vertex and material alpha stay opacity.
 
-Not yet here: the transient texture pool, the warm-up and asynchronous pipeline creation (#288), and custom shaders'
-textures and params.
+The test also compiles the Renderer's own steps, `lines.wgsl` and `output.wgsl`, and builds a pipeline asynchronously.
+
+Not yet here: the transient texture pool, and custom shaders' textures and params.

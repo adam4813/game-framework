@@ -1,0 +1,66 @@
+#include "pipeline_warm_up.hpp"
+
+#include <algorithm>
+
+#include "shape_mesh.hpp"
+
+namespace engine::render {
+
+namespace {
+
+// SplitMix64's finalizer: spreads one Asset's (id, version) over 64 bits, so a sum of them rarely collides.
+uint64_t Mix(uint64_t value) {
+	value += 0x9E3779B97F4A7C15ULL;
+	value = (value ^ (value >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+	value = (value ^ (value >> 27U)) * 0x94D049BB133111EBULL;
+	return value ^ (value >> 31U);
+}
+
+} // namespace
+
+gfx::SurfacePipelineKey
+SurfaceKeyOf(const Material& material, const DrawItem& item, const glm::mat4& model, const uint32_t samples) {
+	const bool translucent = (item.flags & draw_flags::kTranslucent) != 0U;
+	return {
+		.variant =
+			{
+				.pass = translucent ? gfx::PassKind::Translucent : gfx::PassKind::Opaque,
+				.alpha_mask = material.alpha_cutoff > 0.0F,
+				.unlit = material.unlit || (item.flags & draw_flags::kUnlit) != 0U,
+			},
+		.raster =
+			{
+				.double_sided = material.double_sided || (item.flags & draw_flags::kDoubleSided) != 0U,
+				.mirrored = glm::determinant(glm::mat3(model)) < 0.0F,
+			},
+		.samples = samples,
+	};
+}
+
+std::vector<gfx::SurfacePipelineKey> DeriveWarmUp(const RenderFrame& frame, const uint32_t samples) {
+	std::vector<gfx::SurfacePipelineKey> keys;
+	for (const DrawItem& item : frame.draws) {
+		if (item.material >= frame.materials.size()) continue;
+		const Material& material = frame.materials[item.material].fields;
+		const auto add = [&](UnitShape, const glm::mat4& model) {
+			keys.push_back(SurfaceKeyOf(material, item, model, samples));
+		};
+		if (!ForEachUnitPart(item, add)) {
+			add(UnitShape::Cube, item.transform); // a mesh part: placed by its transform alone
+		}
+	}
+	std::ranges::sort(keys);
+	const auto [first, last] = std::ranges::unique(keys);
+	keys.erase(first, last);
+	return keys;
+}
+
+uint64_t AssetListVersion(const std::span<const FrameAsset> assets) {
+	uint64_t version = Mix(assets.size());
+	for (const FrameAsset& asset : assets) {
+		version += Mix(Mix(asset.id) ^ asset.version);
+	}
+	return version;
+}
+
+} // namespace engine::render

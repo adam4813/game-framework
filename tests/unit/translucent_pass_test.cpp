@@ -72,10 +72,11 @@ TEST(TranslucentPass, TranslucentEntitiesDrawFarthestFirst) {
 	MixedScene scene;
 	scene.Frame();
 
-	// Back to front from the camera at z = 10: z = -5 (15 away), z = -2 (12 away), z = 0 (10 away).
+	// Back to front from the camera at (0, 0, 10), to each item's bounds center. The quad's node puts it at x = 10.5, so
+	// the models measure from there: GlassFar (z = -5) is 18.3 away, GlassNear (z = 0) 14.5, and the cube (z = -2) 12.
 	EXPECT_EQ(
 		EntitiesOf(scene.renderer.translucent),
-		(std::vector{scene.Id("GlassFar"), scene.Id("GlassCube"), scene.Id("GlassNear")})
+		(std::vector{scene.Id("GlassFar"), scene.Id("GlassNear"), scene.Id("GlassCube")})
 	);
 }
 

@@ -4,6 +4,7 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <tuple>
 #include <utility>
@@ -78,6 +79,14 @@ struct PointLightData {
 static_assert(sizeof(PointLightData) == 64);
 
 constexpr uint64_t kDrawSize = sizeof(glm::mat4) * 2; // bindings.wgsl's Draw: model and normal matrix
+
+// One end of a 3D line, laid out as lines.wgsl's LineVertex: position (float32x3), color (unorm8x4).
+struct LineVertex {
+	glm::vec3 position;
+	core::Rgba color;
+};
+static_assert(sizeof(LineVertex) == 16);
+constexpr uint64_t kInitialLineVertices = 256;
 
 wgpu::Buffer MakeBuffer(const wgpu::Device& device, const uint64_t size, const wgpu::BufferUsage usage) {
 	const wgpu::BufferDescriptor descriptor{.usage = usage | wgpu::BufferUsage::CopyDst, .size = size};
@@ -217,9 +226,66 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 	passGroup_ = MakeGroup(gpu_.device, layouts_.pass, pass);
 
 	BuildOutputPipeline(shader_dir);
+	BuildLinesShader(shader_dir);
 }
 
 WebGpuRenderer::~WebGpuRenderer() = default;
+
+void WebGpuRenderer::BuildLinesShader(const std::filesystem::path& shader_dir) {
+	const wgpu::PipelineLayoutDescriptor layout{.bindGroupLayoutCount = 1, .bindGroupLayouts = &layouts_.frame};
+	linesLayout_ = gpu_.device.CreatePipelineLayout(&layout);
+
+	gfx::ShaderSource source;
+	if (auto loaded = source.AppendFile(shader_dir / gfx::kLinesShaderFile); !loaded) {
+		spdlog::error("[render] {}; no 3D lines show", loaded.error());
+		return;
+	}
+	linesShader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kLinesShaderFile);
+}
+
+const wgpu::RenderPipeline* WebGpuRenderer::LinesPipeline() {
+	if (linesShader_ == nullptr || linesShader_->Poll(gpu_.instance) == gfx::BuildState::Failed) return nullptr;
+	auto [it, added] = linesPipelines_.try_emplace(samples_);
+	if (added) {
+		const wgpu::VertexAttribute attributes[2] = {
+			{.format = wgpu::VertexFormat::Float32x3, .offset = 0, .shaderLocation = 0},
+			{.format = wgpu::VertexFormat::Unorm8x4, .offset = offsetof(LineVertex, color), .shaderLocation = 1},
+		};
+		const wgpu::VertexBufferLayout buffer{
+			.arrayStride = sizeof(LineVertex),
+			.attributeCount = 2,
+			.attributes = attributes,
+		};
+		// Blended as raylib's lines are, so a line's alpha shows; an opaque line just covers.
+		const wgpu::BlendState blend = gfx::AlphaBlend();
+		const wgpu::ColorTargetState target{.format = gfx::kColorFormat, .blend = &blend};
+		const wgpu::FragmentState fragment{
+			.module = linesShader_->Module(),
+			.entryPoint = "fs_main",
+			.targetCount = 1,
+			.targets = &target,
+		};
+		wgpu::DepthStencilState depth;
+		depth.format = gfx::kDepthFormat;
+		depth.depthWriteEnabled = wgpu::OptionalBool::True;
+		depth.depthCompare = wgpu::CompareFunction::Greater;
+
+		wgpu::RenderPipelineDescriptor descriptor;
+		descriptor.label = "lines";
+		descriptor.layout = linesLayout_;
+		descriptor.vertex.module = linesShader_->Module();
+		descriptor.vertex.entryPoint = "vs_main";
+		descriptor.vertex.bufferCount = 1;
+		descriptor.vertex.buffers = &buffer;
+		descriptor.primitive.topology = wgpu::PrimitiveTopology::LineList;
+		descriptor.depthStencil = &depth;
+		descriptor.multisample.count = samples_;
+		descriptor.fragment = &fragment;
+		it->second = gfx::PipelineBuild(gpu_, descriptor, "lines");
+	}
+	it->second.Poll(gpu_.instance);
+	return it->second.Usable() ? &it->second.Pipeline() : nullptr;
+}
 
 void WebGpuRenderer::BuildOutputPipeline(const std::filesystem::path& shader_dir) {
 	wgpu::BindGroupLayoutEntry entry;
@@ -287,24 +353,52 @@ void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 	if (changed) materialGroups_.clear();
 }
 
-void WebGpuRenderer::ResizeTargets(const uint32_t width, const uint32_t height) {
-	if (width == width_ && height == height_ && color_) return;
+void WebGpuRenderer::ResizeTargets(const uint32_t width, const uint32_t height, const uint32_t samples) {
+	if (width == width_ && height == height_ && samples == samples_ && color_) return;
+	if (samples != samples_ && samples_ != 0) {
+		spdlog::info("[render] MSAA {} -> {} samples: targets rebuilt", samples_, samples);
+	}
 	width_ = width;
 	height_ = height;
+	samples_ = samples;
+	const wgpu::Extent3D size{.width = width, .height = height};
 	const wgpu::TextureDescriptor color{
+		.label = "color",
 		.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding,
-		.size = {.width = width, .height = height},
+		.size = size,
 		.format = gfx::kColorFormat,
 	};
 	color_ = gpu_.device.CreateTexture(&color);
 	colorView_ = color_.CreateView();
+	msaaView_ = nullptr;
+	if (samples > 1) {
+		const wgpu::TextureDescriptor msaa{
+			.label = "color (MSAA)",
+			.usage = wgpu::TextureUsage::RenderAttachment,
+			.size = size,
+			.format = gfx::kColorFormat,
+			.sampleCount = samples,
+		};
+		msaaView_ = gpu_.device.CreateTexture(&msaa).CreateView();
+	}
 	const wgpu::TextureDescriptor depth{
+		.label = "depth",
 		.usage = wgpu::TextureUsage::RenderAttachment,
-		.size = {.width = width, .height = height},
+		.size = size,
 		.format = gfx::kDepthFormat,
+		.sampleCount = samples,
 	};
 	depthView_ = gpu_.device.CreateTexture(&depth).CreateView();
 	outputGroup_ = MakeGroup(gpu_.device, outputLayout_, {ViewEntry(0, colorView_)});
+}
+
+void WebGpuRenderer::WarmUp(const RenderFrame& frame) {
+	const uint64_t assets = AssetListVersion(frame.assets);
+	if (assets == warmedAssets_ && samples_ == warmedSamples_) return;
+	profiling::Zone _zone{"Renderer::WarmUp"};
+	warmedAssets_ = assets;
+	warmedSamples_ = samples_;
+	pipelines_->WarmUp(DeriveWarmUp(frame, samples_));
 }
 
 void WebGpuRenderer::WriteFrameUniforms(
@@ -397,56 +491,50 @@ const wgpu::BindGroup& WebGpuRenderer::MaterialGroup(const RenderFrame& frame, c
 	return it->second;
 }
 
-void WebGpuRenderer::CollectOpaqueDraws(const RenderFrame& frame, const View& view) {
+void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 	const auto start = std::chrono::steady_clock::now();
+	const ViewEye eye = EyeOf(view);
 	Frustum frustum;
 	frustum.FromViewProj(view.proj * view.view);
-	SplitDrawPasses(frame, frustum, EyeOf(view).position, passes_);
+	SplitDrawPasses(frame, frustum, eye.position, passes_);
 	stats_.culled = passes_.culled;
 
 	draws_.clear();
+	const auto collect = [&](const uint32_t index) {
+		const DrawItem& item = frame.draws[index];
+		if (item.material >= frame.materials.size()) return;
+		const Material& material = frame.materials[item.material].fields;
+		const size_t before = draws_.size();
+		ForEachUnitPart(item, [&](const UnitShape shape, const glm::mat4& model) {
+			draws_.push_back({
+				.key = SurfaceKeyOf(material, item, model, samples_),
+				.material = item.material,
+				.shape = shape,
+				.model = model,
+			});
+		});
+		BatchedCount(stats_, item.shape) += static_cast<int>(draws_.size() - before);
+	};
 	for (const auto* list : {&passes_.direct, &passes_.batched}) {
 		for (const uint32_t index : *list) {
-			const DrawItem& item = frame.draws[index];
-			if (item.material >= frame.materials.size()) continue;
-			const Material& material = frame.materials[item.material].fields;
-			const gfx::ShaderVariant variant{
-				.alpha_mask = material.alpha_cutoff > 0.0F,
-				.unlit = material.unlit || (item.flags & draw_flags::kUnlit) != 0U,
-			};
-			const bool double_sided = material.double_sided || (item.flags & draw_flags::kDoubleSided) != 0U;
-			const size_t before = draws_.size();
-			ForEachUnitPart(item, [&](const UnitShape shape, const glm::mat4& model) {
-				const gfx::SurfaceRaster raster{
-					.double_sided = double_sided,
-					.mirrored = glm::determinant(glm::mat3(model)) < 0.0F,
-				};
-				draws_.push_back({
-					.variant = variant,
-					.raster = raster,
-					.material = item.material,
-					.shape = shape,
-					.model = model,
-				});
-			});
-			BatchedCount(stats_, item.shape) += static_cast<int>(draws_.size() - before);
+			collect(index);
 		}
 	}
 	// Grouped so each run of one pipeline, material and shape is one instanced draw.
-	const auto key = [](const OpaqueDraw& draw) {
-		const uint32_t pipeline = (draw.variant.alpha_mask ? 1U : 0U)
-								  | (draw.variant.unlit ? 2U : 0U)
-								  | (draw.raster.double_sided ? 4U : 0U)
-								  | (draw.raster.mirrored ? 8U : 0U);
-		return std::tuple(pipeline, draw.material, draw.shape);
-	};
-	std::ranges::stable_sort(draws_, {}, key);
+	std::ranges::stable_sort(draws_, {}, [](const SurfaceDraw& draw) {
+		return std::tuple(draw.key, draw.material, draw.shape);
+	});
+	opaqueDraws_ = draws_.size();
+	// Translucent ones keep the back-to-front order: only neighbors that match share a draw.
+	for (const uint32_t index : passes_.translucent) {
+		collect(index);
+	}
 	stats_.batched = static_cast<int>(draws_.size());
 	stats_.group_ms = MillisecondsSince(start);
 	if (draws_.empty()) return;
 
 	drawData_.clear();
-	for (const OpaqueDraw& draw : draws_) {
+	for (const SurfaceDraw& draw : draws_) {
 		drawData_.push_back(draw.model);
 		// A shape scaled flat (a size of 0) has no inverse; its normals then go through the model matrix as they are.
 		const float det = glm::determinant(glm::mat3(draw.model));
@@ -460,7 +548,34 @@ void WebGpuRenderer::CollectOpaqueDraws(const RenderFrame& frame, const View& vi
 	gpu_.queue.WriteBuffer(drawBuffer_, 0, drawData_.data(), bytes);
 }
 
-void WebGpuRenderer::DrawOpaque(const wgpu::RenderPassEncoder& pass, const RenderFrame& frame) {
+void WebGpuRenderer::WriteLines(const RenderFrame& frame) {
+	lineVertices_ = 0;
+	if (frame.lines.empty()) return;
+	std::vector<LineVertex> vertices;
+	vertices.reserve(frame.lines.size() * 2);
+	for (const Line3D& line : frame.lines) {
+		vertices.push_back({.position = line.from, .color = line.color});
+		vertices.push_back({.position = line.to, .color = line.color});
+	}
+	const uint64_t bytes = vertices.size() * sizeof(LineVertex);
+	if (!lineBuffer_ || lineBuffer_.GetSize() < bytes) {
+		lineBuffer_ = MakeBuffer(
+			gpu_.device,
+			GrownSize(bytes, kInitialLineVertices * sizeof(LineVertex)),
+			wgpu::BufferUsage::Vertex
+		);
+	}
+	gpu_.queue.WriteBuffer(lineBuffer_, 0, vertices.data(), bytes);
+	lineVertices_ = static_cast<uint32_t>(vertices.size());
+}
+
+void WebGpuRenderer::DrawSurfaces(
+	const wgpu::RenderPassEncoder& pass,
+	const RenderFrame& frame,
+	const size_t first,
+	const size_t last
+) {
+	if (first == last) return;
 	const auto start = std::chrono::steady_clock::now();
 	const uint32_t no_offset = 0;
 	pass.SetBindGroup(0, frameGroup_, 1, &no_offset);
@@ -470,19 +585,17 @@ void WebGpuRenderer::DrawOpaque(const wgpu::RenderPassEncoder& pass, const Rende
 	const wgpu::RenderPipeline* bound_pipeline = nullptr;
 	uint32_t bound_material = UINT32_MAX;
 	int bound_shape = -1;
-	for (size_t first = 0; first < draws_.size();) {
-		const OpaqueDraw& head = draws_[first];
-		size_t end = first + 1;
-		while (end < draws_.size()
-			   && draws_[end].variant == head.variant
-			   && draws_[end].raster == head.raster
+	for (size_t begin = first; begin < last;) {
+		const SurfaceDraw& head = draws_[begin];
+		size_t end = begin + 1;
+		while (end < last
+			   && draws_[end].key == head.key
 			   && draws_[end].material == head.material
 			   && draws_[end].shape == head.shape) {
 			++end;
 		}
-		const auto count = static_cast<uint32_t>(end - first);
-		const wgpu::RenderPipeline* pipeline = pipelines_->Get(head.variant, head.raster);
-		if (pipeline != nullptr) {
+		const auto count = static_cast<uint32_t>(end - begin);
+		if (const wgpu::RenderPipeline* pipeline = pipelines_->Get(head.key)) {
 			if (pipeline != bound_pipeline) {
 				pass.SetPipeline(*pipeline);
 				bound_pipeline = pipeline;
@@ -500,13 +613,25 @@ void WebGpuRenderer::DrawOpaque(const wgpu::RenderPassEncoder& pass, const Rende
 				pass.SetIndexBuffer(shape.indices, wgpu::IndexFormat::Uint32);
 				bound_shape = static_cast<int>(head.shape);
 			}
-			pass.DrawIndexed(shape.index_count, count, 0, 0, static_cast<uint32_t>(first));
+			pass.DrawIndexed(shape.index_count, count, 0, 0, static_cast<uint32_t>(begin));
 			++stats_.draw_calls;
 			stats_.instances += static_cast<int>(count);
 		}
-		first = end;
+		begin = end;
 	}
-	stats_.draw_ms = MillisecondsSince(start);
+	stats_.draw_ms += MillisecondsSince(start);
+}
+
+void WebGpuRenderer::DrawLines(const wgpu::RenderPassEncoder& pass) {
+	if (lineVertices_ == 0) return;
+	const wgpu::RenderPipeline* pipeline = LinesPipeline();
+	if (pipeline == nullptr) return;
+	const uint32_t no_offset = 0;
+	pass.SetPipeline(*pipeline);
+	pass.SetBindGroup(0, frameGroup_, 1, &no_offset);
+	pass.SetVertexBuffer(0, lineBuffer_, 0, uint64_t{lineVertices_} * sizeof(LineVertex));
+	pass.Draw(lineVertices_);
+	++stats_.draw_calls;
 }
 
 void WebGpuRenderer::Render(const RenderFrame& frame) {
@@ -525,9 +650,13 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	if (!target) {
 		return;
 	}
-	ResizeTargets(target.GetWidth(), target.GetHeight());
+	ResizeTargets(target.GetWidth(), target.GetHeight(), frame.settings.msaa_samples);
+	WarmUp(frame);
 
 	const View* view = frame.views.empty() ? nullptr : &frame.views.front();
+	draws_.clear();
+	opaqueDraws_ = 0;
+	lineVertices_ = 0;
 	if (view != nullptr) {
 		profiling::Zone _lighting{"Renderer::Lighting"};
 		const auto start = std::chrono::steady_clock::now();
@@ -537,14 +666,17 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		WriteLights();
 		WriteFrameUniforms(frame, *view, width_, height_);
 		WriteMaterials(frame);
-		CollectOpaqueDraws(frame, *view);
+		CollectDraws(frame, *view);
+		WriteLines(frame);
 	}
 
 	timer_.BeginFrame();
 	const wgpu::CommandEncoder encoder = gpu_.device.CreateCommandEncoder();
+	const bool multisampled = samples_ > 1;
 	{
+		// Opaque, then lines, then translucent, in one pass over the (multisampled) targets.
 		const wgpu::RenderPassColorAttachment color{
-			.view = colorView_,
+			.view = multisampled ? msaaView_ : colorView_,
 			.loadOp = wgpu::LoadOp::Clear,
 			.storeOp = wgpu::StoreOp::Store,
 			.clearValue = ToColor(frame.settings.clear_color),
@@ -559,14 +691,31 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 			.colorAttachmentCount = 1,
 			.colorAttachments = &color,
 			.depthStencilAttachment = &depth,
-			.timestampWrites = timer_.TimePass("opaque"),
+			.timestampWrites = timer_.TimePass("scene"),
 		};
 		const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
-		if (view != nullptr && !draws_.empty()) {
-			profiling::Zone _draw{"Renderer::Opaque"};
-			DrawOpaque(pass, frame);
+		if (view != nullptr) {
+			profiling::Zone _draw{"Renderer::Scene"};
+			DrawSurfaces(pass, frame, 0, opaqueDraws_);
+			DrawLines(pass);
+			DrawSurfaces(pass, frame, opaqueDraws_, draws_.size());
 		}
 		pass.End();
+	}
+	if (multisampled) {
+		// The resolve step: the samples of each pixel averaged into the color target the output step reads.
+		const wgpu::RenderPassColorAttachment color{
+			.view = msaaView_,
+			.resolveTarget = colorView_,
+			.loadOp = wgpu::LoadOp::Load,
+			.storeOp = wgpu::StoreOp::Discard,
+		};
+		const wgpu::RenderPassDescriptor descriptor{
+			.colorAttachmentCount = 1,
+			.colorAttachments = &color,
+			.timestampWrites = timer_.TimePass("resolve"),
+		};
+		encoder.BeginRenderPass(&descriptor).End();
 	}
 	{
 		const wgpu::RenderPassColorAttachment color{

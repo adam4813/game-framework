@@ -1,0 +1,30 @@
+#pragma once
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+#include <glm/glm.hpp>
+
+#include "engine/gfx/shaders/shader_manifest.hpp"
+#include "render_frame.hpp"
+
+// Which surface pipelines a Frame needs, worked out on the CPU (no GPU), so the Renderer builds them ahead of the draws
+// that use them (render phase 2, #149, "Pipeline cache and warm-up"). Nobody writes the list by hand.
+namespace engine::render {
+
+// The surface pipeline that draws `item`, or one unit part of it placed by `model` (mirroring is read from it), with
+// `material` into targets of `samples` samples. A translucent item draws in the translucent pass.
+[[nodiscard]] gfx::SurfacePipelineKey
+SurfaceKeyOf(const Material& material, const DrawItem& item, const glm::mat4& model, uint32_t samples);
+
+// Every surface pipeline the Frame's draws use: each material times the pass kinds, flags and raster states of its
+// draws, sorted, each once. Off-screen draws count (extraction never culls), so turning the camera needs none new.
+// A draw whose material index is out of range needs none.
+[[nodiscard]] std::vector<gfx::SurfacePipelineKey> DeriveWarmUp(const RenderFrame& frame, uint32_t samples);
+
+// A version of the Frame's asset list: the same Assets at the same versions give the same value in any order, and an
+// Asset added, removed or changed gives another. The Renderer derives its warm-up when this moves.
+[[nodiscard]] uint64_t AssetListVersion(std::span<const FrameAsset> assets);
+
+} // namespace engine::render
