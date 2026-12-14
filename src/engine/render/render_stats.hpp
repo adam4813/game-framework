@@ -22,7 +22,7 @@ struct GpuPassTime {
 // the Renderer after each Render; it stays zero in a world with no Renderer.
 struct RenderStats {
 	GpuTiming gpu_timing{GpuTiming::NotSupported};
-	// The GPU time of each pass of the newest Frame whose timestamps came back during the last Render, 2 to 3 Frames
+	// The GPU time of each pass of the newest Frame whose timestamps came back during the last Render, up to 3 Frames
 	// after it was drawn, in the order the passes ran. Empty when none came back (or GPU timing is not supported).
 	std::vector<GpuPassTime> gpu_passes;
 

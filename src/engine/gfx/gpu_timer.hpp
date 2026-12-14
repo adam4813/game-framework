@@ -16,7 +16,7 @@ namespace engine::gfx {
 
 // GPU time per pass, read back without ever waiting on the GPU. Each pass the Renderer times writes a timestamp as it
 // begins and ends (`timestampWrites`); the Frame resolves them into one of 3 readback buffers, and its times come back
-// 2 to 3 Frames later. When all 3 are still on their way, that Frame goes untimed rather than wait.
+// up to 3 Frames later. When all 3 are still on their way, that Frame goes untimed rather than wait.
 //
 // A Frame:
 //   timer.BeginFrame();
@@ -49,6 +49,15 @@ public:
 
 	// True when the device has `timestamp-query`.
 	[[nodiscard]] bool Supported() const { return static_cast<bool>(querySet_); }
+	// True when the times are rounded: a browser rounds timestamps to 100 us. Dawn on desktop asks for unrounded ones
+	// (StartGpu). No API reports the rounding, so it follows the platform.
+	[[nodiscard]] static constexpr bool Coarse() {
+#if defined(__EMSCRIPTEN__)
+		return true;
+#else
+		return false;
+#endif
+	}
 
 	// Starts timing a Frame, in the first free readback buffer; with none free, the Frame goes untimed.
 	void BeginFrame();

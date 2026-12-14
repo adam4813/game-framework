@@ -43,8 +43,8 @@ null when there is nothing to draw into this Frame (a minimized window, a surfac
 
 `GpuTimer` gives each timed pass a begin and end timestamp (`timestampWrites`, from `TimePass(name)`). After the last
 pass, `Resolve` copies the Frame's timestamps into one of 3 readback buffers, `Submitted` starts mapping it, and the
-map completes in a later `Instance::ProcessEvents`. `TakeLatest` returns the newest Frame that came back, 2 to 3
-Frames after it was drawn. When all 3 buffers are still on their way, the Frame goes untimed: readback never stalls a
+map completes in a later `Instance::ProcessEvents`. `TakeLatest` returns the newest Frame that came back, up to 3
+Frames after it was drawn (usually 2). `Coarse()` says whether the times are rounded (a browser's, to 100 us). When all 3 buffers are still on their way, the Frame goes untimed: readback never stalls a
 Frame. There are no Tracy GPU zones.
 
 The `WebGpuRenderer` puts each Frame's result in `RenderStats` (`gpu_timing`: not supported, precise or coarse;

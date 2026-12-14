@@ -448,7 +448,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 				stats.Plot("RenderModule", "render.draw_calls", static_cast<int64_t>(rs.draw_calls));
 				stats.Plot("RenderModule", "render.instances", static_cast<int64_t>(rs.instances));
 
-				// GPU time per pass, from the Frame whose timestamps came back during the last Render (2 to 3 Frames
+				// GPU time per pass, from the Frame whose timestamps came back during the last Render (up to 3 Frames
 				// late). A Frame with none plots nothing.
 				for (const auto& [pass, ms] : rs.gpu_passes) {
 					stats.Plot("RenderModule", std::format("gpu/{}", pass), ms);

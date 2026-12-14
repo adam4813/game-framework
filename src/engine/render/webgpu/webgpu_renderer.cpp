@@ -30,11 +30,7 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface) :
 		,
 		timer_(gpu_) {
 	if (timer_.Supported()) {
-#if defined(__EMSCRIPTEN__)
-		stats_.gpu_timing = GpuTiming::Coarse; // browsers round timestamps to 100 us
-#else
-		stats_.gpu_timing = GpuTiming::Precise;
-#endif
+		stats_.gpu_timing = gfx::GpuTimer::Coarse() ? GpuTiming::Coarse : GpuTiming::Precise;
 	}
 }
 

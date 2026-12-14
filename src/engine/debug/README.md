@@ -5,7 +5,7 @@ through `debug::GetDebugUi(world)`, the backend-agnostic `IDebugUiBackend`, and 
 
 Press **`** (backtick, `input::kDebugUiToggleKey`) to show/hide it. The key is reserved while the
 debug UI is compiled in: the game never sees it, and nothing typed on the toggle frame reaches a text
-field. Two panels are built in:
+field. Three panels are built in:
 
 - **Engine**: FPS, frame time and the live entity count.
 - **System Stats**: the world's per-frame totals (frame, system, merge, emit ms and observer runs) with a graph of
@@ -13,7 +13,7 @@ field. Two panels are built in:
   under collapsible module rollups, colored by severity. The **Record telemetry** checkbox writes
   `stats-telemetry.jsonl` for `tools/stats-viewer.html`. It only draws: `profiling::SystemStats` holds the data,
   sampled by the profiling module while the panel is open or telemetry records (`src/engine/profiling/README.md`).
-- **GPU Timings**: the Renderer's GPU time per pass (`RenderStats::gpu_passes`, 2 to 3 Frames late): a row per pass
+- **GPU Timings**: the Renderer's GPU time per pass (`RenderStats::gpu_passes`, up to 3 Frames late): a row per pass
   with its average over the last 30 samples, the total, and a stacked graph of the last 120. "Not supported" without
   `timestamp-query` (and on raylib); a browser's numbers are marked coarse (100 us). `GpuTimingsRecord` keeps the
   history in `GpuTimingsHistory` whether the panel is open or not. Registered only while the debug UI is built in, so a

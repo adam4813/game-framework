@@ -35,7 +35,7 @@ core::Rgba PassColor(const size_t row) { return kPassColors[row % kPassColors.si
 
 void DrawTimings(IDebugUiBackend& ui, const render::GpuTiming timing, const GpuTimingsHistory& history) {
 	if (timing == render::GpuTiming::NotSupported) {
-		ui.Text("Not supported: this GPU has no timestamp-query.");
+		ui.Text("Not supported: no timestamp-query on this GPU (or this Renderer).");
 		return;
 	}
 	if (timing == render::GpuTiming::Coarse) {
