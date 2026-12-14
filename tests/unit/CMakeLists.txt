@@ -440,3 +440,8 @@ add_engine_test(opaque_containers_test
 add_engine_test(world_transform_orientation_test
     world_transform_orientation_test.cpp
 )
+
+# UI siblings paint and stack in the order they were made: UIRect brings flecs::OrderedChildren (#264)
+add_engine_test(ui_child_order_test
+    ui_child_order_test.cpp
+)

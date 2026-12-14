@@ -343,9 +343,7 @@ void FootballScene::RebuildCurrentPhase(const flecs::world& world) {
 	const auto w = static_cast<float>(canvas.width);
 	const auto h = static_cast<float>(canvas.height);
 
-	// Siblings paint in children() order, which groups them by archetype unless the parent keeps them in creation order:
-	// without it the labels would paint under the plain panels, which no longer share an archetype with the textured ones.
-	contentRoot_ = world.entity().child_of(uiRoot_).add(flecs::OrderedChildren);
+	contentRoot_ = world.entity().child_of(uiRoot_);
 	contentRoot_.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = w, .h = h}});
 	animBall_ = animReceiver_ = animDefender_ = flecs::entity{};
 

@@ -53,7 +53,10 @@ UIModule::UIModule(const flecs::world& world) {
 	// (2) Reflection — expose the plain-data components in the Flecs Explorer. core::Rect is
 	// registered here (it has no other Flecs home) so UIRect can reference it as a member type.
 	world.component<core::Rect>().member<float>("x").member<float>("y").member<float>("w").member<float>("h");
-	world.component<UIRect>().member<core::Rect>("rect");
+	// Bringing OrderedChildren keeps an element's children in the order they were added: children() otherwise groups
+	// them by archetype, so siblings would paint and stack in the wrong order. A parent that already holds children of
+	// several archetypes when it gets UIRect keeps those in archetype order; the ones added afterward follow in order.
+	world.component<UIRect>().member<core::Rect>("rect").add(flecs::With, flecs::OrderedChildren);
 	world.component<UIElement>().member<int>("z_index").member<bool>("visible");
 	world.component<NineSlice>()
 		.member<float>("left")

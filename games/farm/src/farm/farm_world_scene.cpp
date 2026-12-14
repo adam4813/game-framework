@@ -715,8 +715,7 @@ void FarmWorldScene::BuildUI(flecs::world& world) {
 	const float w = static_cast<float>(canvas.width);
 	const float h = static_cast<float>(canvas.height);
 
-	// Children paint in the order they are made, so the minimap's dots land on its textured panel.
-	uiRoot_ = world.entity("FarmWorldUI").add(flecs::OrderedChildren);
+	uiRoot_ = world.entity("FarmWorldUI");
 	uiRoot_.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = w, .h = h}});
 
 	// ── Time label (top-left) ───────────────────────────────────────────────
@@ -966,9 +965,8 @@ void FarmWorldScene::BuildMapUI(flecs::world& world) {
 	).child_of(mapModal_);
 
 	// Scroll rect (provides clipping + optional panning when map > viewport).
-	const auto mmScroll = ui::CreateScrollRect(world, mmRect, {.vertical = true, .horizontal = true})
-							  .add(flecs::OrderedChildren) // the dots over the map
-							  .child_of(mapModal_);
+	const auto mmScroll =
+		ui::CreateScrollRect(world, mmRect, {.vertical = true, .horizontal = true}).child_of(mapModal_);
 	minimapScroll_ = mmScroll;
 
 	// The map texture panel inside the scroll rect.
