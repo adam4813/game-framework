@@ -42,6 +42,8 @@
 				throw ["WebGPU is turned off or no GPU was found. Try a recent Chrome or Edge.", "requestAdapter gave none"];
 			}
 			var info = adapter.info || {};
+			// For the image tests, which assert which adapter they drew on (the browser gives no vendor or device ID).
+			Module["webgpuAdapterInfo"] = { vendor: info.vendor || "", architecture: info.architecture || "" };
 			console.log("WebGPU adapter: " + [info.vendor, info.architecture, info.description].filter(Boolean).join(" "));
 			// GPU time per pass (gfx::GpuTimer) where the browser offers it; it rounds the times to 100 us.
 			var features = adapter.features.has("timestamp-query") ? ["timestamp-query"] : [];
@@ -50,7 +52,12 @@
 					"requestDevice failed: " + error];
 			});
 		}).then(function (device) {
-			device.onuncapturederror = function (event) { console.error("WebGPU error: " + event.error.message); };
+			// Counted for the image tests, which fail on any.
+			Module["webgpuErrors"] = 0;
+			device.onuncapturederror = function (event) {
+				Module["webgpuErrors"]++;
+				console.error("WebGPU error: " + event.error.message);
+			};
 			device.lost.then(function (lost) {
 				if (lost.reason !== "destroyed") {
 					console.error("WebGPU device lost: " + lost.message);

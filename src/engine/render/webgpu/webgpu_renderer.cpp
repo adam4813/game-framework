@@ -612,6 +612,9 @@ void WebGpuRenderer::DrawSurfaces(
 			++stats_.draw_calls;
 			stats_.instances += static_cast<int>(count);
 		}
+		else {
+			++stats_.draws_skipped;
+		}
 		begin = end;
 	}
 	stats_.draw_ms += MillisecondsSince(start);
@@ -620,7 +623,10 @@ void WebGpuRenderer::DrawSurfaces(
 void WebGpuRenderer::DrawLines(const wgpu::RenderPassEncoder& pass) {
 	if (lineVertices_ == 0) return;
 	const wgpu::RenderPipeline* pipeline = LinesPipeline();
-	if (pipeline == nullptr) return;
+	if (pipeline == nullptr) {
+		++stats_.draws_skipped;
+		return;
+	}
 	const uint32_t no_offset = 0;
 	pass.SetPipeline(*pipeline);
 	pass.SetBindGroup(0, frameGroup_, 1, &no_offset);
@@ -729,6 +735,9 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 			pass.SetPipeline(*output);
 			pass.SetBindGroup(0, outputGroup_);
 			pass.Draw(kOutputVertices);
+		}
+		else {
+			++stats_.draws_skipped; // nothing 3D shows this Frame
 		}
 #ifdef ENGINE_DEBUG_UI
 		debug_ui_.Draw(frame.debug_ui, pass);
