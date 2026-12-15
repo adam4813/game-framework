@@ -132,7 +132,10 @@ public:
 		for (const auto& [path, components] : section.items()) {
 			const flecs::entity asset = finder(world_, path);
 			if (!asset) {
-				ecs::Log(world_).warn("[Level] \"assets\": no live Asset '{}' (is a model that holds it loaded?)", path);
+				ecs::Log(world_).warn(
+					"[Level] \"assets\": no live Asset '{}' (is a model that holds it loaded?)",
+					path
+				);
 				continue;
 			}
 			ApplyComponentObject(asset, components, cur_dir);

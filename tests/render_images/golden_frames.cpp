@@ -340,12 +340,12 @@ void MeshOverrides(Builder& b) {
 	const flecs::entity_t albedo = b.Checker(16, 4, assets::TextureFilter::Nearest);
 	const core::Rgba white = Color(255, 255, 255);
 	const std::array<render::RenderMaterial, 6> overrides = {{
-		{.fields = {.color = white}},                                          // as authored
-		{.fields = {.color = Color(80, 160, 255)}},                            // color multiplies
-		{.fields = {.color = white}, .albedo = albedo},                        // albedo replaces
-		{.fields = {.color = white, .double_sided = true}},                    // the top quad shows
-		{.fields = {.color = white, .unlit = true}},                           // flat colors
-		{.fields = {.color = white, .alpha_cutoff = 0.5F}},                    // the checker's dark cells cut out
+		{.fields = {.color = white}},                       // as authored
+		{.fields = {.color = Color(80, 160, 255)}},         // color multiplies
+		{.fields = {.color = white}, .albedo = albedo},     // albedo replaces
+		{.fields = {.color = white, .double_sided = true}}, // the top quad shows
+		{.fields = {.color = white, .unlit = true}},        // flat colors
+		{.fields = {.color = white, .alpha_cutoff = 0.5F}}, // the checker's dark cells cut out
 	}};
 	for (size_t i = 0; i < overrides.size(); ++i) {
 		const float x = -1.0F + static_cast<float>(i % 3);

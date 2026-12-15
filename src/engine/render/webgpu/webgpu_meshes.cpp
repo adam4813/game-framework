@@ -88,7 +88,10 @@ MeshStreams StreamsOf(const FrameAsset& asset) {
 
 template<typename T>
 wgpu::Buffer Upload(const gfx::Gpu& gpu, const std::vector<T>& data, const wgpu::BufferUsage usage) {
-	const wgpu::BufferDescriptor descriptor{.usage = usage | wgpu::BufferUsage::CopyDst, .size = data.size() * sizeof(T)};
+	const wgpu::BufferDescriptor descriptor{
+		.usage = usage | wgpu::BufferUsage::CopyDst,
+		.size = data.size() * sizeof(T)
+	};
 	const wgpu::Buffer buffer = gpu.device.CreateBuffer(&descriptor);
 	gpu.queue.WriteBuffer(buffer, 0, data.data(), data.size() * sizeof(T));
 	return buffer;
@@ -112,7 +115,9 @@ GpuMesh UploadMesh(const gfx::Gpu& gpu, const FrameAsset& asset) {
 		for (const assets::MeshPart& part : asset.parts->parts) {
 			// A part past the index list (which the importer never makes) draws what of it is there.
 			const uint32_t first = std::min(part.first_index, index_count);
-			mesh.parts.push_back({.first_index = first, .index_count = std::min(part.index_count, index_count - first)});
+			mesh.parts.push_back(
+				{.first_index = first, .index_count = std::min(part.index_count, index_count - first)}
+			);
 		}
 	}
 	else {
