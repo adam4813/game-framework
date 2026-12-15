@@ -5,6 +5,13 @@ inputs:
   target:
     description: 'Target platform (Desktop or WebAssembly)'
     required: true
+  renderer:
+    description: >-
+      ENGINE_RENDERER of the build: raylib (default) or webgpu. A webgpu leg keeps its own vcpkg cache set (Desktop-webgpu,
+      WebAssembly-webgpu), so the two kinds of leg don't restore each other's newest set, and on Linux it installs Mesa's
+      Vulkan drivers (lavapipe).
+    required: false
+    default: 'raylib'
   em-version:
     description: 'Emscripten version'
     required: false
@@ -44,6 +51,14 @@ runs:
           xvfb \
           xorg-dev
 
+    # Mesa's Vulkan drivers give the tests lavapipe. libx11-xcb-dev and wayland-protocols are for Dawn's x11 and wayland
+    # features, as the spike's CI installed them; SDL3 builds from the packages above (no libxkbcommon-dev, so no
+    # Wayland in SDL3: a recorded gap, #149).
+    - name: Install WebGPU packages (Linux)
+      if: runner.os == 'Linux' && inputs.renderer == 'webgpu'
+      shell: bash
+      run: sudo apt-get install -y mesa-vulkan-drivers libx11-xcb-dev wayland-protocols
+
     - name: Setup Cpp
       if: inputs.target != 'WebAssembly'
       uses: aminya/setup-cpp@v1
@@ -73,8 +88,9 @@ runs:
     # run-vcpkg leaves a VCPKG_BINARY_SOURCES that is already set alone. The workflow saves the folder after its
     # build with $/.github/actions/save-vcpkg-cache, only when vcpkg added archives.
     #
-    # VCPKG_CACHE_KEY changes with the vcpkg commit, the manifest, the triplets and our ports. Saves append the run id, so
-    # each restore takes the newest matching set, and a manifest change rebuilds only the ports it touched.
+    # VCPKG_CACHE_KEY changes with the vcpkg commit, the manifest, the triplets and our ports. The set (the target, with
+    # the renderer appended for webgpu) keeps a WebGPU leg's archives apart from a raylib leg's. Saves append the run id,
+    # so each restore takes the newest matching set, and a manifest change rebuilds only the ports it touched.
     - name: Point vcpkg's binary cache at a cacheable folder
       shell: bash
       run: |
@@ -82,7 +98,9 @@ runs:
         mkdir -p "$dir"
         echo "VCPKG_ARCHIVES=$dir" >> "$GITHUB_ENV"
         echo "VCPKG_BINARY_SOURCES=clear;files,$dir,readwrite" >> "$GITHUB_ENV"
-        prefix="vcpkg-${RUNNER_OS}-${{ inputs.target }}-${{ inputs.em-version }}-${{ steps.vcpkg.outputs.commit }}"
+        cache_set="${{ inputs.target }}"
+        if [ "${{ inputs.renderer }}" != raylib ]; then cache_set="$cache_set-${{ inputs.renderer }}"; fi
+        prefix="vcpkg-${RUNNER_OS}-${cache_set}-${{ inputs.em-version }}-${{ steps.vcpkg.outputs.commit }}"
         echo "VCPKG_CACHE_PREFIX=$prefix" >> "$GITHUB_ENV"
         echo "VCPKG_CACHE_KEY=$prefix-${{ hashFiles('vcpkg.json', 'triplets/**', 'vcpkg-ports/**') }}" >> "$GITHUB_ENV"
 

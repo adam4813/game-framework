@@ -1,5 +1,8 @@
 ﻿# Testing configuration with GoogleTest
 
+# engine_copy_webgpu_runtime, for add_engine_test's WEBGPU_RUNTIME.
+include(${CMAKE_CURRENT_LIST_DIR}/WebGpuRuntime.cmake)
+
 # Only set up testing if this is the main project
 if (CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
     if (BUILD_TESTING)
@@ -23,8 +26,14 @@ if (CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
         # each game's helper does the same with a `<game>_tests` target and a `<game>` label.
         add_custom_target(engine_tests)
 
+        # add_engine_test(<name> [WEBGPU_RUNTIME] <source>...): WEBGPU_RUNTIME copies the DLLs a test that starts Dawn
+        # needs beside it (cmake/WebGpuRuntime.cmake), before test discovery runs the exe.
         function(add_engine_test test_name)
-            add_executable(${test_name} ${ARGN})
+            cmake_parse_arguments(PARSE_ARGV 1 ARG "WEBGPU_RUNTIME" "" "")
+            add_executable(${test_name} ${ARG_UNPARSED_ARGUMENTS})
+            if (ARG_WEBGPU_RUNTIME)
+                engine_copy_webgpu_runtime(${test_name})
+            endif ()
             target_link_libraries(${test_name} PRIVATE GTest::gtest engine_test_main engine_lib)
             # Same warning level as engine_lib: MSVC warns (C4652) when a source's /W differs from its PCH's.
             target_compile_options(${test_name} PRIVATE ${GAME_COMPILE_OPTS})

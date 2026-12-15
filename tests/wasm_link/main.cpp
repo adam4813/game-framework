@@ -11,6 +11,10 @@
 #include "engine/engine.hpp"
 #include "engine/window/raylib/raylib_window.hpp"
 
+#ifdef ENGINE_RENDERER_WEBGPU
+#include <webgpu/webgpu.h>
+#endif
+
 namespace {
 
 engine::App* g_app = nullptr;
@@ -23,6 +27,11 @@ void TickWrapper() {
 } // namespace
 
 int main() {
+#ifdef ENGINE_RENDERER_WEBGPU
+	// Nothing in the engine calls WebGPU yet, so this call is what links emdawnwebgpu and its JS library.
+	wgpuInstanceRelease(wgpuCreateInstance(nullptr));
+#endif
+
 	auto window = std::make_unique<engine::window::RaylibWindow>();
 	window->Init(640, 360, "engine_wasm_link");
 
