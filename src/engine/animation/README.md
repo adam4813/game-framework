@@ -8,10 +8,14 @@ it later. Terms (Animation Kind, Animation Player) are in `docs/GLOSSARY.md`.
 
 - **animation_components.hpp** — the `UseAnimationSet` Asset Role, `AnimationPlayer`, the `UnboundAnimationWarned` tag.
 - **animation_playback.hpp** — `AdvanceAnimation(player, dt)`, the pure playback step the system and the GTest share.
+- **skeleton_sampler.hpp/cpp** — the skeletal kind's CPU sampler: `SampleChannel` (STEP, LINEAR with slerp for
+  rotation, glTF's CUBICSPLINE), `BindChannels` (a clip's channels to skin joints by name), `ParentFirstOrder`,
+  `PoseJoints` (local TRS, then up the parents into model space), `PosedBounds` and `UpdateSkeletonPose`.
 - **animation_module.hpp/cpp** — reflection, the Asset Role, scripting registration, level loaders and systems.
 - **animation.hpp** — public umbrella header.
 
-Imported by `EngineContext` before the render module, whose `RenderSkinnedMeshes` draws the pose.
+Imported by `EngineContext` before the render module, which keeps each skinned model's `SkeletonPose` current
+(`PoseSkeletons`, since `UseMesh` is its Asset Role) and hands it to the Renderer.
 
 ## Components
 
@@ -23,7 +27,13 @@ Imported by `EngineContext` before the render module, whose `RenderSkinnedMeshes
   `clip` is a name (empty means the first clip). `clip_index == -1` means no kind has bound the player yet.
   `time` and `clip_duration` are seconds.
 
-A skinned model's pose reaches the Renderer as a `render::SkinPose` in the `RenderFrame`, not as a component.
+- `SkeletonPose { joints, version, bounds, ... }` — a skinned model's Pose on the CPU, on each entity drawing a mesh
+  Asset with a skin: the joints' model-space matrices (skin joint order, inverse binds not applied), a `version`
+  bumped on each sample (0: never sampled) and `bounds`, the sphere around the posed joint spheres (a joint's radius
+  is its farthest weighted vertex in bind space), in the model's frame. The rest is bookkeeping: the `PoseKey`
+  (mesh, set, clip, time) it was sampled at, and the bound clip's joint per channel.
+
+The Pose reaches the Renderer as a `render::SkinPose` over `RenderFrame::joint_matrices`.
 
 ## Systems
 
@@ -32,6 +42,11 @@ A skinned model's pose reaches the Renderer as a `render::SkinPose` in the `Rend
 - `AdvanceAnimation` (`OnUpdate`, `Pausable`, `GameScene`) — `time += dt · max(speed, 0)`. Looping wraps with `fmod`;
   otherwise `time` clamps to `clip_duration` and `playing` becomes false. An unbound player warns once per entity and
   is skipped.
+- `AttachSkeletonPoses`, `PoseSkeletons` (render module, `OnUpdate` after the two above, `GameScene`, not `Pausable`)
+  — give each skinned model a `SkeletonPose` and sample it: the bound clip at the player's time, only when the time,
+  clip or animation set changed, so a paused or stopped model costs nothing. With no bound player it holds the rest
+  pose, sampled once. One clip per player, no blending. Channels naming no joint of the skin are ignored and logged
+  once per binding; joints no channel drives keep their rest transform.
 
 ## Level JSON
 

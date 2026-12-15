@@ -60,7 +60,9 @@ struct DrawItem {
 	uint32_t flags{0};
 	flecs::entity_t entity{0}; // the drawn entity, with generation
 	uint32_t part{0};          // the mesh part (sub-mesh) in raylib's mesh order; 0 for a shape
-	uint32_t extra{kNoExtra};  // index into RenderFrame::skins for a skinned model, else kNoExtra
+	// Index into RenderFrame::skins for a skinned model (every part of one model shares its entry), else kNoExtra. A
+	// posed model's parts are bounded by its posed sphere, not their bind-pose boxes.
+	uint32_t extra{kNoExtra};
 	// Index into RenderFrame::materials of a model part's own material Asset (`<file>#material/<name>`), else
 	// kNoPartMaterial. The part draws with MaterialForPart(materials[material], materials[part_material])
 	// (part_material.hpp). The RaylibRenderer reads the model's materials from its own copy of the file instead.
@@ -77,12 +79,28 @@ struct RenderMaterial {
 	flecs::entity_t surface_shader{0};
 };
 
-// A skinned model's pose, as raylib takes it this phase: which clip of which animation set, and how far into it.
+// A skinned model's pose, one entry per model however many parts it has. Its joints' model-space matrices
+// (animation::SkeletonPose, posed by PoseSkeletons) are `joint_count` entries of RenderFrame::joint_matrices from
+// `joint_offset`, in the skin's joint order; `pose_version` changes only when they do, so a Renderer re-skins only a
+// changed pose. A model with no skin (an animated file without one) or not yet posed has `joint_count` 0.
+// `animation_set`, `clip` and `time` are what the RaylibRenderer poses from instead, until the swap: which clip of
+// which animation set (0 for none: raylib draws it unposed), and how far into it.
 struct SkinPose {
+	flecs::entity_t mesh{0}; // the UseMesh target (a mesh Asset, with generation)
+	uint32_t joint_offset{0};
+	uint32_t joint_count{0};
+	uint32_t pose_version{0};
 	flecs::entity_t animation_set{0}; // the UseAnimationSet target
 	int clip{0};
 	float time{0.0F};
 };
+
+// A joint's model-space affine matrix as three rows (the transpose of its first three rows): column i of the glm
+// matrix is row i of the joint's matrix, so a shader reads it as three vec4 rows, the last column the translation.
+using JointMatrix = glm::mat3x4;
+
+// The JointMatrix of the 4x4 affine `m` (its last row, (0, 0, 0, 1), is dropped).
+[[nodiscard]] inline JointMatrix ToJointMatrix(const glm::mat4& m) { return JointMatrix{glm::transpose(m)}; }
 
 // The depths every Renderer draws a view between, for either projection, whatever planes the Camera component gives
 // (those bound only what the view's `proj` was built with).
@@ -156,6 +174,7 @@ struct RenderFrame {
 	std::vector<DrawItem> draws;
 	std::vector<RenderMaterial> materials;
 	std::vector<SkinPose> skins;
+	std::vector<JointMatrix> joint_matrices; // every skin's joints, one run per SkinPose
 	std::vector<RenderLight> lights;
 	RenderEnvironment environment{};
 	std::vector<FrameAsset> assets;
@@ -169,6 +188,7 @@ struct RenderFrame {
 		draws.clear();
 		materials.clear();
 		skins.clear();
+		joint_matrices.clear();
 		lights.clear();
 		environment = {};
 		assets.clear();

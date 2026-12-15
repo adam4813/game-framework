@@ -95,7 +95,10 @@ void SplitDrawPasses(const RenderFrame& frame, const Frustum& frustum, const glm
 
 	for (uint32_t i = 0; i < frame.draws.size(); ++i) {
 		const DrawItem& item = frame.draws[i];
-		const bool skinned = item.extra != kNoExtra;
+		// Posed by raylib from an animation set: a skin posed on the CPU only (no set) is drawn unposed there, so it
+		// stays with the rigid parts until the swap.
+		const bool skinned =
+			item.extra != kNoExtra && item.extra < frame.skins.size() && frame.skins[item.extra].animation_set != 0;
 		if (!skinned && !frustum.ContainsSphere(item.bounds.center, item.bounds.radius * kCullMargin)) {
 			++out.culled;
 			continue;

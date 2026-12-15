@@ -64,7 +64,8 @@ struct DrawPasses {
 };
 
 // Sorts the draws of `frame` into `out` for a view seen through `frustum` from `eye`. An item whose bounds (grown by
-// kCullMargin) the frustum misses is culled, except a skinned one, whose pose can leave its bind-pose bounds.
+// kCullMargin) the frustum misses is culled, except a skinned one (its skins entry names an animation set), which raylib
+// poses on its own.
 void SplitDrawPasses(const RenderFrame& frame, const Frustum& frustum, glm::vec3 eye, DrawPasses& out);
 
 // Orders `items` (indices into `draws`) back to front for one view seen from `eye`: by the distance to each item's

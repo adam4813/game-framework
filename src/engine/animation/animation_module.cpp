@@ -28,6 +28,9 @@ AnimationModule::AnimationModule(const flecs::world& world) {
 		.member<bool>("loop")
 		.member<bool>("playing");
 	world.component<UnboundAnimationWarned>();
+	// The pose is the render module's to write (PoseSkeletons); the Explorer shows its version and bounds.
+	world.component<PoseBounds>().member<glm::vec3>("center").member<float>("radius");
+	world.component<SkeletonPose>().member(&SkeletonPose::version, "version").member(&SkeletonPose::bounds, "bounds");
 
 	// === Scripting ===
 	scripting::RegisterComponentForScripts(world, world.component<AnimationPlayer>());
