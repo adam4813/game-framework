@@ -120,6 +120,11 @@ add_engine_test(render_passes_test
     render_passes_test.cpp
 )
 
+# The glTF overrides: what a model part draws with, from its entity's material and its own material Asset
+add_engine_test(part_material_test
+    part_material_test.cpp
+)
+
 # RenderSettings: its defaults, the game's config/render.json, and the copy into the RenderFrame each Frame
 add_engine_test(render_settings_test
     render_settings_test.cpp

@@ -57,6 +57,15 @@ flecs::entity LoadPathAsset(
 	return asset;
 }
 
+flecs::entity FindPathAsset(const flecs::world& world, const AssetType type, const std::string_view path) {
+	if (path.empty() || !ecs::HasSingleton<AssetRegistry>(world)) {
+		return {};
+	}
+	const auto& registry = world.get<AssetRegistry>();
+	const auto it = registry.entities.find(MakeKey(type, path));
+	return it != registry.entities.end() && world.is_alive(it->second) ? world.entity(it->second) : flecs::entity{};
+}
+
 flecs::entity NewRuntimeAsset(const flecs::world& world, const AssetType type) {
 	const flecs::entity asset = world.entity().set<AssetKind>({type});
 	if (ecs::HasSingleton<AssetRegistry>(world)) {

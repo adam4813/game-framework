@@ -560,7 +560,8 @@ What the profiling preset enables:
   toggle needed).
 
 Both options can also be used independently with the normal desktop build by passing `-DENABLE_TRACY=ON` or
-`-DENABLE_PROFILE_LOGGING=ON` to CMake.
+`-DENABLE_PROFILE_LOGGING=ON` to CMake. Tracy also needs `-DVCPKG_MANIFEST_FEATURES=profiling`: only the `profiling`
+manifest feature installs it, so CI and the other presets skip building the Tracy profiler and its dependencies.
 
 ### Tracy Frame Profiler
 
