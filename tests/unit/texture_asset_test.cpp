@@ -108,6 +108,23 @@ TEST(TextureAsset, ATextureLoadedAgainBeforeTheFrameEndsIsKept) {
 	EXPECT_FALSE(texture.is_alive()); // still goes with its last user
 }
 
+// The Frame points at each Asset's pixels until its next extraction, and the Renderer reads them after the Step (a
+// scene switch releases the old scene's textures): no Frame may hold an Asset its own Step destroyed.
+TEST(TextureAsset, TheFrameNeverHoldsATextureItsStepDestroyed) {
+	TextureWorld w;
+	const auto a = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));
+	const flecs::entity texture = a.target<Albedo>();
+	w.Step();
+
+	a.destruct();
+	w.Step();
+
+	EXPECT_FALSE(texture.is_alive());
+	for (const engine::render::FrameAsset& asset : w.World().get<engine::render::RenderFrame>().assets) {
+		EXPECT_TRUE(w.World().is_alive(asset.id)) << "the Frame holds destroyed Asset " << asset.id;
+	}
+}
+
 TEST(TextureAsset, ARoleHoldsOneTextureAndSwappingItReleasesTheOld) {
 	TextureWorld w;
 	const std::string other = WriteQoi("stone.qoi", 1, 1).string();
