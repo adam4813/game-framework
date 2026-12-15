@@ -1,13 +1,12 @@
 #include "assets_module.hpp"
 
+#include <cstddef>
 #include <functional>
 #include <string>
 #include <utility>
 
 #include "engine/ecs/ecs.hpp"
 #include "engine/ecs/opaque_containers.hpp"
-#include "gltf_clips.hpp"
-#include "gltf_geometry.hpp"
 #include "image_file.hpp"
 #include "runtime_asset_scripts.hpp"
 
@@ -23,24 +22,12 @@ constexpr AssetType kAssetTypes[] = {
 	AssetType::Animation,
 	AssetType::Shader,
 	AssetType::Font,
+	AssetType::Material,
 };
 
 // Compose the cache key so a mesh and an animation set sharing a path never collide.
 std::string MakeKey(const AssetType type, const std::string_view path) {
 	return std::to_string(static_cast<int>(type)) + ":" + std::string{path};
-}
-
-// The box around `positions`; empty when there are none.
-MeshBounds BoundsOf(const std::vector<glm::vec3>& positions) {
-	if (positions.empty()) {
-		return {};
-	}
-	MeshBounds bounds{.min = positions.front(), .max = positions.front()};
-	for (const glm::vec3& p : positions) {
-		bounds.min = glm::min(bounds.min, p);
-		bounds.max = glm::max(bounds.max, p);
-	}
-	return bounds;
 }
 
 } // namespace
@@ -87,7 +74,8 @@ AssetModule::AssetModule(const flecs::world& world) {
 		.constant("Music", AssetType::Music)
 		.constant("Animation", AssetType::Animation)
 		.constant("Shader", AssetType::Shader)
-		.constant("Font", AssetType::Font);
+		.constant("Font", AssetType::Font)
+		.constant("Material", AssetType::Material);
 	world.component<AssetKind>().member<AssetType>("type");
 	world.component<AssetPath>().member<std::string>("path");
 	world.component<AssetUsers>().member<int>("count");
@@ -107,9 +95,16 @@ AssetModule::AssetModule(const flecs::world& world) {
 		.member(&ImageData::sampler, "sampler");
 	world.component<MeshData>().member(&MeshData::version, "version");
 	world.component<MeshBounds>().member<glm::vec3>("min").member<glm::vec3>("max");
-	ecs::RegisterVector<MeshBounds>(world);
-	world.component<MeshParts>().member<std::vector<MeshBounds>>("parts");
-	world.component<AnimationClip>().member<std::string>("name").member<float>("duration");
+	world.component<MeshPart>()
+		.member(&MeshPart::first_index, "first_index")
+		.member(&MeshPart::index_count, "index_count")
+		.member(flecs::Entity, "material", 0, offsetof(MeshPart, material))
+		.member(&MeshPart::bounds, "bounds");
+	ecs::RegisterVector<MeshPart>(world);
+	world.component<MeshParts>().member<std::vector<MeshPart>>("parts");
+	// The streams and the skin stay out of reflection, like the pixels; the parts and bounds say what the mesh is.
+	world.component<MeshAsset>();
+	world.component<AnimationClip>().member(&AnimationClip::name, "name").member(&AnimationClip::duration, "duration");
 	ecs::RegisterVector<AnimationClip>(world);
 	world.component<AnimationClips>().member<std::vector<AnimationClip>>("clips");
 
@@ -155,6 +150,9 @@ AssetModule::AssetModule(const flecs::world& world) {
 			}
 		});
 
+	// A mesh Asset holds the material Assets its parts draw with; one pair per material, so not exclusive.
+	RegisterAssetRole<PartMaterial>(world, RoleTargets::Many);
+
 	RegisterRuntimeAssetScripts(world);
 
 	ecs::Log(world).info("[AssetModule] Registered asset registry");
@@ -176,32 +174,6 @@ flecs::entity LoadTexture(const flecs::world& world, const std::string_view path
 			ecs::Log(world).warn("[AssetModule] Failed to load texture '{}'", path);
 		}
 		texture.set<ImageData>(std::move(image));
-	});
-}
-
-flecs::entity LoadMesh(const flecs::world& world, const std::string_view path) {
-	return LoadPathAsset(world, AssetType::Mesh, path, [&](const flecs::entity mesh) {
-		const GltfGeometry geometry = LoadGltfGeometry(std::string{path});
-		const MeshBounds bounds = BoundsOf(geometry.positions);
-		if (bounds.Empty()) {
-			ecs::Log(world).warn("[AssetModule] No triangles read from model '{}'", path);
-		}
-		MeshParts parts;
-		for (const GltfPart& part : geometry.parts) {
-			const auto first = geometry.positions.begin() + part.first;
-			parts.parts.push_back(BoundsOf({first, first + part.count}));
-		}
-		mesh.set<MeshBounds>(bounds).set<MeshParts>(std::move(parts));
-	});
-}
-
-flecs::entity LoadAnimationSet(const flecs::world& world, const std::string_view path) {
-	return LoadPathAsset(world, AssetType::Animation, path, [&](const flecs::entity set) {
-		AnimationClips clips{.clips = LoadGltfClips(std::string{path})};
-		if (clips.clips.empty()) {
-			ecs::Log(world).warn("[AssetModule] No animation clips read from '{}'", path);
-		}
-		set.set<AnimationClips>(std::move(clips));
 	});
 }
 
@@ -244,11 +216,12 @@ flecs::entity CreateMesh(const flecs::world& world, MeshData data) {
 			kMaxMeshVertices
 		);
 	}
-	const MeshBounds bounds = BoundsOf(data.positions);
+	const MeshBounds bounds = MeshBounds::Around(data.positions);
+	const MeshPart part{.index_count = static_cast<uint32_t>(data.indices.size()), .bounds = bounds};
 	data.version = 0;
 	return NewRuntimeAsset(world, AssetType::Mesh)
 		.set<MeshBounds>(bounds)
-		.set<MeshParts>({{bounds}})
+		.set<MeshParts>({{part}})
 		.set<MeshData>(std::move(data));
 }
 

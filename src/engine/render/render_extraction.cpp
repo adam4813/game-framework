@@ -227,7 +227,7 @@ void RegisterMeshExtraction(const flecs::world& world) {
 							.mesh = mesh.id(),
 							.material = row.index,
 							.transform = transform,
-							.bounds = BoundsOf(parts->parts[part], transform),
+							.bounds = BoundsOf(parts->parts[part].bounds, transform),
 							.flags = row.flags | translucent,
 							.entity = entity.id(),
 							.part = part,

@@ -113,8 +113,9 @@ node's transform applied (so a multi-node `.glb` comes out assembled):
 - `CollisionShape.offset` and `rotation` are honored. `Transform.scale` on a mesh is **unsupported**.
 - The shape keeps the file's winding. A `CharacterVirtual` collides with back faces, but rigid bodies collide
   one-sided, so check that a converted asset faces into the room.
-- The CPU loader (`engine/assets/gltf_geometry.hpp`, built on cgltf) has no raylib dependency, so a headless server can build the
-  same collision world.
+- The triangles come from the file's mesh Asset (`assets::LoadMesh`, its `MeshAsset` positions and indices), the one
+  import the model's bounds and drawing read too. Static nodes' transforms are baked in; a skinned mesh collides in its
+  bind pose. The glTF importer needs no window or GPU, so a headless server builds the same collision world.
 
 
 

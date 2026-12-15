@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -44,10 +45,12 @@ inline std::filesystem::path WriteGlb(const std::string& name, std::string json,
 	AppendU32(glb, 0x004E4942); // "BIN\0"
 	glb += bin;
 
+	// ctest runs each test in its own process, several at once: the run number keeps two processes' files apart.
+	static const unsigned run = std::random_device{}();
 	static std::atomic<int> counter{0};
 	const auto dir = std::filesystem::temp_directory_path() / "gltf_writer";
 	std::filesystem::create_directories(dir);
-	const auto path = dir / (std::to_string(counter++) + "_" + name);
+	const auto path = dir / (std::to_string(run) + "_" + std::to_string(counter++) + "_" + name);
 	std::ofstream file(path, std::ios::binary);
 	file.write(glb.data(), static_cast<std::streamsize>(glb.size()));
 	return path;
@@ -140,5 +143,77 @@ inline std::filesystem::path WritePartsGlb(const std::string& name, const int pa
 	json += R"("bufferViews":[)" + views + R"(],"accessors":[)" + accessors + "]}";
 	return detail::WriteGlb(name, std::move(json), bin);
 }
+
+// Builds a .glb a test describes: its binary data added one accessor (or raw buffer view) at a time, the rest of its
+// JSON (scenes, nodes, meshes, materials, skins, animations, images, extensions) given as text to Write.
+class GlbBuilder {
+public:
+	// An accessor over `values` of glTF `type` ("SCALAR", "VEC3", "MAT4", ...); returns its index.
+	int Floats(const std::vector<float>& values, const std::string& type) { return Add(values, type, 5126); }
+	// Unsigned 16-bit integers: indices ("SCALAR") or joints ("VEC4").
+	int U16(const std::vector<uint16_t>& values, const std::string& type) { return Add(values, type, 5123); }
+
+	// A buffer view over raw bytes, such as an embedded image file; returns the view's index.
+	int View(const std::string& bytes) {
+		Align();
+		views_.push_back(
+			R"({"buffer":0,"byteOffset":)"
+			+ std::to_string(bin_.size())
+			+ R"(,"byteLength":)"
+			+ std::to_string(bytes.size())
+			+ "}"
+		);
+		bin_ += bytes;
+		return static_cast<int>(views_.size() - 1);
+	}
+
+	// Writes the file to a fresh temp path named after `name`. `fields` is the JSON object's other members, without the
+	// surrounding braces: `"nodes":[...],"meshes":[...]`.
+	[[nodiscard]] std::filesystem::path Write(const std::string& name, const std::string& fields) const {
+		std::string json = R"({"asset":{"version":"2.0"},)" + fields;
+		json += R"(,"buffers":[{"byteLength":)" + std::to_string(bin_.size()) + "}]";
+		json += R"(,"bufferViews":[)" + Join(views_) + "]";
+		json += R"(,"accessors":[)" + Join(accessors_) + "]}";
+		return detail::WriteGlb(name, std::move(json), bin_);
+	}
+
+private:
+	template<typename T>
+	int Add(const std::vector<T>& values, const std::string& type, const int component_type) {
+		static const std::vector<std::pair<std::string, size_t>> kWidths =
+			{{"SCALAR", 1}, {"VEC2", 2}, {"VEC3", 3}, {"VEC4", 4}, {"MAT4", 16}};
+		size_t width = 1;
+		for (const auto& [name, w] : kWidths) {
+			if (name == type) width = w;
+		}
+		const int view = View(std::string(reinterpret_cast<const char*>(values.data()), values.size() * sizeof(T)));
+		accessors_.push_back(
+			R"({"bufferView":)"
+			+ std::to_string(view)
+			+ R"(,"componentType":)"
+			+ std::to_string(component_type)
+			+ R"(,"count":)"
+			+ std::to_string(values.size() / width)
+			+ R"(,"type":")"
+			+ type
+			+ R"("})"
+		);
+		return static_cast<int>(accessors_.size() - 1);
+	}
+
+	void Align() {
+		while (bin_.size() % 4 != 0) bin_.push_back('\0');
+	}
+
+	static std::string Join(const std::vector<std::string>& items) {
+		std::string out;
+		for (const auto& item : items) out += (out.empty() ? "" : ",") + item;
+		return out;
+	}
+
+	std::string bin_;
+	std::vector<std::string> views_;
+	std::vector<std::string> accessors_;
+};
 
 } // namespace test_support

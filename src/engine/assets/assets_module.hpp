@@ -29,14 +29,17 @@ public:
 // targets stays until the world ends.
 [[nodiscard]] flecs::entity LoadTexture(const flecs::world& world, std::string_view path);
 
-// The mesh Asset for the model file at `path`, made on first use like LoadTexture: its MeshBounds and MeshParts read
-// from the file on the CPU. The drawing side loads the model itself, by this Asset's AssetPath. A file that fails to
-// load still gets its Asset, with empty bounds and no parts, and logs once. An empty path returns an invalid entity.
-// `user.add<render::UseMesh>(LoadMesh(world, path))`.
+// The mesh Asset for the model file at `path`, made on first use like LoadTexture by the glTF importer
+// (gltf_importer.hpp): its MeshAsset, MeshBounds and MeshParts. Each glTF material a part uses becomes a material Asset
+// at "<file>#material/<name>" (its index when unnamed) holding render::Material and its texture Asset Role pairs, and
+// the mesh holds it through a PartMaterial pair; each image those use is a texture Asset, at "<file>#image/<index>" when
+// embedded, at its own path (shared with LoadTexture) when not. The RaylibRenderer still loads the model itself, by
+// this Asset's AssetPath. A file that fails to load still gets its Asset, with empty bounds and no parts or MeshAsset,
+// and logs why once. An empty path returns an invalid entity. `user.add<render::UseMesh>(LoadMesh(world, path))`.
 [[nodiscard]] flecs::entity LoadMesh(const flecs::world& world, std::string_view path);
 
 // The animation-set Asset for the clips of the model file at `path`, made on first use like LoadTexture: its
-// AnimationClips read from the file on the CPU. A mesh and an animation set of one file are two Assets. A file with no
+// AnimationClips (names, durations and channels) read by the glTF importer. A mesh and an animation set of one file are two Assets. A file with no
 // clips still gets its Asset, with none, and logs once. An empty path returns an invalid entity.
 // `user.add<animation::UseAnimationSet>(LoadAnimationSet(world, path))`.
 [[nodiscard]] flecs::entity LoadAnimationSet(const flecs::world& world, std::string_view path);
@@ -97,15 +100,23 @@ void UpdateMesh(flecs::entity mesh, std::vector<glm::vec2> uvs, std::vector<glm:
 void CountAssetUser(const flecs::world& world, flecs::entity_t asset);
 void ReleaseAssetUser(const flecs::world& world, flecs::entity_t asset);
 
-// Make `Role` an Asset Role: an exclusive relationship (one Asset per role per entity) that prefab instances inherit,
+// How many Assets one entity's pairs of a role may target at once.
+enum class RoleTargets {
+	One,  // exclusive: a new pair replaces the old one (every role a user sets: Albedo, UseMesh, ...)
+	Many, // one pair per Asset (a mesh Asset's PartMaterial pairs)
+};
+
+// Make `Role` an Asset Role: a relationship (exclusive unless `targets` is Many) that prefab instances inherit,
 // tagged AssetRole, whose pairs count as users of their target (CountAssetUser / ReleaseAssetUser). Call it in the
 // owning module's constructor, before any pair of the role exists. Observer names are "Count<Role>Users" /
 // "Release<Role>Users". Deleting the target removes the pairs (Flecs' default OnDeleteTarget: Remove).
 template<typename Role>
-void RegisterAssetRole(const flecs::world& world) {
+void RegisterAssetRole(const flecs::world& world, const RoleTargets targets = RoleTargets::One) {
 	world.component<AssetRole>();
 	const auto role = world.component<Role>();
-	role.add(flecs::Exclusive);
+	if (targets == RoleTargets::One) {
+		role.add(flecs::Exclusive);
+	}
 	role.add(flecs::OnInstantiate, flecs::Inherit);
 	role.template add<AssetRole>();
 	const std::string name{role.name()};
