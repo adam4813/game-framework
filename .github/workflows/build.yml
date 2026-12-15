@@ -87,16 +87,6 @@ jobs:
       # The image tests (tests/render_images) ran under ctest on the leg's software adapter: WARP on Windows,
       # lavapipe on Linux. Every run uploads what it drew; a golden that failed adds a row to summary.md with its
       # actual, golden and diff PNGs beside it.
-      # TEMPORARY (#289): where the Linux smoke tests throw std::bad_alloc. Removed before merge.
-      - name: Diagnose Smoke Test Throw
-        if: failure() && matrix.renderer == 'webgpu' && runner.os == 'Linux'
-        shell: bash
-        run: |
-          sudo apt-get install -y gdb > /dev/null
-          cd build/desktop-test-webgpu/tests/render_images/Release
-          gdb -batch -ex "catch throw" -ex run -ex bt --args ./render_image_test --gtest_filter='*Smoke*Cube' 2>&1 \
-            | grep -vE "^\[New Thread|^\[Thread|\[info\]" | tail -80
-
       - name: Image Test Summary
         if: always() && matrix.renderer == 'webgpu'
         shell: bash
