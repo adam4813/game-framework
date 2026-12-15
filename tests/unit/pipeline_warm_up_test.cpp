@@ -26,13 +26,12 @@ DrawItem Cube(const uint32_t material, const uint32_t flags = 0, const glm::vec3
 	};
 }
 
-SurfacePipelineKey Key(
-	const PassKind pass,
+SurfacePipelineKey
+Key(const PassKind pass,
 	const bool alpha_mask = false,
 	const bool unlit = false,
 	const bool double_sided = false,
-	const bool mirrored = false
-) {
+	const bool mirrored = false) {
 	return {
 		.variant = {.pass = pass, .alpha_mask = alpha_mask, .unlit = unlit},
 		.raster = {.double_sided = double_sided, .mirrored = mirrored},

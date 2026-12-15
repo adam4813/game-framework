@@ -20,7 +20,11 @@ RenderSettings ParseRenderSettings(const nlohmann::json& doc) {
 		}
 		const int32_t samples = value.is_number_integer() ? value.get<int32_t>() : 0;
 		if (samples != kMsaaOff && samples != kMsaaSamples) {
-			spdlog::warn("[render] {}: msaa_samples is 1 or 4, not {}; drawing with 4", kRenderSettingsFile, value.dump());
+			spdlog::warn(
+				"[render] {}: msaa_samples is 1 or 4, not {}; drawing with 4",
+				kRenderSettingsFile,
+				value.dump()
+			);
 			continue;
 		}
 		settings.msaa_samples = samples;

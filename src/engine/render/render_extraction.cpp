@@ -18,12 +18,12 @@
 #include "engine/spatial/spatial.hpp"
 #include "engine/window/window.hpp"
 #include "line_queue.hpp"
-#include "render_settings.hpp"
 #include "point_light_range.hpp"
 #include "render_components.hpp"
 #include "render_frame.hpp"
 #include "render_helpers.hpp"
 #include "render_module.hpp"
+#include "render_settings.hpp"
 
 namespace engine::render {
 
