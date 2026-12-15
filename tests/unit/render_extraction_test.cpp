@@ -167,6 +167,7 @@ TEST(RenderExtraction, ASkinnedModelHasASkinsEntryWithItsSetClipAndTime) {
 	EXPECT_EQ(skin.animation_set, set.id());
 	EXPECT_EQ(skin.clip, 1); // "B"
 	EXPECT_FLOAT_EQ(skin.time, 0.0F);
+	EXPECT_EQ(skin.joint_count, 0U); // the file has no skin to pose on the CPU
 }
 
 TEST(RenderExtraction, AModelWithNoMaterialOrAFailedAnimationSetIsNotDrawnAsToday) {

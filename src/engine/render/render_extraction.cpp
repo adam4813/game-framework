@@ -45,11 +45,6 @@ struct MaterialIndexCache {
 	std::vector<PartEntry> parts;
 };
 
-// Largest per-axis world scale encoded in a model matrix: the length of its longest basis column.
-float MaxAxisScale(const glm::mat4& m) {
-	return std::max({glm::length(glm::vec3(m[0])), glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2]))});
-}
-
 uint32_t MaterialFlags(const Material& m) {
 	uint32_t flags = 0;
 	if (m.cast_shadow) flags |= draw_flags::kCastsShadow;
@@ -160,7 +155,8 @@ void RegisterShapeExtraction(const flecs::world& world, const char* name, const 
 						.shape_size = e.size,
 						.material = row.index,
 						.transform = transform,
-						.bounds = {.center = glm::vec3(transform[3]), .radius = e.radius * MaxAxisScale(transform)},
+						.bounds =
+							{.center = glm::vec3(transform[3]), .radius = e.radius * spatial::MaxAxisScale(transform)},
 						.flags = row.flags | translucent,
 						.entity = it.entity(i).id(),
 					});
@@ -174,17 +170,41 @@ void RegisterShapeExtraction(const flecs::world& world, const char* name, const 
 DrawBounds BoundsOf(const assets::MeshBounds& box, const glm::mat4& transform) {
 	return {
 		.center = glm::vec3(transform * glm::vec4((box.min + box.max) * 0.5F, 1.0F)),
-		.radius = glm::length(box.max - box.min) * 0.5F * MaxAxisScale(transform),
+		.radius = glm::length(box.max - box.min) * 0.5F * spatial::MaxAxisScale(transform),
 	};
 }
 
-// A skinned model's pose: its AnimationPlayer's clip and time, the first clip for an unbound player (clip_index -1),
-// and clip 0 at time 0 without one.
-SkinPose PoseOf(const flecs::entity entity, const flecs::entity_t set) {
+// The sphere around model-space sphere `sphere` once `transform` places it.
+DrawBounds BoundsOf(const animation::PoseBounds& sphere, const glm::mat4& transform) {
+	return {
+		.center = glm::vec3(transform * glm::vec4(sphere.center, 1.0F)),
+		.radius = sphere.radius * spatial::MaxAxisScale(transform),
+	};
+}
+
+// A skinned model's skins entry, its joints appended to the frame's joint_matrices. `pose` is its SkeletonPose once
+// sampled, else null. For raylib: the AnimationPlayer's clip and time, the first clip for an unbound player
+// (clip_index -1), and clip 0 at time 0 without one.
+SkinPose SkinEntryOf(
+	const flecs::entity entity,
+	const flecs::entity_t mesh,
+	const flecs::entity_t set,
+	const animation::SkeletonPose* pose,
+	RenderFrame& frame
+) {
+	SkinPose skin{.mesh = mesh, .animation_set = set};
 	if (const auto* player = entity.try_get<animation::AnimationPlayer>(); player != nullptr) {
-		return {.animation_set = set, .clip = std::max(player->clip_index, 0), .time = player->time};
+		skin.clip = std::max(player->clip_index, 0);
+		skin.time = player->time;
 	}
-	return {.animation_set = set};
+	if (pose == nullptr) return skin;
+	skin.joint_offset = static_cast<uint32_t>(frame.joint_matrices.size());
+	skin.joint_count = static_cast<uint32_t>(pose->joints.size());
+	skin.pose_version = pose->version;
+	for (const glm::mat4& joint : pose->joints) {
+		frame.joint_matrices.push_back(ToJointMatrix(joint));
+	}
+	return skin;
 }
 
 // The entries of every part of `parts`, each material Asset pushed onto the frame once per Frame.
@@ -214,7 +234,8 @@ void ResolvePartMaterials(
 
 void RegisterMeshExtraction(const flecs::world& world) {
 	// One item per mesh part. A runtime mesh has one part, and its version is in the asset list. Like today's draw
-	// systems, a model with no material source isn't drawn, nor a skinned one whose animation set has no clips.
+	// systems, a model with no material source isn't drawn, nor a skinned one whose animation set has no clips. A
+	// model with an animation set or a posed skeleton gets one skins entry, which all its parts share.
 	world.system<const spatial::WorldTransform>("ExtractMeshes")
 		.with<UseMesh>(flecs::Wildcard) // field 1: self or inherited through IsA, one target per table
 		.with<animation::UseAnimationSet>(flecs::Wildcard)
@@ -224,6 +245,9 @@ void RegisterMeshExtraction(const flecs::world& world) {
 		.optional() // field 3
 		.with<Translucent>()
 		.optional() // field 4
+		.with<const animation::SkeletonPose>()
+		.self()
+		.optional() // field 5
 		.without<Hidden>()
 		.self()
 		.up(flecs::ChildOf)
@@ -249,22 +273,30 @@ void RegisterMeshExtraction(const flecs::world& world) {
 				const uint32_t translucent = it.is_set(4) ? draw_flags::kTranslucent : 0U;
 				std::vector<PartEntry>& part_entries = cache.parts;
 				ResolvePartMaterials(it.stage(), *parts, frame, cache, part_entries);
+				const animation::SkeletonPose* poses =
+					it.is_set(5) ? &it.field<const animation::SkeletonPose>(5)[0] : nullptr;
 				for (const auto i : it) {
 					const flecs::entity entity = it.entity(i);
 					const glm::mat4& transform = wt[i].matrix;
 					const TableMaterial::Row row = material.Of(i, frame);
+					// A pose PoseSkeletons hasn't sampled yet (version 0) is no pose.
+					const animation::SkeletonPose* pose =
+						poses != nullptr && poses[i].version != 0 ? &poses[i] : nullptr;
 					uint32_t extra = kNoExtra;
-					if (set != 0) {
+					if (set != 0 || pose != nullptr) {
 						extra = static_cast<uint32_t>(frame.skins.size());
-						frame.skins.push_back(PoseOf(entity, set));
+						frame.skins.push_back(SkinEntryOf(entity, mesh.id(), set, pose, frame));
 					}
+					// Every part of a posed model is bounded by the posed sphere: its bind-pose box no longer holds it.
+					const bool posed_bounds = pose != nullptr && pose->bounds.radius > 0.0F;
 					for (uint32_t part = 0; part < parts->parts.size(); ++part) {
 						frame.draws.push_back({
 							.shape = DrawShape::Mesh,
 							.mesh = mesh.id(),
 							.material = row.index,
 							.transform = transform,
-							.bounds = BoundsOf(parts->parts[part].bounds, transform),
+							.bounds = posed_bounds ? BoundsOf(pose->bounds, transform)
+												   : BoundsOf(parts->parts[part].bounds, transform),
 							.flags = row.flags | translucent | part_entries[part].translucent,
 							.entity = entity.id(),
 							.part = part,

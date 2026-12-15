@@ -31,6 +31,7 @@
 #include "render_settings.hpp"
 #include "render_stats.hpp"
 #include "renderer.hpp"
+#include "skeleton_posing.hpp"
 
 namespace engine::render {
 
@@ -410,6 +411,9 @@ RenderModule::RenderModule(const flecs::world& world) {
 					  })
 					  .add<scene::GameScene>()
 					  .add<ecs::Pausable>();
+
+	// Skinned models posed on the CPU once per Frame, after AdvanceAnimation, for extraction to copy.
+	RegisterSkeletonPosing(world);
 
 	// The RenderFrame and its extraction (ADR 0010): the frame's clear is the first OnStore system.
 	RegisterRenderExtraction(world);

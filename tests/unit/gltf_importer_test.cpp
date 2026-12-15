@@ -110,37 +110,8 @@ TEST(GltfImporter, AStaticNodesWholeTransformIsBakedIntoItsVertices) {
 struct SkinnedQuad {
 	std::filesystem::path path;
 
-	explicit SkinnedQuad(const std::string& node_transform = "") {
-		GlbBuilder glb;
-		const int positions = glb.Floats(kQuad, "VEC3");
-		const int indices = glb.U16(kQuadIndices, "SCALAR");
-		const int joints = glb.U16({0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0}, "VEC4");
-		const int weights = glb.Floats({1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0}, "VEC4");
-		const int inverse_binds = glb.Floats(
-			{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0,  0, 1,  // Root: identity
-			 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -2, 0, 1}, // Tip: move down 2 (column-major)
-			"MAT4"
-		);
-		path = glb.Write(
-			"skinned.glb",
-			R"("nodes":[{"mesh":0,"skin":0)"
-				+ node_transform
-				+ R"(},)"
-				  R"({"name":"Root","children":[2]},{"name":"Tip","translation":[0,2,0]}],)"
-				  R"("skins":[{"joints":[1,2],"inverseBindMatrices":)"
-				+ std::to_string(inverse_binds)
-				+ "}],"
-				  R"("meshes":[{"primitives":[{"attributes":{"POSITION":)"
-				+ std::to_string(positions)
-				+ R"(,"JOINTS_0":)"
-				+ std::to_string(joints)
-				+ R"(,"WEIGHTS_0":)"
-				+ std::to_string(weights)
-				+ R"(},"indices":)"
-				+ std::to_string(indices)
-				+ "}]}]"
-		);
-	}
+	explicit SkinnedQuad(const std::string& node_transform = "") :
+			path(test_support::WriteSkinnedQuadGlb("skinned.glb", node_transform)) {}
 };
 
 TEST(GltfImporter, ASkinHoldsItsJointsNamesParentsRestPoseAndInverseBinds) {

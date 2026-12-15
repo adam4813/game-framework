@@ -95,7 +95,7 @@ void SplitDrawPasses(const RenderFrame& frame, const Frustum& frustum, const glm
 
 	for (uint32_t i = 0; i < frame.draws.size(); ++i) {
 		const DrawItem& item = frame.draws[i];
-		const bool skinned = item.extra != kNoExtra;
+		const bool skinned = frame.RaylibPose(item) != nullptr;
 		if (!skinned && !frustum.ContainsSphere(item.bounds.center, item.bounds.radius * kCullMargin)) {
 			++out.culled;
 			continue;
