@@ -43,6 +43,11 @@ public:
 	[[nodiscard]] const RenderStats& Stats() const override { return stats_; }
 
 private:
+	// One end of a 3D line, laid out as lines.wgsl's LineVertex: position (float32x3), color (unorm8x4).
+	struct LineVertex {
+		glm::vec3 position;
+		core::Rgba color;
+	};
 	// A unit shape's vertex streams (the rigid layout) and indices.
 	struct ShapeBuffers {
 		std::array<wgpu::Buffer, gfx::kVertexStreamCount> streams;
@@ -141,6 +146,7 @@ private:
 	std::vector<glm::mat4> drawData_;  // scratch: group 3's contents, model and normal matrix per draw
 	std::vector<uint8_t> uniformData_; // scratch: a buffer's contents before it is written
 	std::vector<uint32_t> indexData_;  // scratch: the cluster light indices widened to u32
+	std::vector<LineVertex> lineData_; // scratch: the Frame's line vertices, two a line
 };
 
 } // namespace engine::render

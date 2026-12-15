@@ -7,6 +7,10 @@
 
 namespace engine::render {
 
+// The MSAA sample counts every WebGPU device supports: off, and the default.
+inline constexpr int32_t kMsaaOff = 1;
+inline constexpr int32_t kMsaaSamples = 4;
+
 // Singleton, reflected: the game's render quality, one setting for the whole game (not per level). Set it in code
 // (`world.set<RenderSettings>(...)`), in the game's config/render.json (kRenderSettingsFile, read when the render
 // module starts), or live in the debug UI's System Stats panel. Extraction copies it into RenderFrame::settings each
@@ -14,7 +18,7 @@ namespace engine::render {
 // Renderer ignores it.
 struct RenderSettings {
 	// MSAA samples per pixel of the 3D targets: 1 (off) or 4. Any other value draws with 4.
-	int32_t msaa_samples{4};
+	int32_t msaa_samples{kMsaaSamples};
 };
 
 // The game's render settings file, under its asset root: an object of RenderSettings' fields, each optional.

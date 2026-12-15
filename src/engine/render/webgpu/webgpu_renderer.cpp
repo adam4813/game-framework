@@ -80,12 +80,6 @@ static_assert(sizeof(PointLightData) == 64);
 
 constexpr uint64_t kDrawSize = sizeof(glm::mat4) * 2; // bindings.wgsl's Draw: model and normal matrix
 
-// One end of a 3D line, laid out as lines.wgsl's LineVertex: position (float32x3), color (unorm8x4).
-struct LineVertex {
-	glm::vec3 position;
-	core::Rgba color;
-};
-static_assert(sizeof(LineVertex) == 16);
 constexpr uint64_t kInitialLineVertices = 256;
 
 wgpu::Buffer MakeBuffer(const wgpu::Device& device, const uint64_t size, const wgpu::BufferUsage usage) {
@@ -549,10 +543,11 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 }
 
 void WebGpuRenderer::WriteLines(const RenderFrame& frame) {
+	static_assert(sizeof(LineVertex) == 16, "LineVertex follows lines.wgsl's");
 	lineVertices_ = 0;
 	if (frame.lines.empty()) return;
-	std::vector<LineVertex> vertices;
-	vertices.reserve(frame.lines.size() * 2);
+	std::vector<LineVertex>& vertices = lineData_;
+	vertices.clear();
 	for (const Line3D& line : frame.lines) {
 		vertices.push_back({.position = line.from, .color = line.color});
 		vertices.push_back({.position = line.to, .color = line.color});

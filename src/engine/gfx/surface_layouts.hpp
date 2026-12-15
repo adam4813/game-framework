@@ -7,7 +7,7 @@
 
 #include "gpu.hpp"
 #include "shader_build.hpp"
-#include "shaders/shader_manifest.hpp"
+#include "shaders/surface_pipeline_key.hpp"
 
 // The fixed layout every surface shader's pipelines share (render phase 2, #149, section 3), within WebGPU's core
 // limits (4 bind groups, 8 storage buffers a stage). assets/shaders/wgsl/bindings.wgsl and material.wgsl declare the

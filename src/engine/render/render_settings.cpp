@@ -9,16 +9,7 @@
 
 namespace engine::render {
 
-namespace {
-
-constexpr int32_t kSingleSample = 1;
-constexpr int32_t kMultiSample = 4;
-
-} // namespace
-
-uint32_t MsaaSamples(const int32_t requested) {
-	return requested == kSingleSample ? kSingleSample : kMultiSample;
-}
+uint32_t MsaaSamples(const int32_t requested) { return requested == kMsaaOff ? kMsaaOff : kMsaaSamples; }
 
 RenderSettings ParseRenderSettings(const nlohmann::json& doc) {
 	RenderSettings settings;
@@ -28,7 +19,7 @@ RenderSettings ParseRenderSettings(const nlohmann::json& doc) {
 			continue;
 		}
 		const int32_t samples = value.is_number_integer() ? value.get<int32_t>() : 0;
-		if (samples != kSingleSample && samples != kMultiSample) {
+		if (samples != kMsaaOff && samples != kMsaaSamples) {
 			spdlog::warn("[render] {}: msaa_samples is 1 or 4, not {}; drawing with 4", kRenderSettingsFile, value.dump());
 			continue;
 		}

@@ -83,7 +83,11 @@ gfx::PipelineBuild& SurfacePipelines::Build(
 	const char* label
 ) {
 	auto [it, added] = pipelines.try_emplace(key);
-	if (added || (mode == gfx::PipelineMode::Sync && !it->second.Usable())) {
+	// A Sync build replaces an Async one still compiling; a build that failed stays failed, never retried each Frame.
+	const bool replaces_pending = mode == gfx::PipelineMode::Sync
+								  && it->second.Mode() == gfx::PipelineMode::Async
+								  && it->second.State() == gfx::BuildState::Pending;
+	if (added || replaces_pending) {
 		it->second = gfx::BuildSurfacePipeline(gpu_, layouts_, shader.build->Module(), key, label, mode);
 	}
 	return it->second;
@@ -126,7 +130,6 @@ const wgpu::RenderPipeline* SurfacePipelines::Get(const gfx::SurfacePipelineKey&
 		found == pipelines_.end() ? "was not in the warm-up" : "was still warming up"
 	);
 #endif
-	++syncBuilds_;
 	gfx::PipelineBuild& build = Build(pipelines_, shader, key, gfx::PipelineMode::Sync, gfx::kStandardShaderFile);
 	return build.Usable() ? &build.Pipeline() : Fallback(key);
 }

@@ -33,9 +33,6 @@ public:
 	// fallback was refused.
 	[[nodiscard]] const wgpu::RenderPipeline* Get(const gfx::SurfacePipelineKey& key);
 
-	// How many pipelines Get had to make synchronously since the cache was made: a warm-up miss each.
-	[[nodiscard]] int SyncBuilds() const { return syncBuilds_; }
-
 private:
 	// A variant's compiled shader; no build when its source couldn't be composed.
 	struct Shader {
@@ -63,7 +60,6 @@ private:
 	std::map<gfx::SurfacePipelineKey, gfx::PipelineBuild> pipelines_;
 	Shader fallback_;
 	std::map<gfx::SurfacePipelineKey, gfx::PipelineBuild> fallbacks_; // by key, its variant cleared
-	int syncBuilds_{0};
 };
 
 } // namespace engine::render

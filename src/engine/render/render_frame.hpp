@@ -13,6 +13,7 @@
 #include "engine/ui/ui.hpp"
 #include "line_queue.hpp"
 #include "render_components.hpp"
+#include "render_settings.hpp"
 
 struct ImDrawData; // Dear ImGui's draw lists for one frame; only the debug UI and the Renderer look inside
 
@@ -132,7 +133,7 @@ struct FrameAsset {
 // Canvas to `clear_color`.
 struct FrameSettings {
 	core::Rgba clear_color{core::colors::Background};
-	uint32_t msaa_samples{4}; // the RenderSettings singleton's, as MsaaSamples reads it: 1 or 4
+	uint32_t msaa_samples{kMsaaSamples}; // the RenderSettings singleton's, as MsaaSamples reads it: 1 or 4
 };
 
 // Singleton: the Frame. Reused from Frame to Frame (vectors cleared, capacity kept). The first OnStore system clears it,

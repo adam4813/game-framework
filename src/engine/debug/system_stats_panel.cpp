@@ -159,7 +159,7 @@ void DrawRenderStats(IDebugUiBackend& ui, const flecs::world& world) {
 	if (ecs::HasSingleton<render::RenderSettings>(world)) {
 		auto& settings = world.get_mut<render::RenderSettings>();
 		if (bool msaa = render::MsaaSamples(settings.msaa_samples) > 1; ui.Checkbox("4x MSAA", msaa)) {
-			settings.msaa_samples = msaa ? 4 : 1;
+			settings.msaa_samples = msaa ? render::kMsaaSamples : render::kMsaaOff;
 		}
 		ui.Tooltip("RenderSettings.msaa_samples: the WebGPU Renderer rebuilds its targets when it changes");
 	}

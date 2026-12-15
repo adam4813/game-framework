@@ -421,14 +421,16 @@ Renderer ignores the settings: its MSAA is the window's.
 
 The WebGPU Renderer keys its surface pipelines by `gfx::SurfacePipelineKey` (shader, pass kind, flags, raster state,
 sample count). Whenever the Frame's asset list changes version (`AssetListVersion`: an Asset added, removed or
-changed, a scene load) or the sample count changes, it derives the pipelines the Frame's draws use (`DeriveWarmUp`:
+changed, a scene load) or the sample count changes, it derives the pipelines that Frame's draws use (`DeriveWarmUp`:
 each material times the pass kinds, flags and raster states of its draws, off-screen ones included) and starts them
 with `CreateRenderPipelineAsync`, so they compile in parallel off the Frame's path. Nobody writes the list by hand. A
 draw whose warmed pipeline is still compiling waits for it on desktop (Dawn's `TimedWaitAny`), which is what a scene's
 first Frame does. A draw whose pipeline isn't ready otherwise (never warmed, or still compiling in a browser, which
 can't wait) gets one made synchronously that Frame, with a warning in debug UI builds:
 `[render] Pipeline 'standard.wgsl opaque pass, UNLIT, 4 samples' was not in the warm-up; created synchronously this Frame`.
-Draws are never skipped, so images and tests stay deterministic.
+Draws are never skipped, so images and tests stay deterministic. A pipeline that first shows up while the asset list
+stays put (an entity spawned later with a material whose flags no draw used yet, one turned `Translucent` or mirrored)
+misses the warm-up and takes that synchronous path.
 
 ## The Renderer
 

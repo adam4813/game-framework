@@ -6,7 +6,7 @@
 
 #include <glm/glm.hpp>
 
-#include "engine/gfx/shaders/shader_manifest.hpp"
+#include "engine/gfx/shaders/surface_pipeline_key.hpp"
 #include "render_frame.hpp"
 
 // Which surface pipelines a Frame needs, worked out on the CPU (no GPU), so the Renderer builds them ahead of the draws

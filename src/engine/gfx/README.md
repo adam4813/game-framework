@@ -16,7 +16,8 @@ never `dawn/native/*`, so the same code builds on Dawn and on the browser's WebG
 | `shader_build.hpp/.cpp` | `ShaderBuild` and `PipelineBuild`: a module or pipeline being made, its result checked without waiting. |
 | `surface_layouts.hpp/.cpp` | The fixed bind group layouts, the rigid vertex layout, a surface pipeline per key and the magenta fallback. |
 | `shaders/shader_source.hpp/.cpp` | `ShaderSource`: source spliced from generated text and files (`#include`), with a line map. |
-| `shaders/shader_manifest.hpp/.cpp` | `shaders.json`, each surface shader's valid variants and their `const` prelude, and `SurfacePipelineKey`. |
+| `shaders/shader_manifest.hpp/.cpp` | `shaders.json`, each surface shader's valid variants and their `const` prelude. |
+| `shaders/surface_pipeline_key.hpp` | `SurfacePipelineKey` and `SurfaceRaster`: what tells one surface pipeline from another. |
 | `shaders/surface_source.hpp/.cpp` | `ComposeSurfaceSource`: one variant's whole source, in the order the engine composes it. |
 
 The handles are `webgpu_cpp.h`'s, which count references and release on destruction, so they are the RAII wrappers:
