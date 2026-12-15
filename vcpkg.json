@@ -94,7 +94,7 @@
 		}
 	],
 	"vcpkg-configuration": {
-		"$comment": "raylib 5.5 and imgui come from vcpkg-ports/, whose portfiles say why. triplets/ shadows vcpkg's x64-windows and x64-linux to build Dawn Release only.",
+		"$comment": "raylib 5.5, imgui and libmount come from vcpkg-ports/, whose portfiles say why. triplets/ shadows vcpkg's x64-windows and x64-linux to build Dawn Release only.",
 		"overlay-ports": [
 			"./vcpkg-ports"
 		],
