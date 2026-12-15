@@ -127,6 +127,10 @@ if (ENABLE_DEBUG_UI)
     add_engine_test(imgui_debug_ui_test
         imgui_debug_ui_test.cpp
     )
+    # The GPU timings panel (debug builds only): its rolling history and what it shows with and without timestamps
+    add_engine_test(gpu_timings_panel_test
+        gpu_timings_panel_test.cpp
+    )
 endif ()
 
 # KeyCode names and the KeyOverride singleton the Remote API presses keys through
@@ -450,6 +454,10 @@ add_engine_test(ui_child_order_test
 if (ENGINE_RENDERER STREQUAL "webgpu")
     add_engine_test(webgpu_instance_test WEBGPU_RUNTIME
         webgpu_instance_test.cpp
+    )
+    # GPU time per pass on Dawn's Null device: read back Frames later, never more than 3 in flight
+    add_engine_test(gpu_timer_test WEBGPU_RUNTIME
+        gpu_timer_test.cpp
     )
     # The SDL3 window's input: SDL events as the InputSample a Frame reads
     add_engine_test(sdl_input_test

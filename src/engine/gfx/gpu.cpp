@@ -107,6 +107,18 @@ std::expected<Gpu, std::string> Start() {
 	);
 
 	wgpu::DeviceDescriptor descriptor;
+	// GPU time per pass (GpuTimer), where the adapter has it. Unrounded, unlike a browser's (100 us): pass costs are
+	// judged on native Dawn.
+	const wgpu::FeatureName timestamp_query = wgpu::FeatureName::TimestampQuery;
+	const char* const unrounded_timestamps = "timestamp_quantization";
+	wgpu::DawnTogglesDescriptor toggles;
+	toggles.disabledToggleCount = 1;
+	toggles.disabledToggles = &unrounded_timestamps;
+	if (gpu.adapter.HasFeature(timestamp_query)) {
+		descriptor.requiredFeatureCount = 1;
+		descriptor.requiredFeatures = &timestamp_query;
+		descriptor.nextInChain = &toggles;
+	}
 	descriptor.SetUncapturedErrorCallback(
 		[](const wgpu::Device&, const wgpu::ErrorType type, const wgpu::StringView message) {
 			spdlog::error("WebGPU {} error: {}", ErrorName(type), Text(message));

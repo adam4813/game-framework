@@ -10,6 +10,7 @@ never `dawn/native/*`, so the same code builds on Dawn and on the browser's WebG
 |---|---|
 | `gpu.hpp/.cpp` | `Gpu` (instance, adapter, device, queue) and `StartGpu`. |
 | `surface.hpp/.cpp` | `Surface`: a window's surface, sized and paced by the window, drawn into by the Renderer. |
+| `gpu_timer.hpp/.cpp` | `GpuTimer`: GPU time per pass, read back Frames later without waiting. |
 
 The handles are `webgpu_cpp.h`'s, which count references and release on destruction, so they are the RAII wrappers:
 gfx adds none of its own.
@@ -26,8 +27,9 @@ gives the `Gpu` and the window's `Surface` to the `render::WebGpuRenderer`.
   holds `main` back until it has one, so nothing waits inside a Frame and no Asyncify is needed. Without WebGPU, the
   page says why in one sentence and `main` never runs. The page logs errors and loss to the console.
 
-No optional feature is asked for yet. A pass that wants one (`timestamp-query`, say) queries the adapter first and
-works without it.
+The one optional feature asked for is `timestamp-query`, where the adapter has it (the page asks for it too). On desktop
+Dawn's `timestamp_quantization` toggle is off, so times aren't rounded; a browser rounds them to 100 us. Code that
+wants a feature asks the device (`HasFeature`) and works without it.
 
 ## Surface
 
@@ -37,5 +39,17 @@ first 8-bit non-sRGB one the surface offers, so colors reach the screen as writt
 null when there is nothing to draw into this Frame (a minimized window, a surface that needed configuring again), and
 `Present` then does nothing.
 
-Not yet here: the transient texture pool, shader loading and caches, and GPU timestamps arrive with the first pass that
-uses them.
+## GPU timestamps
+
+`GpuTimer` gives each timed pass a begin and end timestamp (`timestampWrites`, from `TimePass(name)`). After the last
+pass, `Resolve` copies the Frame's timestamps into one of 3 readback buffers, `Submitted` starts mapping it, and the
+map completes in a later `Instance::ProcessEvents`. `TakeLatest` returns the newest Frame that came back, up to 3
+Frames after it was drawn (usually 2). `Coarse()` says whether the times are rounded (a browser's, to 100 us). When all 3 buffers are still on their way, the Frame goes untimed: readback never stalls a
+Frame. There are no Tracy GPU zones.
+
+The `WebGpuRenderer` puts each Frame's result in `RenderStats` (`gpu_timing`: not supported, precise or coarse;
+`gpu_passes`), which the render module plots as `gpu/<pass>` in ms and the debug UI's GPU Timings panel shows
+(`src/engine/debug/README.md`). Without `timestamp-query` nothing is timed. Pass costs are judged on native Dawn. Today
+there is one pass, `surface` (the clear and the debug UI).
+
+Not yet here: the transient texture pool, and shader loading and caches, arrive with the first pass that uses them.

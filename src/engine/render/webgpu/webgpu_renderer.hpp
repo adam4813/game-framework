@@ -23,7 +23,8 @@ private:
 #ifdef ENGINE_DEBUG_UI
 	WebGpuImGui debug_ui_;
 #endif
-	RenderStats stats_; // zero: nothing is batched yet
+	gfx::GpuTimer timer_; // GPU time per pass, into stats_.gpu_passes
+	RenderStats stats_;   // the batch counts stay zero: nothing is batched yet
 };
 
 } // namespace engine::render

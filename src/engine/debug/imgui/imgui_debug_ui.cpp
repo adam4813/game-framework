@@ -2,6 +2,7 @@
 
 #include "imgui_debug_ui.hpp"
 
+#include <algorithm>
 #include <cfloat>
 #include <string>
 #include <utility>
@@ -16,6 +17,9 @@ namespace {
 
 // Fallback frame time for a zero/negative dt (first frame); ImGui asserts on DeltaTime <= 0.
 constexpr float kFallbackDeltaTime = 1.0f / 60.0f;
+
+// PlotStacked's height when the caller gives none, in pixels.
+constexpr float kDefaultStackedPlotHeight = 60.0f;
 
 // ImGui takes NUL-terminated labels; debug UI call rates make the copy irrelevant.
 std::string NulTerminated(const std::string_view s) { return std::string(s); }
@@ -179,6 +183,72 @@ void ImGuiDebugUi::PlotLines(
 		FLT_MAX,
 		{-FLT_MIN, height}
 	);
+}
+
+void ImGuiDebugUi::PlotStacked(
+	const std::string_view label,
+	const std::span<const PlotSeries> series,
+	const size_t offset,
+	const std::string_view overlay,
+	const float height
+) {
+	if (!frameActive_ || series.empty()) {
+		return;
+	}
+	const size_t count = series.front().values.size();
+	const ImVec2 origin = ImGui::GetCursorScreenPos();
+	const ImVec2 size{ImGui::GetContentRegionAvail().x, height > 0.0f ? height : kDefaultStackedPlotHeight};
+	ImGui::PushID(NulTerminated(label).c_str());
+	ImGui::Dummy(size);
+	ImGui::PopID();
+
+	ImDrawList& draw = *ImGui::GetWindowDrawList();
+	const ImVec2 corner{origin.x + size.x, origin.y + size.y};
+	draw.AddRectFilled(origin, corner, ImGui::GetColorU32(ImGuiCol_FrameBg));
+
+	// The sample at position i (0 = oldest) of a series.
+	const auto sample = [&](const PlotSeries& s, const size_t i) { return s.values[(offset + i) % count]; };
+	float top = 0.0f;
+	for (size_t i = 0; i < count; ++i) {
+		float stack = 0.0f;
+		for (const auto& s : series) {
+			stack += sample(s, i);
+		}
+		top = std::max(top, stack);
+	}
+	if (count >= 2 && top > 0.0f) {
+		const float step = size.x / static_cast<float>(count - 1);
+		const auto y = [&](const float value) { return corner.y - value / top * size.y; };
+		// Each segment between two samples, one trapezoid per series on top of the series below it.
+		for (size_t i = 0; i + 1 < count; ++i) {
+			const float x0 = origin.x + step * static_cast<float>(i);
+			const float x1 = x0 + step;
+			float base0 = 0.0f;
+			float base1 = 0.0f;
+			for (const auto& s : series) {
+				const float top0 = base0 + sample(s, i);
+				const float top1 = base1 + sample(s, i + 1);
+				draw.AddQuadFilled(
+					{x0, y(base0)},
+					{x0, y(top0)},
+					{x1, y(top1)},
+					{x1, y(base1)},
+					IM_COL32(s.color.r, s.color.g, s.color.b, s.color.a)
+				);
+				base0 = top0;
+				base1 = top1;
+			}
+		}
+	}
+	if (!overlay.empty()) {
+		const ImVec2 text = ImGui::CalcTextSize(overlay.data(), overlay.data() + overlay.size());
+		draw.AddText(
+			{origin.x + (size.x - text.x) * 0.5f, origin.y + ImGui::GetStyle().FramePadding.y},
+			ImGui::GetColorU32(ImGuiCol_Text),
+			overlay.data(),
+			overlay.data() + overlay.size()
+		);
+	}
 }
 
 // ── Trees ──
