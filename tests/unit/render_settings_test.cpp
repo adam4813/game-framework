@@ -1,0 +1,54 @@
+// RenderSettings: the game's render quality in one reflected singleton, read from its config/render.json at start-up,
+// set in code, and copied into the RenderFrame each Frame.
+
+#include <gtest/gtest.h>
+
+#include <nlohmann/json.hpp>
+
+#include "engine/engine.hpp"
+#include "engine_world.hpp"
+#include "temp_directory.hpp"
+
+using engine::render::ParseRenderSettings;
+using engine::render::RenderFrame;
+using engine::render::RenderSettings;
+
+namespace {
+
+TEST(RenderSettings, MsaaDefaultsToFourSamples) {
+	test_support::EngineWorld w;
+	EXPECT_EQ(w.World().get<RenderSettings>().msaa_samples, 4);
+	w.Step();
+	EXPECT_EQ(w.World().get<RenderFrame>().settings.msaa_samples, 4U);
+}
+
+TEST(RenderSettings, AChangeInCodeReachesTheNextFrame) {
+	test_support::EngineWorld w;
+	w.World().set<RenderSettings>({.msaa_samples = 1});
+	w.Step();
+	EXPECT_EQ(w.World().get<RenderFrame>().settings.msaa_samples, 1U);
+}
+
+TEST(RenderSettings, TheGamesConfigFileSetsThemAtStartUp) {
+	const test_support::TempDirectory assets("render_settings_test");
+	assets.Write("config/render.json", R"({"msaa_samples": 1})");
+	test_support::EngineWorld w(assets.Path().string());
+	EXPECT_EQ(w.World().get<RenderSettings>().msaa_samples, 1);
+}
+
+TEST(RenderSettings, ParsingKeepsTheDefaultsForWhatTheDocumentLeavesOut) {
+	EXPECT_EQ(ParseRenderSettings(nlohmann::json::object()).msaa_samples, 4);
+	EXPECT_EQ(ParseRenderSettings({{"msaa_samples", 1}}).msaa_samples, 1);
+}
+
+TEST(RenderSettings, ASampleCountOtherThanOneOrFourDrawsWithFour) {
+	EXPECT_EQ(ParseRenderSettings({{"msaa_samples", 8}}).msaa_samples, 4);
+	EXPECT_EQ(ParseRenderSettings({{"msaa_samples", 0}}).msaa_samples, 4);
+
+	test_support::EngineWorld w;
+	w.World().set<RenderSettings>({.msaa_samples = 2});
+	w.Step();
+	EXPECT_EQ(w.World().get<RenderFrame>().settings.msaa_samples, 4U);
+}
+
+} // namespace

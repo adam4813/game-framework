@@ -12,6 +12,7 @@
 #include "engine/gfx/gfx.hpp"
 #include "engine/render/asset_cache.hpp"
 #include "engine/render/light_clusters.hpp"
+#include "engine/render/pipeline_warm_up.hpp"
 #include "engine/render/render_passes.hpp"
 #include "engine/render/renderer.hpp"
 #include "engine/render/shape_mesh.hpp"
@@ -22,10 +23,13 @@
 namespace engine::render {
 
 // The Renderer on WebGPU (render phase 2, #149), built with ENGINE_RENDERER=webgpu. Each Frame it draws the first
-// view's opaque shapes (cube, sphere, quad, capsule) through the standard surface shader, lit by Phong as the raylib
-// build lights them, into an RGBA16F target with reversed-Z depth; the output step copies that onto the window's
-// surface, and the debug UI draws on top. Meshes, lines, translucent items and the 2D list come in later changes. It
-// draws at the window's size: there is no Canvas texture yet. Construct it after the window's surface exists
+// view's shapes (cube, sphere, quad, capsule) through the standard surface shader, lit by Phong as the raylib build
+// lights them, into RGBA16F color and reversed-Z depth targets of RenderSettings' MSAA sample count. One render pass
+// draws the opaque items, then the 3D lines (depth-tested and writing depth), then the translucent items back to front
+// (testing depth without writing it). The MSAA resolve follows as its own step, then the output step copies the
+// resolved color onto the window's surface and the debug UI draws on top. Meshes and the 2D list come in later
+// changes. It draws at the window's size: there is no Canvas texture yet. The surface pipelines a Frame needs are
+// warmed up ahead of their draws whenever the asset list or the sample count changes (pipeline_warm_up.hpp). Construct it after the window's surface exists
 // (window::SdlWindow::AttachGpu); the window outlives it. `asset_dir` is the root of the game's assets, whose
 // shaders/wgsl/ holds the engine's WGSL.
 class WebGpuRenderer final : public Renderer {
@@ -39,32 +43,45 @@ public:
 	[[nodiscard]] const RenderStats& Stats() const override { return stats_; }
 
 private:
+	// One end of a 3D line, laid out as lines.wgsl's LineVertex: position (float32x3), color (unorm8x4).
+	struct LineVertex {
+		glm::vec3 position;
+		core::Rgba color;
+	};
 	// A unit shape's vertex streams (the rigid layout) and indices.
 	struct ShapeBuffers {
 		std::array<wgpu::Buffer, gfx::kVertexStreamCount> streams;
 		wgpu::Buffer indices;
 		uint32_t index_count{0};
 	};
-	// One opaque draw of one unit shape, before it is grouped into instanced draws.
-	struct OpaqueDraw {
-		gfx::ShaderVariant variant{};
-		gfx::SurfaceRaster raster{};
+	// One draw of one unit shape, before runs of them are grouped into instanced draws.
+	struct SurfaceDraw {
+		gfx::SurfacePipelineKey key{};
 		uint32_t material{0};
 		UnitShape shape{UnitShape::Cube};
 		glm::mat4 model{1.0F};
 	};
 
 	void SyncAssets(const RenderFrame& frame);
-	void ResizeTargets(uint32_t width, uint32_t height);
+	// Remakes the color and depth targets when the surface's size or the sample count changed.
+	void ResizeTargets(uint32_t width, uint32_t height, uint32_t samples);
+	// Starts the Frame's surface pipelines when its asset list or the sample count moved since the last warm-up.
+	void WarmUp(const RenderFrame& frame);
 	void WriteFrameUniforms(const RenderFrame& frame, const View& view, uint32_t width, uint32_t height);
 	void WriteLights();
 	void WriteMaterials(const RenderFrame& frame);
-	void CollectOpaqueDraws(const RenderFrame& frame, const View& view);
-	void DrawOpaque(const wgpu::RenderPassEncoder& pass, const RenderFrame& frame);
+	void CollectDraws(const RenderFrame& frame, const View& view);
+	void WriteLines(const RenderFrame& frame);
+	// Draws draws_[first, last): runs of one pipeline, material and shape as one instanced draw each.
+	void DrawSurfaces(const wgpu::RenderPassEncoder& pass, const RenderFrame& frame, size_t first, size_t last);
+	void DrawLines(const wgpu::RenderPassEncoder& pass);
 	[[nodiscard]] const wgpu::BindGroup& MaterialGroup(const RenderFrame& frame, uint32_t material);
 	void BuildOutputPipeline(const std::filesystem::path& shader_dir);
+	void BuildLinesShader(const std::filesystem::path& shader_dir);
 	// The output step's pipeline, made once its shader compiled; null until then, or when output.wgsl failed.
 	[[nodiscard]] const wgpu::RenderPipeline* OutputPipeline();
+	// The lines step's pipeline at the targets' sample count; null when lines.wgsl failed.
+	[[nodiscard]] const wgpu::RenderPipeline* LinesPipeline();
 
 	gfx::Gpu gpu_;
 	gfx::Surface& surface_;
@@ -91,31 +108,45 @@ private:
 	wgpu::Buffer clusterBuffer_;  // the cluster ranges, kClusterCount
 	wgpu::Buffer indexBuffer_;    // the cluster light indices, kMaxLightsPerCluster a cluster at most
 	wgpu::Buffer shadowBuffer_;   // the shadow matrices: none until shadows come
+	wgpu::Buffer lineBuffer_;     // the Frame's line vertices, grown as needed
 	wgpu::BindGroup frameGroup_;
 	wgpu::BindGroup passGroup_;
 	wgpu::BindGroup drawGroup_;
 	std::map<flecs::entity_t, wgpu::BindGroup> materialGroups_; // by albedo texture (0 for none)
 
-	// The Frame's color and depth targets, at the surface's size.
+	// The Frame's targets, at the surface's size: the scene pass draws into msaaView_ (samples_ > 1) or colorView_,
+	// and the resolve step leaves colorView_ holding one sample a pixel, which the output step reads.
 	wgpu::Texture color_;
 	wgpu::TextureView colorView_;
+	wgpu::TextureView msaaView_;
 	wgpu::TextureView depthView_;
 	uint32_t width_{0};
 	uint32_t height_{0};
+	uint32_t samples_{0};
+	// What the last warm-up was derived from: the asset list's version and the sample count.
+	uint64_t warmedAssets_{0};
+	uint32_t warmedSamples_{0};
 	// The output step: output.wgsl, drawn from the color target. Without it nothing 3D shows.
 	std::unique_ptr<gfx::ShaderBuild> outputShader_;
 	std::optional<gfx::PipelineBuild> outputPipeline_;
 	wgpu::BindGroupLayout outputLayout_;
 	wgpu::PipelineLayout outputPipelineLayout_;
 	wgpu::BindGroup outputGroup_;
+	// The 3D lines step: lines.wgsl, a pipeline per sample count.
+	std::unique_ptr<gfx::ShaderBuild> linesShader_;
+	wgpu::PipelineLayout linesLayout_;
+	std::map<uint32_t, gfx::PipelineBuild> linesPipelines_;
+	uint32_t lineVertices_{0};
 
 	LightClusters clusters_;
 	LightBudgetWarnings warnedLights_;
 	DrawPasses passes_;
-	std::vector<OpaqueDraw> draws_;    // scratch: the Frame's opaque draws, sorted
+	std::vector<SurfaceDraw> draws_;   // scratch: the Frame's opaque draws, grouped, then its translucent ones in order
+	size_t opaqueDraws_{0};            // how many of draws_ are opaque
 	std::vector<glm::mat4> drawData_;  // scratch: group 3's contents, model and normal matrix per draw
 	std::vector<uint8_t> uniformData_; // scratch: a buffer's contents before it is written
 	std::vector<uint32_t> indexData_;  // scratch: the cluster light indices widened to u32
+	std::vector<LineVertex> lineData_; // scratch: the Frame's line vertices, two a line
 };
 
 } // namespace engine::render

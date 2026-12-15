@@ -66,7 +66,15 @@ const char* BackendName(const wgpu::BackendType type) {
 
 std::expected<Gpu, std::string> Start() {
 	Gpu gpu;
-	gpu.instance = wgpu::CreateInstance();
+	// Timed waits, so a Frame can wait for a pipeline its warm-up is still compiling rather than build it again.
+	constexpr wgpu::InstanceFeatureName kTimedWaitAny = wgpu::InstanceFeatureName::TimedWaitAny;
+	wgpu::InstanceDescriptor instance;
+	if (wgpu::HasInstanceFeature(kTimedWaitAny)) {
+		instance.requiredFeatureCount = 1;
+		instance.requiredFeatures = &kTimedWaitAny;
+		gpu.timed_wait = true;
+	}
+	gpu.instance = wgpu::CreateInstance(&instance);
 	if (!gpu.instance) {
 		return std::unexpected("Dawn made no instance");
 	}

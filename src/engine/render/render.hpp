@@ -8,5 +8,6 @@
 #include "render_frame.hpp"
 #include "render_helpers.hpp"
 #include "render_module.hpp"
+#include "render_settings.hpp"
 #include "render_stats.hpp"
 #include "renderer.hpp"

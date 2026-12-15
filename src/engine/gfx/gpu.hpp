@@ -14,6 +14,9 @@ struct Gpu {
 	wgpu::Adapter adapter; // null on the web, where the page keeps it
 	wgpu::Device device;
 	wgpu::Queue queue;
+	// Whether the instance's WaitAny takes a timeout (the TimedWaitAny instance feature): on desktop Dawn, never on the
+	// web, where nothing may block a Frame.
+	bool timed_wait{false};
 };
 
 // Starts the GPU: on desktop, Dawn's high-performance adapter and a device on it; on the web, the device the page asked

@@ -23,6 +23,7 @@
 #include "render_frame.hpp"
 #include "render_helpers.hpp"
 #include "render_module.hpp"
+#include "render_settings.hpp"
 
 namespace engine::render {
 
@@ -384,7 +385,9 @@ void RegisterRenderExtraction(const flecs::world& world) {
 
 	// First OnStore system, in every scene: a scene without the 3D extraction systems (a menu) holds no stale draws.
 	world.system("ClearRenderFrame").kind(flecs::OnStore).run([](const flecs::iter& it) {
-		it.stage().get_mut<RenderFrame>().Clear();
+		auto& frame = it.stage().get_mut<RenderFrame>();
+		frame.Clear();
+		frame.settings.msaa_samples = MsaaSamples(it.stage().get<RenderSettings>().msaa_samples);
 		it.stage().get_mut<MaterialIndexCache>().indices.clear();
 	});
 
