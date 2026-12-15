@@ -11,50 +11,15 @@
 #include <webgpu/webgpu_cpp.h>
 
 #include "engine/gfx/gfx.hpp"
+#include "null_gpu.hpp"
 
 using engine::gfx::Gpu;
 using engine::gfx::GpuTimer;
 
 namespace {
 
-constexpr int kMaxWaits = 1000; // ProcessEvents calls before a test gives up on a readback
-
-// A GPU on Dawn's Null backend, with `timestamp-query` when `timestamps` and the adapter offers it.
-std::optional<Gpu> NullGpu(const bool timestamps) {
-	Gpu gpu;
-	gpu.instance = wgpu::CreateInstance();
-	const wgpu::RequestAdapterOptions options{.backendType = wgpu::BackendType::Null};
-	gpu.instance.RequestAdapter(
-		&options,
-		wgpu::CallbackMode::AllowProcessEvents,
-		[&](wgpu::RequestAdapterStatus, wgpu::Adapter adapter, wgpu::StringView) { gpu.adapter = std::move(adapter); }
-	);
-	for (int i = 0; i < kMaxWaits && !gpu.adapter; ++i) {
-		gpu.instance.ProcessEvents();
-	}
-	if (!gpu.adapter) {
-		return std::nullopt;
-	}
-	const wgpu::FeatureName timestamp_query = wgpu::FeatureName::TimestampQuery;
-	wgpu::DeviceDescriptor descriptor;
-	if (timestamps && gpu.adapter.HasFeature(timestamp_query)) {
-		descriptor.requiredFeatureCount = 1;
-		descriptor.requiredFeatures = &timestamp_query;
-	}
-	gpu.adapter.RequestDevice(
-		&descriptor,
-		wgpu::CallbackMode::AllowProcessEvents,
-		[&](wgpu::RequestDeviceStatus, wgpu::Device device, wgpu::StringView) { gpu.device = std::move(device); }
-	);
-	for (int i = 0; i < kMaxWaits && !gpu.device; ++i) {
-		gpu.instance.ProcessEvents();
-	}
-	if (!gpu.device) {
-		return std::nullopt;
-	}
-	gpu.queue = gpu.device.GetQueue();
-	return gpu;
-}
+using engine::test::kMaxGpuWaits;
+using engine::test::NullGpu;
 
 // Records and submits one Frame with a timed compute pass per name.
 void SubmitFrame(const Gpu& gpu, GpuTimer& timer, const std::vector<std::string_view>& passes) {
@@ -82,7 +47,7 @@ TEST(GpuTimer, TimesComeBackLaterNamedByPass) {
 	EXPECT_TRUE(timer.TakeLatest().empty()) << "the Frame never waits for its own times";
 
 	std::vector<GpuTimer::PassTime> times;
-	for (int i = 0; i < kMaxWaits && times.empty(); ++i) {
+	for (int i = 0; i < kMaxGpuWaits && times.empty(); ++i) {
 		gpu->instance.ProcessEvents();
 		const auto latest = timer.TakeLatest();
 		times.assign(latest.begin(), latest.end());

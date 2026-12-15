@@ -92,9 +92,10 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 	}
 	window->AttachGpu(*gpu);
 	auto& surface = window->Surface();
+	const std::string asset_dir = window->AssetDirectory();
 	context = std::make_unique<EngineContext>(std::move(window));
 	// Before setup: physics asks whether one exists.
-	context->SetRenderer(std::make_unique<render::WebGpuRenderer>(*std::move(gpu), surface));
+	context->SetRenderer(std::make_unique<render::WebGpuRenderer>(*std::move(gpu), surface, asset_dir));
 #else
 	auto window = std::make_unique<window::RaylibWindow>();
 	window->Init(config.window_width, config.window_height, config.window_title);

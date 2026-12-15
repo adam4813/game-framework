@@ -1,7 +1,9 @@
 # gfx
 
-The WebGPU build's thin layer over WebGPU (render phase 2, #149): GPU start-up and the window's surface. Built only with
-`ENGINE_RENDERER=webgpu` (the `*-webgpu` presets). The engine includes `webgpu/webgpu_cpp.h` and `webgpu.h` only,
+The WebGPU build's thin layer over WebGPU (render phase 2, #149): GPU start-up, the window's surface, GPU timestamps, the
+surface shaders' fixed layout, and shader compiling. Built only with `ENGINE_RENDERER=webgpu` (the `*-webgpu` presets),
+except `shaders/`, which is CPU only and builds in both (the raylib build's GLSL loads through it). Include gfx through
+`gfx.hpp`; code that must build without WebGPU includes `shaders/shaders.hpp`, the CPU half's index. The engine includes `webgpu/webgpu_cpp.h` and `webgpu.h` only,
 never `dawn/native/*`, so the same code builds on Dawn and on the browser's WebGPU (emdawnwebgpu).
 
 ## Structure
@@ -11,6 +13,11 @@ never `dawn/native/*`, so the same code builds on Dawn and on the browser's WebG
 | `gpu.hpp/.cpp` | `Gpu` (instance, adapter, device, queue) and `StartGpu`. |
 | `surface.hpp/.cpp` | `Surface`: a window's surface, sized and paced by the window, drawn into by the Renderer. |
 | `gpu_timer.hpp/.cpp` | `GpuTimer`: GPU time per pass, read back Frames later without waiting. |
+| `shader_build.hpp/.cpp` | `ShaderBuild` and `PipelineBuild`: a module or pipeline being made, its result checked without waiting. |
+| `surface_layouts.hpp/.cpp` | The fixed bind group layouts, the rigid vertex layout, the opaque pipeline and the magenta fallback. |
+| `shaders/shader_source.hpp/.cpp` | `ShaderSource`: source spliced from generated text and files (`#include`), with a line map. |
+| `shaders/shader_manifest.hpp/.cpp` | `shaders.json`, each surface shader's valid variants and their `const` prelude. |
+| `shaders/surface_source.hpp/.cpp` | `ComposeSurfaceSource`: one variant's whole source, in the order the engine composes it. |
 
 The handles are `webgpu_cpp.h`'s, which count references and release on destruction, so they are the RAII wrappers:
 gfx adds none of its own.
@@ -50,6 +57,43 @@ Frame. There are no Tracy GPU zones.
 The `WebGpuRenderer` puts each Frame's result in `RenderStats` (`gpu_timing`: not supported, precise or coarse;
 `gpu_passes`), which the render module plots as `gpu/<pass>` in ms and the debug UI's GPU Timings panel shows
 (`src/engine/debug/README.md`). Without `timestamp-query` nothing is timed. Pass costs are judged on native Dawn. Today
-there is one pass, `surface` (the clear and the debug UI).
+there are two passes, `opaque` (the 3D shapes) and `output` (the copy onto the surface, and the debug UI).
 
-Not yet here: the transient texture pool, and shader loading and caches, arrive with the first pass that uses them.
+## Bind groups
+
+Every surface shader's pipelines share one layout (`MakeSurfaceLayouts`), within WebGPU's core limits:
+
+| Group | Holds |
+|---|---|
+| 0, frame/view | One uniform buffer holding every view, picked by dynamic offset: view-projection, eye, viewport, the directional and ambient light, the cluster grid. |
+| 1, pass | The 9 engine textures (shadow cascades and atlas, environment x3, probes x3, AO) as 1x1 dummies until their passes come, so the layout never changes; a sampler and a comparison sampler; storage for the point lights, the cluster ranges, the cluster light indices (`u32`) and the shadow matrices. |
+| 2, material | The standard material: a uniform block (dynamic offset) and the 4 PBR maps with their samplers. Only albedo is read until phase 3. |
+| 3, per draw | A storage buffer of model and normal matrices, indexed by `instance_index`: every draw is instanced, a single one with a count of 1. |
+
+Storage buffers: 5 of 8 in the fragment stage, 1 of 8 in the vertex stage. `assets/shaders/wgsl/bindings.wgsl` and
+`material.wgsl` declare the same bindings; change them together. The vertex layout is rigid: position, normal, uv0 and
+color0, each in its own buffer. Depth is reversed-Z `depth32float` (cleared to 0, compare `greater`); color is
+`rgba16float`.
+
+## Shaders
+
+The engine's WGSL is in the root assets' `shaders/wgsl/`, beside its manifest, `shaders.json`. The manifest lists each
+surface shader and its own flags (at most 4); `ValidVariants` gives every combination with the engine's flags
+(`ALPHA_MASK`, `UNLIT`) for each pass kind (only opaque so far). A variant's source is `ComposeSurfaceSource`'s: a
+prelude of WGSL `const` flags, then `bindings.wgsl`, `surface.wgsl` (the contract, ADR 0013), `material.wgsl`, the
+shader's own file, a no-op `vertex_offset` when it declares none, and the pass file (`opaque.wgsl`).
+
+`ShaderBuild` compiles a source and reads its compilation info; `PipelineBuild` makes a pipeline in an error scope. Both
+are checked with `WaitAny` at a timeout of 0, so nothing waits: Dawn answers at once, a browser a Frame or so later
+(`Pending` until then). A compile error is logged as `[gfx] <file>:<line>:<column>: <message>`, the line found
+through the source's line map; the build is `Failed`, and the Renderer draws what used it with the fallback, magenta.
+The game keeps running.
+
+`surface_shaders_test` compiles every manifest entry in every combination on Dawn's Null device and builds its
+pipelines on the fixed layouts in every raster state, which checks them against the core limits. It also compiles each
+surface alone (`ComposeSurfaceAlone`: no bindings, no pass), so one that reads the camera, lights or per-draw data fails:
+that is the purity check. The alpha mask tests `SurfaceOut.coverage` (the texture's alpha), as the raylib build does,
+so vertex and material alpha stay opacity.
+
+Not yet here: the transient texture pool, the warm-up and asynchronous pipeline creation (#288), and custom shaders'
+textures and params.

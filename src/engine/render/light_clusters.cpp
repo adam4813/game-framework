@@ -7,6 +7,7 @@
 #include <optional>
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <spdlog/spdlog.h>
 
 namespace engine::render {
 
@@ -251,6 +252,36 @@ void BuildLightClusters(const std::span<const RenderLight> lights, const Cluster
 		range.first = static_cast<uint32_t>(out.indices.size());
 		const auto begin = out.slots.begin() + static_cast<std::ptrdiff_t>(cluster * kMaxLightsPerCluster);
 		out.indices.insert(out.indices.end(), begin, begin + range.count);
+	}
+}
+
+void ReportLightClusters(
+	const std::span<const RenderLight> lights,
+	const LightClusters& clusters,
+	RenderStats& stats,
+	LightBudgetWarnings& warned
+) {
+	stats.lights = static_cast<int>(std::ranges::count(lights, LightKind::Point, &RenderLight::kind));
+	stats.lights_visible = static_cast<int>(clusters.lights.size());
+	stats.lights_dropped = clusters.dropped;
+	stats.lights_cluster_dropped = clusters.cluster_dropped;
+
+	if (stats.lights <= kMaxVisibleLights) warned.visible = false;
+	if (stats.lights <= kMaxLightsPerCluster) warned.cluster = false;
+	if (clusters.dropped > 0 && !warned.visible) {
+		warned.visible = true;
+		spdlog::warn(
+			"[render] {} point lights in view; only the {} most important are used",
+			stats.lights_visible + clusters.dropped,
+			kMaxVisibleLights
+		);
+	}
+	if (clusters.cluster_dropped > 0 && !warned.cluster) {
+		warned.cluster = true;
+		spdlog::warn(
+			"[render] More than {} point lights reach one part of the view; only the most important are used there",
+			kMaxLightsPerCluster
+		);
 	}
 }
 

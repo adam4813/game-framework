@@ -58,9 +58,19 @@ add_engine_test(uniform_grid_2d_test
     uniform_grid_2d_test.cpp
 )
 
-# Shader files: the prepended GLSL header and #include expansion
+# gfx's shader files: the prepended GLSL header, #include expansion, and the line map behind a compile error's file:line
 add_engine_test(shader_source_test
     shader_source_test.cpp
+)
+
+# The unit shapes DrawShape items are drawn with: closed, facing out, unit normals, the extents shape_size scales
+add_engine_test(shape_mesh_test
+    shape_mesh_test.cpp
+)
+
+# gfx's shader manifest: what shaders.json declares, the valid flag combinations and their WGSL const prelude
+add_engine_test(shader_manifest_test
+    shader_manifest_test.cpp
 )
 
 # CPU glTF loader behind mesh colliders: settles that cgltf links beside raylib's copy and applies node transforms
@@ -459,6 +469,12 @@ if (ENGINE_RENDERER STREQUAL "webgpu")
     add_engine_test(gpu_timer_test WEBGPU_RUNTIME
         gpu_timer_test.cpp
     )
+    # The shader manifest on the Null device: every entry compiles in every combination on the fixed layouts within
+    # core limits; a broken shader names its file:line; the magenta fallback builds
+    add_engine_test(surface_shaders_test WEBGPU_RUNTIME
+        surface_shaders_test.cpp
+    )
+    target_compile_definitions(surface_shaders_test PRIVATE ENGINE_WGSL_DIR="${CMAKE_SOURCE_DIR}/assets/shaders/wgsl")
     # The SDL3 window's input: SDL events as the InputSample a Frame reads
     add_engine_test(sdl_input_test
         sdl_input_test.cpp

@@ -108,9 +108,10 @@ set(GAME_COMPILE_OPTS
 # ── engine_lib: pure engine infrastructure (no game semantics) ────────────────
 file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS "src/engine/*.cpp")
 # The WebGPU build's adapters (the gfx layer, the SDL3 window, the WebGPU Renderer) need its dependencies, so the raylib
-# build leaves them out. The raylib adapters build in both until the swap.
+# build leaves them out. The raylib adapters build in both until the swap. gfx/shaders/ is CPU only (shader source and
+# the manifest), so it builds in both: the raylib build's GLSL loads through it.
 if (NOT ENGINE_RENDERER STREQUAL "webgpu")
-    list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/src/engine/(gfx|window/sdl|render/webgpu)/")
+    list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/src/engine/(gfx/[^/]+|window/sdl/.+|render/webgpu/.+)$")
 endif ()
 # The engine's own font, built into the binary so every world measures text whatever its asset directory holds
 # (font::EngineFontFile). Regenerated when the font file changes.
