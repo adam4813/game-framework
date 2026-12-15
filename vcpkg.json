@@ -24,13 +24,6 @@
 		"nlohmann-json",
 		"spdlog",
 		{
-			"name": "tracy",
-			"platform": "!emscripten & !osx",
-			"features": [
-				"gui-tools"
-			]
-		},
-		{
 			"name": "joltphysics",
 			"features": [
 				"debugrenderer",
@@ -76,11 +69,35 @@
 				},
 				"sdl3",
 				{
+					"$comment": "SDL3's default ibus feature pulls dbus in on Linux. Its default systemd feature would add libsystemd and libmount, which nothing here uses; only this manifest can turn a dependency's defaults off.",
+					"name": "dbus",
+					"default-features": false,
+					"platform": "linux"
+				},
+				{
 					"name": "imgui",
 					"features": [
 						"webgpu-binding",
 						"sdl3-binding"
 					]
+				}
+			]
+		},
+		"profiling": {
+			"description": "The Tracy client and profiler GUI (ENABLE_TRACY=ON; the desktop-profile preset turns this on).",
+			"dependencies": [
+				{
+					"name": "tracy",
+					"platform": "!emscripten & !osx",
+					"features": [
+						"gui-tools"
+					]
+				},
+				{
+					"$comment": "The profiler GUI pulls dbus in on Linux. Its default systemd feature would add libsystemd and libmount, which the GUI doesn't use.",
+					"name": "dbus",
+					"default-features": false,
+					"platform": "linux"
 				}
 			]
 		}
@@ -94,7 +111,7 @@
 		}
 	],
 	"vcpkg-configuration": {
-		"$comment": "raylib 5.5, imgui and libmount come from vcpkg-ports/, whose portfiles say why. triplets/ shadows vcpkg's x64-windows and x64-linux to build Dawn Release only.",
+		"$comment": "raylib 5.5 and imgui come from vcpkg-ports/, whose portfiles say why. triplets/ shadows vcpkg's x64-windows and x64-linux to build Dawn Release only.",
 		"overlay-ports": [
 			"./vcpkg-ports"
 		],
