@@ -1,5 +1,6 @@
 #include <array>
 #include <memory>
+#include <vector>
 
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -204,6 +205,36 @@ TEST_F(ImGuiDebugUiTest, active_text_field_captures_keyboard) {
 	Frame(kOffPanel);
 
 	EXPECT_TRUE(ui.CapturesKeyboard());
+}
+
+// ── Bindings that outlive the world ──
+
+TEST(ImGuiDebugUiShutdown, a_binding_shuts_down_while_the_context_is_still_open) {
+	auto ui = std::make_unique<ImGuiDebugUi>();
+	static int binding; // stands in for a platform binding's state on ImGui's IO
+	ImGui::GetIO().BackendPlatformUserData = &binding;
+	bool context_open_at_shutdown = false;
+	engine::debug::OnImGuiShutdown([&context_open_at_shutdown] {
+		context_open_at_shutdown = ImGui::GetCurrentContext() != nullptr;
+		ImGui::GetIO().BackendPlatformUserData = nullptr;
+	});
+
+	ui.reset();
+
+	EXPECT_TRUE(context_open_at_shutdown);
+	EXPECT_EQ(ImGui::GetCurrentContext(), nullptr);
+}
+
+TEST(ImGuiDebugUiShutdown, bindings_shut_down_once_newest_first) {
+	auto ui = std::make_unique<ImGuiDebugUi>();
+	std::vector<int> order;
+	engine::debug::OnImGuiShutdown([&order] { order.push_back(1); });
+	engine::debug::OnImGuiShutdown([&order] { order.push_back(2); });
+
+	ui.reset();
+	const ImGuiDebugUi later; // a later debug UI doesn't run them again
+
+	EXPECT_EQ(order, (std::vector<int>{2, 1}));
 }
 
 // ── In a world ──
