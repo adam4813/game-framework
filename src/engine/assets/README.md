@@ -1,6 +1,7 @@
 # Asset System
 
-Asset ownership for the engine (ADR 0012). Textures, meshes, animation sets, shaders, sounds and music are **Assets**:
+Asset ownership for the engine (ADR 0012). Textures, meshes, materials, animation sets, shaders, sounds and music are
+**Assets**:
 entities that hold their data on the CPU, shared by path and refcounted by the **Asset Role** pairs that point at them.
 Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes them with `LoadPathAsset` and
 `NewRuntimeAsset`.
@@ -8,7 +9,8 @@ Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes
 ## Structure
 
 - **assets_components.hpp** — `AssetKind`, `AssetPath`, `AssetRole`, `AssetUsers`, the CPU data (`ImageData`,
-  `MeshData`, `MeshBounds`, `MeshParts`, `AnimationClips`), the `TextureSampler`, the `AssetType` enum, and the `AssetRegistry` singleton.
+  `MeshData`, `MeshAsset`, `MeshBounds`, `MeshParts`, `AnimationClips`), the `PartMaterial` role, the `TextureSampler`,
+  the `AssetType` enum, and the `AssetRegistry` singleton.
   Every Asset, path or runtime, carries its `AssetKind`, so the render module's `ExtractAssets` lists them all in the
   `RenderFrame`.
 - **assets_module.hpp/cpp** — `AssetModule` (owns the registry and the `assets` root), the Asset API (`LoadTexture`,
@@ -17,12 +19,13 @@ Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes
   `UpdateMeshColors`, `UpdateMesh`, the `OwnedBy` relationship) and the helpers a module that owns an Asset kind builds on (`LoadPathAsset`,
   `NewRuntimeAsset`).
 - **runtime_asset_scripts.hpp/cpp** — the runtime Asset API for scripts (`self.CreateImage(...)`).
-- **gltf_geometry.hpp/cpp**, **gltf_clips.hpp/cpp**, **gltf_materials.hpp/cpp** — read a glTF file's triangles, its
-  clips' names and durations, and its materials' double-sided flags on the CPU. The geometry reader also serves mesh
-  colliders. They open files with `ParseGltf` / `LoadGltf` from **cgltf_prefixed.hpp**, the engine's own cgltf copy
-  (include it, never `<cgltf.h>`, and not from a public header).
-- **image_file.hpp**, **raylib/raylib_image_file.cpp** — `DecodeImageFile`: an image file's pixels on the CPU, with no
-  window or GPU. raylib does the decoding.
+- **gltf_importer.hpp/cpp** — the engine's one glTF importer: `ImportGltfModel` (mesh, materials, images) and
+  `ImportGltfClips`, pure functions over a file with no world, window or GPU. It opens files with `ParseGltf` from
+  **cgltf_prefixed.hpp**, the engine's own cgltf copy (include it, never `<cgltf.h>`, and not from a public header).
+- **model_assets.cpp** — `LoadMesh` and `LoadAnimationSet`: the importer's data made into the mesh, material, image and
+  animation-set Assets of a model file.
+- **image_file.hpp**, **raylib/raylib_image_file.cpp** — `DecodeImageFile` / `DecodeImageBytes`: an image file's (or an
+  embedded image's) pixels on the CPU, with no window or GPU. raylib does the decoding.
 - **assets.hpp** — Public umbrella header.
 
 ## Texture Assets
@@ -41,7 +44,8 @@ const auto& image = texture.get<engine::assets::ImageData>(); // width, height, 
 
 - **One entity per path.** Asset entities are unnamed children of the `assets` root, outside every scene.
   `AssetRegistry::entities` maps `"<type>:<path>"` to the entity, so a mesh and an animation set may share a path.
-- **Asset Roles** are exclusive relationships tagged `AssetRole`, registered with `RegisterAssetRole<Role>(world)`:
+- **Asset Roles** are relationships tagged `AssetRole`, registered with `RegisterAssetRole<Role>(world)`, exclusive
+  unless registered with `RoleTargets::Many` (`PartMaterial`):
   the render module's `Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap`, `UseMesh` and `UseShader`, and the animation
   module's `UseAnimationSet`. Prefab instances inherit them, and a renderable reaches its material entity's through
   `RenderWith`. `Use<Role>(user, asset)` adds the pair, or removes the role for an invalid asset.
@@ -97,27 +101,48 @@ mesh.destruct(); // the maker's job, e.g. in its scene's Unload
 ## Mesh, animation-set and shader Assets
 
 ```cpp
-// A model's mesh Asset: its local bounds, read with cgltf, so a headless world knows them.
+// A model's mesh Asset, read by the glTF importer so a headless world knows it all.
 const flecs::entity mesh = engine::assets::LoadMesh(world, path);
 entity.add<engine::render::UseMesh>(mesh);
 const auto& bounds = mesh.get<engine::assets::MeshBounds>(); // min, max in the model's frame
-const auto& parts = mesh.get<engine::assets::MeshParts>();   // each sub-mesh's bounds, in raylib's mesh order
+const auto& parts = mesh.get<engine::assets::MeshParts>();   // index range, material Asset and bounds of each part
+const auto& data = mesh.get<engine::assets::MeshAsset>();    // streams, indices, optional skin
 
-// The same file's clips: a second Asset, with each clip's name and duration in seconds.
+// The same file's clips: a second Asset, with each clip's name, duration and channels.
 entity.add<engine::animation::UseAnimationSet>(engine::assets::LoadAnimationSet(world, path));
 
 // A material's Surface Shader (ADR 0013): one Asset per file, holding only its AssetPath.
 material.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world, path));
 ```
 
-- **CPU data in this phase** — `MeshBounds` comes from the cgltf triangle reader (`LoadGltfGeometry`), with
-  the file's node transforms applied. `MeshParts` has one entry per triangle primitive, nodes in file order, which is
-  the order raylib makes a model's meshes in, so a DrawItem's `part` names the same sub-mesh on both sides. A runtime
-  mesh has one part. `AnimationClips` comes from `LoadGltfClips`: a clip lasts until its last
-  keyframe, which can differ by under a Frame from raylib's whole-frame count. A Surface Shader has no CPU data.
-- **The drawing side** (the Renderer) still loads a model and its clips by the Asset's path, and frees them when the
-  Asset is gone. It doesn't read a Surface Shader yet: the RaylibRenderer draws every material with its built-in shaders, picked by the `Material` fields. The full `MeshAsset` with
-  vertex data is render phase 2's.
+- **How a model file splits** — a mesh Asset and an animation-set Asset, both at the file's path (the registry keys by
+  type). Each glTF material a part uses is a material Asset at `<file>#material/<name>` (its index when unnamed),
+  holding `render::Material` (base color, `doubleSided`, MASK's cutoff), `render::Translucent` for BLEND, and its maps as
+  texture Asset Role pairs: base color as `Albedo`, normal as `NormalMap`, metallic-roughness (or occlusion) as `OrmMap`,
+  emissive as `EmissiveMap`. An occlusion map apart from the metallic-roughness map is
+  ignored, with a warning, until phase 3 gives it a role. Each image is a texture Asset: an embedded one at `<file>#image/<index>`, an external one
+  at its own path, shared with anything else that loads that file. The mesh holds its materials through `PartMaterial`
+  pairs and each `MeshPart` names its own, so destroying the mesh lets its materials go, and then their images. Level
+  JSON is unchanged. In a world with no render module there are no material Assets, and every part's material is 0.
+- **`MeshAsset`** — flat: one set of streams (position, normal, uv0, color0, joints, weights, tangent) shared by every
+  part, the indices, and the skin (`MeshSkin`: joint names, parents, inverse binds, rest pose and joint radii) when the
+  file has one. Static nodes' transforms are baked in; a skinned node keeps glTF's bind space. It lives as long as the
+  mesh Asset. `MeshBounds` is the box around it, `MeshParts` its parts: one per triangle list, nodes in file order, which is
+  raylib's mesh order, so a DrawItem's `part` names the same sub-mesh on both sides; strips and fans, which raylib
+  skips, come after. A runtime
+  mesh has `MeshData` instead and one part.
+- **`AnimationClips`** — each clip's channels name their joint, so a clip drives any rig with matching joint names.
+  A clip lasts until its last keyframe, which can differ by under a Frame from raylib's whole-frame count. A Surface
+  Shader has no CPU data.
+- **What the importer takes** — see `gltf_importer.hpp`: what it supports, what it warns about and ignores (morph
+  targets, `TEXCOORD_1`, `KHR_texture_transform` and other material extensions), and what fails the load (Draco,
+  meshopt, KTX2/basisu, any other required extension). A file that fails still gets its Assets, empty, and logs why once.
+  A mirroring node transform swaps each triangle's winding, so faces still point out. Embedded images decode through
+  raylib's stb_image until the swap.
+- **The drawing side** (the RaylibRenderer) still loads a model and its clips by the Asset's path, and frees them when
+  the Asset is gone; it reads `doubleSided` with its own cgltf read (`render/raylib/gltf_materials.hpp`) until the swap.
+  It doesn't read a Surface Shader yet: it draws every material with its built-in shaders, picked by the `Material`
+  fields.
 
 ## Sound and music Assets
 
@@ -139,7 +164,7 @@ e.set<engine::audio::Music>({.loop = true}).add<engine::audio::UseMusic>(engine:
 
 - `ForgetAssetPath` (`OnRemove` of `AssetPath`) — drops a destroyed path Asset from the path map.
 - `Count<Role>Users` / `Release<Role>Users` (`OnAdd` / `OnRemove` of `(Role, *)`) — one pair per Asset Role, made by
-  `RegisterAssetRole`.
+  `RegisterAssetRole`; the module's own is `PartMaterial`.
 
 ## Registered systems
 

@@ -1,8 +1,10 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -83,6 +85,18 @@ public:
 		const PhysicsTransform& transform,
 		const RigidBody& body,
 		const CollisionShape& shape
+	);
+
+	/// Whether a static mesh shape is cached for the model file at `path`.
+	[[nodiscard]] bool HasMeshShape(const std::string& path) const;
+
+	/// Builds and caches the static mesh shape for the model file at `path` from its triangles, which a `Mesh`
+	/// `CollisionShape` naming that path then uses. The module feeds it the mesh Asset's positions and indices before a
+	/// body needs it. False (logged when Jolt refuses) when there are no triangles or Jolt rejects them.
+	bool CacheMeshShape(
+		const std::string& path,
+		const std::vector<glm::vec3>& positions,
+		const std::vector<uint32_t>& indices
 	);
 
 	void SetBodyTransform(flecs::entity_t entity, const PhysicsTransform& transform);

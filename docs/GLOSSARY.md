@@ -125,7 +125,8 @@ A Tag saying an entity and everything under it in the `ChildOf` hierarchy isn't 
 _Avoid_: disabled (a disabled entity is skipped by Systems, and its children aren't), invisible, culled (culling is the Renderer leaving out what a View can't see)
 
 **Asset**:
-Something loaded or made once and used by many entities: an image, mesh, shader, animation set, font, sound or music. It's an entity holding the data on the CPU, found by its file path when it came from one. The Renderer keeps its own GPU copy, which it can always rebuild (ADR 0012).
+Something loaded or made once and used by many entities: an image, mesh, material, shader, animation set, font, sound or music. It's an entity holding the data on the CPU, found by its file path when it came from one. The Renderer keeps its own GPU copy, which it can always rebuild (ADR 0012).
+A model file is several Assets, all read in one import: its mesh and its animation set at the file's path, each material at `<file>#material/<name>`, and each image it embeds at `<file>#image/<index>`.
 A **runtime Asset** is one made in code rather than loaded from a file (a texture a game draws into, a tilemap's baked mesh): it has no path, isn't shared, and whoever made it destroys it; one a script makes is owned by the entity it was made on and goes with it. It changes by writing its data and bumping its version.
 _Avoid_: resource, handle (a handle is how code used to point at one)
 

@@ -73,12 +73,14 @@ add_engine_test(shader_manifest_test
     shader_manifest_test.cpp
 )
 
-# CPU glTF loader behind mesh colliders: settles that cgltf links beside raylib's copy and applies node transforms
-add_engine_test(gltf_geometry_test
-    gltf_geometry_test.cpp
+# The glTF importer: parts in file order, baked node transforms, skins and joint radii, strips and fans, materials and
+# images, clips' channels, and the features that warn or fail. Settles that cgltf links beside raylib's copy.
+add_engine_test(gltf_importer_test
+    gltf_importer_test.cpp
 )
+target_compile_definitions(gltf_importer_test PRIVATE SANDBOX_MODELS_DIR="${CMAKE_SOURCE_DIR}/games/sandbox/assets/models")
 
-# glTF doubleSided flags per material, which raylib's LoadModel drops
+# The RaylibRenderer's glTF doubleSided read, since raylib's LoadModel drops the flag (gone at the swap)
 add_engine_test(gltf_materials_test
     gltf_materials_test.cpp
 )
@@ -219,6 +221,7 @@ add_engine_test(texture_draw_test
 add_engine_test(model_asset_test
     model_asset_test.cpp
 )
+target_compile_definitions(model_asset_test PRIVATE SANDBOX_MODELS_DIR="${CMAKE_SOURCE_DIR}/games/sandbox/assets/models")
 
 # The drawing side of mesh and animation-set Assets: loads by Asset, frees what is gone, draws with the handle a
 # pair's target maps to and the material's fields
@@ -333,6 +336,11 @@ add_engine_test(collision_layers_test
 # Raycast queries: closest hit and normal, sorted RaycastAll, layer masks, ignore lists, degenerate rays, inner bodies
 add_engine_test(physics_raycast_test
     physics_raycast_test.cpp
+)
+
+# Mesh colliders: built from the model's mesh Asset, so a ray hits its triangles where the file puts them
+add_engine_test(physics_mesh_collider_test
+    physics_mesh_collider_test.cpp
 )
 
 # Shape queries: sphere and capsule casts (nearest hit, radius, height, start inside), sphere/capsule/box overlaps,

@@ -14,6 +14,7 @@
 #include "engine/font/font.hpp"
 #include "engine/gfx/shaders/shaders.hpp"
 #include "engine/window/raylib/raylib_canvas.hpp"
+#include "gltf_materials.hpp"
 
 // The RaylibGpu's resources: its programs, unit meshes and light textures, and the Asset tables.
 namespace engine::render {
@@ -455,7 +456,7 @@ int RaylibGpu::LoadModelFile(const std::string& path) {
 	// raylib's material i + 1 is glTF material i; its material 0 is a default that no glTF material maps to.
 	std::vector<bool> double_sided;
 	if (const std::string ext = std::filesystem::path(path).extension().string(); ext == ".glb" || ext == ".gltf") {
-		double_sided = assets::LoadGltfDoubleSidedMaterials(path);
+		double_sided = LoadGltfDoubleSidedMaterials(path);
 		double_sided.insert(double_sided.begin(), false);
 	}
 	models_.push_back(model);
