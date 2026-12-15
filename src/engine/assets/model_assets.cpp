@@ -5,12 +5,13 @@
 // reaches into the render module's components, as the scripting bindings reach into this module. LoadMesh makes
 // material Assets only in a world that registered them.
 
+#include <optional>
 #include <string>
 #include <utility>
 
 #include "assets_module.hpp"
 #include "engine/ecs/ecs.hpp"
-#include "engine/render/render_components.hpp"
+#include "engine/render/render.hpp"
 #include "gltf_importer.hpp"
 #include "image_file.hpp"
 
@@ -34,20 +35,11 @@ ImageAsset(const flecs::world& world, const std::string_view file, const Importe
 	}
 	const std::string path = std::string{file} + "#image/" + std::to_string(index);
 	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture) {
-		ImageData data;
-		if (auto decoded = DecodeImageBytes(image.bytes, ExtensionOf(image.mime_type))) {
-			data = {
-				.width = decoded->width,
-				.height = decoded->height,
-				.version = 0,
-				.rgba = std::move(decoded->rgba),
-				.sampler = {.filter = TextureFilter::Mipmapped, .wrap = TextureWrap::Repeat},
-			};
-		}
-		else {
+		std::optional<DecodedImage> decoded = DecodeImageBytes(image.bytes, ExtensionOf(image.mime_type));
+		if (!decoded) {
 			ecs::Log(world).warn("[AssetModule] Can't decode image '{}'", path);
 		}
-		texture.set<ImageData>(std::move(data));
+		texture.set<ImageData>(FileImageData(std::move(decoded)));
 	});
 }
 
@@ -79,16 +71,15 @@ flecs::entity MaterialAsset(
 		Use<render::Albedo>(asset, ImageAsset(world, file, model, material.base_color_image));
 		Use<render::NormalMap>(asset, ImageAsset(world, file, model, material.normal_image));
 		Use<render::EmissiveMap>(asset, ImageAsset(world, file, model, material.emissive_image));
-		// The engine packs occlusion, roughness and metalness in one map, as glTF exporters usually do.
-		const int orm =
-			material.metallic_roughness_image >= 0 ? material.metallic_roughness_image : material.occlusion_image;
-		if (material.occlusion_image >= 0 && material.occlusion_image != orm) {
+		// The engine packs occlusion, roughness and metalness in one map, as glTF exporters usually do: an occlusion map
+		// of its own has no role until phase 3's PBR, and alone it can't stand in for the ORM map's G and B.
+		if (material.occlusion_image >= 0 && material.occlusion_image != material.metallic_roughness_image) {
 			ecs::Log(world).warn(
 				"[AssetModule] '{}': an occlusion map apart from the metallic-roughness map is ignored",
 				path
 			);
 		}
-		Use<render::OrmMap>(asset, ImageAsset(world, file, model, orm));
+		Use<render::OrmMap>(asset, ImageAsset(world, file, model, material.metallic_roughness_image));
 	});
 }
 

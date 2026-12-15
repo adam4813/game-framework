@@ -218,7 +218,11 @@ void AppendPrimitive(
 			world * glm::vec4(raw_positions[v * 3], raw_positions[v * 3 + 1], raw_positions[v * 3 + 2], 1.0F)
 		);
 	}
-	const std::vector<uint32_t> triangles = TriangleList(prim, count);
+	std::vector<uint32_t> triangles = TriangleList(prim, count);
+	// A mirroring transform turns the faces inside out; swapping two corners keeps them facing out, as glTF requires.
+	if (glm::determinant(glm::mat3(world)) < 0.0F) {
+		for (size_t i = 0; i + 2 < triangles.size(); i += 3) std::swap(triangles[i + 1], triangles[i + 2]);
+	}
 
 	const glm::mat3 normal_matrix = glm::transpose(glm::inverse(glm::mat3(world)));
 	std::vector<glm::vec3> normals;
@@ -463,13 +467,19 @@ std::expected<ImportedModel, std::string> ImportGltfModel(const std::string& pat
 	std::set<std::string> warned;
 	const cgltf_skin* skin = data.skins_count > 0 ? &data.skins[0] : nullptr;
 	if (data.skins_count > 1) model.warnings.emplace_back("only the first skin is read");
-	for (cgltf_size n = 0; n < data.nodes_count; ++n) {
-		const cgltf_node& node = data.nodes[n];
-		if (node.mesh == nullptr) continue;
-		// glTF ignores a skinned node's own transform: its vertices are in bind space.
-		const glm::mat4 world = node.skin != nullptr ? glm::mat4{1.0F} : WorldTransformOf(node);
-		for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p) {
-			AppendPrimitive(data, node.mesh->primitives[p], world, model, warned);
+	// Triangle lists first, in raylib's mesh order (nodes in file order, then each node's primitives), so a part index
+	// names the same sub-mesh on both renderers; raylib skips strips and fans, so their parts come after.
+	for (const bool lists : {true, false}) {
+		for (cgltf_size n = 0; n < data.nodes_count; ++n) {
+			const cgltf_node& node = data.nodes[n];
+			if (node.mesh == nullptr) continue;
+			// glTF ignores a skinned node's own transform: its vertices are in bind space.
+			const glm::mat4 world = node.skin != nullptr ? glm::mat4{1.0F} : WorldTransformOf(node);
+			for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p) {
+				const cgltf_primitive& prim = node.mesh->primitives[p];
+				if ((prim.type == cgltf_primitive_type_triangles) != lists) continue;
+				AppendPrimitive(data, prim, world, model, warned);
+			}
 		}
 	}
 	MeshAsset& mesh = model.mesh;

@@ -12,11 +12,12 @@
 // The engine's one glTF importer (ADR 0012): a .glb/.gltf file read on the CPU with cgltf, with no window or GPU, into
 // the data its Assets hold. LoadMesh and LoadAnimationSet (model_assets.cpp) turn the results into entities.
 //
-// Supported: triangles (strips and fans converted, a primitive with no indices given them), skins of any size (the
-// first skin), base color, metallic-roughness, normal, occlusion and emissive maps, alphaMode, doubleSided, COLOR_0,
-// TEXCOORD_0, TANGENT, sparse accessors and KHR_mesh_quantization, and PNG/JPEG images, embedded or external.
-// Warned and ignored: morph targets, TEXCOORD_1, KHR_texture_transform and other material extensions, points and lines,
-// skins past the first. Failing the load: Draco, meshopt, KTX2/basisu, and any other extension the file requires.
+// Supported: triangles (strips and fans converted, their parts after the triangle lists'; a primitive with no indices
+// given them), skins of any size (the first skin), base color, metallic-roughness, normal, occlusion and emissive maps,
+// alphaMode, doubleSided, COLOR_0, TEXCOORD_0, TANGENT, sparse accessors and KHR_mesh_quantization, and PNG/JPEG images,
+// embedded or external. Warned and ignored: morph targets, TEXCOORD_1, KHR_texture_transform and other material
+// extensions, points and lines, skins past the first. Failing the load: Draco, meshopt, KTX2/basisu, and any other
+// extension the file requires.
 namespace engine::assets {
 
 // An image a material uses: embedded in the file (a buffer view or a data: URI) or a file of its own.

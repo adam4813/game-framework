@@ -54,6 +54,30 @@ TEST(PhysicsMeshCollider, ARayHitsTheModelsTrianglesWhereTheFilePutsThem) {
 	);
 }
 
+// A system spawns through its stage, so the collider is built when the merge applies the components.
+TEST(PhysicsMeshCollider, AWallASystemSpawnsCollidesToo) {
+	const MeshColliderWorld w;
+	bool spawned = false;
+	w.World().system("SpawnWall").kind(flecs::OnUpdate).run([&](flecs::iter& it) {
+		while (it.next()) {}
+		if (spawned) return;
+		spawned = true;
+		it.stage()
+			.entity()
+			.set<RigidBody>({.motion_type = MotionType::Static})
+			.set<CollisionShape>({.type = ShapeType::Mesh, .mesh_path = w.path});
+	});
+	engine::fixed_step::RunFrame(w.World(), 1.0F / 60.0F);
+	engine::fixed_step::RunFrame(w.World(), 1.0F / 60.0F);
+
+	EXPECT_TRUE(
+		engine::physics::Raycast(
+			w.World(),
+			{.origin = {10.5F, 0.5F, 5.0F}, .direction = {0.0F, 0.0F, -1.0F}, .max_distance = 10.0F}
+		)
+	);
+}
+
 TEST(PhysicsMeshCollider, TheColliderReadsTheFilesOneMeshAsset) {
 	const MeshColliderWorld w;
 	w.Wall();

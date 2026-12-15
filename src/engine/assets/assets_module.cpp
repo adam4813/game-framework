@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -160,20 +161,11 @@ AssetModule::AssetModule(const flecs::world& world) {
 
 flecs::entity LoadTexture(const flecs::world& world, const std::string_view path) {
 	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture) {
-		ImageData image;
-		if (auto decoded = DecodeImageFile(path)) {
-			image = {
-				.width = decoded->width,
-				.height = decoded->height,
-				.version = 0,
-				.rgba = std::move(decoded->rgba),
-				.sampler = {.filter = TextureFilter::Mipmapped, .wrap = TextureWrap::Repeat},
-			};
-		}
-		else {
+		std::optional<DecodedImage> decoded = DecodeImageFile(path);
+		if (!decoded) {
 			ecs::Log(world).warn("[AssetModule] Failed to load texture '{}'", path);
 		}
-		texture.set<ImageData>(std::move(image));
+		texture.set<ImageData>(FileImageData(std::move(decoded)));
 	});
 }
 

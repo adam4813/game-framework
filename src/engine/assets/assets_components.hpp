@@ -138,9 +138,10 @@ struct MeshPart {
 	MeshBounds bounds{};
 };
 
-// A mesh Asset's parts, in the order the drawing side makes them: for a model file, one per primitive of each node with
-// a mesh, nodes in file order, then the node's primitives (raylib's mesh order for a file of triangles); for a runtime
-// mesh, one covering every index. Empty when the model file failed to load.
+// A mesh Asset's parts, in the order the drawing side makes them: for a model file, one per triangle-list primitive of
+// each node with a mesh, nodes in file order, then the node's primitives (raylib's mesh order), and after those one per
+// strip or fan in the same order (raylib skips them); for a runtime mesh, one covering every index. Empty when the model
+// file failed to load.
 struct MeshParts {
 	std::vector<MeshPart> parts;
 };

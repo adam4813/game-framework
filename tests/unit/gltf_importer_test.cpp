@@ -177,7 +177,25 @@ TEST(GltfImporter, ASkinnedNodesOwnTransformIsIgnoredAsGltfSays) {
 	EXPECT_FLOAT_EQ(model->parts.parts.at(0).bounds.min.x, 0.0F);
 }
 
-TEST(GltfImporter, StripsAndFansBecomeTrianglesAndUnindexedPrimitivesGetIndices) {
+// raylib skips strips and fans, so their parts come after every triangle list: the earlier parts keep raylib's order.
+TEST(GltfImporter, AMirroringNodeKeepsItsFacesPointingOut) {
+	GlbBuilder glb;
+	const int positions = glb.Floats(kQuad, "VEC3");
+	const auto path = glb.Write(
+		"mirrored.glb",
+		R"("nodes":[{"mesh":0,"scale":[-1,1,1]}],"meshes":[{"primitives":[{"attributes":{"POSITION":)"
+			+ std::to_string(positions)
+			+ "}}]}]"
+	);
+	const auto model = ImportGltfModel(path.string());
+	ASSERT_TRUE(model.has_value()) << model.error();
+
+	// Mirrored in x, the quad's first triangle would face -z: two corners swap so it still faces +z.
+	EXPECT_EQ(model->mesh.indices, (std::vector<uint32_t>{0, 2, 1}));
+	EXPECT_NEAR(model->mesh.normals.at(0).z, 1.0F, 1e-5F);
+}
+
+TEST(GltfImporter, StripsAndFansBecomeTrianglesAfterTheTriangleListsAndUnindexedPrimitivesGetIndices) {
 	GlbBuilder glb;
 	const int positions = glb.Floats(kQuad, "VEC3");
 	const std::string attributes = R"({"attributes":{"POSITION":)" + std::to_string(positions) + "}";
@@ -202,9 +220,9 @@ TEST(GltfImporter, StripsAndFansBecomeTrianglesAndUnindexedPrimitivesGetIndices)
 		for (uint32_t& i : out) i -= static_cast<uint32_t>(4 * part); // relative to the part's own vertices
 		return out;
 	};
-	EXPECT_EQ(indices_of(0), (std::vector<uint32_t>{0, 1, 2, 2, 1, 3})); // strip: every other triangle flipped
-	EXPECT_EQ(indices_of(1), (std::vector<uint32_t>{0, 1, 2, 0, 2, 3})); // fan around vertex 0
-	EXPECT_EQ(indices_of(2), (std::vector<uint32_t>{0, 1, 2}));          // no indices: vertex order, whole triangles
+	EXPECT_EQ(indices_of(0), (std::vector<uint32_t>{0, 1, 2})); // the list, no indices: whole triangles in order
+	EXPECT_EQ(indices_of(1), (std::vector<uint32_t>{0, 1, 2, 2, 1, 3})); // strip: every other triangle flipped
+	EXPECT_EQ(indices_of(2), (std::vector<uint32_t>{0, 1, 2, 0, 2, 3})); // fan around vertex 0
 }
 
 TEST(GltfImporter, AStreamOnlySomePrimitivesHaveIsFilledForTheRest) {
@@ -234,7 +252,7 @@ TEST(GltfImporter, AStreamOnlySomePrimitivesHaveIsFilledForTheRest) {
 
 TEST(GltfImporter, AFileUsingDracoMeshoptOrKtx2FailsNamingTheExtension) {
 	for (const std::string extension :
-		 {"KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_texture_basisu"}) {
+		 {"KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_meshopt_compression", "KHR_texture_basisu"}) {
 		const auto path = QuadFile("compressed.glb", R"(,"extensionsUsed":[")" + extension + R"("])");
 		const auto model = ImportGltfModel(path);
 		ASSERT_FALSE(model.has_value()) << extension;

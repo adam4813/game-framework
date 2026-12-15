@@ -376,7 +376,7 @@ Renderer (a server, the tests) still fills it.
   draws, and `views` is empty.
 - **`DrawItem`** — `{shape, shape_size, mesh, material, transform, bounds, flags, entity, part, extra}`. A cube,
   sphere, quad or capsule is one item with its own size in `shape_size`, out of the transform. A `UseMesh` model is one
-  item per part (`assets::MeshParts`, raylib's mesh order for a file of triangles), each bounded by its part; a skinned one has `extra` index
+  item per part (`assets::MeshParts`, raylib's mesh order), each bounded by its part; a skinned one has `extra` index
   its `skins` entry (`{animation_set, clip, time}`); a runtime mesh is one item whose version is its `assets` entry's.
   `Translucent` is a flag, as are the Material's `cast_shadow`, `double_sided`, `unlit` and `wireframe`. `bounds` is a
   world-space sphere.

@@ -4,7 +4,10 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
+
+#include "assets_components.hpp"
 
 namespace engine::assets {
 
@@ -22,5 +25,18 @@ struct DecodedImage {
 // Decodes an image file held in memory (a glTF's embedded PNG or JPEG), whose type is named by `extension` (".png",
 // ".jpg"). Empty when it can't be decoded.
 [[nodiscard]] std::optional<DecodedImage> DecodeImageBytes(std::span<const uint8_t> bytes, std::string_view extension);
+
+// The ImageData of an image read from a file: its pixels, mipmapped and repeating. No pixels (0 x 0) when it couldn't be
+// decoded.
+[[nodiscard]] inline ImageData FileImageData(std::optional<DecodedImage> decoded) {
+	if (!decoded) return {};
+	return {
+		.width = decoded->width,
+		.height = decoded->height,
+		.version = 0,
+		.rgba = std::move(decoded->rgba),
+		.sampler = {.filter = TextureFilter::Mipmapped, .wrap = TextureWrap::Repeat},
+	};
+}
 
 } // namespace engine::assets

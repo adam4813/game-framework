@@ -119,15 +119,17 @@ material.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world,
   type). Each glTF material a part uses is a material Asset at `<file>#material/<name>` (its index when unnamed),
   holding `render::Material` (base color, `doubleSided`, MASK's cutoff), `render::Translucent` for BLEND, and its maps as
   texture Asset Role pairs: base color as `Albedo`, normal as `NormalMap`, metallic-roughness (or occlusion) as `OrmMap`,
-  emissive as `EmissiveMap`. Each image is a texture Asset: an embedded one at `<file>#image/<index>`, an external one
+  emissive as `EmissiveMap`. An occlusion map apart from the metallic-roughness map is
+  ignored, with a warning, until phase 3 gives it a role. Each image is a texture Asset: an embedded one at `<file>#image/<index>`, an external one
   at its own path, shared with anything else that loads that file. The mesh holds its materials through `PartMaterial`
   pairs and each `MeshPart` names its own, so destroying the mesh lets its materials go, and then their images. Level
   JSON is unchanged. In a world with no render module there are no material Assets, and every part's material is 0.
 - **`MeshAsset`** — flat: one set of streams (position, normal, uv0, color0, joints, weights, tangent) shared by every
   part, the indices, and the skin (`MeshSkin`: joint names, parents, inverse binds, rest pose and joint radii) when the
   file has one. Static nodes' transforms are baked in; a skinned node keeps glTF's bind space. It lives as long as the
-  mesh Asset. `MeshBounds` is the box around it, `MeshParts` its parts: one per primitive, nodes in file order, which is
-  raylib's mesh order for a file of triangles, so a DrawItem's `part` names the same sub-mesh on both sides. A runtime
+  mesh Asset. `MeshBounds` is the box around it, `MeshParts` its parts: one per triangle list, nodes in file order, which is
+  raylib's mesh order, so a DrawItem's `part` names the same sub-mesh on both sides; strips and fans, which raylib
+  skips, come after. A runtime
   mesh has `MeshData` instead and one part.
 - **`AnimationClips`** — each clip's channels name their joint, so a clip drives any rig with matching joint names.
   A clip lasts until its last keyframe, which can differ by under a Frame from raylib's whole-frame count. A Surface
@@ -135,6 +137,8 @@ material.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world,
 - **What the importer takes** — see `gltf_importer.hpp`: what it supports, what it warns about and ignores (morph
   targets, `TEXCOORD_1`, `KHR_texture_transform` and other material extensions), and what fails the load (Draco,
   meshopt, KTX2/basisu, any other required extension). A file that fails still gets its Assets, empty, and logs why once.
+  A mirroring node transform swaps each triangle's winding, so faces still point out. Embedded images decode through
+  raylib's stb_image until the swap.
 - **The drawing side** (the RaylibRenderer) still loads a model and its clips by the Asset's path, and frees them when
   the Asset is gone; it reads `doubleSided` with its own cgltf read (`render/raylib/gltf_materials.hpp`) until the swap.
   It doesn't read a Surface Shader yet: it draws every material with its built-in shaders, picked by the `Material`
