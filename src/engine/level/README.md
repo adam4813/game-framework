@@ -96,8 +96,12 @@ without touching the file:
 ```
 
 It runs after the entities are built, so the model a level entity loads is live; a path no live Asset has is logged and
-skipped. The `material` loader keeps the fields an edit leaves out. An Asset is shared, so the edit shows on every
-entity using it, and it lasts as long as the Asset does (until its last user goes).
+skipped. On an Asset, the `material` loader keeps the fields an edit leaves out (the file's values). An Asset is shared,
+so the edit shows on every entity using it, and it lasts as long as the Asset does, until its last user goes: a scene
+that takes the same model up while the editing scene's entities still hold it (a switch between two levels using it)
+draws the edit too, and deleting an edit takes effect once the model has been unloaded. Only the WebGPU Renderer draws
+material Assets; the raylib build draws a model with the materials raylib reads from the file, so an edit shows there
+not at all.
 
 `transform` automatically seeds the entity's `WorldTransform` once, so authors never duplicate the values.
 

@@ -118,10 +118,11 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 	});
 	level::RegisterTag<Translucent>(world, "translucent");
 	level::RegisterTag<Hidden>(world, "hidden");
-	// Fields left out keep the entity's own Material, when it has one: a level's "assets" edit of a model's material
-	// Asset changes only the fields it names, the rest staying the file's.
+	// On an Asset (a level's "assets" edit of a model's material Asset), fields left out keep the Asset's own values, the
+	// file's; on an entity they take Material's defaults.
 	level::RegisterComponentLoader(world, "material", [](const flecs::entity e, const json& j) {
-		Material m = e.owns<Material>() ? e.get<Material>() : Material{};
+		const bool asset = ecs::IsRegistered<assets::AssetKind>(e.world()) && e.has<assets::AssetKind>();
+		Material m = asset && e.owns<Material>() ? e.get<Material>() : Material{};
 		m.color = JRgba(j, "color", m.color);
 		m.wireframe = j.value("wireframe", m.wireframe);
 		m.cast_shadow = j.value("cast_shadow", m.cast_shadow);

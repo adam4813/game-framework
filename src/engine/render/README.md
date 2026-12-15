@@ -163,7 +163,8 @@ the web (see "Shaders" below).
   other maps) replace every part's; `double_sided` and `unlit` are on when either sets them; `cast_shadow: false` turns
   shadows off for every part; an `alpha_cutoff` above 0 replaces the part's. A glTF `BLEND` material makes its parts
   translucent. To change one material of a model, edit its Asset in the level's `"assets"` section; fields left out keep
-  the file's values, and the edit shows on every entity drawing that model while its Asset lives:
+  the file's values, and the edit shows on every entity drawing that model while its Asset lives, in any scene
+  (`engine/level/README.md`, "Editing Assets"):
 
   ```json
   "assets": {"models/robot.glb#material/Main": {"material": {"color": [90, 160, 255, 255], "unlit": true}}}
