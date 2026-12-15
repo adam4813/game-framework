@@ -105,14 +105,14 @@ std::expected<Image, std::string> DrawUntilComplete(
 	while (std::chrono::steady_clock::now() < deadline) {
 		renderer.Render(before_each());
 		++frames;
-		if (renderer.Stats().steps_skipped == 0) {
+		if (renderer.Stats().draws_skipped == 0) {
 			return ReadTexture(gpu, surface.Acquire());
 		}
 		PumpGpu(gpu); // lets a browser finish compiling
 	}
 	return std::unexpected(
 		std::format(
-			"every Frame left steps out for {} s ({} Frames): a shader or pipeline failed?",
+			"every Frame left draws out for {} s ({} Frames): a shader or pipeline failed?",
 			kGpuTimeout.count(),
 			frames
 		)
@@ -163,7 +163,7 @@ void ReportMismatch(
 		result = std::format("size {}x{}, golden {}x{}", actual.width, actual.height, golden->width, golden->height);
 	}
 	file << std::format(
-		"| {} | {} | {} | {} | {:.3f}% (limit {:.3f}%) | `{}/{}.{{actual,golden,diff}}.png` |\n",
+		"| {} | {} | {} | {} | {:.3f}% (limit {:.3f}%) | `{}/{}.{}.png` |\n",
 		name,
 		adapter,
 		result,
@@ -171,7 +171,8 @@ void ReportMismatch(
 		comparison.OverShare() * 100.0,
 		kTolerance.share * 100.0,
 		adapter,
-		name
+		name,
+		golden == nullptr ? "actual" : "{actual,golden,diff}"
 	);
 }
 

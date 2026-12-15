@@ -79,7 +79,7 @@ TEST(ImageCompare, TheDiffMarksPixelsOverTheToleranceRedAndOthersThatDifferYello
 	};
 	EXPECT_EQ(pixel(0), (std::vector<uint8_t>{255, 0, 0, 255}));
 	EXPECT_EQ(pixel(1), (std::vector<uint8_t>{255, 255, 0, 255}));
-	EXPECT_EQ(pixel(2)[0], pixel(2)[1]); // grey
+	EXPECT_EQ(pixel(2)[0], pixel(2)[1]); // gray
 }
 
 TEST(ImageCompare, ImagesOfDifferentSizesNeverMatch) {

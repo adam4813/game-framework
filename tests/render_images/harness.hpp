@@ -47,7 +47,7 @@ void SetOptions(Options options);
 // The GPU every test draws on, started on the first call. Fails the calling test (and returns null) when there's none.
 [[nodiscard]] const TestGpu* SharedGpu();
 
-// Draws Frames with `renderer` until one leaves nothing out (RenderStats::steps_skipped is 0: a browser compiles
+// Draws Frames with `renderer` until one leaves nothing out (RenderStats::draws_skipped is 0: a browser compiles
 // shaders a Frame or more later), then reads that Frame's image back from `surface`. `before_each` runs before each
 // Render (a world's Step, say) and gives the Frame to draw. Waits by time (kGpuTimeout), not by a count of Frames:
 // a browser draws many Frames while it compiles.

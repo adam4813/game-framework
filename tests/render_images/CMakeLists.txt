@@ -45,6 +45,13 @@ target_compile_definitions(render_image_test PRIVATE
 if (WIN32)
     target_link_libraries(render_image_test PRIVATE dxgi dxguid) # WARP's LUID (test_gpu.cpp)
 endif ()
+# Each ctest run starts on an empty output folder, so summary.md lists this run's failures only (each test is its own
+# process and appends to it). ctest runs this fixture first even when a filter leaves it out.
+add_test(NAME render_image_output_clean
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${CMAKE_BINARY_DIR}/render_image_output")
+set_tests_properties(render_image_output_clean PROPERTIES FIXTURES_SETUP render_image_output LABELS engine)
 # A software adapter draws a Sandbox scene in seconds; the timeout leaves room for a slow runner.
-gtest_discover_tests(render_image_test PROPERTIES LABELS engine TIMEOUT 600 DISCOVERY_TIMEOUT 60)
+gtest_discover_tests(render_image_test
+    PROPERTIES LABELS engine TIMEOUT 600 FIXTURES_REQUIRED render_image_output
+    DISCOVERY_TIMEOUT 60)
 add_dependencies(engine_tests render_image_test)

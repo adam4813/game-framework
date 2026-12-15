@@ -62,7 +62,9 @@ node tools/render_image_web.mjs build/wasm-webgpu/tests/render_images/Release <o
 Every run writes what it drew to `build/desktop-test-webgpu/render_image_output/<adapter>/<name>.actual.png` (on the
 web, to the driver's out dir). A golden that fails adds `<name>.golden.png`, `<name>.diff.png` (red: over the
 tolerance; yellow: differs within it) and a row in `summary.md`. CI uploads the folder as `render-images-<os>` (or
-`render-images-web`) and puts the table in the step summary.
+`render-images-web`) and puts the table in the step summary. ctest empties the folder first (the
+`render_image_output_clean` fixture) and the web driver drops an old `summary.md`, so the table is this run's; the
+exe run by hand appends to it. The web driver collects the files after a timeout too.
 
 ## Regenerating goldens
 

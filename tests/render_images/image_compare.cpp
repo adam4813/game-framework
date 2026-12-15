@@ -19,7 +19,7 @@ namespace {
 constexpr int kChannels = 4;
 constexpr uint8_t kFaint = 4; // the golden's brightness is divided by this in a diff's matching pixels
 constexpr uint8_t kFull = 255;
-constexpr uint8_t kGreyBase = 32; // so a black golden pixel still reads as "matched" in a diff
+constexpr uint8_t kGrayBase = 32; // so a black golden pixel still reads as "matched" in a diff
 
 } // namespace
 
@@ -51,10 +51,10 @@ Comparison Compare(const Image& actual, const Image& golden, const Tolerance& to
 			out[1] = kFull;
 		}
 		else {
-			const auto grey = static_cast<uint8_t>(
-				kGreyBase + (golden.rgba[i] + golden.rgba[i + 1] + golden.rgba[i + 2]) / (3 * kFaint)
+			const auto gray = static_cast<uint8_t>(
+				kGrayBase + (golden.rgba[i] + golden.rgba[i + 1] + golden.rgba[i + 2]) / (3 * kFaint)
 			);
-			out[0] = out[1] = out[2] = grey;
+			out[0] = out[1] = out[2] = gray;
 		}
 	}
 	return result;

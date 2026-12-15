@@ -27,7 +27,7 @@ struct Tolerance {
 
 // What a comparison found. `max_channel` is the largest channel difference anywhere; `over` counts the pixels over the
 // tolerance's channel difference. `diff` shows where they differ: pixels over the tolerance red, pixels that differ
-// within it yellow, the rest the golden in faint grey. A size mismatch leaves `diff` empty and fails.
+// within it yellow, the rest the golden in faint gray. A size mismatch leaves `diff` empty and fails.
 struct Comparison {
 	bool same_size{false};
 	int max_channel{0};

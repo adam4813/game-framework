@@ -112,17 +112,14 @@ const args = [...(filter ? [`--gtest_filter=${filter}`] : []), ...argv.slice(2)]
 const query = args.length ? "?" + encodeURIComponent(args.join("&")) : "";
 await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/render_image_test.html${query}` });
 
+// A summary.md left by an earlier run would list its failures as this run's.
+rmSync(join(outDir, "summary.md"), { force: true });
 const deadline = Date.now() + timeoutSeconds * 1000;
 while (exitCode === null && Date.now() < deadline) {
 	await sleep(500);
 }
-if (exitCode === null) {
-	console.log(`render_image_web: the tests didn't finish in ${timeoutSeconds} s`);
-	console.log("page status: " + (await evaluate(`document.getElementById("status")?.textContent`)));
-	finish(3);
-}
-else {
-	// Everything the tests wrote, read from the page's file system as base64.
+// Everything the tests wrote, read from the page's file system as base64, even after a timeout: what finished is kept.
+const collect = async () => {
 	const files = await evaluate(`(() => {
 		const out = {};
 		const walk = (path) => {
@@ -146,6 +143,16 @@ else {
 		mkdirSync(dirname(local), { recursive: true });
 		writeFileSync(local, Buffer.from(data, "base64"));
 	}
-	console.log(`render_image_web: exit ${exitCode}, ${Object.keys(files).length} files in ${outDir}`);
+	return Object.keys(files).length;
+};
+
+if (exitCode === null) {
+	console.log(`render_image_web: the tests didn't finish in ${timeoutSeconds} s`);
+	console.log("page status: " + (await evaluate(`document.getElementById("status")?.textContent`)));
+	console.log(`render_image_web: ${await collect()} files in ${outDir}`);
+	finish(3);
+}
+else {
+	console.log(`render_image_web: exit ${exitCode}, ${await collect()} files in ${outDir}`);
 	finish(exitCode);
 }
