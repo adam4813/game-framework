@@ -5,13 +5,15 @@ Data-driven 3D rendering for Flecs ECS. An entity is drawn by combining an
 render module draws nothing itself: each Frame its extraction systems fill the `RenderFrame` with plain data, and App
 hands that to the `Renderer` (`renderer.hpp`; `RaylibRenderer` in `raylib/`), the one call that draws (ADR 0010).
 The WebGPU build (`ENGINE_RENDERER=webgpu`, render phase 2) uses `WebGpuRenderer` in `webgpu/` instead. So far it
-draws the first view's shapes (cube, sphere, quad, capsule) through the standard surface shader, lit by Phong over the
-clustered lights as the raylib build lights them, with their albedo textures (`webgpu_textures.hpp`), into RGBA16F
-color and reversed-Z depth targets of `RenderSettings.msaa_samples` samples. One pass draws the opaque shapes, then the
-3D lines, then the translucent shapes back to front; the MSAA resolve follows as its own step, then the output step
-copies the result onto the window's surface at its own size, and the debug UI (`webgpu_imgui.hpp`) draws on top. Its
-pipeline cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" below). Meshes and the 2D
-list come in later changes. Its GPU, layouts and shaders come from the gfx layer (`src/engine/gfx/README.md`).
+draws the first view's shapes (cube, sphere, quad, capsule) and mesh parts (model files and runtime meshes,
+`webgpu_meshes.hpp`) through the standard surface shader, lit by Phong over the clustered lights as the raylib build
+lights them, with their albedo textures (`webgpu_textures.hpp`), into RGBA16F color and reversed-Z depth targets of
+`RenderSettings.msaa_samples` samples. A model part draws with its glTF material ("glTF materials and overrides"
+below); a skinned model stands in its bind pose until skinning comes. One pass draws the opaque items, then the 3D
+lines, then the translucent items back to front; the MSAA resolve follows as its own step, then the output step copies
+the result onto the window's surface at its own size, and the debug UI (`webgpu_imgui.hpp`) draws on top. Its pipeline
+cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" below). The 2D list comes in a later
+change. Its GPU, layouts and shaders come from the gfx layer (`src/engine/gfx/README.md`).
 
 ## Relationships and Material Entities
 
@@ -155,6 +157,20 @@ the web (see "Shaders" below).
   a prefab's pair is inherited by its instances. The Renderer pulls Assets (ADR 0012): each Frame it diffs
   `RenderFrame::assets` against its GPU cache (`AssetCache`, `asset_cache.hpp`), so it loads a mesh Asset's model by
   its path once, and frees it when the Asset leaves the list. Animation sets and font files load the same way.
+- **glTF materials and overrides** (WebGPU) — each glTF material of a model file is a material Asset at
+  `<file>#material/<name>` (`engine/assets/README.md`), and each part draws with its own under the entity's material
+  (`MaterialForPart`, `part_material.hpp`): the entity's `color` multiplies every part's base color; its `Albedo` (and
+  other maps) replace every part's; `double_sided` and `unlit` are on when either sets them; `cast_shadow: false` turns
+  shadows off for every part; an `alpha_cutoff` above 0 replaces the part's. A glTF `BLEND` material makes its parts
+  translucent. To change one material of a model, edit its Asset in the level's `"assets"` section; fields left out keep
+  the file's values, and the edit shows on every entity drawing that model while its Asset lives:
+
+  ```json
+  "assets": {"models/robot.glb#material/Main": {"material": {"color": [90, 160, 255, 255], "unlit": true}}}
+  ```
+
+  The raylib build ignores the material Assets: it draws each sub-mesh with the material raylib loaded from the file,
+  tinted by the entity's color, as before.
 - **Skinned models** — a `mesh` entity that also has a `skeletal_animation_set` (`UseAnimationSet`) is drawn skinned,
   item by item and never in the batch, at its `AnimationPlayer`'s clip and time (the item's `skins` entry; clip 0 at
   time 0 without a player). See `src/engine/animation/README.md`.
@@ -374,14 +390,16 @@ Renderer (a server, the tests) still fills it.
 - **Never culled.** Every drawable entity that isn't `Hidden` is in `draws`, seen or not, so a pass with another view
   (a shadow) still finds an off-screen caster. There is no Camera gate: a world with no Camera still extracts its
   draws, and `views` is empty.
-- **`DrawItem`** — `{shape, shape_size, mesh, material, transform, bounds, flags, entity, part, extra}`. A cube,
-  sphere, quad or capsule is one item with its own size in `shape_size`, out of the transform. A `UseMesh` model is one
-  item per part (`assets::MeshParts`, raylib's mesh order), each bounded by its part; a skinned one has `extra` index
-  its `skins` entry (`{animation_set, clip, time}`); a runtime mesh is one item whose version is its `assets` entry's.
-  `Translucent` is a flag, as are the Material's `cast_shadow`, `double_sided`, `unlit` and `wireframe`. `bounds` is a
-  world-space sphere.
+- **`DrawItem`** — `{shape, shape_size, mesh, material, transform, bounds, flags, entity, part, extra,
+  part_material}`. A cube, sphere, quad or capsule is one item with its own size in `shape_size`, out of the transform.
+  A `UseMesh` model is one item per part (`assets::MeshParts`, raylib's mesh order), each bounded by its part, with
+  `part_material` indexing `materials` for the part's material Asset (`kNoPartMaterial` for none); a skinned one has
+  `extra` index its `skins` entry (`{animation_set, clip, time}`); a runtime mesh is one item whose version is its
+  `assets` entry's. `Translucent` is a flag (also set for a part whose glTF material blends), as are the Material's
+  `cast_shadow`, `double_sided`, `unlit` and `wireframe`. `bounds` is a world-space sphere.
 - **Materials** are resolved once per Frame per material entity (a `RenderWith` target, or a parent's), shared by every
-  item drawing with it, and once per entity for an inline `Material`. A material entity's textures and Surface Shader
+  item drawing with it, and once per entity for an inline `Material`; each model part's material Asset is resolved once
+  per Frame too. A material entity's textures and Surface Shader
   are its Asset Role targets, inherited through `IsA`. A shape with no material source draws plain white, lit; a model
   with none isn't extracted, nor a skinned one whose animation set has no clips.
 - **Views** — the first `Camera` only, as `View {id, view, proj, projection, viewport, target}`: `id` is the camera
@@ -389,8 +407,8 @@ Renderer (a server, the tests) still fills it.
   fixed clip planes `kClipNear` and `kClipFar` (`DrawProjection`). With no camera, `ExtractView` logs once.
 - **Lights** — every `DirectionalLight` and `PointLight` that isn't `Hidden`, unsorted and in authored units (a point
   light's `range` is `EffectiveRange`). `environment` is the `AmbientLight`.
-- **Assets** — `{id, kind, version, data, path}` for every live Asset; `data` points at its CPU data until the next
-  extraction.
+- **Assets** — `{id, kind, version, data, path, model, parts}` for every live Asset; `data` points at its CPU data
+  until the next extraction, and a mesh's `parts` (and a model file's `model`, its `MeshAsset`) likewise.
 - **Settings** — `clear_color`, which the Renderer clears the Canvas to; kept from Frame to Frame.
 
 ## Render settings
@@ -468,6 +486,8 @@ GPU.
   split of the Frame's items into passes (culling, the translucent sort).
 - **render_settings.hpp/cpp** — the `RenderSettings` singleton and its `config/render.json`.
 - **pipeline_warm_up.hpp/cpp** — the surface pipelines a Frame needs (`DeriveWarmUp`) and the asset list's version.
+- **part_material.hpp/cpp** — what a model part draws with: its material Asset under its entity's material (the glTF
+  overrides).
 - **asset_cache.hpp** — a Renderer's GPU copies of one kind of Asset, diffed against the Frame's list.
 - **light_clusters.hpp/cpp** — the light importance sort and the clustered-light build (ADR 0009).
 - **shape_mesh.hpp/cpp** — the unit shapes (cube, sphere, plane, cylinder) built on the CPU, and `ForEachUnitPart`,

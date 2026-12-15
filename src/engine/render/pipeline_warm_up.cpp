@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "part_material.hpp"
 #include "shape_mesh.hpp"
 
 namespace engine::render {
@@ -41,7 +42,7 @@ std::vector<gfx::SurfacePipelineKey> DeriveWarmUp(const RenderFrame& frame, cons
 	std::vector<gfx::SurfacePipelineKey> keys;
 	for (const DrawItem& item : frame.draws) {
 		if (item.material >= frame.materials.size()) continue;
-		const Material& material = frame.materials[item.material].fields;
+		const Material material = DrawnMaterial(frame, item).fields;
 		const auto add = [&](UnitShape, const glm::mat4& model) {
 			keys.push_back(SurfaceKeyOf(material, item, model, samples));
 		};

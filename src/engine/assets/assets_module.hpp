@@ -68,6 +68,10 @@ public:
 	const std::function<void(flecs::entity)>& fill
 );
 
+// The live path Asset of `type` for `path`, without making one: invalid when none is loaded. A level's "assets" section
+// finds the material Asset it edits with it.
+[[nodiscard]] flecs::entity FindPathAsset(const flecs::world& world, AssetType type, std::string_view path);
+
 // A new runtime Asset of `type` with no data yet: under the `assets` root when the world has one, with its AssetKind but
 // no AssetPath or AssetUsers. Its maker gives it its data and destroys it. CreateImage and CreateMesh use it.
 [[nodiscard]] flecs::entity NewRuntimeAsset(const flecs::world& world, AssetType type);

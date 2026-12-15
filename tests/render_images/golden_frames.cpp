@@ -68,8 +68,9 @@ public:
 		});
 	}
 
-	// A square checker texture of `size` texels in cells of `cell` texels.
-	flecs::entity_t Checker(const int size, const int cell, const assets::TextureFilter filter) {
+	// A square checker texture of `size` texels in cells of `cell` texels; its dark cells have alpha `dark_alpha`.
+	flecs::entity_t
+	Checker(const int size, const int cell, const assets::TextureFilter filter, const uint8_t dark_alpha = kOpaque) {
 		assets::ImageData& image = golden_->images.emplace_back();
 		image.width = size;
 		image.height = size;
@@ -79,7 +80,7 @@ public:
 		for (int y = 0; y < size; ++y) {
 			for (int x = 0; x < size; ++x) {
 				const bool dark = ((x / cell) + (y / cell)) % 2 == 1;
-				const core::Rgba texel = dark ? Color(40, 60, 150) : Color(235, 225, 190);
+				const core::Rgba texel = dark ? Color(40, 60, 150, dark_alpha) : Color(235, 225, 190);
 				uint8_t* out = &image.rgba[(static_cast<size_t>(y) * size + x) * 4];
 				out[0] = texel.r;
 				out[1] = texel.g;
@@ -126,6 +127,61 @@ public:
 			glm::translate(glm::mat4(1.0F), at),
 			material,
 			glm::length(size)
+		);
+	}
+
+	// Any material entry, for a part material Asset or an entity's material with overrides.
+	uint32_t MaterialOf(const render::RenderMaterial& material) {
+		Frame().materials.push_back(material);
+		return static_cast<uint32_t>(Frame().materials.size() - 1);
+	}
+
+	// A mesh Asset of `quads` (each four corners, counter-clockwise seen from its front), one part per quad, with uv0
+	// across each quad. Returns its Asset id.
+	flecs::entity_t Mesh(const std::vector<std::array<glm::vec3, 4>>& quads) {
+		assets::MeshAsset& mesh = golden_->meshes.emplace_back();
+		assets::MeshParts& parts = golden_->mesh_parts.emplace_back();
+		constexpr std::array<glm::vec2, 4> kCornerUvs = {{{0, 1}, {1, 1}, {1, 0}, {0, 0}}};
+		for (const auto& quad : quads) {
+			const auto first = static_cast<uint32_t>(mesh.positions.size());
+			const glm::vec3 normal = glm::normalize(glm::cross(quad[1] - quad[0], quad[2] - quad[0]));
+			for (size_t corner = 0; corner < 4; ++corner) {
+				mesh.positions.push_back(quad[corner]);
+				mesh.normals.push_back(normal);
+				mesh.uv0.push_back(kCornerUvs[corner]);
+			}
+			parts.parts.push_back({
+				.first_index = static_cast<uint32_t>(mesh.indices.size()),
+				.index_count = 6,
+				.bounds = assets::MeshBounds::Around(quad),
+			});
+			mesh.indices.insert(mesh.indices.end(), {first, first + 1, first + 2, first, first + 2, first + 3});
+		}
+		const flecs::entity_t id = kFirstAsset + 100 + golden_->meshes.size();
+		Frame().assets.push_back({.id = id, .kind = assets::AssetType::Mesh, .model = &mesh, .parts = &parts});
+		return id;
+	}
+
+	// Part `part` of mesh `mesh`, drawn with the entity's `material` over the part's `part_material`.
+	void MeshPart(
+		const flecs::entity_t mesh,
+		const uint32_t part,
+		const glm::mat4& transform,
+		const uint32_t material,
+		const uint32_t part_material,
+		const flecs::entity_t entity
+	) {
+		Frame().draws.push_back(
+			DrawItem{
+				.shape = DrawShape::Mesh,
+				.mesh = mesh,
+				.material = material,
+				.transform = transform,
+				.bounds = {.center = glm::vec3(transform[3]), .radius = 1.5F},
+				.entity = entity,
+				.part = part,
+				.part_material = part_material,
+			}
 		);
 	}
 
@@ -261,13 +317,53 @@ void Lines(Builder& b) {
 	b.Line({-1.8F, 1.6F, -1.8F}, {1.8F, 0.2F, 1.8F}, Color(255, 230, 40, 128));
 }
 
+void MeshOverrides(Builder& b) {
+	b.Camera({0.0F, 1.3F, 4.2F}, {0.0F, 1.3F, 0.0F});
+	b.Sun();
+	// Three stacked quads 0.6 wide: the bottom and middle face the camera, the top faces away (seen only double-sided).
+	constexpr float kHalf = 0.3F;
+	const auto quad = [](const float y0, const float y1, const bool facing) {
+		const glm::vec3 left0{-kHalf, y0, 0.0F};
+		const glm::vec3 right0{kHalf, y0, 0.0F};
+		const glm::vec3 right1{kHalf, y1, 0.0F};
+		const glm::vec3 left1{-kHalf, y1, 0.0F};
+		return facing ? std::array{left0, right0, right1, left1} : std::array{right0, left0, left1, right1};
+	};
+	const flecs::entity_t mesh = b.Mesh({quad(0.0F, 0.4F, true), quad(0.4F, 0.8F, true), quad(0.8F, 1.2F, false)});
+
+	// The part material Assets, as the file authored them: plain orange, a green cutout checker, plain orange.
+	const flecs::entity_t cutout = b.Checker(8, 2, assets::TextureFilter::Nearest, 0);
+	const uint32_t orange = b.MaterialOf({.fields = {.color = Color(230, 120, 60)}});
+	const uint32_t green = b.MaterialOf({.fields = {.color = Color(120, 220, 140)}, .albedo = cutout});
+	const std::array part_materials = {orange, green, orange};
+
+	const flecs::entity_t albedo = b.Checker(16, 4, assets::TextureFilter::Nearest);
+	const core::Rgba white = Color(255, 255, 255);
+	const std::array<render::RenderMaterial, 6> overrides = {{
+		{.fields = {.color = white}},                                          // as authored
+		{.fields = {.color = Color(80, 160, 255)}},                            // color multiplies
+		{.fields = {.color = white}, .albedo = albedo},                        // albedo replaces
+		{.fields = {.color = white, .double_sided = true}},                    // the top quad shows
+		{.fields = {.color = white, .unlit = true}},                           // flat colors
+		{.fields = {.color = white, .alpha_cutoff = 0.5F}},                    // the checker's dark cells cut out
+	}};
+	for (size_t i = 0; i < overrides.size(); ++i) {
+		const float x = -1.0F + static_cast<float>(i % 3);
+		const float y = i < 3 ? 1.4F : 0.0F;
+		const uint32_t material = b.MaterialOf(overrides[i]);
+		for (uint32_t part = 0; part < part_materials.size(); ++part) {
+			b.MeshPart(mesh, part, Place({x, y, 0.0F}), material, part_materials[part], 2000 + i);
+		}
+	}
+}
+
 // Each golden's builder, by name.
 struct GoldenEntry {
 	std::string_view name;
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 6> kGoldens = {{
+constexpr std::array<GoldenEntry, 7> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -276,6 +372,7 @@ constexpr std::array<GoldenEntry, 6> kGoldens = {{
 	// Which pixels a 1-pixel line covers isn't pinned down by WebGPU: the measurement (README.md) found SwiftShader's
 	// lines a pixel over from WARP's, so lines keep a golden per adapter.
 	{"lines", Lines, true},
+	{"mesh_overrides", MeshOverrides},
 }};
 
 } // namespace

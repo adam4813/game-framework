@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -29,10 +30,19 @@ namespace engine::render {
 
 namespace {
 
+// A model part's own material Asset as the frame holds it: its index into RenderFrame::materials (kNoPartMaterial for
+// none) and kTranslucent when its glTF material blends.
+struct PartEntry {
+	uint32_t material{kNoPartMaterial};
+	uint32_t translucent{0};
+};
+
 // Singleton: this Frame's index into RenderFrame::materials of each shared material source (a RenderWith target, or
-// 0 for an entity with none), so each is resolved once per Frame. Cleared with the frame.
+// 0 for an entity with none) and of each model part's material Asset, so each is resolved once per Frame. Cleared
+// with the frame. `parts` is scratch for one mesh table's part entries.
 struct MaterialIndexCache {
 	std::unordered_map<flecs::entity_t, uint32_t> indices;
+	std::vector<PartEntry> parts;
 };
 
 // Largest per-axis world scale encoded in a model matrix: the length of its longest basis column.
@@ -177,6 +187,31 @@ SkinPose PoseOf(const flecs::entity entity, const flecs::entity_t set) {
 	return {.animation_set = set};
 }
 
+// The entries of every part of `parts`, each material Asset pushed onto the frame once per Frame.
+void ResolvePartMaterials(
+	const flecs::world& stage,
+	const assets::MeshParts& parts,
+	RenderFrame& frame,
+	MaterialIndexCache& cache,
+	std::vector<PartEntry>& out
+) {
+	out.clear();
+	for (const assets::MeshPart& part : parts.parts) {
+		PartEntry entry;
+		const flecs::entity asset = part.material != 0 ? stage.entity(part.material) : flecs::entity{};
+		const auto* fields = asset.is_valid() && asset.is_alive() ? asset.try_get<Material>() : nullptr;
+		if (fields != nullptr) {
+			const auto [index, added] = cache.indices.try_emplace(asset.id());
+			if (added) {
+				index->second = PushMaterial(frame, MaterialOf(asset, *fields));
+			}
+			entry.material = index->second;
+			entry.translucent = asset.has<Translucent>() ? draw_flags::kTranslucent : 0U;
+		}
+		out.push_back(entry);
+	}
+}
+
 void RegisterMeshExtraction(const flecs::world& world) {
 	// One item per mesh part. A runtime mesh has one part, and its version is in the asset list. Like today's draw
 	// systems, a model with no material source isn't drawn, nor a skinned one whose animation set has no clips.
@@ -212,6 +247,8 @@ void RegisterMeshExtraction(const flecs::world& world) {
 				const TableMaterial material(it, 3, frame, cache);
 				if (!material.has_source) continue;
 				const uint32_t translucent = it.is_set(4) ? draw_flags::kTranslucent : 0U;
+				std::vector<PartEntry>& part_entries = cache.parts;
+				ResolvePartMaterials(it.stage(), *parts, frame, cache, part_entries);
 				for (const auto i : it) {
 					const flecs::entity entity = it.entity(i);
 					const glm::mat4& transform = wt[i].matrix;
@@ -228,10 +265,11 @@ void RegisterMeshExtraction(const flecs::world& world) {
 							.material = row.index,
 							.transform = transform,
 							.bounds = BoundsOf(parts->parts[part].bounds, transform),
-							.flags = row.flags | translucent,
+							.flags = row.flags | translucent | part_entries[part].translucent,
 							.entity = entity.id(),
 							.part = part,
 							.extra = extra,
+							.part_material = part_entries[part].material,
 						});
 					}
 				}
@@ -342,6 +380,10 @@ void RegisterAssetExtraction(const flecs::world& world) {
 		.optional() // field 4
 		.with<const assets::AssetPath>()
 		.optional() // field 5
+		.with<const assets::MeshAsset>()
+		.optional() // field 6
+		.with<const assets::MeshParts>()
+		.optional() // field 7
 		.kind(flecs::OnStore)
 		.run([](flecs::iter& it) {
 			profiling::Zone _zone{"RenderExtract::Assets"};
@@ -368,6 +410,12 @@ void RegisterAssetExtraction(const flecs::world& world) {
 					}
 					if (it.is_set(5)) {
 						asset.path = &it.field<const assets::AssetPath>(5)[i].path;
+					}
+					if (it.is_set(6)) {
+						asset.model = &it.field<const assets::MeshAsset>(6)[i];
+					}
+					if (it.is_set(7)) {
+						asset.parts = &it.field<const assets::MeshParts>(7)[i];
 					}
 					assets.push_back(asset);
 				}

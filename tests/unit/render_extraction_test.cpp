@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -205,6 +206,110 @@ TEST(RenderExtraction, ARuntimeMeshDrawsItsAssetWhoseVersionIsInTheAssetList) {
 	EXPECT_EQ(asset->version, 2U);
 	EXPECT_EQ(asset->data, &mesh.get<engine::assets::MeshData>());
 	EXPECT_EQ(asset->path, nullptr);
+}
+
+// A model of two triangles, each its own part: part 0 with material "Red", part 1 with "Glass" (blended, double-sided).
+struct TwoMaterialModel {
+	std::filesystem::path file;
+
+	TwoMaterialModel() {
+		test_support::GlbBuilder glb;
+		const std::string positions = std::to_string(glb.Floats({0, 0, 0, 1, 0, 0, 1, 1, 0}, "VEC3"));
+		file = glb.Write(
+			"two_materials.glb",
+			R"("nodes":[{"mesh":0}],"meshes":[{"primitives":[)"
+			R"({"attributes":{"POSITION":)"
+				+ positions
+				+ R"(},"material":0},{"attributes":{"POSITION":)"
+				+ positions
+				+ R"(},"material":1}]}],"materials":[)"
+				  R"({"name":"Red","pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1]}},)"
+				  R"({"name":"Glass","alphaMode":"BLEND","doubleSided":true,)"
+				  R"("pbrMetallicRoughness":{"baseColorFactor":[0,0,1,1]}}])"
+		);
+	}
+};
+
+TEST(RenderExtraction, EachModelPartCarriesItsMaterialAssetAndTheFrameItsMesh) {
+	ExtractionWorld w;
+	const TwoMaterialModel model;
+	const auto mesh = engine::assets::LoadMesh(w.World(), model.file.string());
+	const auto e = w.World().entity().set<Transform>({}).set<Material>({}).add<UseMesh>(mesh);
+
+	w.Step();
+
+	const auto draws = w.DrawsOf(e);
+	ASSERT_EQ(draws.size(), 2U);
+	const auto& materials = w.Frame().materials;
+	ASSERT_LT(draws[0].part_material, materials.size());
+	ASSERT_LT(draws[1].part_material, materials.size());
+	EXPECT_EQ(materials[draws[0].part_material].fields.color.r, 255);
+	EXPECT_EQ(materials[draws[0].part_material].fields.color.b, 0);
+	EXPECT_EQ(materials[draws[1].part_material].fields.color.b, 255);
+	EXPECT_TRUE(materials[draws[1].part_material].fields.double_sided);
+	// The entity's own material stays its own entry; a blended glTF material makes its part translucent.
+	EXPECT_NE(draws[0].material, draws[0].part_material);
+	EXPECT_EQ(draws[0].flags & draw_flags::kTranslucent, 0U);
+	EXPECT_NE(draws[1].flags & draw_flags::kTranslucent, 0U);
+
+	const auto* asset = AssetOf(w.Frame(), mesh);
+	ASSERT_NE(asset, nullptr);
+	EXPECT_EQ(asset->data, nullptr); // a model file, not a runtime mesh
+	EXPECT_EQ(asset->model, &mesh.get<engine::assets::MeshAsset>());
+	EXPECT_EQ(asset->parts, &mesh.get<engine::assets::MeshParts>());
+}
+
+TEST(RenderExtraction, AShapeAndARuntimeMeshHaveNoPartMaterial) {
+	ExtractionWorld w;
+	const auto cube = w.Cube();
+	const auto runtime =
+		engine::assets::CreateMesh(w.World(), {.positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}}, .indices = {0, 1, 2}});
+	const auto e = w.World().entity().set<Transform>({}).set<Material>({}).add<UseMesh>(runtime);
+
+	w.Step();
+
+	EXPECT_EQ(w.DrawsOf(cube).at(0).part_material, engine::render::kNoPartMaterial);
+	EXPECT_EQ(w.DrawsOf(e).at(0).part_material, engine::render::kNoPartMaterial);
+	EXPECT_EQ(AssetOf(w.Frame(), runtime)->parts, &runtime.get<engine::assets::MeshParts>());
+}
+
+TEST(RenderExtraction, ALevelEditOfAModelsMaterialAssetChangesOnlyItsPart) {
+	ExtractionWorld w;
+	const TwoMaterialModel model;
+	w.World().set<engine::window::AssetRoot>({model.file.parent_path().string()});
+	const std::string file = model.file.filename().string();
+	engine::level::LoadLevelFromSource(
+		w.World(),
+		R"({"entities": [{"name": "Robot", "components": {"transform": {}, "material": {}, "mesh": {"path": ")"
+			+ file
+			+ R"("}}}], "assets": {")"
+			+ file
+			+ R"(#material/Red": {"material": {"color": [0, 255, 0, 255], "unlit": true}}}})"
+	);
+
+	w.Step();
+
+	const auto draws = w.DrawsOf(w.World().lookup("Robot"));
+	ASSERT_EQ(draws.size(), 2U);
+	const auto& red = w.Frame().materials.at(draws[0].part_material).fields;
+	EXPECT_EQ(red.color.r, 0);
+	EXPECT_EQ(red.color.g, 255);
+	EXPECT_TRUE(red.unlit);
+	// Fields the edit leaves out keep the file's values; the other part is untouched.
+	const auto& glass = w.Frame().materials.at(draws[1].part_material).fields;
+	EXPECT_EQ(glass.color.b, 255);
+	EXPECT_FALSE(glass.unlit);
+	EXPECT_TRUE(glass.double_sided);
+}
+
+TEST(RenderExtraction, ALevelEditOfAnAssetNoEntityLoadedIsIgnored) {
+	const ExtractionWorld w;
+	EXPECT_NO_FATAL_FAILURE(
+		engine::level::LoadLevelFromSource(
+			w.World(),
+			R"({"assets": {"models/none.glb#material/Red": {"material": {"unlit": true}}}})"
+		)
+	);
 }
 
 TEST(RenderExtraction, TranslucentAndMaterialFieldsBecomeFlags) {

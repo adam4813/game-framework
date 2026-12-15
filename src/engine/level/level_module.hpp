@@ -34,6 +34,13 @@ void RegisterLink(const flecs::world& world, std::string_view name, LinkLoader l
 // same level (resolved after the whole tree is built), e.g. "look_at" -> render::LookAt.
 void RegisterRef(const flecs::world& world, std::string_view name, RefLoader loader);
 
+// Set how a level's "assets" section finds the Assets it edits (the render module sets it). The section maps an Asset's
+// path to components, applied with the same loaders as an entity's "components":
+//   "assets": {"models/robot.glb#material/Main": {"material": {"color": [255, 0, 0, 255]}}}
+// It is applied after the entities, so the Assets their components load (a model's material Assets) are live. An
+// Asset is shared: the edit shows wherever the Asset is used, and lasts as long as the Asset does.
+void SetAssetFinder(const flecs::world& world, AssetFinder finder);
+
 // Register a loader that adds the zero-size tag `Tag` to an entity (the JSON value is ignored). A
 // convenience over RegisterComponentLoader for pure tags such as game PlayerControlled markers:
 //   level::RegisterTag<game::PlayerControlled>(world, "player_controlled");
