@@ -144,8 +144,11 @@ TEST_P(Golden, MatchesItsGolden) {
 	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";
 	KeepActual(name, *actual);
 
-	const std::filesystem::path golden_path = GetOptions().goldens / std::format("{}.png", name);
+	const std::filesystem::path golden_path = GoldenPath(name, golden_frame->per_adapter);
 	if (GetOptions().update_goldens) {
+		if (!golden_frame->per_adapter && GetOptions().adapter != kReferenceAdapter) {
+			GTEST_SKIP() << name << "'s golden is shared and comes from " << AdapterName(kReferenceAdapter);
+		}
 		ASSERT_TRUE(WritePng(golden_path, *actual)) << "can't write " << golden_path.string();
 		std::printf("[goldens] wrote %s\n", golden_path.string().c_str());
 		return;

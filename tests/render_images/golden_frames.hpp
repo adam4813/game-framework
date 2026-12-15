@@ -21,6 +21,9 @@ struct GoldenFrame {
 	uint32_t height{0};
 	engine::render::RenderFrame frame;
 	std::deque<engine::assets::ImageData> images;
+	// Whether each adapter has its own golden (`<name>.<adapter>.png`) rather than sharing `<name>.png`: only for a
+	// feature whose pixels the adapters are allowed to place differently.
+	bool per_adapter{false};
 
 	GoldenFrame() = default;
 	GoldenFrame(const GoldenFrame&) = delete;
@@ -33,7 +36,7 @@ struct GoldenFrame {
 // - texture_filtering: one checker magnified with nearest and with linear filtering
 // - derivatives_normals: a mipmapped checker floor running into the distance, a lit sphere and capsule
 // - translucent_order: three overlapping translucent cubes in front of an opaque one, listed front to back
-// - lines: a floor grid, lines through a cube (hidden inside it) and a half-transparent line
+// - lines: a floor grid, lines through a cube (hidden inside it) and a half-transparent line; a golden per adapter
 [[nodiscard]] std::vector<std::string_view> GoldenNames();
 
 // The Frame `name` names, or null for an unknown name.

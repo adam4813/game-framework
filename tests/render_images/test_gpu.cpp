@@ -63,8 +63,6 @@ std::expected<TestGpu, std::string> Start(const AdapterKind kind) {
 
 #else
 
-constexpr int kMaxWaits = 100000; // ProcessEvents calls before giving up on an adapter or device
-
 std::atomic<int> g_errors{0};
 
 std::string_view Text(const wgpu::StringView text) {
@@ -159,9 +157,7 @@ std::expected<TestGpu, std::string> Start(const AdapterKind kind) {
 			}
 		}
 	);
-	for (int i = 0; i < kMaxWaits && !done; ++i) {
-		gpu.instance.ProcessEvents();
-	}
+	WaitFor(gpu, done);
 	if (!gpu.adapter) {
 		return std::unexpected(std::format("no {} adapter: {}", AdapterName(kind), error));
 	}
@@ -194,9 +190,7 @@ std::expected<TestGpu, std::string> Start(const AdapterKind kind) {
 			}
 		}
 	);
-	for (int i = 0; i < kMaxWaits && !done; ++i) {
-		gpu.instance.ProcessEvents();
-	}
+	WaitFor(gpu, done);
 	if (!gpu.device) {
 		return std::unexpected(std::format("no device on {}: {}", test.identity.description, error));
 	}
@@ -283,6 +277,14 @@ void PumpGpu(const engine::gfx::Gpu& gpu) {
 #if defined(__EMSCRIPTEN__)
 	emscripten_sleep(1);
 #endif
+}
+
+bool WaitFor(const engine::gfx::Gpu& gpu, const bool& done) {
+	const auto deadline = std::chrono::steady_clock::now() + kGpuTimeout;
+	while (!done && std::chrono::steady_clock::now() < deadline) {
+		PumpGpu(gpu);
+	}
+	return done;
 }
 
 } // namespace render_images

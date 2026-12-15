@@ -3,6 +3,7 @@
 // The GPU the image tests draw on: a software adapter picked by name and checked by vendor and device ID (never by
 // adapter type, which drivers report loosely), so a golden is always compared on the adapter it claims.
 
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -54,7 +55,12 @@ struct TestGpu {
 [[nodiscard]] int ErrorCount();
 
 // Runs the instance's callbacks once; on the web it also yields to the browser (Asyncify), whose callbacks only run
-// between tasks. Call it in a loop to wait for GPU work.
+// between tasks.
 void PumpGpu(const engine::gfx::Gpu& gpu);
+
+// Pumps the GPU until `done` turns true or kGpuTimeout passes; returns `done`. A software adapter on a busy CI runner
+// can take seconds over a Frame, so the wait is by time, not by a count of pumps.
+inline constexpr std::chrono::seconds kGpuTimeout{120};
+bool WaitFor(const engine::gfx::Gpu& gpu, const bool& done);
 
 } // namespace render_images

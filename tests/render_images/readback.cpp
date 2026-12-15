@@ -1,6 +1,7 @@
 #include "readback.hpp"
 
 #include <cstring>
+#include <format>
 
 #include "test_gpu.hpp"
 
@@ -10,7 +11,6 @@ namespace {
 
 constexpr uint32_t kBytesPerPixel = 4;
 constexpr uint32_t kRowAlignment = 256; // WebGPU's bytesPerRow alignment for a texture-to-buffer copy
-constexpr int kMaxWaits = 100000;       // PumpGpu calls before a readback gives up
 
 } // namespace
 
@@ -47,11 +47,11 @@ std::expected<Image, std::string> ReadTexture(const engine::gfx::Gpu& gpu, const
 			mapped = status == wgpu::MapAsyncStatus::Success;
 		}
 	);
-	for (int i = 0; i < kMaxWaits && !done; ++i) {
-		PumpGpu(gpu);
+	if (!WaitFor(gpu, done)) {
+		return std::unexpected(std::format("the readback didn't finish in {} s", kGpuTimeout.count()));
 	}
 	if (!mapped) {
-		return std::unexpected(done ? "the readback buffer failed to map" : "the readback never finished");
+		return std::unexpected("the readback buffer failed to map");
 	}
 	const auto* bytes = static_cast<const uint8_t*>(buffer.GetConstMappedRange(0, descriptor.size));
 	Image image{.width = static_cast<int>(width), .height = static_cast<int>(height)};

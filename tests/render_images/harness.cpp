@@ -1,5 +1,6 @@
 #include "harness.hpp"
 
+#include <cstdio>
 #include <format>
 #include <fstream>
 #include <optional>
@@ -71,7 +72,20 @@ const Options& GetOptions() {
 }
 
 const TestGpu* SharedGpu() {
-	static const auto gpu = StartTestGpu(GetOptions().adapter);
+	static const auto gpu = [] {
+		auto started = StartTestGpu(GetOptions().adapter);
+		if (started) {
+			const AdapterIdentity& id = started->identity;
+			std::printf(
+				"[image tests] drawing on %s: %s (vendor %#06x device %#06x)\n",
+				std::string(AdapterName(started->kind)).c_str(),
+				id.description.c_str(),
+				id.vendor_id,
+				id.device_id
+			);
+		}
+		return started;
+	}();
 	if (!gpu) {
 		ADD_FAILURE() << "no GPU to draw on: " << gpu.error();
 		return nullptr;
@@ -94,6 +108,13 @@ std::expected<Image, std::string> DrawUntilComplete(
 		PumpGpu(gpu); // lets a browser finish compiling
 	}
 	return std::unexpected(std::format("every Frame left steps out after {} Frames (a shader failed?)", max_frames));
+}
+
+std::filesystem::path GoldenPath(const std::string_view name, const bool per_adapter) {
+	if (per_adapter) {
+		return GetOptions().goldens / std::format("{}.{}.png", name, AdapterName(GetOptions().adapter));
+	}
+	return GetOptions().goldens / std::format("{}.png", name);
 }
 
 void KeepActual(const std::string_view name, const Image& actual) {

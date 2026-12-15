@@ -18,6 +18,11 @@ namespace render_images {
 
 // One golden for every adapter, within this tolerance (measured in the first image-test PR, #289: see README.md).
 inline constexpr Tolerance kTolerance{.channel = 8, .share = 0.005};
+// The adapter the shared goldens are drawn on (--update-goldens elsewhere writes only per-adapter goldens).
+inline constexpr AdapterKind kReferenceAdapter = AdapterKind::Warp;
+
+// Where a golden's PNG is: `<goldens>/<name>.png`, or `<goldens>/<name>.<adapter>.png` for a per-adapter one.
+[[nodiscard]] std::filesystem::path GoldenPath(std::string_view name, bool per_adapter);
 
 // The image tests' command line, after GoogleTest took its own flags:
 //   --adapter=warp|lavapipe|swiftshader|gpu  the adapter to draw on (default: the platform's software one)

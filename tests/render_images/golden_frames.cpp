@@ -265,6 +265,7 @@ void Lines(Builder& b) {
 struct GoldenEntry {
 	std::string_view name;
 	void (*build)(Builder&);
+	bool per_adapter{false};
 };
 constexpr std::array<GoldenEntry, 6> kGoldens = {{
 	{"rough", Rough},
@@ -272,7 +273,9 @@ constexpr std::array<GoldenEntry, 6> kGoldens = {{
 	{"texture_filtering", TextureFiltering},
 	{"derivatives_normals", DerivativesNormals},
 	{"translucent_order", TranslucentOrder},
-	{"lines", Lines},
+	// Which pixels a 1-pixel line covers isn't pinned down by WebGPU: the measurement (README.md) found SwiftShader's
+	// lines a pixel over from WARP's, so lines keep a golden per adapter.
+	{"lines", Lines, true},
 }};
 
 } // namespace
@@ -290,7 +293,9 @@ std::unique_ptr<GoldenFrame> MakeGoldenFrame(const std::string_view name) {
 		if (entry.name == name) {
 			Builder builder(name);
 			entry.build(builder);
-			return builder.Take();
+			auto golden = builder.Take();
+			golden->per_adapter = entry.per_adapter;
+			return golden;
 		}
 	}
 	return nullptr;
