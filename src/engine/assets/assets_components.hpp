@@ -41,12 +41,12 @@ struct AssetPath {
 // each pair counts as one user of a path Asset (AssetUsers).
 struct AssetRole {};
 
-// How many Asset Role pairs target this Asset. A path Asset left at zero is destroyed at the start of the next Step.
+// How many Asset Role pairs target this Asset. A path Asset left at zero is destroyed at the start of the next Frame.
 struct AssetUsers {
 	int count{0};
 };
 
-// Tag: a path Asset's user count dropped to zero. DestroyUnusedAssets destroys the Asset at the start of the next Step if
+// Tag: a path Asset's user count dropped to zero. DestroyUnusedAssets destroys the Asset at the start of the next Frame if
 // the count is still zero, so a user that takes the Asset up before then keeps it.
 struct AssetUnused {};
 

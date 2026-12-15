@@ -90,8 +90,8 @@ TEST(TextureAsset, TheAssetIsDestroyedWhenTheLastPairGoes) {
 	EXPECT_NE(LoadTexture(w.World(), w.path), texture); // the path loads a new asset
 }
 
-// A path released and loaded again before the Frame ends (a scene reload) is the same Asset: the file isn't read twice.
-TEST(TextureAsset, ATextureLoadedAgainBeforeTheFrameEndsIsKept) {
+// A path released and loaded again before the next Frame (a scene reload) is the same Asset: the file isn't read twice.
+TEST(TextureAsset, ATextureLoadedAgainBeforeTheNextFrameIsKept) {
 	TextureWorld w;
 	const auto a = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));
 	const flecs::entity texture = a.target<Albedo>();
