@@ -11,8 +11,8 @@
 #                       test support (tests/support/) changed, otherwise the games whose own files changed
 #                       (games/<name>/ or assets/<type>/<name>/). A game holding OUT_OF_BUILD.md is never listed.
 #
-# Files nothing builds from (docs, Markdown, .scratch/, tools/, editor config) change none of them. The exception
-# is a deleted OUT_OF_BUILD.md marker, which puts its game back.
+# Files nothing builds from (docs, Markdown, .scratch/, tools/, editor config) change none of them. The exceptions
+# are a deleted OUT_OF_BUILD.md marker, which puts its game back, and the two tools/ files the web image tests run.
 set -euo pipefail
 
 out="${GITHUB_OUTPUT:-/dev/stdout}"
@@ -72,6 +72,9 @@ while IFS= read -r file; do
 	case "$file" in
 		# Deleting a game's marker puts it back, so build it. Adding one leaves nothing of that game to build.
 		games/*/"$marker") add_game_of "$file" ;;
+		# The image tests' web leg (build.yml's wasm-link job) loads the page's WebGPU start-up and is driven by
+		# render_image_web.mjs, so both run the whole engine workflow, unlike the rest of tools/.
+		tools/wasm_webgpu.js | tools/render_image_web.mjs) engine=true ;;
 		# Nothing builds from these.
 		*.md | .scratch/* | */.scratch/* | docs/* | games/*/docs/* | tools/* | games/*/tools/* | plan/* \
 			| scene_test_output/* | .claude/* | .idea/* | .vscode/* | .mcp.json | .clangd | .clang-format \
@@ -81,6 +84,12 @@ while IFS= read -r file; do
 		.github/workflows/build-games.yml) games+=("${all_games[@]}") ;;
 		.github/workflows/deploy-wasm.yml) games+=(sandbox) ;;
 		.github/workflows/*) engine=true ;;
+		# The image tests compile Sandbox's scenes and load its assets (tests/render_images), so a change there runs
+		# the engine tests as well as Sandbox's own build.
+		games/sandbox/src/* | games/sandbox/assets/*)
+			tests=true
+			add_game_of "$file"
+			;;
 		# A path in a folder that isn't a Game Target (a removed game, say) builds nothing.
 		games/*) add_game_of "$file" ;;
 		# assets/<type>/<game>/... belongs to that game (nothing to build while it is out of the build); anything
@@ -98,6 +107,8 @@ while IFS= read -r file; do
 			tests=true
 			games+=("${all_games[@]}")
 			;;
+		# The image tests' goldens and harness run in both the desktop and the web legs.
+		tests/render_images/*) engine=true ;;
 		# The engine's WASM link check runs only with engine=true (build.yml's wasm-link job). It changes rarely,
 		# so a full engine run is simpler than another output.
 		tests/wasm_link/*) engine=true ;;

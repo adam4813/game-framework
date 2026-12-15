@@ -44,6 +44,10 @@ struct RenderStats {
 	int lights_dropped{0};         // in view but over the Frame's budget
 	int lights_cluster_dropped{0}; // light entries over the per-cluster budget, summed over the clusters
 	double light_cluster_ms{0.0};  // CPU time culling the lights and building the cluster lists
+	// Steps and draws the Frame left out because their shader or pipeline wasn't usable: still compiling (a browser
+	// compiles a Frame or more later) or failed. 0 when the image holds everything the RenderFrame asked for, which is
+	// what the image tests wait for.
+	int steps_skipped{0};
 };
 
 } // namespace engine::render

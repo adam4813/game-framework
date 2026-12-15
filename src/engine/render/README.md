@@ -476,7 +476,8 @@ GPU.
 - **frustum.hpp/cpp** — the view frustum's cull test.
 - **render_stats.hpp** — `RenderStats`, what the last Render did, including GPU time per pass (`gpu_timing`,
   `gpu_passes`; the WebGPU Renderer only, `src/engine/gfx/README.md`), which `RenderStatsPlot` plots as `gpu/<pass>`
-  in ms.
+  in ms, and `steps_skipped`: what the WebGPU Renderer left out because its shader was still compiling or failed (the
+  image tests, `tests/render_images/`, draw until a Frame has none).
 - **render_module.hpp/cpp** — reflection, scripting registration (`ScriptTraversal` tagging), observers, systems.
 - **render.hpp** — public umbrella header.
 

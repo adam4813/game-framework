@@ -2,7 +2,7 @@
 # the asset copy next to the binary, and the Emscripten link flags. Call right after add_executable.
 # Reads GAME_COMPILE_OPTS from the root CMakeLists.txt.
 #
-#   setup_game_target(<target> [ROOT_ASSETS <dir>...] [SHELL_FILE <file>])
+#   setup_game_target(<target> [ROOT_ASSETS <dir>...] [EXTRA_ASSETS <dir>...] [SHELL_FILE <file>])
 #
 # A game's executable target takes its project() name, which can differ from the games/<folder> name
 # (games/signal-room declares project(signal_room)). CI's Build Games workflow reads the project() name to
@@ -11,14 +11,15 @@
 # Assets: the shared root assets/ is copied first, then the calling game's own assets/ folder (if it
 # has one) is layered over it, so both resolve under the same runtime asset directory. ROOT_ASSETS
 # limits the root copy to the listed top-level folders (e.g. `shaders config` for a game that
-# brings all its own content and needs only the engine's).
+# brings all its own content and needs only the engine's). EXTRA_ASSETS layers more asset folders (absolute paths)
+# over those, in order: a test that runs a game's scenes (tests/render_images) takes that game's assets/ this way.
 #
 # WASM shell: the default page is the Framework's tools/wasm_shell.html (canvas-only, right-click menu
 # suppressed), resolved against this file so it works when the Framework is fetched into a game. SHELL_FILE
 # <file> replaces it with the game's own page (a relative path is taken from the game's source folder); keep
 # the `{{{ SCRIPT }}}` placeholder and a `#canvas` element in it.
 function(setup_game_target target)
-    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "SHELL_FILE" "ROOT_ASSETS")
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "SHELL_FILE" "ROOT_ASSETS;EXTRA_ASSETS")
     # Framework tools/, found from this file rather than CMAKE_SOURCE_DIR (the game's root when fetched).
     cmake_path(ABSOLUTE_PATH CMAKE_CURRENT_FUNCTION_LIST_DIR NORMALIZE OUTPUT_VARIABLE FRAMEWORK_CMAKE_DIR)
     set(FRAMEWORK_TOOLS_DIR ${FRAMEWORK_CMAKE_DIR}/../tools)
@@ -54,6 +55,9 @@ function(setup_game_target target)
         list(APPEND ASSET_COPY_COMMANDS
             COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_CURRENT_SOURCE_DIR}/assets <dest>)
     endif ()
+    foreach (dir IN LISTS ARG_EXTRA_ASSETS)
+        list(APPEND ASSET_COPY_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${dir} <dest>)
+    endforeach ()
 
     if (NOT EMSCRIPTEN)
         # An always-run target rather than a POST_BUILD step: POST_BUILD runs only when the executable relinks, so an

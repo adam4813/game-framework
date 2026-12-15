@@ -1,0 +1,236 @@
+// The image tests (render phase 2, #149 section 10): synthetic Frames drawn offscreen by the WebGPU Renderer on a
+// software adapter and compared with the committed goldens, plus the comparison's and adapter check's own tests.
+// README.md beside this file says how to run them and regenerate the goldens.
+#include <cstdio>
+#include <cstdlib>
+#include <format>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include "crash_visibility.hpp"
+#include "engine/render/webgpu/webgpu_renderer.hpp"
+#include "golden_frames.hpp"
+#include "harness.hpp"
+
+#if defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+#endif
+
+namespace render_images { namespace {
+
+// --- The comparison --------------------------------------------------------------------------------------------------
+
+Image Solid(const int width, const int height, const uint8_t value) {
+	return {
+		.width = width,
+		.height = height,
+		.rgba = std::vector<uint8_t>(static_cast<size_t>(width) * height * 4, value)
+	};
+}
+
+TEST(ImageCompare, IdenticalImagesMatchWithNoDifference) {
+	const Image image = Solid(4, 4, 100);
+
+	const Comparison result = Compare(image, image, {.channel = 0, .share = 0.0});
+
+	EXPECT_TRUE(result.Matches({.channel = 0, .share = 0.0}));
+	EXPECT_EQ(result.max_channel, 0);
+	EXPECT_EQ(result.over, 0);
+}
+
+TEST(ImageCompare, ADifferenceWithinTheChannelToleranceMatches) {
+	const Image golden = Solid(4, 4, 100);
+	Image actual = golden;
+	actual.rgba[0] = 108; // 8 off, at the limit
+
+	const Comparison result = Compare(actual, golden, {.channel = 8, .share = 0.0});
+
+	EXPECT_TRUE(result.Matches({.channel = 8, .share = 0.0}));
+	EXPECT_EQ(result.max_channel, 8);
+}
+
+TEST(ImageCompare, PixelsOverTheChannelToleranceFailOnceTheirShareIsTooLarge) {
+	const Image golden = Solid(10, 10, 100); // 100 pixels
+	Image actual = golden;
+	actual.rgba[0] = 200;   // pixel 0, red
+	actual.rgba[4 + 3] = 0; // pixel 1, alpha
+
+	const Comparison result = Compare(actual, golden, {.channel = 8, .share = 0.0});
+
+	EXPECT_EQ(result.over, 2);
+	EXPECT_DOUBLE_EQ(result.OverShare(), 0.02);
+	EXPECT_FALSE(result.Matches({.channel = 8, .share = 0.01}));
+	EXPECT_TRUE(result.Matches({.channel = 8, .share = 0.02}));
+}
+
+TEST(ImageCompare, TheDiffMarksPixelsOverTheToleranceRedAndOthersThatDifferYellow) {
+	const Image golden = Solid(3, 1, 100);
+	Image actual = golden;
+	actual.rgba[0] = 200; // pixel 0: over
+	actual.rgba[4] = 103; // pixel 1: within
+
+	const Comparison result = Compare(actual, golden, {.channel = 8, .share = 1.0});
+
+	const auto pixel = [&](const size_t i) {
+		return std::vector<uint8_t>(result.diff.rgba.begin() + i * 4, result.diff.rgba.begin() + i * 4 + 4);
+	};
+	EXPECT_EQ(pixel(0), (std::vector<uint8_t>{255, 0, 0, 255}));
+	EXPECT_EQ(pixel(1), (std::vector<uint8_t>{255, 255, 0, 255}));
+	EXPECT_EQ(pixel(2)[0], pixel(2)[1]); // grey
+}
+
+TEST(ImageCompare, ImagesOfDifferentSizesNeverMatch) {
+	const Comparison result = Compare(Solid(4, 4, 0), Solid(4, 5, 0), {.channel = 255, .share = 1.0});
+
+	EXPECT_FALSE(result.Matches({.channel = 255, .share = 1.0}));
+}
+
+TEST(ImageCompare, LitShareCountsPixelsBrighterThanTheThreshold) {
+	Image image = Solid(2, 2, 0);
+	image.rgba[2] = 50; // pixel 0's blue
+
+	EXPECT_DOUBLE_EQ(LitShare(image, 8), 0.25);
+	EXPECT_DOUBLE_EQ(LitShare(image, 50), 0.0);
+}
+
+// --- The adapter check -----------------------------------------------------------------------------------------------
+
+TEST(AdapterCheck, SoftwareAdaptersAreKnownByVendorAndDeviceId) {
+	EXPECT_TRUE(IsAdapter(AdapterKind::Warp, {.vendor_id = 0x1414, .device_id = 0x008C}));
+	EXPECT_FALSE(IsAdapter(AdapterKind::Warp, {.vendor_id = 0x10DE, .device_id = 0x2684})); // a hardware GPU
+	EXPECT_TRUE(IsAdapter(AdapterKind::Lavapipe, {.vendor_id = 0x10005, .device_id = 0}));
+	EXPECT_FALSE(IsAdapter(AdapterKind::Lavapipe, {.vendor_id = 0x1002, .device_id = 0}));
+	EXPECT_TRUE(IsAdapter(AdapterKind::SwiftShader, {.vendor_id = 0x1AE0, .device_id = 0xC0DE}));
+}
+
+TEST(AdapterCheck, OnTheWebSwiftShaderIsKnownByTheBrowsersStrings) {
+	EXPECT_TRUE(IsAdapter(AdapterKind::SwiftShader, {.vendor = "google", .architecture = "swiftshader"}));
+	EXPECT_FALSE(IsAdapter(AdapterKind::SwiftShader, {.vendor = "nvidia", .architecture = "lovelace"}));
+}
+
+TEST(AdapterCheck, TheGpuAdapterTakesWhateverIsThere) {
+	EXPECT_TRUE(IsAdapter(AdapterKind::Gpu, {.vendor_id = 0x10DE, .device_id = 0x2684}));
+}
+
+TEST(AdapterCheck, AdaptersParseByTheirReportedNames) {
+	for (const AdapterKind kind :
+		 {AdapterKind::Warp, AdapterKind::Lavapipe, AdapterKind::SwiftShader, AdapterKind::Gpu}) {
+		EXPECT_EQ(ParseAdapter(AdapterName(kind)), kind);
+	}
+	EXPECT_EQ(ParseAdapter("d3d12"), std::nullopt);
+}
+
+// --- The goldens -----------------------------------------------------------------------------------------------------
+
+class Golden : public testing::TestWithParam<std::string_view> {};
+
+TEST_P(Golden, MatchesItsGolden) {
+	const TestGpu* gpu = SharedGpu();
+	ASSERT_NE(gpu, nullptr);
+	const std::string name(GetParam());
+	const auto golden_frame = MakeGoldenFrame(name);
+	ASSERT_NE(golden_frame, nullptr);
+	const int errors_before = ErrorCount();
+
+	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, golden_frame->width, golden_frame->height);
+	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
+	const auto actual = DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const engine::render::RenderFrame& {
+		return golden_frame->frame;
+	});
+	ASSERT_TRUE(actual) << actual.error();
+	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";
+	KeepActual(name, *actual);
+
+	const std::filesystem::path golden_path = GetOptions().goldens / std::format("{}.png", name);
+	if (GetOptions().update_goldens) {
+		ASSERT_TRUE(WritePng(golden_path, *actual)) << "can't write " << golden_path.string();
+		std::printf("[goldens] wrote %s\n", golden_path.string().c_str());
+		return;
+	}
+	const auto golden = ReadPng(golden_path);
+	if (!golden) {
+		ReportMismatch(name, *actual, nullptr, {});
+		FAIL() << "no golden at " << golden_path.string() << "; make it with --update-goldens";
+	}
+	const Comparison comparison = Compare(*actual, *golden, kTolerance);
+	if (!comparison.Matches(kTolerance)) {
+		ReportMismatch(name, *actual, &*golden, comparison);
+		FAIL() << std::format(
+			"{} differs from its golden on {}: {:.3f}% of pixels over {} (limit {:.3f}%), max channel difference {}; "
+			"actual, golden and diff are in {}",
+			name,
+			AdapterName(GetOptions().adapter),
+			comparison.OverShare() * 100.0,
+			kTolerance.channel,
+			kTolerance.share * 100.0,
+			comparison.max_channel,
+			GetOptions().out.string()
+		);
+	}
+}
+
+INSTANTIATE_TEST_SUITE_P(
+	Frames,
+	Golden,
+	testing::ValuesIn(GoldenNames()),
+	[](const testing::TestParamInfo<std::string_view>& info) { return std::string(info.param); }
+);
+
+}} // namespace render_images
+
+#if defined(__EMSCRIPTEN__)
+EM_JS_DEPS(render_image_test, "$stringToNewUTF8");
+
+// Tells the page's driver (tools/render_image_web.mjs) the tests finished, and how.
+EM_JS(void, ReportExit, (int code), { console.log("RENDER_TESTS_EXIT=" + code); });
+
+// The page's query, decoded: the web build's command line, its arguments separated by '&'.
+EM_JS(char*, PageQuery, (), { return stringToNewUTF8(decodeURIComponent(location.search.slice(1))); });
+
+// The arguments the page's query carries, after the program name.
+std::vector<std::string> QueryArguments() {
+	char* query = PageQuery();
+	std::vector<std::string> arguments{"render_image_test"};
+	std::string_view rest = query;
+	while (!rest.empty()) {
+		const size_t end = rest.find('&');
+		arguments.emplace_back(rest.substr(0, end));
+		rest = end == std::string_view::npos ? std::string_view{} : rest.substr(end + 1);
+	}
+	free(query);
+	return arguments;
+}
+#endif
+
+int main(int argc, char** argv) {
+	test_support::InstallCrashVisibility();
+#if defined(__EMSCRIPTEN__)
+	std::vector<std::string> query = QueryArguments();
+	std::vector<char*> query_argv;
+	for (std::string& argument : query) {
+		query_argv.push_back(argument.data());
+	}
+	argc = static_cast<int>(query_argv.size());
+	argv = query_argv.data();
+#endif
+	testing::InitGoogleTest(&argc, argv);
+#if defined(__EMSCRIPTEN__)
+	const std::filesystem::path exe_dir = "/";
+#else
+	const std::filesystem::path exe_dir = std::filesystem::absolute(argv[0]).parent_path();
+#endif
+	auto options = render_images::ParseOptions(argc, argv, exe_dir);
+	if (!options) {
+		std::fprintf(stderr, "%s\n", options.error().c_str());
+		return 2;
+	}
+	render_images::SetOptions(*std::move(options));
+	const int code = RUN_ALL_TESTS();
+#if defined(__EMSCRIPTEN__)
+	ReportExit(code);
+#endif
+	return code;
+}
