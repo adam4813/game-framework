@@ -49,13 +49,13 @@ void SetOptions(Options options);
 
 // Draws Frames with `renderer` until one leaves nothing out (RenderStats::steps_skipped is 0: a browser compiles
 // shaders a Frame or more later), then reads that Frame's image back from `surface`. `before_each` runs before each
-// Render (a world's Step, say) and gives the Frame to draw. Fails after `max_frames` incomplete Frames.
+// Render (a world's Step, say) and gives the Frame to draw. Waits by time (kGpuTimeout), not by a count of Frames:
+// a browser draws many Frames while it compiles.
 [[nodiscard]] std::expected<Image, std::string> DrawUntilComplete(
 	const engine::gfx::Gpu& gpu,
 	engine::gfx::Surface& surface,
 	engine::render::Renderer& renderer,
-	const std::function<const engine::render::RenderFrame&()>& before_each,
-	int max_frames = 60
+	const std::function<const engine::render::RenderFrame&()>& before_each
 );
 
 // Writes `<out>/<adapter>/<name>.actual.png`: every run keeps what it drew, for measuring tolerances and for a

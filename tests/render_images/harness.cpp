@@ -1,5 +1,6 @@
 #include "harness.hpp"
 
+#include <chrono>
 #include <cstdio>
 #include <format>
 #include <fstream>
@@ -97,17 +98,25 @@ std::expected<Image, std::string> DrawUntilComplete(
 	const engine::gfx::Gpu& gpu,
 	engine::gfx::Surface& surface,
 	engine::render::Renderer& renderer,
-	const std::function<const engine::render::RenderFrame&()>& before_each,
-	const int max_frames
+	const std::function<const engine::render::RenderFrame&()>& before_each
 ) {
-	for (int frame = 0; frame < max_frames; ++frame) {
+	const auto deadline = std::chrono::steady_clock::now() + kGpuTimeout;
+	int frames = 0;
+	while (std::chrono::steady_clock::now() < deadline) {
 		renderer.Render(before_each());
+		++frames;
 		if (renderer.Stats().steps_skipped == 0) {
 			return ReadTexture(gpu, surface.Acquire());
 		}
 		PumpGpu(gpu); // lets a browser finish compiling
 	}
-	return std::unexpected(std::format("every Frame left steps out after {} Frames (a shader failed?)", max_frames));
+	return std::unexpected(
+		std::format(
+			"every Frame left steps out for {} s ({} Frames): a shader or pipeline failed?",
+			kGpuTimeout.count(),
+			frames
+		)
+	);
 }
 
 std::filesystem::path GoldenPath(const std::string_view name, const bool per_adapter) {

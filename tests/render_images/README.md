@@ -26,9 +26,27 @@ The tests draw on a software adapter, picked by name and checked by vendor and d
 ## Tolerance
 
 One golden serves every adapter, compared within `kTolerance` (`harness.hpp`): a pixel is over it when any channel
-differs by more than `channel`, and the image matches while at most `share` of its pixels are over.
+differs by more than `channel`, and the image matches while at most `share` of its pixels are over. The tolerance is
+`channel` 8 and `share` 0.5%, set from this measurement (#289): the share of pixels over 8 against WARP, with the
+largest channel difference in brackets.
 
-MEASUREMENT
+| Golden | lavapipe | SwiftShader | RTX 3080 Ti (local, not in CI) |
+|---|---|---|---|
+| rough | 0.03% (57) | 0.22% (57) | 4.44% (81) |
+| depth_msaa_edges | 0% (0) | 0.22% (89) | 0% (1) |
+| texture_filtering | 0% (2) | 0.08% (195) | 0% (2) |
+| derivatives_normals | 0.02% (42) | 0.23% (111) | 2.59% (115) |
+| translucent_order | 0% (1) | 0.04% (21) | 0% (1) |
+| lines | 9.41% (116) | 9.40% (116) | 0.73% (63) |
+
+The software adapters agree to within 0.23%, so the 0.5% limit leaves twice the worst case. What differs is a few
+edge pixels (MSAA coverage, a texel at a mip boundary). WARP and lavapipe nearly match on every frame but `lines`,
+and each adapter is repeatable bit for bit. A hardware GPU picks mip levels differently and misses the tolerance on
+the mipmapped frames; it is for local looks only.
+
+**Lines keep a golden per adapter** (`lines.<adapter>.png`, `GoldenFrame::per_adapter`). WebGPU doesn't pin down
+which pixels a 1-pixel line covers: each software adapter puts its lines a pixel over from the others (lavapipe vs
+SwiftShader 0.75%, both vs WARP 9.4%), and no tolerance absorbs that without making the golden meaningless.
 
 ## Running
 
@@ -48,12 +66,16 @@ tolerance; yellow: differs within it) and a row in `summary.md`. CI uploads the 
 
 ## Regenerating goldens
 
-Goldens come from the reference adapter, REFERENCE. After a change that is meant to move pixels:
+Shared goldens come from the reference adapter, WARP (`kReferenceAdapter`): the other two sit closest to it. After a
+change that is meant to move pixels, on Windows:
 
 ```bash
-render_image_test.exe --adapter=REFERENCE_FLAG --update-goldens --gtest_filter='Frames/Golden.*'
+render_image_test.exe --adapter=warp --update-goldens --gtest_filter='Frames/Golden.*'
 ```
 
-REGEN_NOTE Look at the new PNGs before committing them, and say in the PR what changed and why.
+On any other adapter `--update-goldens` writes only the per-adapter goldens (`lines.<adapter>.png`) and skips the
+shared ones. The lavapipe and SwiftShader goldens come from CI: take `lines.actual.png` from the failing leg's
+`render-images-ubuntu-latest` or `render-images-web` artifact (locally, the web driver's out dir) and commit it as
+`lines.<adapter>.png`. Look at the new PNGs before committing them, and say in the PR what changed and why.
 
 A new golden is a builder in `golden_frames.cpp`'s `kGoldens` table (one feature, a few draws) and its PNG.
