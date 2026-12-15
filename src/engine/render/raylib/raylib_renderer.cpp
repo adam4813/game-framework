@@ -199,10 +199,8 @@ void RaylibRenderer::DrawDirect(const RenderFrame& frame, const uint32_t index) 
 	Model& model = *gpu.LoadedModel(mesh->model);
 
 	bool skinned = false;
-	// raylib poses from {clip, time} of an animation set; a skin posed only on the CPU (no set) draws unposed, as it
-	// did before skins carried joint matrices.
-	if (item.extra != kNoExtra && item.extra < frame.skins.size() && frame.skins[item.extra].animation_set != 0) {
-		const SkinPose& pose = frame.skins[item.extra];
+	if (const SkinPose* raylib_pose = frame.RaylibPose(item); raylib_pose != nullptr) {
+		const SkinPose& pose = *raylib_pose;
 		const int* set = animationSets_.Find(pose.animation_set);
 		const SkeletalSet* clips = set != nullptr ? gpu.LoadedAnimationSet(*set) : nullptr;
 		if (clips == nullptr || pose.clip < 0 || pose.clip >= clips->count) return;

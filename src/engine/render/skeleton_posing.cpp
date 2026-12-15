@@ -33,7 +33,9 @@ std::string Join(const std::vector<std::string>& names) {
 void RegisterSkeletonPosing(const flecs::world& world) {
 	// === SYSTEM: AttachSkeletonPoses ===
 	// One check per table (UseMesh is exclusive, so a table has one mesh); the add lands at the sync point Flecs puts
-	// before PoseSkeletons, which reads SkeletonPose, so a new model is posed the Frame it appears.
+	// before PoseSkeletons, which reads SkeletonPose, so a new model is posed the Frame it appears. A system, not an
+	// observer: the pair is often inherited through IsA, and an entity can gain a skinned mesh by a prefab's change or
+	// a mesh swap as well as by its own add; the per-table check catches every way at the cost of one lookup a table.
 	world.system("AttachSkeletonPoses")
 		.with<UseMesh>(flecs::Wildcard) // field 0: self or inherited through IsA
 		.without<animation::SkeletonPose>()
@@ -51,9 +53,12 @@ void RegisterSkeletonPosing(const flecs::world& world) {
 
 	// === SYSTEM: PoseSkeletons ===
 	world.system<animation::SkeletonPose>("PoseSkeletons")
+		.term_at(0)
+		.self()                         // per entity, read by row
 		.with<UseMesh>(flecs::Wildcard) // field 1
 		.with<const animation::AnimationPlayer>()
-		.optional() // field 2
+		.self()
+		.optional() // field 2, read by row
 		.with<animation::UseAnimationSet>(flecs::Wildcard)
 		.optional() // field 3
 		.kind(flecs::OnUpdate)

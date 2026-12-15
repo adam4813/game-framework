@@ -45,11 +45,6 @@ struct MaterialIndexCache {
 	std::vector<PartEntry> parts;
 };
 
-// Largest per-axis world scale encoded in a model matrix: the length of its longest basis column.
-float MaxAxisScale(const glm::mat4& m) {
-	return std::max({glm::length(glm::vec3(m[0])), glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2]))});
-}
-
 uint32_t MaterialFlags(const Material& m) {
 	uint32_t flags = 0;
 	if (m.cast_shadow) flags |= draw_flags::kCastsShadow;
@@ -160,7 +155,8 @@ void RegisterShapeExtraction(const flecs::world& world, const char* name, const 
 						.shape_size = e.size,
 						.material = row.index,
 						.transform = transform,
-						.bounds = {.center = glm::vec3(transform[3]), .radius = e.radius * MaxAxisScale(transform)},
+						.bounds =
+							{.center = glm::vec3(transform[3]), .radius = e.radius * spatial::MaxAxisScale(transform)},
 						.flags = row.flags | translucent,
 						.entity = it.entity(i).id(),
 					});
@@ -174,7 +170,7 @@ void RegisterShapeExtraction(const flecs::world& world, const char* name, const 
 DrawBounds BoundsOf(const assets::MeshBounds& box, const glm::mat4& transform) {
 	return {
 		.center = glm::vec3(transform * glm::vec4((box.min + box.max) * 0.5F, 1.0F)),
-		.radius = glm::length(box.max - box.min) * 0.5F * MaxAxisScale(transform),
+		.radius = glm::length(box.max - box.min) * 0.5F * spatial::MaxAxisScale(transform),
 	};
 }
 
@@ -182,14 +178,14 @@ DrawBounds BoundsOf(const assets::MeshBounds& box, const glm::mat4& transform) {
 DrawBounds BoundsOf(const animation::PoseBounds& sphere, const glm::mat4& transform) {
 	return {
 		.center = glm::vec3(transform * glm::vec4(sphere.center, 1.0F)),
-		.radius = sphere.radius * MaxAxisScale(transform),
+		.radius = sphere.radius * spatial::MaxAxisScale(transform),
 	};
 }
 
 // A skinned model's skins entry, its joints appended to the frame's joint_matrices. `pose` is its SkeletonPose once
 // sampled, else null. For raylib: the AnimationPlayer's clip and time, the first clip for an unbound player
 // (clip_index -1), and clip 0 at time 0 without one.
-SkinPose SkinOf(
+SkinPose SkinEntryOf(
 	const flecs::entity entity,
 	const flecs::entity_t mesh,
 	const flecs::entity_t set,
@@ -250,6 +246,7 @@ void RegisterMeshExtraction(const flecs::world& world) {
 		.with<Translucent>()
 		.optional() // field 4
 		.with<const animation::SkeletonPose>()
+		.self()
 		.optional() // field 5
 		.without<Hidden>()
 		.self()
@@ -288,7 +285,7 @@ void RegisterMeshExtraction(const flecs::world& world) {
 					uint32_t extra = kNoExtra;
 					if (set != 0 || pose != nullptr) {
 						extra = static_cast<uint32_t>(frame.skins.size());
-						frame.skins.push_back(SkinOf(entity, mesh.id(), set, pose, frame));
+						frame.skins.push_back(SkinEntryOf(entity, mesh.id(), set, pose, frame));
 					}
 					// Every part of a posed model is bounded by the posed sphere: its bind-pose box no longer holds it.
 					const bool posed_bounds = pose != nullptr && pose->bounds.radius > 0.0F;

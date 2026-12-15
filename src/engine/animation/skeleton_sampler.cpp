@@ -7,9 +7,14 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include "engine/spatial/spatial.hpp"
+
 namespace engine::animation {
 
 namespace {
+
+// The identity rotation as a channel value (xyzw), and what a channel with no value gives.
+constexpr glm::vec4 kIdentity{0.0F, 0.0F, 0.0F, 1.0F};
 
 glm::quat ToQuat(const glm::vec4& xyzw) { return {xyzw.w, xyzw.x, xyzw.y, xyzw.z}; }
 
@@ -22,9 +27,9 @@ constexpr size_t kSplineStride = 3;
 glm::vec4 KeyValue(const assets::AnimationChannel& channel, const size_t k) {
 	if (channel.interpolation == assets::Interpolation::CubicSpline) {
 		const size_t at = (k * kSplineStride) + 1;
-		return at < channel.values.size() ? channel.values[at] : glm::vec4{0.0F, 0.0F, 0.0F, 1.0F};
+		return at < channel.values.size() ? channel.values[at] : kIdentity;
 	}
-	return k < channel.values.size() ? channel.values[k] : glm::vec4{0.0F, 0.0F, 0.0F, 1.0F};
+	return k < channel.values.size() ? channel.values[k] : kIdentity;
 }
 
 // glTF's cubic Hermite spline between keyframes k and k + 1, `u` of the way there, `gap` seconds apart.
@@ -56,16 +61,11 @@ void Apply(const assets::AnimationChannel& channel, const glm::vec4 value, asset
 	}
 }
 
-// The largest per-axis scale of `m`: the length of its longest basis column.
-float MaxAxisScale(const glm::mat4& m) {
-	return std::max({glm::length(glm::vec3(m[0])), glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2]))});
-}
-
 } // namespace
 
 glm::vec4 SampleChannel(const assets::AnimationChannel& channel, const float time) {
 	const auto& times = channel.times;
-	if (times.empty()) return {0.0F, 0.0F, 0.0F, 1.0F};
+	if (times.empty()) return kIdentity;
 	if (time <= times.front()) return KeyValue(channel, 0);
 	if (time >= times.back()) return KeyValue(channel, times.size() - 1);
 
@@ -169,7 +169,7 @@ PoseBounds PosedBounds(const assets::MeshSkin& skin, const std::span<const glm::
 	for (size_t j = 0; j < count; ++j) {
 		if (skin.joint_radii[j] <= 0.0F) continue;
 		const glm::vec3 center{joints[j][3]};
-		const float radius = skin.joint_radii[j] * MaxAxisScale(joints[j]);
+		const float radius = skin.joint_radii[j] * spatial::MaxAxisScale(joints[j]);
 		low = any ? glm::min(low, center - radius) : center - radius;
 		high = any ? glm::max(high, center + radius) : center + radius;
 		any = true;
@@ -179,8 +179,8 @@ PoseBounds PosedBounds(const assets::MeshSkin& skin, const std::span<const glm::
 	PoseBounds bounds{.center = (low + high) * 0.5F};
 	for (size_t j = 0; j < count; ++j) {
 		if (skin.joint_radii[j] <= 0.0F) continue;
-		const float reach =
-			glm::length(glm::vec3(joints[j][3]) - bounds.center) + (skin.joint_radii[j] * MaxAxisScale(joints[j]));
+		const float reach = glm::length(glm::vec3(joints[j][3]) - bounds.center)
+							+ (skin.joint_radii[j] * spatial::MaxAxisScale(joints[j]));
 		bounds.radius = std::max(bounds.radius, reach);
 	}
 	return bounds;

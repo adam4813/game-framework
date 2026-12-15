@@ -183,6 +183,14 @@ struct RenderFrame {
 	const ImDrawData* debug_ui{nullptr};   // the debug UI's frame, null while it is hidden or compiled out
 	FrameSettings settings{};
 
+	// The skins entry `item` draws with when raylib poses it from an animation set, else null: none, or a skin posed only
+	// on the CPU (no set), which raylib draws unposed with the rigid parts until the swap.
+	[[nodiscard]] const SkinPose* RaylibPose(const DrawItem& item) const {
+		if (item.extra >= skins.size()) return nullptr; // kNoExtra included
+		const SkinPose& skin = skins[item.extra];
+		return skin.animation_set != 0 ? &skin : nullptr;
+	}
+
 	void Clear() {
 		views.clear();
 		draws.clear();

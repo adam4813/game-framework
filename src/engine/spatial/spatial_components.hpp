@@ -7,6 +7,12 @@
 
 namespace engine::spatial {
 
+// The largest per-axis scale an affine matrix applies: the length of its longest basis column. A sphere of radius r
+// placed by `m` fits in radius r * MaxAxisScale(m) (shear aside).
+[[nodiscard]] inline float MaxAxisScale(const glm::mat4& m) {
+	return glm::max(glm::length(glm::vec3(m[0])), glm::max(glm::length(glm::vec3(m[1])), glm::length(glm::vec3(m[2]))));
+}
+
 // Transform component: position, rotation (Euler radians), and scale, local to the parent.
 struct Transform {
 	glm::vec3 position{0.0F};
