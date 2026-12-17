@@ -165,6 +165,9 @@ struct FrameAsset {
 struct FrameSettings {
 	core::Rgba clear_color{core::colors::Background};
 	uint32_t msaa_samples{kMsaaSamples}; // the RenderSettings singleton's, as MsaaSamples reads it: 1 or 4
+	// The Canvas size in its own units (the window::Canvas singleton's), which views' viewports and the 2D list are in.
+	// The WebGPU Renderer fits it into the window's pixels (canvas_viewport.hpp).
+	glm::ivec2 canvas{1280, 720};
 };
 
 // Singleton: the Frame. Reused from Frame to Frame (vectors cleared, capacity kept). The first OnStore system clears it,

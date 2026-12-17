@@ -11,9 +11,10 @@ lights them, with their albedo textures (`webgpu_textures.hpp`), into RGBA16F co
 `RenderSettings.msaa_samples` samples. A model part draws with its glTF material ("glTF materials and overrides"
 below); a skinned model is posed by the skinning pass ("Skinning on WebGPU" below). One pass draws the opaque items,
 then the 3D lines, then the translucent items back to front; the MSAA resolve follows as its own step, then the output step copies
-the result onto the window's surface at its own size, and the debug UI (`webgpu_imgui.hpp`) draws on top. Its pipeline
-cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" below). The 2D list comes in a later
-change. Its GPU, layouts and shaders come from the gfx layer (`src/engine/gfx/README.md`).
+the result into the Canvas's letterbox on the window's surface, the 2D list draws over it ("The Canvas on WebGPU" below),
+and the debug UI (`webgpu_imgui.hpp`) draws last, over the whole window. Its pipeline
+cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" below). Text in the 2D list comes in a
+later change. Its GPU, layouts and shaders come from the gfx layer (`src/engine/gfx/README.md`).
 
 ## Relationships and Material Entities
 
@@ -433,7 +434,8 @@ Renderer (a server, the tests) still fills it.
   light's `range` is `EffectiveRange`). `environment` is the `AmbientLight`.
 - **Assets** — `{id, kind, version, data, path, model, parts}` for every live Asset; `data` points at its CPU data
   until the next extraction, and a mesh's `parts` (and a model file's `model`, its `MeshAsset`) likewise.
-- **Settings** — `clear_color`, which the Renderer clears the Canvas to; kept from Frame to Frame.
+- **Settings** — `clear_color`, which the Renderer clears the Canvas to, `msaa_samples`, and `canvas`, the Canvas size
+  (the `window::Canvas` singleton's) that views' viewports and the 2D list are in; kept from Frame to Frame.
 
 ## Render settings
 
@@ -492,6 +494,26 @@ once the window is open, and the context destroys it before the window closes. T
 The pure CPU half (`render_passes.hpp`, `asset_cache.hpp`, `light_clusters.hpp`, `render_batch.hpp`) is tested without a
 GPU.
 
+## The Canvas on WebGPU
+
+Layout, the mouse and the 2D list stay in Canvas units (1280 x 720 in every game), so no layout moves; the WebGPU
+Renderer draws at the window's real pixels (the device pixel ratio on the web), so UI and 3D are sharp.
+
+- **The letterbox** (`canvas_viewport.hpp`): `FitCanvasViewport` fits `settings.canvas` into the surface as large as it
+  goes at its own aspect ratio, centered, in whole pixels. Its one `scale` and offset map Canvas units to window pixels
+  (`ToWindow`) and back (`ToCanvas`). The color and depth targets are the letterbox's size; the output step draws into
+  it and leaves black bars, as the raylib window does. The SDL3 window maps the mouse to Canvas units the same way
+  (`window::FitCanvas`), and imgui takes its input in window pixels.
+- **The 2D list** (`canvas_batch.hpp`, `webgpu/webgpu_canvas.hpp`, `canvas.wgsl`): one instanced quad pipeline.
+  `BuildCanvasDraws` turns each command into an instance in window pixels: rects, rounded rects, outlines, lines,
+  circles and triangles anti-aliased by their signed distance, and textured rects sampling their texels (repeating
+  past the edge) in the same stream. raylib's rules are kept: the corner radius is roundness times half the shorter
+  side, a rect's outline is inside it and a rounded rect's outside it, and an outline wider than the rect is cut to
+  half its shorter side. A batch breaks only where the texture or the clip changes (a shape joins any batch); a clip
+  becomes a scissor rect in window pixels, cut to the clips around it and to the letterbox, which is also the scissor
+  with no clip open, so nothing 2D draws on the bars. It draws after the output step, straight onto the surface, and
+  blends on its 8-bit sRGB-encoded values, as raylib blends.
+
 ## Structure
 
 - **render_frame.hpp** — the `RenderFrame` singleton and the types it holds (`DrawItem`, `RenderMaterial`, `SkinPose`,
@@ -521,6 +543,10 @@ GPU.
 - **shape_mesh.hpp/cpp** — the unit shapes (cube, sphere, plane, cylinder) built on the CPU, and `ForEachUnitPart`,
   which splits a shape item into them (a capsule is three). The WebGPU Renderer draws with them.
 - **render_batch.hpp/cpp** — groups the batch's commands into instanced draws.
+- **canvas_viewport.hpp** — `FitCanvasViewport`: the Canvas's letterbox in window pixels, and Canvas units to window
+  pixels and back.
+- **canvas_batch.hpp/cpp** — `BuildCanvasDraws`: the 2D list as window-pixel SDF instances and batches, for the WebGPU
+  Renderer's `WebGpuCanvas` (`webgpu/webgpu_canvas.hpp`).
 - **frustum.hpp/cpp** — the view frustum's cull test.
 - **render_stats.hpp** — `RenderStats`, what the last Render did, including GPU time per pass (`gpu_timing`,
   `gpu_passes`; the WebGPU Renderer only, `src/engine/gfx/README.md`), which `RenderStatsPlot` plots as `gpu/<pass>`
