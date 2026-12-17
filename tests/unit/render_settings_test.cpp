@@ -29,6 +29,16 @@ TEST(RenderSettings, AChangeInCodeReachesTheNextFrame) {
 	EXPECT_EQ(w.World().get<RenderFrame>().settings.msaa_samples, 1U);
 }
 
+// The Renderer letterboxes the Canvas into the window, so the Frame says how large the Canvas is.
+TEST(RenderSettings, TheFrameCarriesTheCanvasSize) {
+	test_support::EngineWorld w;
+	w.World().set<engine::window::Canvas>({.width = 640, .height = 360});
+	w.Step();
+	const engine::window::Canvas canvas = w.World().get<RenderFrame>().settings.canvas;
+	EXPECT_EQ(canvas.width, 640);
+	EXPECT_EQ(canvas.height, 360);
+}
+
 TEST(RenderSettings, TheGamesConfigFileSetsThemAtStartUp) {
 	const test_support::TempDirectory assets("render_settings_test");
 	assets.Write("config/render.json", R"({"msaa_samples": 1})");

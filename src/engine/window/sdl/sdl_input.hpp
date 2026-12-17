@@ -22,9 +22,10 @@ public:
 	// Takes one event; ignores those that aren't input. Losing the window's focus lets go of every key and button, since
 	// their releases go to another window.
 	void Handle(const SDL_Event& event);
-	// This Frame's input so far, the mouse in Canvas pixels through `fit` (made in SDL's window coordinates). Leaves
-	// `cursor_locked` false: the window knows that, not the events.
-	[[nodiscard]] input::InputSample Sample(const CanvasFit& fit) const;
+	// This Frame's input so far, the mouse in Canvas pixels through `fit`, which is made in the window's pixels: SDL's
+	// window coordinates times `pixel_density` (SDL_GetWindowPixelDensity), larger than 1 on a high-density display.
+	// `raw_delta` is in window pixels. Leaves `cursor_locked` false: the window knows that, not the events.
+	[[nodiscard]] input::InputSample Sample(const CanvasFit& fit, float pixel_density = 1.0F) const;
 
 private:
 	std::bitset<input::InputState::MaxKeys> keysDown_;

@@ -179,7 +179,8 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 		debug_ui_(gpu_.device, surface.Format())
 #endif
 		,
-		timer_(gpu_), layouts_(gfx::MakeSurfaceLayouts(gpu_.device)), samplers_(gpu_.device) {
+		canvas_(gpu_, surface.Format(), asset_dir / gfx::kEngineShaderDir), timer_(gpu_),
+		layouts_(gfx::MakeSurfaceLayouts(gpu_.device)), samplers_(gpu_.device) {
 	if (timer_.Supported()) {
 		stats_.gpu_timing = gfx::GpuTimer::Coarse() ? GpuTiming::Coarse : GpuTiming::Precise;
 	}
@@ -516,7 +517,10 @@ void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 		}
 	);
 	// A material's group holds its textures' views, so one that moved or left is rebuilt when next drawn.
-	if (changed) materialGroups_.clear();
+	if (changed) {
+		materialGroups_.clear();
+		canvas_.ForgetTextures();
+	}
 	// A runtime mesh's new version is uploaded afresh; a model file's never changes while its Asset lives.
 	meshes_.Sync(
 		frame.assets,
@@ -888,7 +892,14 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	if (!target) {
 		return;
 	}
-	ResizeTargets(target.GetWidth(), target.GetHeight(), frame.settings.msaa_samples);
+	const glm::uvec2 surface_size{target.GetWidth(), target.GetHeight()};
+	viewport_ =
+		window::FitCanvas(frame.settings.canvas, static_cast<int>(surface_size.x), static_cast<int>(surface_size.y));
+	ResizeTargets(
+		static_cast<uint32_t>(std::max(viewport_.width, 1)),
+		static_cast<uint32_t>(std::max(viewport_.height, 1)),
+		frame.settings.msaa_samples
+	);
 	WarmUp(frame);
 	PrepareSkins(frame); // before CollectDraws, which binds the posed regions
 
@@ -908,6 +919,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		WriteMaterials();
 		WriteLines(frame);
 	}
+	canvas_.Prepare(frame.canvas, viewport_, surface_size);
 
 	timer_.BeginFrame();
 	const wgpu::CommandEncoder encoder = gpu_.device.CreateCommandEncoder();
@@ -958,11 +970,12 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		encoder.BeginRenderPass(&descriptor).End();
 	}
 	{
+		// The output step, the 2D list and the debug UI, onto the surface. Black bars where the Canvas doesn't reach.
 		const wgpu::RenderPassColorAttachment color{
 			.view = target.CreateView(),
 			.loadOp = wgpu::LoadOp::Clear,
 			.storeOp = wgpu::StoreOp::Store,
-			.clearValue = ToColor(frame.settings.clear_color),
+			.clearValue = {.r = 0.0, .g = 0.0, .b = 0.0, .a = 1.0},
 		};
 		const wgpu::RenderPassDescriptor descriptor{
 			.colorAttachmentCount = 1,
@@ -970,6 +983,14 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 			.timestampWrites = timer_.TimePass("output"),
 		};
 		const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
+		pass.SetViewport(
+			static_cast<float>(viewport_.x),
+			static_cast<float>(viewport_.y),
+			static_cast<float>(width_),
+			static_cast<float>(height_),
+			0.0F,
+			1.0F
+		);
 		if (const wgpu::RenderPipeline* output = OutputPipeline()) {
 			pass.SetPipeline(*output);
 			pass.SetBindGroup(0, outputGroup_);
@@ -978,6 +999,18 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		else {
 			++stats_.draws_skipped; // nothing 3D shows this Frame
 		}
+		pass.SetViewport(
+			0.0F,
+			0.0F,
+			static_cast<float>(surface_size.x),
+			static_cast<float>(surface_size.y),
+			0.0F,
+			1.0F
+		);
+		if (!canvas_.Draw(pass, textures_, samplers_, white_)) {
+			++stats_.draws_skipped; // nothing 2D shows this Frame
+		}
+		pass.SetScissorRect(0, 0, surface_size.x, surface_size.y);
 #ifdef ENGINE_DEBUG_UI
 		debug_ui_.Draw(frame.debug_ui, pass);
 #endif

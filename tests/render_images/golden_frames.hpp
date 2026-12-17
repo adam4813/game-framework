@@ -43,6 +43,7 @@ struct GoldenFrame {
 //   entity override (color, albedo, double_sided, unlit, alpha_cutoff)
 // - skinned_bend: one column skinned on two joints, drawn in its bind pose and then posed by the skinning pass with its
 //   upper joint bent 60 degrees
+// - canvas2d: the 2D list's shapes, a tiled texture and a clip, the Canvas letterboxed at 2x into a wider window
 [[nodiscard]] std::vector<std::string_view> GoldenNames();
 
 // The Frame `name` names, or null for an unknown name.

@@ -271,11 +271,13 @@ WindowPoll SdlWindow::Poll(const input::CursorLock& cursor_lock, debug::IDebugUi
 	SizeSurface();
 	ApplyCursorLock(cursor_lock.wanted, debug_ui.CapturesMouse());
 
-	const glm::vec2 size = DebugUiSize();
-	input::InputSample sample = input_.Sample(FitCanvas(CanvasSize(), size.x, size.y));
-	// SDL moves the mouse in window coordinates, which on a high-density display are larger than pixels.
-	const float density = SDL_GetWindowPixelDensity(window_);
-	sample.raw_delta = {.x = sample.raw_delta.x * density, .y = sample.raw_delta.y * density};
+	int pixel_width = 0;
+	int pixel_height = 0;
+	SDL_GetWindowSizeInPixels(window_, &pixel_width, &pixel_height);
+	// The same fit the Renderer draws the Canvas through, in the surface's pixels. SDL moves the mouse in window
+	// coordinates, which on a high-density display are larger than pixels.
+	input::InputSample sample =
+		input_.Sample(FitCanvas(CanvasSize(), pixel_width, pixel_height), SDL_GetWindowPixelDensity(window_));
 	sample.cursor_locked = CursorLocked();
 
 #ifdef ENGINE_DEBUG_UI
@@ -293,9 +295,6 @@ WindowPoll SdlWindow::Poll(const input::CursorLock& cursor_lock, debug::IDebugUi
 	}
 #endif
 
-	int pixel_width = 0;
-	int pixel_height = 0;
-	SDL_GetWindowSizeInPixels(window_, &pixel_width, &pixel_height);
 	return {
 		.state =
 			{.width = pixel_width,
