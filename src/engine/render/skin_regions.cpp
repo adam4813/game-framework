@@ -14,7 +14,7 @@ constexpr uint32_t kInitialVertices = 4096;
 
 void SkinRegions::Sync(
 	const std::span<const SkinPose> skins,
-	const VertexCount& vertex_count,
+	const VertexCountOf& vertex_count,
 	std::vector<SkinJob>& jobs
 ) {
 	jobs.clear();
@@ -32,10 +32,13 @@ void SkinRegions::Sync(
 		wanted.try_emplace(skin.entity, Wanted{.skin = i, .vertices = vertices});
 	}
 
-	// Gone, or posing another mesh: its region is freed (a new mesh gets one of its own size below).
+	// Gone, posing another mesh, or its mesh uploaded again at another size: its region is freed (it gets one of the
+	// right size below).
 	for (auto it = owned_.begin(); it != owned_.end();) {
 		const auto want = wanted.find(it->first);
-		if (want == wanted.end() || skins[want->second.skin].mesh != it->second.mesh) {
+		if (want == wanted.end()
+			|| skins[want->second.skin].mesh != it->second.mesh
+			|| want->second.vertices != it->second.region.vertex_count) {
 			Give(it->second.region);
 			it = owned_.erase(it);
 		}
@@ -94,7 +97,9 @@ bool SkinRegions::Take(const uint32_t count, uint32_t& first) {
 		first = it->first_vertex;
 		it->first_vertex += count;
 		it->vertex_count -= count;
-		if (it->vertex_count == 0) free_.erase(it);
+		if (it->vertex_count == 0) {
+			free_.erase(it);
+		}
 		return true;
 	}
 	return false;

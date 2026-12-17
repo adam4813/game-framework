@@ -103,7 +103,8 @@ const assets::MeshSkin* SkinOf(const FrameAsset& asset) {
 	if (asset.model == nullptr || !asset.model->skin) return nullptr;
 	const assets::MeshAsset& mesh = *asset.model;
 	const size_t count = mesh.positions.size();
-	const bool readable = !mesh.skin->inverse_binds.empty() && mesh.joints.size() == count && mesh.weights.size() == count;
+	const bool readable =
+		!mesh.skin->inverse_binds.empty() && mesh.joints.size() == count && mesh.weights.size() == count;
 	return readable ? &*mesh.skin : nullptr;
 }
 

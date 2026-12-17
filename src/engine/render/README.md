@@ -188,7 +188,7 @@ the web (see "Shaders" below).
   nothing: a Frame with nothing to pose runs no compute pass, and `RenderStats::skins_posed` (the stats panel's "skins
   posed", the `render.skins_posed` plot) stays 0. The mesh's joints, weights and inverse binds upload once with it; the
   Frame's `joint_matrices` are bound only in the compute pass. The model's parts draw from its posed positions and
-  normals with the mesh's own uv0 and color0, in the rigid vertex layout. Any bone count. While `skinning.wgsl` still
+  normals with the mesh's own uv0 and color0, in the rigid vertex layout. Any joint count. While `skinning.wgsl` still
   compiles (a browser's) the posed parts are left out (`draws_skipped`); if it fails they stand in their bind pose.
   An animated glTF file with no skin gets a generated rigid one at import (`src/engine/assets/README.md`).
 - **Shadows** — cheap **planar projected shadows** flattened onto `DirectionalLight.shadow_ground_y`. No render targets,

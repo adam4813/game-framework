@@ -163,7 +163,7 @@ struct SkinUniforms {
 static_assert(sizeof(SkinUniforms) == 16, "SkinUniforms follows skinning.wgsl's Skin");
 
 constexpr uint64_t kPosedVertexBytes = sizeof(glm::vec3) * 2; // a posed position and normal
-constexpr uint32_t kFloatsPerPosedVertex = 6;
+constexpr auto kFloatsPerPosedVertex = static_cast<uint32_t>(kPosedVertexBytes / sizeof(float));
 constexpr uint32_t kSkinWorkgroupSize = 64; // skinning.wgsl's kWorkgroupSize
 constexpr uint32_t kSkinningBindings = 8;   // skinning.wgsl's group: the Skin block, 6 read-only buffers, the pool
 // Room for this many joint matrices and dispatches before their buffers first grow (each growth doubles).
@@ -830,9 +830,7 @@ void WebGpuRenderer::DrawSurfaces(const wgpu::RenderPassEncoder& pass, const siz
 				bound_material = head.material;
 			}
 			const SkinRegion& posed = head.posed;
-			if (indices != bound_indices
-				|| posed.first_vertex != bound_posed.first_vertex
-				|| posed.vertex_count != bound_posed.vertex_count) {
+			if (indices != bound_indices || posed != bound_posed) {
 				for (uint32_t slot = 0; slot < gfx::kVertexStreamCount; ++slot) {
 					pass.SetVertexBuffer(slot, (*streams)[slot]);
 				}

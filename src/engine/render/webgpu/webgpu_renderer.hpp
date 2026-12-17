@@ -81,8 +81,7 @@ private:
 				   && shape == other.shape
 				   && mesh == other.mesh
 				   && part == other.part
-				   && posed.first_vertex == other.posed.first_vertex
-				   && posed.vertex_count == other.posed.vertex_count;
+				   && posed == other.posed;
 		}
 	};
 	// Where the skinning pass stands this Frame. Ready: the posed regions hold this Frame's poses. Pending: its shader
@@ -189,10 +188,10 @@ private:
 	wgpu::ComputePipeline skinningPipeline_;
 	SkinningState skinning_{SkinningState::Pending};
 	SkinRegions skinRegions_;
-	std::vector<SkinJob> skinJobs_;      // scratch: the models posed this Frame
-	wgpu::Buffer posedBuffer_;           // the posed-vertex pool: 24 bytes a vertex, a region per posed model
-	wgpu::Buffer paletteBuffer_;         // the Frame's joint matrices, grown as needed
-	wgpu::Buffer skinParamsBuffer_;      // a Skin block per job, gfx::kUniformStride apart, grown as needed
+	std::vector<SkinJob> skinJobs_; // scratch: the models posed this Frame
+	wgpu::Buffer posedBuffer_;      // the posed-vertex pool: 24 bytes a vertex, a region per posed model
+	wgpu::Buffer paletteBuffer_;    // the Frame's joint matrices, grown as needed
+	wgpu::Buffer skinParamsBuffer_; // a Skin block per job, gfx::kUniformStride apart, grown as needed
 	std::map<flecs::entity_t, wgpu::BindGroup> skinGroups_; // by mesh Asset; cleared when a buffer they hold moves
 
 	LightClusters clusters_;

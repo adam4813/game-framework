@@ -468,7 +468,8 @@ struct NodeVertices {
 // static parent's transform still carries its animated child), in file order, each named after its node so clips bind
 // to it. Each vertex weighs 1.0 on the joint of its node's nearest jointed ancestor (the node itself included), else on
 // the root. The vertices stay where the bind pose put them (baked), so a joint's inverse bind is the inverse of its
-// node's world transform. Null for a file no channel animates.
+// node's world transform. Fills `mesh`'s joints and weights streams to match. Null (and `mesh` untouched) for a file no
+// channel animates.
 std::optional<MeshSkin> RigidSkin(const cgltf_data& data, const std::vector<NodeVertices>& nodes, MeshAsset& mesh) {
 	std::set<const cgltf_node*> jointed;
 	for (cgltf_size a = 0; a < data.animations_count; ++a) {
@@ -562,7 +563,9 @@ std::expected<ImportedModel, std::string> ImportGltfModel(const std::string& pat
 	else {
 		mesh.skin = RigidSkin(data, node_vertices, mesh);
 	}
-	if (mesh.skin) MeasureJointRadii(mesh, *mesh.skin);
+	if (mesh.skin) {
+		MeasureJointRadii(mesh, *mesh.skin);
+	}
 
 	ReadMaterials(data, model, warned);
 	const std::string folder = FolderOf(path);

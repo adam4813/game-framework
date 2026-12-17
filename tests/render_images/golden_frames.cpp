@@ -453,11 +453,8 @@ void SkinnedBend(Builder& b) {
 	const uint32_t material = b.Material(Color(220, 140, 70));
 	// Left: no skins entry, so it stands in its bind pose. Right: Tip bent 60 degrees toward -x about z.
 	b.MeshPart(mesh, 0, Place({-0.8F, 0.0F, 0.0F}), material, render::kNoPartMaterial, 2000);
-	const glm::mat4 tip = glm::rotate(
-		glm::translate(glm::mat4(1.0F), {0.0F, 1.0F, 0.0F}),
-		glm::radians(60.0F),
-		{0.0F, 0.0F, 1.0F}
-	);
+	const glm::mat4 tip =
+		glm::rotate(glm::translate(glm::mat4(1.0F), {0.0F, 1.0F, 0.0F}), glm::radians(60.0F), {0.0F, 0.0F, 1.0F});
 	const uint32_t pose = b.Pose(2001, mesh, {glm::mat4(1.0F), tip}, 1);
 	b.MeshPart(mesh, 0, Place({0.6F, 0.0F, 0.0F}), material, render::kNoPartMaterial, 2001, pose);
 }

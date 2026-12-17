@@ -74,8 +74,10 @@ TEST(SkinRegions, TwoSkinsOwnRegionsThatDoNotOverlap) {
 	ASSERT_EQ(jobs.size(), 2U);
 	const auto robot = *regions.Find(kRobot);
 	const auto crate = *regions.Find(kCrate);
-	EXPECT_TRUE(robot.first_vertex + robot.vertex_count <= crate.first_vertex
-				|| crate.first_vertex + crate.vertex_count <= robot.first_vertex);
+	EXPECT_TRUE(
+		robot.first_vertex + robot.vertex_count <= crate.first_vertex
+		|| crate.first_vertex + crate.vertex_count <= robot.first_vertex
+	);
 	EXPECT_GE(regions.Capacity(), 140U);
 }
 
@@ -127,6 +129,19 @@ TEST(SkinRegions, AModelThatSwapsItsMeshIsPosedIntoARegionOfTheNewSize) {
 
 	ASSERT_EQ(jobs.size(), 1U);
 	EXPECT_EQ(regions.Find(kRobot)->vertex_count, 40U);
+}
+
+TEST(SkinRegions, AMeshUploadedAgainWithAnotherVertexCountGetsARegionOfItsNewSize) {
+	SkinRegions regions;
+	Sync(regions, {Posed(kRobot, kRobotMesh, 1)});
+	Meshes reloaded;
+	reloaded.counts[kRobotMesh] = 60;
+
+	std::vector<SkinJob> jobs;
+	regions.Sync(std::vector{Posed(kRobot, kRobotMesh, 1)}, reloaded, jobs);
+
+	ASSERT_EQ(jobs.size(), 1U);
+	EXPECT_EQ(regions.Find(kRobot)->vertex_count, 60U);
 }
 
 TEST(SkinRegions, GrowingThePoolPosesEverySkinAgain) {

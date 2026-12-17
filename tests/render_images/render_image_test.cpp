@@ -136,9 +136,8 @@ TEST(SkinningPass, AModelWhosePoseHoldsStillIsNotPosedAgain) {
 	const int errors_before = ErrorCount();
 	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, golden_frame->width, golden_frame->height);
 	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
-	const auto first = DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const engine::render::RenderFrame& {
-		return frame;
-	});
+	const auto first =
+		DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const engine::render::RenderFrame& { return frame; });
 	ASSERT_TRUE(first) << first.error();
 
 	renderer.Render(frame);

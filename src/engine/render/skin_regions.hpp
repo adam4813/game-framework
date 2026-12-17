@@ -18,6 +18,8 @@ namespace engine::render {
 struct SkinRegion {
 	uint32_t first_vertex{0};
 	uint32_t vertex_count{0};
+
+	[[nodiscard]] bool operator==(const SkinRegion&) const = default;
 };
 
 // One model the compute pass poses this Frame: RenderFrame::skins[skin], into `region`.
@@ -30,13 +32,13 @@ class SkinRegions {
 public:
 	// How many posed vertices a mesh Asset needs: its vertex count once it is uploaded with a skin, else 0 (its model
 	// then draws its mesh's own streams, in the bind pose).
-	using VertexCount = std::function<uint32_t(flecs::entity_t mesh)>;
+	using VertexCountOf = std::function<uint32_t(flecs::entity_t mesh)>;
 
 	// Brings the pool to the Frame's `skins`. Each posed skin (joint_count above 0) whose mesh needs vertices keeps or
-	// gets a region; every other region is freed. `jobs` is refilled with the skins to pose: a new region (a new model,
-	// or one whose mesh changed), a new pose version, or every region after Invalidate or after the pool grew (its new
-	// buffer holds nothing posed yet). A skin listed twice for one entity is posed once, as its first entry.
-	void Sync(std::span<const SkinPose> skins, const VertexCount& vertex_count, std::vector<SkinJob>& jobs);
+	// gets a region; every other region is freed, and so is one whose mesh or vertex count changed. `jobs` is refilled
+	// with the skins to pose: a new region, a new pose version, or every region after Invalidate or after the pool grew
+	// (its new buffer holds nothing posed yet). A skin listed twice for one entity is posed once, as its first entry.
+	void Sync(std::span<const SkinPose> skins, const VertexCountOf& vertex_count, std::vector<SkinJob>& jobs);
 
 	// The region `entity`'s model owns, or null for none.
 	[[nodiscard]] const SkinRegion* Find(flecs::entity_t entity) const;
@@ -57,6 +59,7 @@ private:
 
 	// The first free run of `count` vertices, taken from the free list; false when none is long enough.
 	bool Take(uint32_t count, uint32_t& first);
+	// Returns `region` to the free list, merged with the free runs beside it.
 	void Give(SkinRegion region);
 	// Grows the pool to hold `needed` vertices more than its regions hold now, and packs every region from 0.
 	void Grow(uint32_t needed);

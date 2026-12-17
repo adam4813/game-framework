@@ -68,6 +68,8 @@ fn cs_main(@builtin(global_invocation_id) id: vec3u) {
 		}
 		m *= 1.0 / total;
 		position = (m * vec4f(position, 1.0)).xyz;
+		// Through the blended matrix itself, not its inverse transpose: exact for rotation and uniform scale, which
+		// joints carry; a joint scaled unevenly skews its normals a little.
 		let turned = (m * vec4f(normal, 0.0)).xyz;
 		normal = select(normal, normalize(turned), dot(turned, turned) > 0.0);
 	}
