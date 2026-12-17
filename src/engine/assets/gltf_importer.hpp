@@ -15,7 +15,7 @@
 // Supported: triangles (strips and fans converted, their parts after the triangle lists'; a primitive with no indices
 // given them), skins of any size (the first skin), base color, metallic-roughness, normal, occlusion and emissive maps,
 // alphaMode, doubleSided, COLOR_0, TEXCOORD_0, TANGENT, sparse accessors and KHR_mesh_quantization, and PNG/JPEG images,
-// embedded or external. Warned and ignored: morph targets, TEXCOORD_1, KHR_texture_transform and other material
+// embedded or external. An animated file with no skin gets a generated rigid one (ImportGltfModel). Warned and ignored: morph targets, TEXCOORD_1, KHR_texture_transform and other material
 // extensions, points and lines, skins past the first. Failing the load: Draco, meshopt, KTX2/basisu, and any other
 // extension the file requires.
 namespace engine::assets {
@@ -68,7 +68,10 @@ struct ImportedClips {
 };
 
 // Reads the mesh, materials and images of the model file at `path`. The error says why the file can't be used: missing,
-// unparsable, or needing an unsupported extension.
+// unparsable, or needing an unsupported extension. A file with no skin whose animations move nodes gets a rigid skin,
+// so it is posed like a skinned one: an unnamed identity root joint, then a joint for each animated node and each
+// ancestor of one (in file order, named after its node), every vertex weighing 1.0 on its node's nearest jointed
+// ancestor, or on the root.
 [[nodiscard]] std::expected<ImportedModel, std::string> ImportGltfModel(const std::string& path);
 
 // Reads the clips of the model file at `path`, in file order. Fails as ImportGltfModel does.

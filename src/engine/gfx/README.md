@@ -114,6 +114,7 @@ surface alone (`ComposeSurfaceAlone`: no bindings, no pass), so one that reads t
 that is the purity check. The alpha mask tests `SurfaceOut.coverage` (the texture's alpha), as the raylib build does,
 so vertex and material alpha stay opacity.
 
-The test also compiles the Renderer's own steps, `lines.wgsl` and `output.wgsl`, and builds a pipeline asynchronously.
+The test also compiles the Renderer's own steps, `lines.wgsl`, `output.wgsl` and the skinning pass's compute shader
+`skinning.wgsl`, and builds a pipeline asynchronously.
 
 Not yet here: the transient texture pool, and custom shaders' textures and params.

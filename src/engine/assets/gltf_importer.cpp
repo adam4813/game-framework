@@ -456,6 +456,70 @@ Interpolation InterpolationOf(const cgltf_interpolation_type type) {
 	}
 }
 
+// The vertices one node's primitives added to the mesh: `count` of them from `first`.
+struct NodeVertices {
+	const cgltf_node* node{nullptr};
+	size_t first{0};
+	size_t count{0};
+};
+
+// The skin an animated file without one is posed with (#149 section 7, rigid animation): an identity root joint, left
+// unnamed so no clip drives it, then a joint for every node an animation channel moves and every ancestor of one (so a
+// static parent's transform still carries its animated child), in file order, each named after its node so clips bind
+// to it. Each vertex weighs 1.0 on the joint of its node's nearest jointed ancestor (the node itself included), else on
+// the root. The vertices stay where the bind pose put them (baked), so a joint's inverse bind is the inverse of its
+// node's world transform. Fills `mesh`'s joints and weights streams to match. Null (and `mesh` untouched) for a file no
+// channel animates.
+std::optional<MeshSkin> RigidSkin(const cgltf_data& data, const std::vector<NodeVertices>& nodes, MeshAsset& mesh) {
+	std::set<const cgltf_node*> jointed;
+	for (cgltf_size a = 0; a < data.animations_count; ++a) {
+		const cgltf_animation& animation = data.animations[a];
+		for (cgltf_size c = 0; c < animation.channels_count; ++c) {
+			const cgltf_animation_channel& channel = animation.channels[c];
+			if (!PathOf(channel.target_path)) continue; // morph target weights move no node
+			for (const cgltf_node* node = channel.target_node; node != nullptr; node = node->parent) {
+				jointed.insert(node);
+			}
+		}
+	}
+	if (jointed.empty()) return std::nullopt;
+
+	MeshSkin skin;
+	skin.joint_names.emplace_back();
+	skin.parents.push_back(-1);
+	skin.rest_pose.emplace_back();
+	skin.inverse_binds.emplace_back(1.0F);
+	// Indices first: glTF may list a child before its parent.
+	std::unordered_map<const cgltf_node*, int> index_of;
+	for (cgltf_size n = 0; n < data.nodes_count; ++n) {
+		if (jointed.contains(&data.nodes[n])) index_of[&data.nodes[n]] = static_cast<int>(index_of.size()) + 1;
+	}
+	for (cgltf_size n = 0; n < data.nodes_count; ++n) {
+		const cgltf_node& node = data.nodes[n];
+		if (!jointed.contains(&node)) continue;
+		skin.joint_names.emplace_back(node.name != nullptr ? node.name : "");
+		skin.parents.push_back(node.parent != nullptr ? index_of.at(node.parent) : 0); // an ancestor is jointed too
+		skin.rest_pose.push_back(LocalTransformOf(node));
+		skin.inverse_binds.push_back(glm::inverse(WorldTransformOf(node)));
+	}
+	skin.joint_radii.assign(skin.joint_names.size(), 0.0F);
+
+	// No primitive had joints or weights (the file has no skin), so both streams are still empty.
+	mesh.joints.assign(mesh.positions.size(), glm::u16vec4{0});
+	mesh.weights.assign(mesh.positions.size(), glm::vec4{1.0F, 0.0F, 0.0F, 0.0F});
+	for (const NodeVertices& range : nodes) {
+		int joint = 0;
+		for (const cgltf_node* node = range.node; node != nullptr && joint == 0; node = node->parent) {
+			if (const auto it = index_of.find(node); it != index_of.end()) joint = it->second;
+		}
+		for (size_t v = range.first; v < range.first + range.count; ++v) {
+			mesh.joints[v] = {static_cast<uint16_t>(joint), 0, 0, 0};
+			mesh.weights[v] = {1.0F, 0.0F, 0.0F, 0.0F};
+		}
+	}
+	return skin;
+}
+
 } // namespace
 
 std::expected<ImportedModel, std::string> ImportGltfModel(const std::string& path) {
@@ -467,6 +531,7 @@ std::expected<ImportedModel, std::string> ImportGltfModel(const std::string& pat
 	std::set<std::string> warned;
 	const cgltf_skin* skin = data.skins_count > 0 ? &data.skins[0] : nullptr;
 	if (data.skins_count > 1) model.warnings.emplace_back("only the first skin is read");
+	std::vector<NodeVertices> node_vertices; // for a rigid skin
 	// Triangle lists first, in raylib's mesh order (nodes in file order, then each node's primitives), so a part index
 	// names the same sub-mesh on both renderers; raylib skips strips and fans, so their parts come after.
 	for (const bool lists : {true, false}) {
@@ -478,7 +543,9 @@ std::expected<ImportedModel, std::string> ImportGltfModel(const std::string& pat
 			for (cgltf_size p = 0; p < node.mesh->primitives_count; ++p) {
 				const cgltf_primitive& prim = node.mesh->primitives[p];
 				if ((prim.type == cgltf_primitive_type_triangles) != lists) continue;
+				const size_t first = model.mesh.positions.size();
 				AppendPrimitive(data, prim, world, model, warned);
+				node_vertices.push_back({.node = &node, .first = first, .count = model.mesh.positions.size() - first});
 			}
 		}
 	}
@@ -492,6 +559,11 @@ std::expected<ImportedModel, std::string> ImportGltfModel(const std::string& pat
 	PadStream(mesh.tangents, count, kNoTangent);
 	if (skin != nullptr) {
 		mesh.skin = ReadSkin(*skin, model.warnings);
+	}
+	else {
+		mesh.skin = RigidSkin(data, node_vertices, mesh);
+	}
+	if (mesh.skin) {
 		MeasureJointRadii(mesh, *mesh.skin);
 	}
 

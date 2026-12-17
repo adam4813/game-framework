@@ -20,6 +20,8 @@ inline constexpr auto kStandardShaderFile = "standard.wgsl";
 inline constexpr auto kOutputShaderFile = "output.wgsl";
 // The 3D lines step, which draws RenderFrame::lines in the scene's pass.
 inline constexpr auto kLinesShaderFile = "lines.wgsl";
+// The skinning pass, a compute shader that poses each skinned model's vertices once a Frame.
+inline constexpr auto kSkinningShaderFile = "skinning.wgsl";
 
 // The WGSL source of one variant of a surface shader, in order: the variant's flags (VariantPrelude), the engine's
 // bindings, the surface contract and the standard material from `engine_dir`, then the shader's own file

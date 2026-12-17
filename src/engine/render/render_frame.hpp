@@ -79,13 +79,15 @@ struct RenderMaterial {
 	flecs::entity_t surface_shader{0};
 };
 
-// A skinned model's pose, one entry per model however many parts it has. Its joints' model-space matrices
+// A skinned model's pose, one entry per model however many parts it has: `entity` is the drawn entity, with generation,
+// which the Renderer keys the model's posed vertices by. Its joints' model-space matrices
 // (animation::SkeletonPose, posed by PoseSkeletons) are `joint_count` entries of RenderFrame::joint_matrices from
 // `joint_offset`, in the skin's joint order; `pose_version` changes only when they do, so a Renderer re-skins only a
 // changed pose. A model with no skin (an animated file without one) or not yet posed has `joint_count` 0.
 // `animation_set`, `clip` and `time` are what the RaylibRenderer poses from instead, until the swap: which clip of
 // which animation set (0 for none: raylib draws it unposed), and how far into it.
 struct SkinPose {
+	flecs::entity_t entity{0};
 	flecs::entity_t mesh{0}; // the UseMesh target (a mesh Asset, with generation)
 	uint32_t joint_offset{0};
 	uint32_t joint_count{0};

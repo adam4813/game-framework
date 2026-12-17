@@ -97,6 +97,17 @@ wgpu::Buffer Upload(const gfx::Gpu& gpu, const std::vector<T>& data, const wgpu:
 	return buffer;
 }
 
+// The skin `asset`'s model is posed with, or null: none, or one the skinning pass can't read (no joints, or streams of
+// another length than the positions).
+const assets::MeshSkin* SkinOf(const FrameAsset& asset) {
+	if (asset.model == nullptr || !asset.model->skin) return nullptr;
+	const assets::MeshAsset& mesh = *asset.model;
+	const size_t count = mesh.positions.size();
+	const bool readable =
+		!mesh.skin->inverse_binds.empty() && mesh.joints.size() == count && mesh.weights.size() == count;
+	return readable ? &*mesh.skin : nullptr;
+}
+
 } // namespace
 
 GpuMesh UploadMesh(const gfx::Gpu& gpu, const FrameAsset& asset) {
@@ -105,8 +116,11 @@ GpuMesh UploadMesh(const gfx::Gpu& gpu, const FrameAsset& asset) {
 	if (streams.positions.empty() || streams.indices.empty()) return mesh;
 
 	constexpr auto kVertex = wgpu::BufferUsage::Vertex;
-	mesh.streams[0] = Upload(gpu, streams.positions, kVertex);
-	mesh.streams[1] = Upload(gpu, streams.normals, kVertex);
+	const assets::MeshSkin* skin = SkinOf(asset);
+	// A skinned mesh's bind-pose positions and normals are what the skinning pass reads.
+	const auto posed_from = skin != nullptr ? kVertex | wgpu::BufferUsage::Storage : kVertex;
+	mesh.streams[0] = Upload(gpu, streams.positions, posed_from);
+	mesh.streams[1] = Upload(gpu, streams.normals, posed_from);
 	mesh.streams[2] = Upload(gpu, streams.uvs, kVertex);
 	mesh.streams[3] = Upload(gpu, streams.colors, kVertex);
 	mesh.indices = Upload(gpu, streams.indices, wgpu::BufferUsage::Index);
@@ -122,6 +136,16 @@ GpuMesh UploadMesh(const gfx::Gpu& gpu, const FrameAsset& asset) {
 	}
 	else {
 		mesh.parts.push_back({.index_count = index_count});
+	}
+	if (skin != nullptr) {
+		constexpr auto kStorage = wgpu::BufferUsage::Storage;
+		mesh.skin = GpuSkin{
+			.joints = Upload(gpu, asset.model->joints, kStorage),
+			.weights = Upload(gpu, asset.model->weights, kStorage),
+			.inverse_binds = Upload(gpu, skin->inverse_binds, kStorage),
+			.vertex_count = static_cast<uint32_t>(streams.positions.size()),
+			.joint_count = static_cast<uint32_t>(skin->inverse_binds.size()),
+		};
 	}
 	return mesh;
 }
