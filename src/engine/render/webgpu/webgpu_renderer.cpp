@@ -893,7 +893,8 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		return;
 	}
 	const glm::uvec2 surface_size{target.GetWidth(), target.GetHeight()};
-	viewport_ = FitCanvasViewport(frame.settings.canvas, surface_size.x, surface_size.y);
+	viewport_ =
+		window::FitCanvas(frame.settings.canvas, static_cast<int>(surface_size.x), static_cast<int>(surface_size.y));
 	ResizeTargets(
 		static_cast<uint32_t>(std::max(viewport_.width, 1)),
 		static_cast<uint32_t>(std::max(viewport_.height, 1)),

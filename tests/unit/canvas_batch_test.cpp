@@ -11,10 +11,11 @@
 using engine::core::Rgba;
 using engine::render::CanvasDraws;
 using engine::render::CanvasShape;
-using engine::render::CanvasViewport;
-using engine::render::FitCanvasViewport;
 using engine::render::ScissorRect;
 using engine::ui::UIDrawList;
+using engine::window::Canvas;
+using engine::window::CanvasFit;
+using engine::window::FitCanvas;
 
 namespace {
 
@@ -23,10 +24,10 @@ constexpr uint64_t kIcons = 501;
 constexpr uint64_t kPanel = 502;
 
 // A 1280 x 720 Canvas in a 2000 x 900 window: 1.25x, bars 200 pixels wide left and right.
-const CanvasViewport kViewport = FitCanvasViewport({1280, 720}, 2000, 900);
+const CanvasFit kViewport = FitCanvas(Canvas{.width = 1280, .height = 720}, 2000, 900);
 constexpr ScissorRect kWholeCanvas{.x = 200, .y = 0, .width = 1600, .height = 900};
 
-CanvasDraws Build(const UIDrawList& list, const CanvasViewport& viewport = kViewport) {
+CanvasDraws Build(const UIDrawList& list, const CanvasFit& viewport = kViewport) {
 	CanvasDraws draws;
 	BuildCanvasDraws(list.commands, viewport, draws);
 	return draws;
@@ -162,7 +163,7 @@ TEST(CanvasBatch, ARectBecomesABoxInWindowPixels) {
 	const CanvasDraws draws = Build(list);
 
 	ASSERT_EQ(draws.instances.size(), 1U);
-	EXPECT_EQ(draws.instances[0].shape, static_cast<uint32_t>(CanvasShape::Box));
+	EXPECT_EQ(draws.instances[0].shape, CanvasShape::Box);
 	EXPECT_EQ(draws.instances[0].a, glm::vec4(375.0F, 55.0F, 50.0F, 5.0F)); // center, half size
 	EXPECT_EQ(draws.instances[0].b.x, 0.0F);                                // corner radius
 }
@@ -187,7 +188,7 @@ TEST(CanvasBatch, ARectOutlineIsInsideTheRectAndARoundedOneOutside) {
 	const CanvasDraws draws = Build(list);
 
 	ASSERT_EQ(draws.instances.size(), 2U);
-	EXPECT_EQ(draws.instances[0].shape, static_cast<uint32_t>(CanvasShape::BoxOutline));
+	EXPECT_EQ(draws.instances[0].shape, CanvasShape::BoxOutline);
 	EXPECT_EQ(draws.instances[0].a, glm::vec4(250.0F, 12.5F, 50.0F, 12.5F));
 	EXPECT_FLOAT_EQ(draws.instances[0].b.y, 5.0F); // the width
 	EXPECT_EQ(draws.instances[1].a, glm::vec4(250.0F, 12.5F, 55.0F, 17.5F));
@@ -223,7 +224,7 @@ TEST(CanvasBatch, ATexturedRectCarriesItsSourceTexelsAndDrawsExactlyItsRect) {
 	const CanvasDraws draws = Build(list);
 
 	ASSERT_EQ(draws.instances.size(), 1U);
-	EXPECT_EQ(draws.instances[0].shape, static_cast<uint32_t>(CanvasShape::Textured));
+	EXPECT_EQ(draws.instances[0].shape, CanvasShape::Textured);
 	EXPECT_EQ(draws.instances[0].quad, glm::vec4(325.0F, 50.0F, 100.0F, 10.0F));
 	EXPECT_EQ(draws.instances[0].a, glm::vec4(16.0F, 0.0F, 48.0F, 32.0F)); // texels, corner to corner
 }
@@ -240,7 +241,7 @@ TEST(CanvasBatch, NothingDrawsIntoAnEmptyViewport) {
 	UIDrawList list;
 	list.PushRect({.x = 0, .y = 0, .w = 10, .h = 10}, kWhite);
 
-	EXPECT_TRUE(Build(list, FitCanvasViewport({1280, 720}, 0, 0)).batches.empty());
+	EXPECT_TRUE(Build(list, FitCanvas(Canvas{.width = 1280, .height = 720}, 0, 0)).batches.empty());
 }
 
 } // namespace

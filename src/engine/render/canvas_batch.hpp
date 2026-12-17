@@ -6,9 +6,9 @@
 
 #include <glm/vec4.hpp>
 
-#include "canvas_viewport.hpp"
 #include "engine/core/core.hpp"
 #include "engine/ui/ui_draw_list.hpp"
+#include "engine/window/canvas_fit.hpp"
 
 // The 2D list as the WebGPU Renderer draws it (render phase 2, #149 section 8): one stream of quad instances for one
 // instanced pipeline (canvas.wgsl), each a shape anti-aliased by its signed distance or a textured rect, in window
@@ -21,10 +21,10 @@ namespace engine::render {
 enum class CanvasShape : uint32_t {
 	Box,        // a filled (rounded) box: a = center and half size, b.x = corner radius
 	BoxOutline, // a (rounded) box's outline, inside its edge: as Box, plus b.y = the outline's width
-	Line,       // a segment with square ends: a = its ends, b.x = half its thickness
+	Line,       // a segment with flat ends, as raylib's: a = its ends, b.x = half its thickness
 	Circle,     // a = center and radius (x, y, z)
 	Triangle,   // a = two corners, b.xy = the third
-	Textured,   // the quad sampled from texels a.xy (its top left) to a.zw (its bottom right), repeating past the edge
+	Textured,   // the quad sampled from texels a.xy (its top left) to a.zw (its bottom right), wrapped by its sampler
 };
 
 // One quad, laid out as canvas.wgsl's Instance (a vertex buffer stepped per instance). Window pixels throughout.
@@ -33,7 +33,7 @@ struct CanvasInstance {
 	glm::vec4 a{0.0F};    // by shape (CanvasShape)
 	glm::vec4 b{0.0F};
 	core::Rgba color{};
-	uint32_t shape{0}; // a CanvasShape
+	CanvasShape shape{CanvasShape::Box};
 };
 static_assert(sizeof(CanvasInstance) == 56, "CanvasInstance follows canvas.wgsl's Instance");
 
@@ -67,6 +67,6 @@ struct CanvasDraws {
 // window pixels of `viewport`, replacing what `out` held. With no clip open a batch's scissor is the viewport, so
 // nothing 2D draws on the bars; a clip is cut to the clips around it, and a clip left open ends with the list. Text adds
 // nothing yet (the SDF text atlas comes in a later change). Nothing draws into an empty viewport.
-void BuildCanvasDraws(std::span<const ui::UIDrawCommand> commands, const CanvasViewport& viewport, CanvasDraws& out);
+void BuildCanvasDraws(std::span<const ui::UIDrawCommand> commands, const window::CanvasFit& viewport, CanvasDraws& out);
 
 } // namespace engine::render

@@ -22,21 +22,24 @@ Rect Intersect(const Rect a, const Rect b) {
 	return {.x = x0, .y = y0, .w = std::max(0.0F, x1 - x0), .h = std::max(0.0F, y1 - y0)};
 }
 
+// `pixel` rounded to a whole pixel and kept within [low, high].
+int PixelWithin(const float pixel, const int low, const int high) {
+	return std::clamp(static_cast<int>(std::lround(pixel)), low, high);
+}
+
 // The window pixels a Canvas clip covers, cut to the viewport.
-ScissorRect ScissorOf(const Rect clip, const CanvasViewport& viewport) {
+ScissorRect ScissorOf(const Rect clip, const window::CanvasFit& viewport) {
 	const Rect window = viewport.RectToWindow(clip);
-	const auto x0 = std::clamp(static_cast<int>(std::lround(window.x)), viewport.x, viewport.x + viewport.width);
-	const auto y0 = std::clamp(static_cast<int>(std::lround(window.y)), viewport.y, viewport.y + viewport.height);
-	const auto x1 =
-		std::clamp(static_cast<int>(std::lround(window.x + window.w)), viewport.x, viewport.x + viewport.width);
-	const auto y1 =
-		std::clamp(static_cast<int>(std::lround(window.y + window.h)), viewport.y, viewport.y + viewport.height);
+	const int x0 = PixelWithin(window.x, viewport.x, viewport.x + viewport.width);
+	const int y0 = PixelWithin(window.y, viewport.y, viewport.y + viewport.height);
+	const int x1 = PixelWithin(window.x + window.w, viewport.x, viewport.x + viewport.width);
+	const int y1 = PixelWithin(window.y + window.h, viewport.y, viewport.y + viewport.height);
 	return {.x = x0, .y = y0, .width = std::max(0, x1 - x0), .height = std::max(0, y1 - y0)};
 }
 
 // A box shape over the Canvas rect `rect` with a corner radius and an outline width in Canvas units (0 width: filled).
 CanvasInstance
-Box(const CanvasViewport& viewport, const Rect rect, const float radius, const float width, const core::Rgba color) {
+Box(const window::CanvasFit& viewport, const Rect rect, const float radius, const float width, const core::Rgba color) {
 	const Rect window = viewport.RectToWindow(rect);
 	const glm::vec2 half{window.w * 0.5F, window.h * 0.5F};
 	const glm::vec2 center{window.x + half.x, window.y + half.y};
@@ -45,7 +48,7 @@ Box(const CanvasViewport& viewport, const Rect rect, const float radius, const f
 		.a = {center, half},
 		.b = {radius * viewport.scale, width * viewport.scale, 0.0F, 0.0F},
 		.color = color,
-		.shape = static_cast<uint32_t>(width > 0.0F ? CanvasShape::BoxOutline : CanvasShape::Box),
+		.shape = width > 0.0F ? CanvasShape::BoxOutline : CanvasShape::Box,
 	};
 }
 
@@ -73,7 +76,7 @@ glm::vec4 QuadAround(const std::span<const glm::vec2> points, const float pad) {
 }
 
 // The instance `cmd` draws into `out`, or false for a command that draws nothing.
-bool InstanceOf(const UIDrawCommand& cmd, const CanvasViewport& viewport, CanvasInstance& out) {
+bool InstanceOf(const UIDrawCommand& cmd, const window::CanvasFit& viewport, CanvasInstance& out) {
 	switch (cmd.kind) {
 	case UIDrawKind::Rect: out = Box(viewport, cmd.rect, 0.0F, 0.0F, cmd.color); return true;
 	case UIDrawKind::RoundedRect:
@@ -123,7 +126,7 @@ bool InstanceOf(const UIDrawCommand& cmd, const CanvasViewport& viewport, Canvas
 			.a = {ends[0], ends[1]},
 			.b = {half, 0.0F, 0.0F, 0.0F},
 			.color = cmd.color,
-			.shape = static_cast<uint32_t>(CanvasShape::Line),
+			.shape = CanvasShape::Line,
 		};
 		return true;
 	}
@@ -136,7 +139,7 @@ bool InstanceOf(const UIDrawCommand& cmd, const CanvasViewport& viewport, Canvas
 			.quad = QuadAround(points, radius),
 			.a = {center, radius, 0.0F},
 			.color = cmd.color,
-			.shape = static_cast<uint32_t>(CanvasShape::Circle),
+			.shape = CanvasShape::Circle,
 		};
 		return true;
 	}
@@ -148,7 +151,7 @@ bool InstanceOf(const UIDrawCommand& cmd, const CanvasViewport& viewport, Canvas
 			.a = {corners[0], corners[1]},
 			.b = {corners[2], 0.0F, 0.0F},
 			.color = cmd.color,
-			.shape = static_cast<uint32_t>(CanvasShape::Triangle),
+			.shape = CanvasShape::Triangle,
 		};
 		return true;
 	}
@@ -159,7 +162,7 @@ bool InstanceOf(const UIDrawCommand& cmd, const CanvasViewport& viewport, Canvas
 			.quad = {window.x, window.y, window.w, window.h},
 			.a = {cmd.src.x, cmd.src.y, cmd.src.x + cmd.src.w, cmd.src.y + cmd.src.h},
 			.color = cmd.color,
-			.shape = static_cast<uint32_t>(CanvasShape::Textured),
+			.shape = CanvasShape::Textured,
 		};
 		return true;
 	}
@@ -172,7 +175,11 @@ bool InstanceOf(const UIDrawCommand& cmd, const CanvasViewport& viewport, Canvas
 
 } // namespace
 
-void BuildCanvasDraws(const std::span<const UIDrawCommand> commands, const CanvasViewport& viewport, CanvasDraws& out) {
+void BuildCanvasDraws(
+	const std::span<const UIDrawCommand> commands,
+	const window::CanvasFit& viewport,
+	CanvasDraws& out
+) {
 	out.instances.clear();
 	out.batches.clear();
 	out.clips.clear();

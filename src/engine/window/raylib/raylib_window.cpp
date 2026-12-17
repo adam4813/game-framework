@@ -29,13 +29,12 @@ RenderTexture2D g_canvas{};
 // Where the canvas lands in the window: as large as fits at its own aspect ratio, centered.
 Rectangle CanvasDest() {
 	const Canvas canvas{.width = g_canvas.texture.width, .height = g_canvas.texture.height};
-	const CanvasFit fit =
-		FitCanvas(canvas, static_cast<float>(GetScreenWidth()), static_cast<float>(GetScreenHeight()));
+	const CanvasFit fit = FitCanvas(canvas, GetScreenWidth(), GetScreenHeight());
 	return {
-		.x = fit.x,
-		.y = fit.y,
-		.width = static_cast<float>(canvas.width) * fit.scale,
-		.height = static_cast<float>(canvas.height) * fit.scale,
+		.x = static_cast<float>(fit.x),
+		.y = static_cast<float>(fit.y),
+		.width = static_cast<float>(fit.width),
+		.height = static_cast<float>(fit.height),
 	};
 }
 

@@ -106,7 +106,7 @@ const wgpu::RenderPipeline* WebGpuCanvas::Pipeline() {
 
 void WebGpuCanvas::Prepare(
 	const std::span<const ui::UIDrawCommand> commands,
-	const CanvasViewport& viewport,
+	const window::CanvasFit& viewport,
 	const glm::uvec2 surface
 ) {
 	profiling::Zone _zone{"Renderer::Canvas"};

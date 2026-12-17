@@ -61,7 +61,7 @@ fn box_distance(p: vec2f, half: vec2f, radius: f32) -> f32 {
 	return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
 
-// A segment from `start` to `end` with square ends, `half_width` either side.
+// A segment from `start` to `end` with flat ends (as raylib draws it), `half_width` either side.
 fn line_distance(p: vec2f, start: vec2f, end: vec2f, half_width: f32) -> f32 {
 	let along = end - start;
 	let span = length(along);
@@ -97,28 +97,28 @@ fn fs_main(in: Varyings) -> @location(0) vec4f {
 		return texel * in.color;
 	}
 	let p = in.clip.xy; // the pixel's center
-	var distance: f32;
+	var d: f32;
 	switch in.shape {
 		case kBox: {
-			distance = box_distance(p - in.a.xy, in.a.zw, in.b.x);
+			d = box_distance(p - in.a.xy, in.a.zw, in.b.x);
 		}
 		case kBoxOutline: {
 			let edge = box_distance(p - in.a.xy, in.a.zw, in.b.x);
-			distance = abs(edge + in.b.y * 0.5) - in.b.y * 0.5;
+			d = abs(edge + in.b.y * 0.5) - in.b.y * 0.5;
 		}
 		case kLine: {
-			distance = line_distance(p, in.a.xy, in.a.zw, in.b.x);
+			d = line_distance(p, in.a.xy, in.a.zw, in.b.x);
 		}
 		case kCircle: {
-			distance = length(p - in.a.xy) - in.a.z;
+			d = length(p - in.a.xy) - in.a.z;
 		}
 		case kTriangle: {
-			distance = triangle_distance(p, in.a.xy, in.a.zw, in.b.xy);
+			d = triangle_distance(p, in.a.xy, in.a.zw, in.b.xy);
 		}
 		default: {
-			distance = 1.0;
+			d = 1.0;
 		}
 	}
-	let coverage = saturate(0.5 - distance);
+	let coverage = saturate(0.5 - d); // d is in pixels: half a pixel of soft edge either side
 	return vec4f(in.color.rgb, in.color.a * coverage);
 }

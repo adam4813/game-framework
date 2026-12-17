@@ -57,8 +57,8 @@ add_engine_test(skin_regions_test
 )
 
 # The Canvas's letterbox in window pixels, and Canvas units to window pixels and back
-add_engine_test(canvas_viewport_test
-    canvas_viewport_test.cpp
+add_engine_test(canvas_fit_test
+    canvas_fit_test.cpp
 )
 
 # The 2D batcher: UIDrawList commands as window-pixel SDF instances, batches broken on a texture or clip change

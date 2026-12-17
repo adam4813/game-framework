@@ -11,7 +11,6 @@
 
 #include "engine/gfx/gfx.hpp"
 #include "engine/render/asset_cache.hpp"
-#include "engine/render/canvas_viewport.hpp"
 #include "engine/render/light_clusters.hpp"
 #include "engine/render/pipeline_warm_up.hpp"
 #include "engine/render/render_passes.hpp"
@@ -37,7 +36,7 @@ namespace engine::render {
 // One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth),
 // then the translucent items back to front (testing depth without writing it). The MSAA resolve follows as its own
 // step, then the output step copies the resolved color onto the window's surface. The Canvas is letterboxed into the
-// window's real pixels (canvas_viewport.hpp): the color and depth targets are the letterbox's size, the output step
+// window's real pixels (window::FitCanvas): the color and depth targets are the letterbox's size, the output step
 // draws into it and leaves black bars around it, and the 2D list draws on top in window pixels, cut to the letterbox
 // (webgpu_canvas.hpp). The debug UI draws last, over the whole window. The surface pipelines a
 // Frame needs are warmed up ahead of their draws whenever the asset list or the sample count changes
@@ -163,7 +162,7 @@ private:
 	wgpu::BindGroup drawGroup_;
 	std::map<flecs::entity_t, wgpu::BindGroup> materialGroups_; // by albedo texture (0 for none)
 
-	CanvasViewport viewport_; // where the Canvas lands in the surface this Frame
+	window::CanvasFit viewport_; // where the Canvas lands in the surface this Frame
 	// The Frame's targets, at the Canvas's letterboxed size: the scene pass draws into msaaView_ (samples_ > 1) or colorView_,
 	// and the resolve step leaves colorView_ holding one sample a pixel, which the output step reads.
 	wgpu::Texture color_;

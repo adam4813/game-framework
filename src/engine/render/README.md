@@ -499,15 +499,15 @@ GPU.
 Layout, the mouse and the 2D list stay in Canvas units (1280 x 720 in every game), so no layout moves; the WebGPU
 Renderer draws at the window's real pixels (the device pixel ratio on the web), so UI and 3D are sharp.
 
-- **The letterbox** (`canvas_viewport.hpp`): `FitCanvasViewport` fits `settings.canvas` into the surface as large as it
-  goes at its own aspect ratio, centered, in whole pixels. Its one `scale` and offset map Canvas units to window pixels
-  (`ToWindow`) and back (`ToCanvas`). The color and depth targets are the letterbox's size; the output step draws into
-  it and leaves black bars, as the raylib window does. The SDL3 window maps the mouse to Canvas units the same way
-  (`window::FitCanvas`), and imgui takes its input in window pixels.
+- **The letterbox** (`window/canvas_fit.hpp`): `window::FitCanvas` fits `settings.canvas` into the surface as large as
+  it goes at its own aspect ratio, centered, in whole pixels. Its one `scale` and offset map Canvas units to window
+  pixels (`ToWindow`) and back (`ToCanvas`). The color and depth targets are the letterbox's size; the output step draws
+  into it and leaves black bars, as the raylib window does. The SDL3 window maps the mouse back through the same fit,
+  made in the surface's pixels, so a click lands on what was drawn under it; imgui takes its input in window units.
 - **The 2D list** (`canvas_batch.hpp`, `webgpu/webgpu_canvas.hpp`, `canvas.wgsl`): one instanced quad pipeline.
   `BuildCanvasDraws` turns each command into an instance in window pixels: rects, rounded rects, outlines, lines,
-  circles and triangles anti-aliased by their signed distance, and textured rects sampling their texels (repeating
-  past the edge) in the same stream. raylib's rules are kept: the corner radius is roundness times half the shorter
+  circles and triangles anti-aliased by their signed distance, and textured rects sampling their texels (wrapped
+  as their sampler says) in the same stream. raylib's rules are kept: the corner radius is roundness times half the shorter
   side, a rect's outline is inside it and a rounded rect's outside it, and an outline wider than the rect is cut to
   half its shorter side. A batch breaks only where the texture or the clip changes (a shape joins any batch); a clip
   becomes a scissor rect in window pixels, cut to the clips around it and to the letterbox, which is also the scissor
@@ -543,8 +543,6 @@ Renderer draws at the window's real pixels (the device pixel ratio on the web), 
 - **shape_mesh.hpp/cpp** — the unit shapes (cube, sphere, plane, cylinder) built on the CPU, and `ForEachUnitPart`,
   which splits a shape item into them (a capsule is three). The WebGPU Renderer draws with them.
 - **render_batch.hpp/cpp** — groups the batch's commands into instanced draws.
-- **canvas_viewport.hpp** — `FitCanvasViewport`: the Canvas's letterbox in window pixels, and Canvas units to window
-  pixels and back.
 - **canvas_batch.hpp/cpp** — `BuildCanvasDraws`: the 2D list as window-pixel SDF instances and batches, for the WebGPU
   Renderer's `WebGpuCanvas` (`webgpu/webgpu_canvas.hpp`).
 - **frustum.hpp/cpp** — the view frustum's cull test.

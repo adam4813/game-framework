@@ -138,16 +138,17 @@ void SdlInput::Handle(const SDL_Event& event) {
 	}
 }
 
-input::InputSample SdlInput::Sample(const CanvasFit& fit) const {
+input::InputSample SdlInput::Sample(const CanvasFit& fit, const float pixel_density) const {
 	input::InputSample sample;
 	sample.keys_down = keysDown_;
 	sample.key_presses = keyPresses_;
 	sample.left_down = leftDown_;
 	sample.right_down = rightDown_;
 	sample.middle_down = middleDown_;
-	sample.position = {.x = fit.ToCanvasX(position_.x), .y = fit.ToCanvasY(position_.y)};
-	sample.raw_delta = motion_;
-	sample.delta = {.x = motion_.x / fit.scale, .y = motion_.y / fit.scale};
+	const glm::vec2 position = fit.ToCanvas(glm::vec2{position_.x, position_.y} * pixel_density);
+	sample.position = {.x = position.x, .y = position.y};
+	sample.raw_delta = {.x = motion_.x * pixel_density, .y = motion_.y * pixel_density};
+	sample.delta = {.x = sample.raw_delta.x / fit.scale, .y = sample.raw_delta.y / fit.scale};
 	sample.wheel = wheel_;
 	sample.text = text_;
 	return sample;

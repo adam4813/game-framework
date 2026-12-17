@@ -26,7 +26,7 @@ public:
 
 	// Works out the Frame's instances and batches in `viewport` (the Canvas's letterbox in a `surface` sized window)
 	// and writes them for Draw.
-	void Prepare(std::span<const ui::UIDrawCommand> commands, const CanvasViewport& viewport, glm::uvec2 surface);
+	void Prepare(std::span<const ui::UIDrawCommand> commands, const window::CanvasFit& viewport, glm::uvec2 surface);
 	// Records the prepared batches into `pass`, whose target is the surface. Textures come from `textures` (a white
 	// texel for one that isn't there, so its rect draws in its tint, as raylib draws it). Returns false when the list
 	// had something to draw but the pipeline isn't usable yet (still compiling) or failed: nothing 2D shows. Leaves the

@@ -34,7 +34,9 @@ TEST(RenderSettings, TheFrameCarriesTheCanvasSize) {
 	test_support::EngineWorld w;
 	w.World().set<engine::window::Canvas>({.width = 640, .height = 360});
 	w.Step();
-	EXPECT_EQ(w.World().get<RenderFrame>().settings.canvas, glm::ivec2(640, 360));
+	const engine::window::Canvas canvas = w.World().get<RenderFrame>().settings.canvas;
+	EXPECT_EQ(canvas.width, 640);
+	EXPECT_EQ(canvas.height, 360);
 }
 
 TEST(RenderSettings, TheGamesConfigFileSetsThemAtStartUp) {
