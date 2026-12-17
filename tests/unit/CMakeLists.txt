@@ -51,6 +51,11 @@ add_engine_test(skeleton_pose_test
     skeleton_pose_test.cpp
 )
 
+# The posed-vertex pool: a region per skinned model by entity, freed when it leaves, posed only when its pose moved
+add_engine_test(skin_regions_test
+    skin_regions_test.cpp
+)
+
 # Point lights: the range a light derives from its attenuation, and what the render module hands the Renderer
 add_engine_test(point_light_test
     point_light_test.cpp
