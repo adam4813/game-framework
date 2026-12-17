@@ -123,6 +123,33 @@ TEST(AdapterCheck, AdaptersParseByTheirReportedNames) {
 	EXPECT_EQ(ParseAdapter("d3d12"), std::nullopt);
 }
 
+// --- The skinning pass's cost ----------------------------------------------------------------------------------------
+
+// A paused or stopped animation costs nothing: the skinning pass poses a model only when its pose version moves.
+TEST(SkinningPass, AModelWhosePoseHoldsStillIsNotPosedAgain) {
+	const TestGpu* gpu = SharedGpu();
+	ASSERT_NE(gpu, nullptr);
+	const auto golden_frame = MakeGoldenFrame("skinned_bend");
+	ASSERT_NE(golden_frame, nullptr);
+	engine::render::RenderFrame& frame = golden_frame->frame;
+	ASSERT_EQ(frame.skins.size(), 1U);
+	const int errors_before = ErrorCount();
+	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, golden_frame->width, golden_frame->height);
+	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
+	const auto first = DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const engine::render::RenderFrame& {
+		return frame;
+	});
+	ASSERT_TRUE(first) << first.error();
+
+	renderer.Render(frame);
+	EXPECT_EQ(renderer.Stats().skins_posed, 0); // held still: no compute pass at all
+
+	++frame.skins[0].pose_version;
+	renderer.Render(frame);
+	EXPECT_EQ(renderer.Stats().skins_posed, 1);
+	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";
+}
+
 // --- The goldens -----------------------------------------------------------------------------------------------------
 
 class Golden : public testing::TestWithParam<std::string_view> {};

@@ -41,6 +41,8 @@ struct GoldenFrame {
 // - lines: a floor grid, lines through a cube (hidden inside it) and a half-transparent line; a golden per adapter
 // - mesh_overrides: one three-part model with its own part materials, drawn six times: as authored, then with each
 //   entity override (color, albedo, double_sided, unlit, alpha_cutoff)
+// - skinned_bend: one column skinned on two joints, drawn in its bind pose and then posed by the skinning pass with its
+//   upper joint bent 60 degrees
 [[nodiscard]] std::vector<std::string_view> GoldenNames();
 
 // The Frame `name` names, or null for an unknown name.

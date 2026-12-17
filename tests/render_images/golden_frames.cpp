@@ -1,5 +1,6 @@
 #include "golden_frames.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <vector>
@@ -162,14 +163,49 @@ public:
 		return id;
 	}
 
-	// Part `part` of mesh `mesh`, drawn with the entity's `material` over the part's `part_material`.
+	// A model file's mesh Asset holding `mesh` as it is (streams, joints, weights, skin), one part over every index.
+	flecs::entity_t ModelMesh(assets::MeshAsset mesh) {
+		assets::MeshAsset& stored = golden_->meshes.emplace_back(std::move(mesh));
+		assets::MeshParts& parts = golden_->mesh_parts.emplace_back();
+		parts.parts.push_back({
+			.index_count = static_cast<uint32_t>(stored.indices.size()),
+			.bounds = assets::MeshBounds::Around(stored.positions),
+		});
+		const flecs::entity_t id = kFirstAsset + 100 + golden_->meshes.size();
+		Frame().assets.push_back({.id = id, .kind = assets::AssetType::Mesh, .model = &stored, .parts = &parts});
+		return id;
+	}
+
+	// A skins entry posing `entity`'s model of `mesh` with `joints` (model space) at pose `version`; returns its index.
+	uint32_t Pose(
+		const flecs::entity_t entity,
+		const flecs::entity_t mesh,
+		const std::vector<glm::mat4>& joints,
+		const uint32_t version
+	) {
+		Frame().skins.push_back({
+			.entity = entity,
+			.mesh = mesh,
+			.joint_offset = static_cast<uint32_t>(Frame().joint_matrices.size()),
+			.joint_count = static_cast<uint32_t>(joints.size()),
+			.pose_version = version,
+		});
+		for (const glm::mat4& joint : joints) {
+			Frame().joint_matrices.push_back(render::ToJointMatrix(joint));
+		}
+		return static_cast<uint32_t>(Frame().skins.size() - 1);
+	}
+
+	// Part `part` of mesh `mesh`, drawn with the entity's `material` over the part's `part_material`, posed by skins
+	// entry `extra` (kNoExtra for none).
 	void MeshPart(
 		const flecs::entity_t mesh,
 		const uint32_t part,
 		const glm::mat4& transform,
 		const uint32_t material,
 		const uint32_t part_material,
-		const flecs::entity_t entity
+		const flecs::entity_t entity,
+		const uint32_t extra = render::kNoExtra
 	) {
 		Frame().draws.push_back(
 			DrawItem{
@@ -180,6 +216,7 @@ public:
 				.bounds = {.center = glm::vec3(transform[3]), .radius = 1.5F},
 				.entity = entity,
 				.part = part,
+				.extra = extra,
 				.part_material = part_material,
 			}
 		);
@@ -357,13 +394,81 @@ void MeshOverrides(Builder& b) {
 	}
 }
 
+// A square column 0.3 wide and 2 tall standing on the origin, skinned on two joints: Root at the origin and Tip 1 up.
+// Its vertices below 0.5 follow Root, those above 1.5 follow Tip, and the ring at 1 weighs half on each, so a bent Tip
+// curves the column smoothly. Each side has its own vertices and flat normal; the top is capped.
+assets::MeshAsset TwoJointColumn() {
+	constexpr float kHalf = 0.15F;
+	constexpr std::array<float, 5> kRings = {0.0F, 0.5F, 1.0F, 1.5F, 2.0F};
+	const auto tip_weight = [](const float y) { return std::clamp(y - 0.5F, 0.0F, 1.0F); };
+	assets::MeshAsset mesh;
+	const auto vertex = [&](const glm::vec3 position, const glm::vec3 normal) {
+		const float tip = tip_weight(position.y);
+		mesh.positions.push_back(position);
+		mesh.normals.push_back(normal);
+		mesh.joints.emplace_back(0, 1, 0, 0);
+		mesh.weights.emplace_back(1.0F - tip, tip, 0.0F, 0.0F);
+	};
+	// Each side, from its left corner to its right seen from outside, and the way it faces.
+	const std::array<std::array<glm::vec2, 2>, 4> sides = {{
+		{{{-kHalf, kHalf}, {kHalf, kHalf}}},   // +z
+		{{{kHalf, kHalf}, {kHalf, -kHalf}}},   // +x
+		{{{kHalf, -kHalf}, {-kHalf, -kHalf}}}, // -z
+		{{{-kHalf, -kHalf}, {-kHalf, kHalf}}}, // -x
+	}};
+	for (const auto& [left, right] : sides) {
+		const glm::vec3 normal = glm::normalize(glm::vec3((left.x + right.x), 0.0F, (left.y + right.y)));
+		const auto first = static_cast<uint32_t>(mesh.positions.size());
+		for (const float y : kRings) {
+			vertex({left.x, y, left.y}, normal);
+			vertex({right.x, y, right.y}, normal);
+		}
+		for (uint32_t ring = 0; ring + 1 < kRings.size(); ++ring) {
+			const uint32_t a = first + ring * 2; // bottom left
+			mesh.indices.insert(mesh.indices.end(), {a, a + 1, a + 3, a, a + 3, a + 2});
+		}
+	}
+	const auto top = static_cast<uint32_t>(mesh.positions.size());
+	for (const glm::vec2 corner : {glm::vec2{-kHalf, kHalf}, {kHalf, kHalf}, {kHalf, -kHalf}, {-kHalf, -kHalf}}) {
+		vertex({corner.x, kRings.back(), corner.y}, {0.0F, 1.0F, 0.0F});
+	}
+	mesh.indices.insert(mesh.indices.end(), {top, top + 1, top + 2, top, top + 2, top + 3});
+	mesh.uv0.assign(mesh.positions.size(), glm::vec2(0.0F));
+	mesh.colors.assign(mesh.positions.size(), glm::vec4(1.0F));
+	mesh.skin = assets::MeshSkin{
+		.joint_names = {"Root", "Tip"},
+		.parents = {-1, 0},
+		.inverse_binds = {glm::mat4(1.0F), glm::translate(glm::mat4(1.0F), {0.0F, -1.0F, 0.0F})},
+		.rest_pose = {{}, {.translation = {0.0F, 1.0F, 0.0F}}},
+		.joint_radii = {1.5F, 1.1F},
+	};
+	return mesh;
+}
+
+void SkinnedBend(Builder& b) {
+	b.Camera({0.0F, 1.4F, 4.0F}, {0.0F, 1.0F, 0.0F});
+	b.Sun();
+	b.Floor({4.0F, 2.0F}, b.Material(Color(120, 120, 130)));
+	const flecs::entity_t mesh = b.ModelMesh(TwoJointColumn());
+	const uint32_t material = b.Material(Color(220, 140, 70));
+	// Left: no skins entry, so it stands in its bind pose. Right: Tip bent 60 degrees toward -x about z.
+	b.MeshPart(mesh, 0, Place({-0.8F, 0.0F, 0.0F}), material, render::kNoPartMaterial, 2000);
+	const glm::mat4 tip = glm::rotate(
+		glm::translate(glm::mat4(1.0F), {0.0F, 1.0F, 0.0F}),
+		glm::radians(60.0F),
+		{0.0F, 0.0F, 1.0F}
+	);
+	const uint32_t pose = b.Pose(2001, mesh, {glm::mat4(1.0F), tip}, 1);
+	b.MeshPart(mesh, 0, Place({0.6F, 0.0F, 0.0F}), material, render::kNoPartMaterial, 2001, pose);
+}
+
 // Each golden's builder, by name.
 struct GoldenEntry {
 	std::string_view name;
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 7> kGoldens = {{
+constexpr std::array<GoldenEntry, 8> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -373,6 +478,7 @@ constexpr std::array<GoldenEntry, 7> kGoldens = {{
 	// lines a pixel over from WARP's, so lines keep a golden per adapter.
 	{"lines", Lines, true},
 	{"mesh_overrides", MeshOverrides},
+	{"skinned_bend", SkinnedBend},
 }};
 
 } // namespace

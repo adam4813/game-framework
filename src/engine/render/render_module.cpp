@@ -442,6 +442,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 				stats.Plot("RenderModule", "render.batched.capsules", static_cast<int64_t>(rs.batched_capsules));
 				stats.Plot("RenderModule", "render.batched.meshes", static_cast<int64_t>(rs.batched_meshes));
 				stats.Plot("RenderModule", "render.culled", static_cast<int64_t>(rs.culled));
+				stats.Plot("RenderModule", "render.skins_posed", static_cast<int64_t>(rs.skins_posed));
 
 				// CPU timing breakdown of the batch: group, then draw.
 				stats.Plot("RenderModule", "render.group_ms", rs.group_ms);

@@ -16,6 +16,7 @@
 #include "engine/render/render_passes.hpp"
 #include "engine/render/renderer.hpp"
 #include "engine/render/shape_mesh.hpp"
+#include "engine/render/skin_regions.hpp"
 #include "surface_pipelines.hpp"
 #include "webgpu_imgui.hpp"
 #include "webgpu_meshes.hpp"
@@ -26,9 +27,12 @@ namespace engine::render {
 // The Renderer on WebGPU (render phase 2, #149), built with ENGINE_RENDERER=webgpu. Each Frame it draws the first
 // view's shapes (cube, sphere, quad, capsule) and mesh parts through the standard surface shader, lit by Phong as the
 // raylib build lights them, into RGBA16F color and reversed-Z depth targets of RenderSettings' MSAA sample count. A
-// model part draws with its glTF material Asset under its entity's material (part_material.hpp); a skinned one stands
-// in its bind pose until skinning comes. Meshes and textures are uploaded by Asset and version (webgpu_meshes.hpp,
-// webgpu_textures.hpp). One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth),
+// model part draws with its glTF material Asset under its entity's material (part_material.hpp). Meshes and textures are
+// uploaded by Asset and version (webgpu_meshes.hpp, webgpu_textures.hpp). Before any view, one compute pass (the
+// skinning pass, skinning.wgsl) poses each skinned model whose pose version moved into its region of a pooled buffer
+// (skin_regions.hpp), whether it's in view or not, and its parts draw from those posed positions and normals with the
+// mesh's own uv0 and color0. A paused model is not posed again, and a Frame with nothing to pose runs no compute pass.
+// One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth),
 // then the translucent items back to front (testing depth without writing it). The MSAA resolve follows as its own
 // step, then the output step copies the resolved color onto the window's surface and the debug UI draws on top. The 2D
 // list comes in a later change. It draws at the window's size: there is no Canvas texture yet. The surface pipelines a
@@ -59,13 +63,15 @@ private:
 		uint32_t index_count{0};
 	};
 	// One draw of one unit shape or mesh part, before runs of them are grouped into instanced draws. `material` indexes
-	// drawMaterials_. A mesh part has its mesh Asset in `mesh` (0 for a unit shape, drawn as `shape`).
+	// drawMaterials_. A mesh part has its mesh Asset in `mesh` (0 for a unit shape, drawn as `shape`). A posed model's
+	// part has its model's region of posedBuffer_ in `posed` (vertex_count 0 for none: the mesh's own streams).
 	struct SurfaceDraw {
 		gfx::SurfacePipelineKey key{};
 		uint32_t material{0};
 		UnitShape shape{UnitShape::Cube};
 		flecs::entity_t mesh{0};
 		uint32_t part{0};
+		SkinRegion posed{};
 		glm::mat4 model{1.0F};
 
 		// Whether `other` draws the same geometry with the same pipeline and material, so the two share a draw call.
@@ -74,11 +80,30 @@ private:
 				   && material == other.material
 				   && shape == other.shape
 				   && mesh == other.mesh
-				   && part == other.part;
+				   && part == other.part
+				   && posed.first_vertex == other.posed.first_vertex
+				   && posed.vertex_count == other.posed.vertex_count;
 		}
 	};
+	// Where the skinning pass stands this Frame. Ready: the posed regions hold this Frame's poses. Pending: its shader
+	// is still compiling (a browser's a Frame or more later), so posed parts are left out and counted as skipped.
+	// Failed: skinning.wgsl didn't compile (logged), so posed parts draw in their bind pose.
+	enum class SkinningState : uint8_t { Ready, Pending, Failed };
 
 	void SyncAssets(const RenderFrame& frame);
+	void BuildSkinning(const std::filesystem::path& shader_dir);
+	// Moves skinning_ on: makes the skinning pass's pipeline once its shader compiled.
+	void UpdateSkinningState();
+	// Works out which models the skinning pass poses this Frame (skinJobs_) and writes what it reads: the Frame's joint
+	// matrices and a Skin block per model. Grows the posed-vertex pool when its regions outgrow it.
+	void PrepareSkins(const RenderFrame& frame);
+	// Records the skinning pass: one dispatch per model in skinJobs_. Nothing when there is none.
+	void EncodeSkinning(const RenderFrame& frame, const wgpu::CommandEncoder& encoder);
+	// The skinning pass's bind group for mesh Asset `mesh`: its bind-pose streams and skin, the palette, the pool.
+	[[nodiscard]] const wgpu::BindGroup& SkinGroup(flecs::entity_t mesh, const GpuMesh& gpu_mesh);
+	// The region `item`'s model is posed into this Frame, or none (vertex_count 0): not skinned, not posed, or a Frame
+	// whose skinning pass failed.
+	[[nodiscard]] SkinRegion PosedRegionOf(const RenderFrame& frame, const DrawItem& item) const;
 	// Remakes the color and depth targets when the surface's size or the sample count changed.
 	void ResizeTargets(uint32_t width, uint32_t height, uint32_t samples);
 	// Starts the Frame's surface pipelines when its asset list or the sample count moved since the last warm-up.
@@ -157,6 +182,18 @@ private:
 	wgpu::PipelineLayout linesLayout_;
 	std::map<uint32_t, gfx::PipelineBuild> linesPipelines_;
 	uint32_t lineVertices_{0};
+	// The skinning pass: skinning.wgsl, its own layout (one group), and what it reads and writes.
+	std::unique_ptr<gfx::ShaderBuild> skinningShader_;
+	wgpu::BindGroupLayout skinningLayout_;
+	wgpu::PipelineLayout skinningPipelineLayout_;
+	wgpu::ComputePipeline skinningPipeline_;
+	SkinningState skinning_{SkinningState::Pending};
+	SkinRegions skinRegions_;
+	std::vector<SkinJob> skinJobs_;      // scratch: the models posed this Frame
+	wgpu::Buffer posedBuffer_;           // the posed-vertex pool: 24 bytes a vertex, a region per posed model
+	wgpu::Buffer paletteBuffer_;         // the Frame's joint matrices, grown as needed
+	wgpu::Buffer skinParamsBuffer_;      // a Skin block per job, gfx::kUniformStride apart, grown as needed
+	std::map<flecs::entity_t, wgpu::BindGroup> skinGroups_; // by mesh Asset; cleared when a buffer they hold moves
 
 	LightClusters clusters_;
 	LightBudgetWarnings warnedLights_;
