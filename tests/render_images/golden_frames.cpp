@@ -238,10 +238,24 @@ public:
 		Frame().lines.push_back({.from = from, .to = to, .color = color});
 	}
 
+	// The engine's own font, as a world lists it: a runtime font Asset (no path) with its metrics. Returns its id.
+	flecs::entity_t EngineFont() {
+		const font::FontMetrics& metrics =
+			golden_->fonts.emplace_back(font::ReadFontMetrics(font::EngineFontFile()).value_or(font::FontMetrics{}));
+		const flecs::entity_t id = kFirstFont + golden_->fonts.size();
+		Frame().assets.push_back({.id = id, .kind = assets::AssetType::Font, .data = &metrics});
+		return id;
+	}
+
+	[[nodiscard]] const font::FontMetrics& Metrics(const flecs::entity_t font) const {
+		return golden_->fonts[font - kFirstFont - 1];
+	}
+
 	[[nodiscard]] std::unique_ptr<GoldenFrame> Take() { return std::move(golden_); }
 
 private:
 	static constexpr flecs::entity_t kFirstAsset = 500;
+	static constexpr flecs::entity_t kFirstFont = 900;
 	static constexpr flecs::entity_t kFirstEntity = 1000;
 
 	[[nodiscard]] RenderFrame& Frame() const { return golden_->frame; }
@@ -487,6 +501,43 @@ void Canvas2D(Builder& b) {
 	b.Canvas(list);
 }
 
+// Text in a window wider than the Canvas, drawn at twice its units: the engine's font at 8, 12, 20 and 36 units from
+// one SDF atlas, a label centered on a button by MeasureText (draw equals measure, so it sits in the middle),
+// translucent text over a stripe, and text cut by a clip.
+void Text(Builder& b) {
+	b.Window(360, 240); // the 160 x 120 Canvas at 2x, 20 pixels of bar either side
+	b.ClearColor(Color(30, 40, 60));
+	const flecs::entity_t inter = b.EngineFont();
+	const core::Rgba white = Color(255, 255, 255);
+	ui::UIDrawList list;
+	list.PushText("Small 8: sharp at any size.", 4, 4, 8.0F, white, inter);
+	list.PushText("Twelve AVATAR \xC3\xA9t\xC3\xA9", 4, 14, 12.0F, Color(250, 220, 120), inter);
+	list.PushText("Sized 20", 4, 28, 20.0F, white, inter);
+	list.PushText("Wg", 104, 22, 36.0F, Color(120, 200, 255), inter);
+
+	// A button with its label centered by its measured width.
+	const core::Rect button{.x = 4, .y = 60, .w = 80, .h = 22};
+	constexpr float kLabel = 14.0F;
+	const float width = font::MeasureText(b.Metrics(inter), "Perlin", kLabel);
+	list.PushRoundedRect(button, 0.3F, Color(70, 90, 140));
+	list.PushText(
+		"Perlin",
+		button.x + (button.w - width) * 0.5F,
+		button.y + (button.h - kLabel) * 0.5F,
+		kLabel,
+		white,
+		inter
+	);
+
+	list.PushRect({.x = 90, .y = 64, .w = 66, .h = 12}, Color(200, 60, 60));
+	list.PushText("see-through", 92, 64, 12.0F, Color(255, 255, 255, 120), inter);
+
+	list.PushBeginClip({.x = 4, .y = 94, .w = 100, .h = 8});
+	list.PushText("Clipped text, top and bottom", 4, 90, 14.0F, white, inter);
+	list.PushEndClip();
+	b.Canvas(list);
+}
+
 void SkinnedBend(Builder& b) {
 	b.Camera({0.0F, 1.4F, 4.0F}, {0.0F, 1.0F, 0.0F});
 	b.Sun();
@@ -507,7 +558,7 @@ struct GoldenEntry {
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 9> kGoldens = {{
+constexpr std::array<GoldenEntry, 10> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -519,6 +570,7 @@ constexpr std::array<GoldenEntry, 9> kGoldens = {{
 	{"mesh_overrides", MeshOverrides},
 	{"skinned_bend", SkinnedBend},
 	{"canvas2d", Canvas2D},
+	{"text", Text},
 }};
 
 } // namespace

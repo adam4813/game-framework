@@ -1,14 +1,14 @@
 // The 2D list (render phase 2, #149 section 8): one instanced quad pipeline for every UIDrawList shape and textured
 // rect, drawn onto the window's surface after the output step, in window pixels. Each instance (canvas_batch.hpp's
-// CanvasInstance) is a quad and a shape: a shape's edge is anti-aliased by its signed distance in pixels, and a
-// textured rect samples its texels, tinted. Blended on the surface's 8-bit, sRGB-encoded values, as raylib blends.
+// CanvasInstance) is a quad and a shape: a shape's edge is anti-aliased by its signed distance in pixels, a textured
+// rect samples its texels, tinted, and a glyph reads its distance from its font's SDF atlas. Blended on the surface's 8-bit, sRGB-encoded values, as raylib blends.
 // The Renderer's own pipeline layout: group 0 the window's size, group 1 the batch's texture and its sampler.
 
 struct Surface {
 	size: vec2f, // the surface in pixels
 }
 @group(0) @binding(0) var<uniform> surface: Surface;
-@group(1) @binding(0) var batch_texture: texture_2d<f32>; // a white texel for a batch with no textured rect
+@group(1) @binding(0) var batch_texture: texture_2d<f32>; // a font's atlas, an image, or a white texel for neither
 @group(1) @binding(1) var batch_sampler: sampler;
 
 // CanvasShape.
@@ -18,6 +18,7 @@ const kLine: u32 = 2u;
 const kCircle: u32 = 3u;
 const kTriangle: u32 = 4u;
 const kTextured: u32 = 5u;
+const kGlyph: u32 = 6u;
 
 struct Instance {
 	@location(0) quad: vec4f, // x, y, width, height in pixels
@@ -95,6 +96,11 @@ fn fs_main(in: Varyings) -> @location(0) vec4f {
 	let texel = textureSample(batch_texture, batch_sampler, in.texel / vec2f(textureDimensions(batch_texture)));
 	if (in.shape == kTextured) {
 		return texel * in.color;
+	}
+	if (in.shape == kGlyph) {
+		// The atlas's red channel is the field: b.y on the edge, and b.x window pixels of distance per unit.
+		let inside = (texel.r - in.b.y) * in.b.x;
+		return vec4f(in.color.rgb, in.color.a * saturate(0.5 + inside));
 	}
 	let p = in.clip.xy; // the pixel's center
 	var d: f32;
