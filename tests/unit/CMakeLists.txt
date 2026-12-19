@@ -96,6 +96,11 @@ add_engine_test(shader_manifest_test
     shader_manifest_test.cpp
 )
 
+# The desktop WebGPU build's adapter choice: hardware first, else WARP or lavapipe by backend and ID, else none
+add_engine_test(adapter_choice_test
+    adapter_choice_test.cpp
+)
+
 # The glTF importer: parts in file order, baked node transforms, skins and joint radii, strips and fans, materials and
 # images, clips' channels, and the features that warn or fail. Settles that cgltf links beside raylib's copy.
 add_engine_test(gltf_importer_test

@@ -79,6 +79,9 @@ set(GAME_LINK_LIBS
     # The WebGPU build's device (Dawn, or emdawnwebgpu on the web) and window (SDL3).
     $<$<STREQUAL:${ENGINE_RENDERER},webgpu>:dawn::webgpu_dawn>
     $<$<STREQUAL:${ENGINE_RENDERER},webgpu>:SDL3::SDL3>
+    # gfx asks Dawn for WARP by the LUID DXGI gives it (the software mode on a PC with no GPU).
+    $<$<AND:$<STREQUAL:${ENGINE_RENDERER},webgpu>,$<BOOL:${WIN32}>>:dxgi>
+    $<$<AND:$<STREQUAL:${ENGINE_RENDERER},webgpu>,$<BOOL:${WIN32}>>:dxguid>
 )
 
 set(GAME_COMPILE_DEFS
@@ -108,8 +111,9 @@ set(GAME_COMPILE_OPTS
 # ── engine_lib: pure engine infrastructure (no game semantics) ────────────────
 file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS "src/engine/*.cpp")
 # The WebGPU build's adapters (the gfx layer, the SDL3 window, the WebGPU Renderer) need its dependencies, so the raylib
-# build leaves them out. The raylib adapters build in both until the swap. gfx/shaders/ is CPU only (shader source and
-# the manifest), so it builds in both: the raylib build's GLSL loads through it.
+# build leaves them out. The raylib adapters build in both until the swap. gfx/shaders/ and gfx/startup/ are CPU only
+# (shader source and the manifest; the adapter choice and its sentences), so they build in both: the raylib build's
+# GLSL loads through shaders/, and startup/'s test runs in every build.
 if (NOT ENGINE_RENDERER STREQUAL "webgpu")
     list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/src/engine/(gfx/[^/]+|window/sdl/.+|render/webgpu/.+)$")
 endif ()

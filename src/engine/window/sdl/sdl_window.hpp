@@ -29,6 +29,12 @@ public:
 	// The surface the Renderer draws into. Valid after AttachGpu, for as long as the window.
 	[[nodiscard]] gfx::Surface& Surface() { return surface_; }
 
+	// Asks the player in a message box over the window, waiting for the answer: true for `accept`. `decline` is the
+	// default button and Escape's, so a player who dismisses the box declines. Desktop only.
+	[[nodiscard]] bool Ask(std::string_view message, std::string_view accept, std::string_view decline) const;
+	// Shows an error in a message box over the window, waiting until the player dismisses it. Desktop only.
+	void ShowError(std::string_view message) const;
+
 	[[nodiscard]] WindowPoll Poll(const input::CursorLock& cursor_lock, debug::IDebugUiBackend& debug_ui) override;
 	void Present() override;
 	// The window's size in SDL's window coordinates: imgui_impl_sdl3 lays the debug UI out over it.
