@@ -42,7 +42,7 @@ EM_JS(WGPUDevice, ImportPageDevice, (WGPUInstance instance), {
 // The page's adapter as the browser names it (vendor and architecture), malloc'd. The browser gives no device name.
 EM_JS(char*, PageAdapterName, (), {
 	const info = Module["webgpuAdapterInfo"] || {};
-	return stringToNewUTF8([info["vendor"], info["architecture"]].filter(Boolean).join(" "));
+	return stringToNewUTF8([ info["vendor"], info["architecture"] ].filter(Boolean).join(" "));
 });
 
 StartResult Start(const GpuStartOptions&) {
@@ -50,7 +50,9 @@ StartResult Start(const GpuStartOptions&) {
 	gpu.instance = wgpu::CreateInstance();
 	WGPUDevice device = ImportPageDevice(gpu.instance.Get());
 	if (device == nullptr) {
-		return std::unexpected(GpuStartError{.kind = GpuStartError::Kind::NoDevice, .reason = "the page has no WebGPU device"});
+		return std::unexpected(
+			GpuStartError{.kind = GpuStartError::Kind::NoDevice, .reason = "the page has no WebGPU device"}
+		);
 	}
 	gpu.device = wgpu::Device::Acquire(device);
 	char* name = PageAdapterName();
@@ -122,7 +124,8 @@ GpuBackend ToGpuBackend(const wgpu::BackendType type) {
 }
 
 // Dawn's adapter for `options`, or null with Dawn's reason in `error`.
-wgpu::Adapter RequestAdapter(const wgpu::Instance& instance, const wgpu::RequestAdapterOptions& options, std::string& error) {
+wgpu::Adapter
+RequestAdapter(const wgpu::Instance& instance, const wgpu::RequestAdapterOptions& options, std::string& error) {
 	wgpu::Adapter found;
 	bool done = false;
 	instance.RequestAdapter(
@@ -178,14 +181,16 @@ std::expected<void, GpuStartError> PickAdapter(Gpu& gpu, const GpuStartOptions& 
 
 	const AdapterChoice choice = ChooseAdapter(candidates);
 	if (choice.kind == AdapterChoice::Kind::None) {
-		std::string reason = candidates.empty() ? std::format("{}; {}", hardware_error, fallback_error)
-												: std::format("only {}, which runs on the CPU", candidates.front().name);
+		std::string reason = candidates.empty()
+								 ? std::format("{}; {}", hardware_error, fallback_error)
+								 : std::format("only {}, which runs on the CPU", candidates.front().name);
 		return std::unexpected(GpuStartError{.kind = GpuStartError::Kind::NoAdapter, .reason = std::move(reason)});
 	}
 	const AdapterCandidate& picked = candidates[choice.index];
 	if (choice.kind == AdapterChoice::Kind::Software) {
-		const std::string reason =
-			hardware_error.empty() ? std::format("only {} was found, which runs on the CPU", picked.name) : hardware_error;
+		const std::string reason = hardware_error.empty()
+									   ? std::format("only {} was found, which runs on the CPU", picked.name)
+									   : hardware_error;
 		if (options.run_on_software && !options.run_on_software(reason)) {
 			return std::unexpected(GpuStartError{.kind = GpuStartError::Kind::Declined, .reason = reason});
 		}
@@ -209,7 +214,9 @@ StartResult Start(const GpuStartOptions& options) {
 	}
 	gpu.instance = wgpu::CreateInstance(&instance);
 	if (!gpu.instance) {
-		return std::unexpected(GpuStartError{.kind = GpuStartError::Kind::NoAdapter, .reason = "Dawn made no instance"});
+		return std::unexpected(
+			GpuStartError{.kind = GpuStartError::Kind::NoAdapter, .reason = "Dawn made no instance"}
+		);
 	}
 	if (auto picked = PickAdapter(gpu, options); !picked) {
 		return std::unexpected(std::move(picked.error()));
@@ -273,7 +280,9 @@ StartResult Start(const GpuStartOptions& options) {
 		gpu.instance.ProcessEvents();
 	}
 	if (!gpu.device) {
-		return std::unexpected(GpuStartError{.kind = GpuStartError::Kind::NoDevice, .reason = "no GPU device: " + error});
+		return std::unexpected(
+			GpuStartError{.kind = GpuStartError::Kind::NoDevice, .reason = "no GPU device: " + error}
+		);
 	}
 	return gpu;
 }

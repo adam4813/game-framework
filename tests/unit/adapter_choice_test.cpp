@@ -94,6 +94,4 @@ TEST(AdapterChoiceTest, OtherCpuAdaptersAreNeitherHardwareNorOffered) {
 	EXPECT_EQ(ChooseAdapter(adapters).kind, AdapterChoice::Kind::None);
 }
 
-TEST(AdapterChoiceTest, NoAdaptersIsNone) {
-	EXPECT_EQ(ChooseAdapter({}).kind, AdapterChoice::Kind::None);
-}
+TEST(AdapterChoiceTest, NoAdaptersIsNone) { EXPECT_EQ(ChooseAdapter({}).kind, AdapterChoice::Kind::None); }

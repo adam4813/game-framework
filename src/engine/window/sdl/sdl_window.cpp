@@ -119,7 +119,11 @@ void SdlWindow::AttachGpu(const gfx::Gpu& gpu) {
 	SizeSurface();
 }
 
-bool SdlWindow::Ask(const std::string_view message, const std::string_view accept, const std::string_view decline) const {
+bool SdlWindow::Ask(
+	const std::string_view message,
+	const std::string_view accept,
+	const std::string_view decline
+) const {
 	constexpr int kAccept = 1;
 	constexpr int kDecline = 0;
 	const std::string text{message};
