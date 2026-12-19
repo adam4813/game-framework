@@ -16,9 +16,9 @@
 // instanced pipeline (canvas.wgsl), each a shape anti-aliased by its signed distance or a textured rect, in window
 // pixels. Text adds a glyph instance per glyph, sampling its font's SDF atlas where LayoutText places it, so drawn text
 // is where MeasureText measured it. The stream is cut into batches only where the texture (an image or a font's atlas)
-// or the clip changes. Worked out on the CPU, so the
-// breaks are tested without a GPU. raylib's 2D rules are kept: its rounded corner radius, its outlines (inside a rect,
-// outside a rounded one) and its thickness clamp, so a layout looks as it did.
+// or the clip changes. Worked out on the CPU, so the breaks are tested without a GPU. raylib's 2D rules are kept: its
+// rounded corner radius, its outlines (inside a rect, outside a rounded one) and its thickness clamp, so a layout looks
+// as it did.
 namespace engine::render {
 
 // What one instance draws: canvas.wgsl's shape kinds.

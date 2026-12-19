@@ -239,7 +239,7 @@ public:
 	}
 
 	// The engine's own font, as a world lists it: a runtime font Asset (no path) with its metrics. Returns its id.
-	flecs::entity_t EngineFont() {
+	flecs::entity_t AddEngineFont() {
 		const font::FontMetrics& metrics =
 			golden_->fonts.emplace_back(font::ReadFontMetrics(font::EngineFontFile()).value_or(font::FontMetrics{}));
 		const flecs::entity_t id = kFirstFont + golden_->fonts.size();
@@ -507,7 +507,7 @@ void Canvas2D(Builder& b) {
 void Text(Builder& b) {
 	b.Window(360, 240); // the 160 x 120 Canvas at 2x, 20 pixels of bar either side
 	b.ClearColor(Color(30, 40, 60));
-	const flecs::entity_t inter = b.EngineFont();
+	const flecs::entity_t inter = b.AddEngineFont();
 	const core::Rgba white = Color(255, 255, 255);
 	ui::UIDrawList list;
 	list.PushText("Small 8: sharp at any size.", 4, 4, 8.0F, white, inter);

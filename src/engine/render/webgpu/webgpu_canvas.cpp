@@ -35,9 +35,13 @@ constexpr assets::TextureSampler kAtlasSampler{
 WebGpuCanvas::GpuFont UploadFont(const gfx::Gpu& gpu, const FrameAsset& asset) {
 	WebGpuCanvas::GpuFont out;
 	if (asset.data != nullptr) out.font.metrics = *static_cast<const font::FontMetrics*>(asset.data);
-	const std::vector<uint8_t> file = asset.path != nullptr ? font::ReadFontFile(*asset.path) : std::vector<uint8_t>{};
-	std::optional<font::SdfAtlas> atlas =
-		font::BuildSdfAtlas(asset.path != nullptr ? std::span<const uint8_t>{file} : font::EngineFontFile());
+	std::vector<uint8_t> file;
+	std::span<const uint8_t> bytes = font::EngineFontFile();
+	if (asset.path != nullptr) {
+		file = font::ReadFontFile(*asset.path);
+		bytes = file;
+	}
+	std::optional<font::SdfAtlas> atlas = font::BuildSdfAtlas(bytes);
 	if (!atlas || atlas->height <= 0) return out;
 	out.font.atlas = std::move(*atlas);
 	font::SdfAtlas& built = out.font.atlas;

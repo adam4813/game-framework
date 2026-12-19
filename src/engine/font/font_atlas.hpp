@@ -6,8 +6,9 @@
 #include <vector>
 
 // A font's glyphs as one single-channel signed distance field atlas (render phase 2, #149 section 8): what the WebGPU
-// Renderer draws text from, sharp at any size. Built on the CPU from the font file with stb_truetype, so its layout is
-// checked without a GPU. Where glyphs go is LayoutText's (font_module.hpp); the atlas only says what each one looks like.
+// Renderer draws text from, sharp at any size. Built on the CPU from the font file with stb_truetype, so it needs no
+// GPU and any Renderer can upload it. Where glyphs go is LayoutText's (font_module.hpp); the atlas only says what each
+// one looks like.
 namespace engine::font {
 
 // The pixel size (ascent to descent) the atlas rasterizes glyphs at, and the texels of distance field around each

@@ -251,7 +251,9 @@ void BuildCanvasDraws(
 		}
 		if (cmd.kind == UIDrawKind::Text) {
 			const CanvasFont* font = fonts ? fonts(cmd.font) : nullptr;
-			if (font != nullptr) AppendText(cmd, *font, viewport, scissor, out);
+			if (font != nullptr) {
+				AppendText(cmd, *font, viewport, scissor, out);
+			}
 			continue;
 		}
 		CanvasInstance instance;
