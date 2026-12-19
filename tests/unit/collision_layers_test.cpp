@@ -10,6 +10,9 @@
 #include <glm/glm.hpp>
 
 #include "engine/engine.hpp"
+#include "scoped_default_logger.hpp"
+
+using test_support::ScopedDefaultLogger;
 
 using engine::physics::CharacterBody;
 using engine::physics::CollisionLayer;
@@ -22,31 +25,6 @@ namespace {
 constexpr float kTickDt = 1.0F / 60.0F;
 // Far below any floor or resting body: a body that passed through the floor ends up here.
 constexpr float kFellThrough = -5.0F;
-
-// Captures what the default logger writes for one test, then restores the previous logger.
-class ScopedDefaultLogger {
-public:
-	ScopedDefaultLogger() : previous_(spdlog::default_logger()) {
-		const auto sink = std::make_shared<spdlog::sinks::ostream_sink_st>(out_);
-		const auto logger = std::make_shared<spdlog::logger>("default", sink);
-		logger->set_formatter(
-			std::make_unique<spdlog::pattern_formatter>("[%l] %v", spdlog::pattern_time_type::local, "\n")
-		);
-		spdlog::set_default_logger(logger);
-	}
-	~ScopedDefaultLogger() { spdlog::set_default_logger(previous_); }
-
-	ScopedDefaultLogger(const ScopedDefaultLogger&) = delete;
-	ScopedDefaultLogger& operator=(const ScopedDefaultLogger&) = delete;
-	ScopedDefaultLogger(ScopedDefaultLogger&&) = delete;
-	ScopedDefaultLogger& operator=(ScopedDefaultLogger&&) = delete;
-
-	[[nodiscard]] std::string Output() const { return out_.str(); }
-
-private:
-	std::shared_ptr<spdlog::logger> previous_;
-	std::ostringstream out_;
-};
 
 struct LayerWorld {
 	std::unique_ptr<engine::EngineContext> ctx;

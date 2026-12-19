@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include <flecs.h>
 #include <glm/glm.hpp>
@@ -49,10 +50,32 @@ struct UseMesh {
 // Asset Role (ADR 0012, 0013): `material.add<UseShader>(assets::LoadSurfaceShader(world, path))` gives a material its
 // Surface Shader, a shader Asset whose AssetPath is the surface shader file. Sits on a material entity (or an entity
 // with an inline Material) like the texture roles: exclusive, inherited by prefab instances, and reached through
-// RenderWith. Level JSON: "shader": {"path": "shaders/x.wgsl"}. Data only for now: the RaylibRenderer draws every
-// material with its built-in shaders, picked by the Material fields, and ignores the surface shader.
+// RenderWith. Level JSON: "shader": {"path": "shaders/x.wgsl"}, with the material's SurfaceInputs and own textures beside
+// it. The WebGPU Renderer draws the material with it; the RaylibRenderer draws every material with its built-in
+// shaders, picked by the Material fields, and ignores the surface shader.
 struct UseShader {
 	static constexpr auto kLoad = &assets::LoadSurfaceShader;
+};
+
+// One param a material sets on its surface shader, by the name the shader's shaders.json entry gives it. `value` is
+// in the param's type (unused components 0; a color in 0..1).
+struct SurfaceParam {
+	std::string name;
+	glm::vec4 value{0.0F};
+};
+
+// What a material sets on its surface shader (ADR 0013), beside the UseShader pair: the shader's own flags it turns
+// on and the params it gives a value (a param it leaves out takes the manifest's default). Its own textures are Asset
+// Roles, `material.add(assets::SurfaceTextureRole(world, "noise"), texture)`. Level JSON:
+//
+//   "shader": {"path": "shaders/grass.wgsl", "flags": ["WIND"], "textures": {"noise": "textures/n.png"},
+//              "params": {"wind": 0.5}}
+//
+// The loader checks each key against the shader's manifest entry: an unknown flag, texture or param (or a value that
+// doesn't fit its param's type) is logged with the material's name and left out. Read by the WebGPU Renderer only.
+struct SurfaceInputs {
+	std::vector<std::string> flags;
+	std::vector<SurfaceParam> params;
 };
 
 // Surface appearance shared by every primitive.

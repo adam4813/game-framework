@@ -10,13 +10,15 @@
 #include "shaders/surface_pipeline_key.hpp"
 
 // The fixed layout every surface shader's pipelines share (render phase 2, #149, section 3), within WebGPU's core
-// limits (4 bind groups, 8 storage buffers a stage). assets/shaders/wgsl/bindings.wgsl and material.wgsl declare the
-// same bindings; change both together.
+// limits (4 bind groups, 8 storage buffers a stage, 16 sampled textures a stage). assets/shaders/wgsl/bindings.wgsl
+// and gfx::MaterialDeclarations declare the same bindings; change them together.
 //
 //   0  frame/view   one uniform buffer holding every view, picked by dynamic offset (kUniformStride apart)
 //   1  pass         the 9 engine textures (1x1 dummies until their passes come), 2 samplers, and storage for the point
 //                   lights, the cluster ranges, the cluster light indices and the shadow matrices
-//   2  material     the standard material: a uniform block (dynamic offset) and the 4 PBR maps with their samplers
+//   2  material     one layout per surface shader, generated from its shaders.json entry (MakeMaterialLayout): its
+//                   uniform block (dynamic offset), then a texture and sampler per PBR map (unless "pbr_maps" is off)
+//                   and per texture of its own, up to 7
 //   3  per draw     a storage buffer of Draw, indexed by instance_index
 //
 // Storage buffers: 5 of 8 in the fragment stage, 1 of 8 in the vertex stage.
@@ -40,8 +42,9 @@ inline constexpr uint32_t kClusterLights = 13;
 inline constexpr uint32_t kShadowMatrices = 14;
 } // namespace pass_binding
 
-// The standard material's group 2: binding 0 is its uniform block, then a texture and its sampler per map.
-inline constexpr uint32_t kMaterialMapCount = 4; // albedo, normal, orm, emissive
+// The material group: binding 0 is its uniform block, then a texture and its sampler per texture, the PBR maps first
+// (albedo, normal, orm, emissive), then the shader's own: texture i at binding 1 + 2i, its sampler at 2 + 2i.
+[[nodiscard]] constexpr uint32_t MaterialTextureBinding(const uint32_t texture) { return 1 + texture * 2; }
 
 // The 9 engine textures' kinds, in binding order: what their 1x1 dummies are made as.
 enum class EngineTextureKind : uint8_t { DepthArray, Depth, Cube, Color2D, Color3D };
@@ -57,6 +60,8 @@ inline constexpr EngineTextureKind kEngineTextures[pass_binding::kTextureCount] 
 	EngineTextureKind::Color2D,    // ambient occlusion
 };
 
+// The groups every surface shader shares, and the standard shader's material group and pipeline layout (the PBR maps,
+// no textures or params of its own).
 struct SurfaceLayouts {
 	wgpu::BindGroupLayout frame;
 	wgpu::BindGroupLayout pass;
@@ -67,17 +72,28 @@ struct SurfaceLayouts {
 
 [[nodiscard]] SurfaceLayouts MakeSurfaceLayouts(const wgpu::Device& device);
 
+// One surface shader's material group, generated from its manifest entry as MaterialDeclarations declares it, and the
+// pipeline layout of the shared groups around it.
+struct MaterialLayout {
+	wgpu::BindGroupLayout group;
+	wgpu::PipelineLayout pipeline;
+};
+
+[[nodiscard]] MaterialLayout
+MakeMaterialLayout(const wgpu::Device& device, const SurfaceLayouts& layouts, const ManifestEntry& entry);
+
 // The one rigid vertex layout: position (float32x3), normal (float32x3), uv0 (float32x2) and color0 (unorm8x4), each
 // stream in its own vertex buffer, in that slot order.
 inline constexpr uint32_t kVertexStreamCount = 4;
 
-// Makes the pipeline `key` names from a compiled surface variant (vs_main and fs_main) on `layouts`, into kColorFormat
+// Makes the pipeline `key` names from a compiled surface variant (vs_main and fs_main) on `layout` (its shader's
+// MaterialLayout::pipeline, or SurfaceLayouts::pipeline for the standard shader and the fallback), into kColorFormat
 // and kDepthFormat targets of key.samples samples, culled and wound by key.raster. Reversed-Z depth test (greater);
 // the opaque pass writes depth with no blending, the translucent one blends over what's drawn (source alpha) without
 // writing depth.
 [[nodiscard]] PipelineBuild BuildSurfacePipeline(
 	const Gpu& gpu,
-	const SurfaceLayouts& layouts,
+	const wgpu::PipelineLayout& layout,
 	const wgpu::ShaderModule& module,
 	const SurfacePipelineKey& key,
 	std::string_view label,

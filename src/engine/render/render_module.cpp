@@ -32,6 +32,7 @@
 #include "render_stats.hpp"
 #include "renderer.hpp"
 #include "skeleton_posing.hpp"
+#include "surface_inputs.hpp"
 
 namespace engine::render {
 
@@ -47,6 +48,61 @@ flecs::entity MaterialSourceOf(const flecs::entity e) {
 }
 
 namespace {
+
+// The entity a script's surface input methods act on: the receiver's material source (MaterialSourceOf), else itself.
+flecs::entity SurfaceHolder(const scripting::ScriptCallContext& ctx) {
+	const flecs::entity receiver = scripting::ScriptReceiver(ctx);
+	const flecs::entity holder = receiver.is_valid() ? MaterialSourceOf(receiver) : flecs::entity{};
+	return holder.is_valid() ? holder : receiver;
+}
+
+// What a material sets on its surface shader, as Entity methods (surface_inputs.hpp):
+//   void SetSurfaceFlag(const string &in flag, bool on)
+//   void SetSurfaceParam(const string &in name, const vec4 &in value)  // as the shader reads it: a color in 0..1
+//   void SetSurfaceTexture(const string &in name, const string &in path) // as Set<Role>(path) takes it; "" unbinds
+void RegisterSurfaceInputScripts(const flecs::world& world) {
+	using scripting::ScriptValueType;
+	const auto name_param = [](const char* name) {
+		return scripting::ScriptMethodParam{.type = ScriptValueType::MakeString(), .by_reference = true, .name = name};
+	};
+	scripting::RegisterEntityMethodForScripts(
+		world,
+		{.name = "SetSurfaceFlag",
+		 .return_type = ScriptValueType::MakeVoid(),
+		 .params = {name_param("flag"), {.type = ScriptValueType::MakeBool(), .by_reference = false, .name = "on"}}},
+		[](scripting::ScriptCallContext& ctx) {
+			if (const flecs::entity holder = SurfaceHolder(ctx); holder.is_valid()) {
+				SetSurfaceFlag(holder, ctx.GetArgString(0), ctx.GetArgBool(1));
+			}
+		}
+	);
+	scripting::RegisterEntityMethodForScripts(
+		world,
+		{.name = "SetSurfaceParam",
+		 .return_type = ScriptValueType::MakeVoid(),
+		 .params =
+			 {name_param("name"),
+			  {.type = ScriptValueType::MakeObject(world.component<glm::vec4>()),
+			   .by_reference = true,
+			   .name = "value"}}},
+		[](scripting::ScriptCallContext& ctx) {
+			if (const flecs::entity holder = SurfaceHolder(ctx); holder.is_valid()) {
+				SetSurfaceParam(holder, ctx.GetArgString(0), *static_cast<const glm::vec4*>(ctx.GetArgObject(1)));
+			}
+		}
+	);
+	scripting::RegisterEntityMethodForScripts(
+		world,
+		{.name = "SetSurfaceTexture",
+		 .return_type = ScriptValueType::MakeVoid(),
+		 .params = {name_param("name"), name_param("path")}},
+		[](scripting::ScriptCallContext& ctx) {
+			const flecs::entity holder = SurfaceHolder(ctx);
+			if (!holder.is_valid()) return;
+			SetSurfaceTexture(holder, ctx.GetArgString(0), assets::LoadTexture(holder.world(), ctx.GetArgString(1)));
+		}
+	);
+}
 
 // Reads a camera's `projection` from its reflected Projection constants, matching the lowercase spelling scenes use
 // ("orthographic"). An unknown value warns with the accepted names and falls back to Perspective.
@@ -139,17 +195,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 	level::RegisterComponentLoader(world, "albedo", [](const flecs::entity e, const json& j) {
 		assets::UsePath<Albedo>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
 	});
-	level::RegisterComponentLoader(world, "shader", [](const flecs::entity e, const json& j) {
-		if (j.contains("stages")) {
-			// The GLSL stage list of before #220: name the entity, since it now loads no shader.
-			ecs::Log(e.world()).warn(
-				"[Render] '{}': \"shader\": {{\"stages\"}} is gone; use \"material\" fields or \"shader\": "
-				"{{\"path\"}} (docs/render-migration.md)",
-				e.name().c_str()
-			);
-		}
-		assets::UsePath<UseShader>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
-	});
+	level::RegisterComponentLoader(world, "shader", LoadShaderComponent);
 	level::RegisterComponentLoader(world, "directional_light", [](const flecs::entity e, const json& j) {
 		DirectionalLight dl{};
 		dl.direction = JVec3(j, "direction", dl.direction);
@@ -296,6 +342,14 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member<bool>("double_sided")
 		.member<float>("alpha_cutoff")
 		.add<scripting::ScriptTraversal>(world.component<RenderWith>());
+	world.component<SurfaceParam>().member<std::string>("name").member<glm::vec4>("value");
+	ecs::RegisterVector<SurfaceParam>(world);
+	if (!ecs::IsRegistered<std::vector<std::string>>(world)) {
+		ecs::RegisterVector<std::string>(world);
+	}
+	world.component<SurfaceInputs>().member<std::vector<std::string>>("flags").member<std::vector<SurfaceParam>>(
+		"params"
+	);
 
 	// === Scripting ===
 	scripting::RegisterComponentForScripts(world, world.component<Camera>());
@@ -317,6 +371,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 	scripting::RegisterAssetRoleForScripts<OrmMap, MaterialSourceOf>(world, "OrmMap");
 	scripting::RegisterAssetRoleForScripts<EmissiveMap, MaterialSourceOf>(world, "EmissiveMap");
 	scripting::RegisterAssetRoleForScripts<UseShader, MaterialSourceOf>(world, "SurfaceShader");
+	RegisterSurfaceInputScripts(world);
 	scripting::RegisterAssetRoleForScripts<UseMesh>(world, "Mesh");
 
 	// === Script global: DrawLine3D(const vec3 &in from, const vec3 &in to, const Rgba &in color) ===

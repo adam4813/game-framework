@@ -44,11 +44,25 @@ public:
 // `user.add<animation::UseAnimationSet>(LoadAnimationSet(world, path))`.
 [[nodiscard]] flecs::entity LoadAnimationSet(const flecs::world& world, std::string_view path);
 
-// The Surface Shader Asset for the shader file at `path` (ADR 0013), made on first use like LoadTexture. It holds only
-// its AssetPath, and nothing reads the file yet: the raylib backend draws every material with its built-in shaders. An
-// empty path returns an invalid entity.
+// The Surface Shader Asset for the shader file at `path` (ADR 0013), made on first use like LoadTexture. It holds its
+// AssetPath and its SurfaceInterface, read from the shaders.json beside the file (ReadSurfaceInterface). The WebGPU
+// Renderer compiles the file; the raylib one draws every material with its built-in shaders. An empty path returns an
+// invalid entity.
 // `material.add<render::UseShader>(LoadSurfaceShader(world, path))`.
 [[nodiscard]] flecs::entity LoadSurfaceShader(const flecs::world& world, std::string_view path);
+
+// (Re)reads Surface Shader Asset `shader`'s SurfaceInterface from the shaders.json beside its file: its entry for the
+// file's name. Bumps the version when the entry changed. When the manifest can't be read or doesn't list the file, it
+// logs why and removes the interface, and the shader's draws come out magenta. Level JSON's "shader" calls it each
+// load, so an edited manifest takes effect when the scene is loaded again. A texture role it would have to make on a
+// stage (SurfaceTextureRole) leaves the interface unset and is logged; the next level load reads it again.
+void ReadSurfaceInterface(flecs::entity shader);
+
+// The Asset Role a surface shader's own texture `name` is bound through, made (and registered as an exclusive Asset
+// Role) on first use: the relationship entity `SurfaceRole::<name>`. `material.add(SurfaceTextureRole(world, "noise"),
+// LoadTexture(world, path))`. Registering a role makes observers, which a stage or a read-only world can't: there an
+// unknown name returns an invalid entity. Levels (and script OnInit) load on the real world, so they make every role.
+[[nodiscard]] flecs::entity SurfaceTextureRole(const flecs::world& world, std::string_view name);
 
 // The sound / music Asset for the audio file at `path`, made on first use like LoadTexture. It holds only its
 // AssetPath: the audio module loads the file and keeps its playback handle on the Asset, freeing it with the Asset. A
@@ -110,36 +124,16 @@ enum class RoleTargets {
 	Many, // one pair per Asset (a mesh Asset's PartMaterial pairs)
 };
 
-// Make `Role` an Asset Role: a relationship (exclusive unless `targets` is Many) that prefab instances inherit,
-// tagged AssetRole, whose pairs count as users of their target (CountAssetUser / ReleaseAssetUser). Call it in the
-// owning module's constructor, before any pair of the role exists. Observer names are "Count<Role>Users" /
-// "Release<Role>Users". Deleting the target removes the pairs (Flecs' default OnDeleteTarget: Remove).
+// Make `Role` (a type, or the `role` entity) an Asset Role: a relationship (exclusive unless `targets` is Many) that
+// prefab instances inherit, tagged AssetRole, whose pairs count as users of their target (CountAssetUser /
+// ReleaseAssetUser). Call it in the owning module's constructor, before any pair of the role exists (a role made at
+// runtime, SurfaceTextureRole, registers itself when made). Observer names are "Count<Role>Users" /
+// "Release<Role>Users", in the current scope. Deleting the target removes the pairs (Flecs' default OnDeleteTarget: Remove).
+void RegisterAssetRole(const flecs::world& world, flecs::entity role, RoleTargets targets = RoleTargets::One);
+
 template<typename Role>
 void RegisterAssetRole(const flecs::world& world, const RoleTargets targets = RoleTargets::One) {
-	world.component<AssetRole>();
-	const auto role = world.component<Role>();
-	if (targets == RoleTargets::One) {
-		role.add(flecs::Exclusive);
-	}
-	role.add(flecs::OnInstantiate, flecs::Inherit);
-	role.template add<AssetRole>();
-	const std::string name{role.name()};
-	// Self only: an instance inheriting a prefab's pair adds no user; the prefab's own pair is the one counted.
-	// Observers skip prefabs and disabled entities unless told otherwise, which would leave a prefab's pair uncounted, and
-	// an Asset shared with a disabled entity miscounted.
-	constexpr ecs_flags32_t kEveryUser = EcsQueryMatchPrefab | EcsQueryMatchDisabled;
-	world.observer(("Count" + name + "Users").c_str())
-		.template with<Role>(flecs::Wildcard)
-		.self()
-		.query_flags(kEveryUser)
-		.event(flecs::OnAdd)
-		.each([](flecs::iter& it, size_t) { CountAssetUser(it.stage(), it.pair(0).second()); });
-	world.observer(("Release" + name + "Users").c_str())
-		.template with<Role>(flecs::Wildcard)
-		.self()
-		.query_flags(kEveryUser)
-		.event(flecs::OnRemove)
-		.each([](flecs::iter& it, size_t) { ReleaseAssetUser(it.stage(), it.pair(0).second()); });
+	RegisterAssetRole(world, world.component<Role>(), targets);
 }
 
 // Point `user`'s `Role` at `asset`, replacing the one it had. An invalid `asset` (what a Load function returns for an

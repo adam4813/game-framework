@@ -1,17 +1,18 @@
-// Group 2, material: the standard layout, the material's fields and its 4 PBR maps (only albedo is read until phase 3).
-// A shader's own textures and params are generated into this group later; gfx's MakeSurfaceLayouts builds the same
-// layout.
+// The standard material, over the PBR maps (only albedo is read until phase 3). The engine composes it after the
+// material group it generates from the shader's shaders.json entry (gfx's MaterialDeclarations: the Material block,
+// tex_albedo and samp_albedo, ...), and leaves it out of a shader whose entry turns "pbr_maps" off.
 
-struct Material {
-	color: vec4f,      // the material color, 0..1
-	alpha_cutoff: f32, // ALPHA_MASK drops a fragment whose SurfaceOut.coverage is below it
+// The default material: the albedo map times the material color times the vertex color, lit as it faces.
+fn standard_surface(in: SurfaceIn) -> SurfaceOut {
+	let texel = textureSample(tex_albedo, samp_albedo, in.uv0);
+	var out: SurfaceOut;
+	out.albedo = texel.rgb * material.color.rgb * in.color.rgb;
+	out.alpha = texel.a * material.color.a * in.color.a;
+	out.coverage = texel.a;
+	out.emissive = vec3f(0.0);
+	out.normal = in.normal;
+	out.metallic = 0.0;
+	out.roughness = 1.0;
+	out.occlusion = 1.0;
+	return out;
 }
-@group(2) @binding(0) var<uniform> material: Material;
-@group(2) @binding(1) var tex_albedo: texture_2d<f32>;
-@group(2) @binding(2) var samp_albedo: sampler;
-@group(2) @binding(3) var tex_normal: texture_2d<f32>;
-@group(2) @binding(4) var samp_normal: sampler;
-@group(2) @binding(5) var tex_orm: texture_2d<f32>;
-@group(2) @binding(6) var samp_orm: sampler;
-@group(2) @binding(7) var tex_emissive: texture_2d<f32>;
-@group(2) @binding(8) var samp_emissive: sampler;

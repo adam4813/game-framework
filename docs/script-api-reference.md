@@ -126,7 +126,7 @@ The Asset an entity uses in each role, as methods on `Entity`. Every role has th
 |-----------------|---------------------------------------------------------------------------------------------|--------------|
 | `Albedo`        | The material's base color texture.                                                          | the material |
 | `NormalMap`, `OrmMap`, `EmissiveMap` | The material's other textures. Data only for now: drawing ignores them. | the material |
-| `SurfaceShader` | The material's Surface Shader. Data only for now: drawing ignores it.                       | the material |
+| `SurfaceShader` | The material's Surface Shader. The WebGPU Renderer draws with it; raylib ignores it.        | the material |
 | `Mesh`          | The model the entity draws.                                                                 | the entity   |
 | `AnimationSet`  | The clips it plays. Beside a mesh, the model draws skinned.                                 | the entity   |
 | `Sound`         | What its `SoundEffect` plays.                                                               | the entity   |
@@ -140,6 +140,18 @@ The Asset an entity uses in each role, as methods on `Entity`. Every role has th
 "The material" is the entity the renderer takes the material from: the entity itself when it has its own `Material`, else
 its `RenderWith` target, else its parent's, else the entity itself. Several entities may share one, so setting a role through it changes
 how all of them look.
+
+### Surface shader inputs (`render_module.cpp`)
+
+What a material sets on its surface shader (`src/engine/render/README.md`, "Surface shaders"), as methods on `Entity`,
+acting on the material as above. Each name is checked against the shader's `shaders.json` entry: an unknown one, or a
+material whose shader has no entry, logs a warning naming the material and the key, and changes nothing.
+
+| Method                                                       | Returns | Description |
+|--------------------------------------------------------------|---------|-------------|
+| `SetSurfaceFlag(const string &in flag, bool on)`             | `void`  | Turns one of the shader's own flags on or off. |
+| `SetSurfaceParam(const string &in name, const vec4 &in value)` | `void`  | Sets one of the shader's params, as the shader reads it: an `f32` in `x`, a vector in the first components, a color in 0..1 (level JSON writes one in 0..255). A param never set takes the manifest's default. |
+| `SetSurfaceTexture(const string &in name, const string &in path)` | `void`  | Binds the texture at `path` (an asset path, as `Set<Role>(path)` takes it) as one of the shader's own textures; `""` unbinds it (the shader reads white). |
 
 ---
 

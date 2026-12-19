@@ -63,6 +63,17 @@ TEST(PipelineWarmUp, EachMaterialAddsThePassKindsItsDrawsUse) {
 	);
 }
 
+TEST(PipelineWarmUp, ASurfaceShaderMaterialWarmsItsShaderWithItsOwnFlags) {
+	RenderFrame frame;
+	frame.materials = {{}, {.surface_shader = 42, .own_flags = 0b101U}};
+	frame.draws = {Cube(0), Cube(1)};
+
+	SurfacePipelineKey own = Key(PassKind::Opaque);
+	own.shader = 42;
+	own.variant.own_flags = 0b101U;
+	EXPECT_EQ(DeriveWarmUp(frame, kSamples), (std::vector{Key(PassKind::Opaque), own}));
+}
+
 TEST(PipelineWarmUp, TheDrawsFlagsJoinTheMaterials) {
 	RenderFrame frame;
 	frame.materials = {{}};

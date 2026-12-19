@@ -856,6 +856,43 @@
       "name": "TestSteering",
       "parent": "SceneRoot"
     },
+    "TestSurfaceInputs": {
+      "components": {
+        "SurfaceInputs": {
+          "flags": [
+            "WIND"
+          ],
+          "params": [
+            {
+              "name": "tint",
+              "value": {
+                "w": 1,
+                "x": 1,
+                "y": 0,
+                "z": 0
+              }
+            },
+            {
+              "name": "wind",
+              "value": {
+                "w": 0,
+                "x": 0.5,
+                "y": 0,
+                "z": 0
+              }
+            }
+          ]
+        },
+        "UseShader": {
+          "path": "./tests/scene_equivalence/shaders/fixture.wgsl"
+        },
+        "noise": {
+          "path": "./textures/checker.png"
+        }
+      },
+      "name": "TestSurfaceInputs",
+      "parent": "SceneRoot"
+    },
     "TestSurfaceShader": {
       "components": {
         "UseShader": {
