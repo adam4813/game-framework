@@ -12,16 +12,19 @@
 #include <emscripten.h>
 #endif
 
+#include "engine/gfx/gfx.hpp"
+
 namespace render_images {
 
 namespace {
 
-// The IDs each software adapter reports (vendor, device). lavapipe's vendor is Mesa's Vulkan vendor ID and its device
-// ID 0. On the web Chrome gives strings only: SwiftShader is vendor "google", architecture "swiftshader".
-constexpr uint32_t kWarpVendor = 0x1414; // Microsoft
-constexpr uint32_t kWarpDevice = 0x008C; // Basic Render Driver
-constexpr uint32_t kMesaVendor = 0x10005;
-constexpr uint32_t kLavapipeDevice = 0;
+// The IDs each software adapter reports (vendor, device): WARP's and lavapipe's are the ones the game offers to run on
+// (engine/gfx/startup/adapter_choice.hpp); SwiftShader the tests' only. On the web Chrome gives strings only:
+// SwiftShader is vendor "google", architecture "swiftshader".
+using engine::gfx::kLavapipeDevice;
+using engine::gfx::kMesaVendor;
+using engine::gfx::kWarpDevice;
+using engine::gfx::kWarpVendor;
 constexpr uint32_t kSwiftShaderVendor = 0x1AE0; // Google
 constexpr uint32_t kSwiftShaderDevice = 0xC0DE;
 
@@ -104,7 +107,13 @@ std::expected<TestGpu, std::string> Start(const AdapterKind kind) {
 	bool done = false;
 	std::string error;
 	if (kind == AdapterKind::Warp) {
-		gpu.adapter = engine::gfx::RequestSoftwareAdapter(gpu.instance, error); // WARP by its LUID, as the game asks
+		// WARP by its LUID, as the game asks for it.
+		if (auto warp = engine::gfx::RequestSoftwareAdapter(gpu.instance)) {
+			gpu.adapter = *std::move(warp);
+		}
+		else {
+			error = std::move(warp.error());
+		}
 	}
 	else {
 		gpu.instance.RequestAdapter(

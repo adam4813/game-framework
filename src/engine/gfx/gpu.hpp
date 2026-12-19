@@ -56,9 +56,9 @@ struct GpuStartError {
 #if !defined(__EMSCRIPTEN__)
 // Dawn's software adapter on this platform, waiting for it: WARP on Windows, asked for on Direct3D 12 by the LUID DXGI
 // gives it (Dawn's fallback request finds none there); elsewhere Vulkan's fallback adapter, which is lavapipe where it is
-// the CPU driver installed. Null when there is none, with the reason in `error`. The caller checks what it got
-// (ChooseAdapter): Dawn names adapters, not this function.
-[[nodiscard]] wgpu::Adapter RequestSoftwareAdapter(const wgpu::Instance& instance, std::string& error);
+// the CPU driver installed. The reason when there is none. The caller checks what it got (ChooseAdapter): Dawn names
+// adapters, not this function.
+[[nodiscard]] std::expected<wgpu::Adapter, std::string> RequestSoftwareAdapter(const wgpu::Instance& instance);
 #endif
 
 } // namespace engine::gfx

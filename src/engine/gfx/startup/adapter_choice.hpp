@@ -11,6 +11,13 @@ namespace engine::gfx {
 // never names WebGPU's types and builds without WebGPU.
 enum class GpuBackend { D3D12, Vulkan, Metal, Other };
 
+// The IDs the offered software adapters report: what tells them apart, never the adapter type alone. lavapipe's vendor
+// is Mesa's Vulkan vendor ID and its device ID 0.
+inline constexpr uint32_t kWarpVendor = 0x1414; // Microsoft
+inline constexpr uint32_t kWarpDevice = 0x008C; // Basic Render Driver
+inline constexpr uint32_t kMesaVendor = 0x10005;
+inline constexpr uint32_t kLavapipeDevice = 0;
+
 // An adapter Dawn offered, as the adapter reports itself.
 struct AdapterCandidate {
 	GpuBackend backend{GpuBackend::Other};

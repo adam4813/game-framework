@@ -100,7 +100,8 @@ std::optional<LUID> WarpLuid() {
 }
 #endif
 
-// The one place the engine names backends: the log line saying which one Dawn picked, and the adapter choice.
+// The backend's name for the log line saying which one Dawn picked. Backend types appear in this file only (gfx's device
+// start-up): here, in ToGpuBackend for the adapter choice, and in RequestSoftwareAdapter.
 const char* BackendName(const wgpu::BackendType type) {
 	switch (type) {
 	case wgpu::BackendType::Null: return "Null";
@@ -123,10 +124,11 @@ GpuBackend ToGpuBackend(const wgpu::BackendType type) {
 	}
 }
 
-// Dawn's adapter for `options`, or null with Dawn's reason in `error`.
-wgpu::Adapter
-RequestAdapter(const wgpu::Instance& instance, const wgpu::RequestAdapterOptions& options, std::string& error) {
+// Dawn's adapter for `options`, waiting for it, or Dawn's reason when it has none.
+std::expected<wgpu::Adapter, std::string>
+RequestAdapter(const wgpu::Instance& instance, const wgpu::RequestAdapterOptions& options) {
 	wgpu::Adapter found;
+	std::string error;
 	bool done = false;
 	instance.RequestAdapter(
 		&options,
@@ -144,6 +146,9 @@ RequestAdapter(const wgpu::Instance& instance, const wgpu::RequestAdapterOptions
 	while (!done) {
 		instance.ProcessEvents();
 	}
+	if (!found) {
+		return std::unexpected(std::move(error));
+	}
 	return found;
 }
 
@@ -159,30 +164,37 @@ AdapterCandidate Describe(const wgpu::Adapter& adapter) {
 	};
 }
 
-// The adapter to start on: the high-performance one if it is a hardware GPU, else the fallback one if it is WARP or
+// The adapter to start on: the high-performance one if it is a hardware GPU, else the software one if it is WARP or
 // lavapipe and the player agrees. Sets the Gpu's adapter, its name and whether it is software.
 std::expected<void, GpuStartError> PickAdapter(Gpu& gpu, const GpuStartOptions& options) {
+	// Side by side: ChooseAdapter reads the descriptions, and its index picks the adapter.
 	std::vector<wgpu::Adapter> adapters;
 	std::vector<AdapterCandidate> candidates;
-	std::string hardware_error = "ENGINE_NO_HARDWARE_GPU is set";
+	std::string hardware_error = "hardware GPUs were left out";
 	if (options.hardware) {
-		hardware_error.clear();
 		const wgpu::RequestAdapterOptions request{.powerPreference = wgpu::PowerPreference::HighPerformance};
-		if (wgpu::Adapter adapter = RequestAdapter(gpu.instance, request, hardware_error)) {
-			candidates.push_back(Describe(adapter));
-			adapters.push_back(std::move(adapter));
+		if (auto adapter = RequestAdapter(gpu.instance, request)) {
+			hardware_error.clear();
+			candidates.push_back(Describe(*adapter));
+			adapters.push_back(*std::move(adapter));
+		}
+		else {
+			hardware_error = std::move(adapter.error());
 		}
 	}
-	std::string fallback_error;
-	if (wgpu::Adapter adapter = RequestSoftwareAdapter(gpu.instance, fallback_error)) {
-		candidates.push_back(Describe(adapter));
-		adapters.push_back(std::move(adapter));
+	std::string software_error;
+	if (auto adapter = RequestSoftwareAdapter(gpu.instance)) {
+		candidates.push_back(Describe(*adapter));
+		adapters.push_back(*std::move(adapter));
+	}
+	else {
+		software_error = std::move(adapter.error());
 	}
 
 	const AdapterChoice choice = ChooseAdapter(candidates);
 	if (choice.kind == AdapterChoice::Kind::None) {
 		std::string reason = candidates.empty()
-								 ? std::format("{}; {}", hardware_error, fallback_error)
+								 ? std::format("{}; {}", hardware_error, software_error)
 								 : std::format("only {}, which runs on the CPU", candidates.front().name);
 		return std::unexpected(GpuStartError{.kind = GpuStartError::Kind::NoAdapter, .reason = std::move(reason)});
 	}
@@ -292,12 +304,11 @@ StartResult Start(const GpuStartOptions& options) {
 } // namespace
 
 #if !defined(__EMSCRIPTEN__)
-wgpu::Adapter RequestSoftwareAdapter(const wgpu::Instance& instance, std::string& error) {
+std::expected<wgpu::Adapter, std::string> RequestSoftwareAdapter(const wgpu::Instance& instance) {
 #if defined(_WIN32)
 	const std::optional<LUID> warp = WarpLuid();
 	if (!warp) {
-		error = "DXGI has no WARP adapter";
-		return {};
+		return std::unexpected("DXGI has no WARP adapter");
 	}
 	AdapterLuidOption luid;
 	luid.sType = static_cast<wgpu::SType>(WGPUSType_RequestAdapterOptionsLUID);
@@ -306,7 +317,7 @@ wgpu::Adapter RequestSoftwareAdapter(const wgpu::Instance& instance, std::string
 #else
 	const wgpu::RequestAdapterOptions options{.forceFallbackAdapter = true, .backendType = wgpu::BackendType::Vulkan};
 #endif
-	return RequestAdapter(instance, options, error);
+	return RequestAdapter(instance, options);
 }
 #endif
 

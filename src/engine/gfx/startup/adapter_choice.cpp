@@ -7,12 +7,6 @@ namespace engine::gfx {
 
 namespace {
 
-// The IDs the offered software adapters report. lavapipe's vendor is Mesa's Vulkan vendor ID and its device ID 0.
-constexpr uint32_t kWarpVendor = 0x1414; // Microsoft
-constexpr uint32_t kWarpDevice = 0x008C; // Basic Render Driver
-constexpr uint32_t kMesaVendor = 0x10005;
-constexpr uint32_t kLavapipeDevice = 0;
-
 AdapterChoice Pick(const std::span<const AdapterCandidate> adapters, const AdapterChoice::Kind kind, auto&& is_kind) {
 	const auto found = std::ranges::find_if(adapters, is_kind);
 	if (found == adapters.end()) {
