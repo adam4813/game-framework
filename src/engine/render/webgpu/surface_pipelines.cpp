@@ -66,6 +66,7 @@ SurfacePipelines::SurfacePipelines(
 bool SurfacePipelines::Sync(const std::span<const FrameAsset> assets) {
 	bool changed = false;
 	std::vector<uint64_t> live{0};
+	// The entry is compared too: an interface removed and read again starts its version over.
 	for (const FrameAsset& asset : assets) {
 		if (asset.kind != assets::AssetType::Shader || asset.path == nullptr) continue;
 		live.push_back(asset.id);
@@ -73,7 +74,8 @@ bool SurfacePipelines::Sync(const std::span<const FrameAsset> assets) {
 		const auto found = shaders_.find(asset.id);
 		const bool same = found != shaders_.end()
 						  && found->second.entry.has_value() == (surface != nullptr)
-						  && (surface == nullptr || found->second.version == surface->version);
+						  && (surface == nullptr
+							  || (found->second.version == surface->version && *found->second.entry == surface->entry));
 		if (same) continue;
 
 		changed = true;

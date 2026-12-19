@@ -9,6 +9,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "engine/core/core_types.hpp"
 #include "engine/core/json_util.hpp"
 
 namespace engine::gfx {
@@ -50,9 +51,10 @@ constexpr std::array kParamTypes{
 	ParamTypeInfo{.name = "color", .wgsl = "vec4f", .size = 16, .align = 16, .components = 4},
 };
 
-const ParamTypeInfo& InfoOf(const ParamType type) { return kParamTypes[static_cast<std::size_t>(type)]; }
+static_assert(kParamTypes.size() == static_cast<std::size_t>(ParamType::Color) + 1, "one row per ParamType");
 
-constexpr float kChannelMax = 255.0F;
+// kParamTypes is in ParamType's order.
+const ParamTypeInfo& InfoOf(const ParamType type) { return kParamTypes[static_cast<std::size_t>(type)]; }
 
 std::expected<void, std::string> ParseTextures(const nlohmann::json& doc, ManifestEntry& entry) {
 	if (!doc.contains("textures")) return {};
@@ -164,6 +166,8 @@ const ManifestParam* ManifestEntry::FindParam(const std::string_view name) const
 	return found != params.end() ? &*found : nullptr;
 }
 
+uint32_t ParamSize(const ParamType type) { return InfoOf(type).size; }
+
 std::optional<glm::vec4> ReadParamValue(const ManifestParam& param, const nlohmann::json& json) {
 	const ParamTypeInfo& info = InfoOf(param.type);
 	if (info.components == 1) {
@@ -177,7 +181,7 @@ std::optional<glm::vec4> ReadParamValue(const ManifestParam& param, const nlohma
 		if (!number.is_number()) return std::nullopt;
 		value[i] = number.get<float>();
 	}
-	return param.type == ParamType::Color ? value / kChannelMax : value;
+	return param.type == ParamType::Color ? value / core::kRgbaChannelMax : value;
 }
 
 std::expected<ShaderManifest, std::string> ParseShaderManifest(const nlohmann::json& doc) {

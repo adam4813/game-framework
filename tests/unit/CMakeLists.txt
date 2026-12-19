@@ -528,7 +528,8 @@ if (ENGINE_RENDERER STREQUAL "webgpu")
     )
     target_compile_definitions(surface_shaders_test PRIVATE
         ENGINE_WGSL_DIR="${CMAKE_SOURCE_DIR}/assets/shaders/wgsl"
-        ENGINE_GAMES_DIR="${CMAKE_SOURCE_DIR}/games")
+        ENGINE_GAMES_DIR="${CMAKE_SOURCE_DIR}/games"
+        ENGINE_TEST_SHADERS_DIR="${CMAKE_SOURCE_DIR}/tests/scene_equivalence/shaders")
     # The SDL3 window's input: SDL events as the InputSample a Frame reads
     add_engine_test(sdl_input_test
         sdl_input_test.cpp

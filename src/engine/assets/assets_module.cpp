@@ -182,15 +182,12 @@ flecs::entity LoadTexture(const flecs::world& world, const std::string_view path
 	});
 }
 
-flecs::entity LoadSurfaceShader(const flecs::world& world, const std::string_view path) {
-	return LoadPathAsset(world, AssetType::Shader, path, [](const flecs::entity shader) {
-		ReadSurfaceInterface(shader);
-	});
-}
+namespace {
 
-void ReadSurfaceInterface(const flecs::entity shader) {
+// ReadSurfaceInterface for the shader file at `path`: a new Asset's AssetPath may still be queued on a stage.
+void ReadSurfaceInterfaceAt(const flecs::entity shader, const std::string_view path) {
 	const flecs::world world = shader.world();
-	const std::filesystem::path file{shader.get<AssetPath>().path};
+	const std::filesystem::path file{path};
 	const std::filesystem::path manifest_path = file.parent_path() / gfx::kManifestFile;
 	const auto manifest = gfx::LoadShaderManifest(manifest_path);
 	const auto entry =
@@ -211,16 +208,40 @@ void ReadSurfaceInterface(const flecs::entity shader) {
 	}
 	SurfaceInterface surface{.entry = *entry, .version = current != nullptr ? current->version + 1 : 0};
 	for (const std::string& texture : entry->textures) {
-		surface.roles.push_back(SurfaceTextureRole(world, texture).id());
+		const flecs::entity role = SurfaceTextureRole(world, texture);
+		if (!role.is_valid()) {
+			ecs::Log(world).error(
+				"[AssetModule] Surface shader '{}': texture role '{}' can't be made on a stage; load the shader in a "
+				"level or OnInit",
+				file.generic_string(),
+				texture
+			);
+			return;
+		}
+		surface.roles.push_back(role.id());
 	}
 	shader.set<SurfaceInterface>(std::move(surface));
 }
+
+} // namespace
+
+flecs::entity LoadSurfaceShader(const flecs::world& world, const std::string_view path) {
+	return LoadPathAsset(world, AssetType::Shader, path, [path](const flecs::entity shader) {
+		ReadSurfaceInterfaceAt(shader, path);
+	});
+}
+
+void ReadSurfaceInterface(const flecs::entity shader) { ReadSurfaceInterfaceAt(shader, shader.get<AssetPath>().path); }
 
 flecs::entity SurfaceTextureRole(const flecs::world& world, const std::string_view name) {
 	const std::string path = "SurfaceRole::" + std::string{name};
 	// At the root, outside every module and scene, so no Unload destroys a role.
 	const flecs::entity previous = world.set_scope(0);
 	flecs::entity role = world.lookup(path.c_str());
+	if (!role && (world.is_stage() || ecs_stage_is_readonly(world.c_ptr()))) {
+		world.set_scope(previous);
+		return {};
+	}
 	if (!role) {
 		role = world.entity(path.c_str());
 		world.set_scope(role.parent()); // its observers sit beside it: SurfaceRole::Count<name>Users

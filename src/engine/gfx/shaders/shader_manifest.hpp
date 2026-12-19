@@ -98,6 +98,9 @@ struct ShaderVariant {
 
 // `json` as a value of `param`'s type: a number for f32, a list of 2 to 4 numbers for the vectors, 4 numbers in
 // 0..255 for a color. None when it doesn't fit. What the manifest's defaults and level JSON's params are read with.
+// The bytes a param of `type` fills in the material block: its components, 4 bytes each.
+[[nodiscard]] uint32_t ParamSize(ParamType type);
+
 [[nodiscard]] std::optional<glm::vec4> ReadParamValue(const ManifestParam& param, const nlohmann::json& json);
 
 // Reads the manifest file at `path` with the core JSON loader. Fails, naming the file, when it can't be read.

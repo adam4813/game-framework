@@ -7,37 +7,15 @@
 #include <spdlog/sinks/ostream_sink.h>
 #include <spdlog/spdlog.h>
 
+#include "scoped_default_logger.hpp"
 #include "engine/engine.hpp"
+
+using test_support::ScopedDefaultLogger;
 
 namespace {
 
 using engine::render::Camera;
 using engine::render::Projection;
-
-// Captures what the default logger writes for one test, then restores the previous logger.
-class ScopedDefaultLogger {
-public:
-	ScopedDefaultLogger() : previous_(spdlog::default_logger()) {
-		const auto sink = std::make_shared<spdlog::sinks::ostream_sink_st>(out_);
-		const auto logger = std::make_shared<spdlog::logger>("default", sink);
-		logger->set_formatter(
-			std::make_unique<spdlog::pattern_formatter>("[%l] %v", spdlog::pattern_time_type::local, "\n")
-		);
-		spdlog::set_default_logger(logger);
-	}
-	~ScopedDefaultLogger() { spdlog::set_default_logger(previous_); }
-
-	ScopedDefaultLogger(const ScopedDefaultLogger&) = delete;
-	ScopedDefaultLogger& operator=(const ScopedDefaultLogger&) = delete;
-	ScopedDefaultLogger(ScopedDefaultLogger&&) = delete;
-	ScopedDefaultLogger& operator=(ScopedDefaultLogger&&) = delete;
-
-	[[nodiscard]] std::string Output() const { return out_.str(); }
-
-private:
-	std::shared_ptr<spdlog::logger> previous_;
-	std::ostringstream out_;
-};
 
 struct CameraWorld {
 	std::unique_ptr<engine::EngineContext> ctx = std::make_unique<engine::EngineContext>();

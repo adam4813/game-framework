@@ -54,12 +54,14 @@ public:
 // (Re)reads Surface Shader Asset `shader`'s SurfaceInterface from the shaders.json beside its file: its entry for the
 // file's name. Bumps the version when the entry changed. When the manifest can't be read or doesn't list the file, it
 // logs why and removes the interface, and the shader's draws come out magenta. Level JSON's "shader" calls it each
-// load, so an edited manifest takes effect when the scene is loaded again.
+// load, so an edited manifest takes effect when the scene is loaded again. A texture role it would have to make on a
+// stage (SurfaceTextureRole) leaves the interface unset and is logged; the next level load reads it again.
 void ReadSurfaceInterface(flecs::entity shader);
 
 // The Asset Role a surface shader's own texture `name` is bound through, made (and registered as an exclusive Asset
 // Role) on first use: the relationship entity `SurfaceRole::<name>`. `material.add(SurfaceTextureRole(world, "noise"),
-// LoadTexture(world, path))`.
+// LoadTexture(world, path))`. Registering a role makes observers, which a stage or a read-only world can't: there an
+// unknown name returns an invalid entity. Levels (and script OnInit) load on the real world, so they make every role.
 [[nodiscard]] flecs::entity SurfaceTextureRole(const flecs::world& world, std::string_view name);
 
 // The sound / music Asset for the audio file at `path`, made on first use like LoadTexture. It holds only its

@@ -22,7 +22,6 @@ namespace engine::render {
 
 namespace {
 
-constexpr float kChannelMax = 255.0F; // an Rgba channel at full
 // Room for this many materials and draws before their buffers first grow (each growth doubles).
 constexpr uint64_t kInitialMaterials = 16;
 constexpr uint64_t kInitialDraws = 256;
@@ -31,19 +30,19 @@ constexpr float kSingularDeterminant = 1e-12F;
 
 wgpu::Color ToColor(const core::Rgba color) {
 	return {
-		.r = color.r / double{kChannelMax},
-		.g = color.g / double{kChannelMax},
-		.b = color.b / double{kChannelMax},
-		.a = color.a / double{kChannelMax},
+		.r = color.r / double{core::kRgbaChannelMax},
+		.g = color.g / double{core::kRgbaChannelMax},
+		.b = color.b / double{core::kRgbaChannelMax},
+		.a = color.a / double{core::kRgbaChannelMax},
 	};
 }
 
 // An Rgba as the shaders take it: rgb in 0..1, and `w` in a.
 glm::vec4 ToShaderColor(const core::Rgba color, const float w) {
 	return {
-		static_cast<float>(color.r) / kChannelMax,
-		static_cast<float>(color.g) / kChannelMax,
-		static_cast<float>(color.b) / kChannelMax,
+		static_cast<float>(color.r) / core::kRgbaChannelMax,
+		static_cast<float>(color.g) / core::kRgbaChannelMax,
+		static_cast<float>(color.b) / core::kRgbaChannelMax,
 		w
 	};
 }
@@ -669,7 +668,7 @@ const wgpu::BindGroup& WebGpuRenderer::MaterialGroup(const uint32_t material) {
 	textures.clear();
 	if (entry == nullptr || entry->pbr_maps) {
 		textures.push_back(drawn.albedo);
-		textures.resize(gfx::kMaterialMapCount, 0);
+		textures.resize(gfx::kPbrMapCount, 0);
 	}
 	if (entry != nullptr) {
 		textures.insert(textures.end(), drawn.textures.begin(), drawn.textures.begin() + entry->textures.size());

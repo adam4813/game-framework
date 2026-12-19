@@ -44,7 +44,6 @@ inline constexpr uint32_t kShadowMatrices = 14;
 
 // The material group: binding 0 is its uniform block, then a texture and its sampler per texture, the PBR maps first
 // (albedo, normal, orm, emissive), then the shader's own: texture i at binding 1 + 2i, its sampler at 2 + 2i.
-inline constexpr uint32_t kMaterialMapCount = kPbrMapCount;
 [[nodiscard]] constexpr uint32_t MaterialTextureBinding(const uint32_t texture) { return 1 + texture * 2; }
 
 // The 9 engine textures' kinds, in binding order: what their 1x1 dummies are made as.

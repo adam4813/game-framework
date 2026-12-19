@@ -20,6 +20,7 @@ namespace {
 
 const std::filesystem::path kEngineShaders{ENGINE_WGSL_DIR};
 const std::filesystem::path kGamesDir{ENGINE_GAMES_DIR};
+const std::filesystem::path kTestShaders{ENGINE_TEST_SHADERS_DIR}; // the scene equivalence fixture's
 
 // Polls a build until it stops being Pending, or gives up.
 template<typename Build>
@@ -43,10 +44,13 @@ std::string Describe(const engine::gfx::ShaderVariant& variant) {
 
 } // namespace
 
-// Every shaders.json the build carries: the engine's, and each game's under its own assets (a game out of the build,
-// holding OUT_OF_BUILD.md, is skipped).
+// Every shaders.json the build carries: the engine's, the scene equivalence fixture's, and each game's under its own
+// assets (a game out of the build, holding OUT_OF_BUILD.md, is skipped).
 std::vector<std::filesystem::path> EveryManifest() {
-	std::vector<std::filesystem::path> manifests{kEngineShaders / engine::gfx::kManifestFile};
+	std::vector<std::filesystem::path> manifests{
+		kEngineShaders / engine::gfx::kManifestFile,
+		kTestShaders / engine::gfx::kManifestFile,
+	};
 	for (const auto& game : std::filesystem::directory_iterator(kGamesDir)) {
 		const auto assets = game.path() / "assets";
 		if (!std::filesystem::is_directory(assets) || std::filesystem::exists(game.path() / "OUT_OF_BUILD.md"))
@@ -66,7 +70,7 @@ TEST(SurfaceShaders, EveryManifestEntryCompilesInEveryCombination) {
 	ASSERT_TRUE(gpu) << "no Null device";
 	const auto layouts = engine::gfx::MakeSurfaceLayouts(gpu->device);
 	const auto manifests = EveryManifest();
-	ASSERT_GE(manifests.size(), 2U) << "the engine's and the Sandbox's test shader";
+	ASSERT_GE(manifests.size(), 3U) << "the engine's, the scene equivalence fixture's and the Sandbox's";
 
 	for (const auto& manifest_path : manifests) {
 		const auto manifest = engine::gfx::LoadShaderManifest(manifest_path);

@@ -12,9 +12,12 @@
 #include <spdlog/sinks/ostream_sink.h>
 #include <spdlog/spdlog.h>
 
+#include "scoped_default_logger.hpp"
 #include "engine/engine.hpp"
 #include "engine_world.hpp"
 #include "temp_directory.hpp"
+
+using test_support::ScopedDefaultLogger;
 
 using engine::assets::AssetPath;
 using engine::assets::SurfaceInterface;
@@ -71,31 +74,6 @@ public:
 
 private:
 	test_support::TempDirectory dir_;
-};
-
-// Captures what the default logger writes for one test, then restores the previous logger.
-class ScopedDefaultLogger {
-public:
-	ScopedDefaultLogger() : previous_(spdlog::default_logger()) {
-		const auto sink = std::make_shared<spdlog::sinks::ostream_sink_st>(out_);
-		const auto logger = std::make_shared<spdlog::logger>("default", sink);
-		logger->set_formatter(
-			std::make_unique<spdlog::pattern_formatter>("[%l] %v", spdlog::pattern_time_type::local, "\n")
-		);
-		spdlog::set_default_logger(logger);
-	}
-	~ScopedDefaultLogger() { spdlog::set_default_logger(previous_); }
-
-	ScopedDefaultLogger(const ScopedDefaultLogger&) = delete;
-	ScopedDefaultLogger& operator=(const ScopedDefaultLogger&) = delete;
-	ScopedDefaultLogger(ScopedDefaultLogger&&) = delete;
-	ScopedDefaultLogger& operator=(ScopedDefaultLogger&&) = delete;
-
-	[[nodiscard]] std::string Output() const { return out_.str(); }
-
-private:
-	std::shared_ptr<spdlog::logger> previous_;
-	std::ostringstream out_;
 };
 
 std::vector<std::string> LinesWith(const std::string& text, const std::string& needle) {
@@ -212,6 +190,52 @@ TEST(MaterialData, AShaderWithNoManifestEntryHasNoInterfaceAndSaysSo) {
 
 	EXPECT_FALSE(shader.has<SurfaceInterface>());
 	EXPECT_NE(log.Output().find("unlisted.wgsl"), std::string::npos) << log.Output();
+}
+
+// A role is registered with observers, which a stage can't make (a script's PostTick runs on one): a shader first
+// loaded there whose texture role is new gets no interface and says why, and a level load later reads it.
+TEST(MaterialData, AShaderFirstLoadedOnAStageWithANewTextureRoleWaitsForTheRealWorld) {
+	const ShaderAssets assets("material_shader_stage");
+	const ScopedDefaultLogger log; // before the world, whose logger copies its sinks
+	const test_support::EngineWorld w(assets.Root());
+	const std::string path = engine::assets::ResolveAsset(w.World(), "shaders/grass/grass.wgsl");
+
+	w.World().readonly_begin();
+	const flecs::world stage = w.World().get_stage(0);
+	const flecs::entity queued = engine::assets::LoadSurfaceShader(stage, path);
+	w.World().readonly_end();
+	EXPECT_TRUE(queued.is_valid());
+
+	const flecs::entity shader = engine::assets::FindPathAsset(w.World(), engine::assets::AssetType::Shader, path);
+	ASSERT_TRUE(shader.is_valid());
+	EXPECT_FALSE(shader.has<SurfaceInterface>());
+	EXPECT_EQ(LinesWith(log.Output(), "'noise' can't be made on a stage").size(), 1U) << log.Output();
+
+	engine::assets::ReadSurfaceInterface(shader);
+	EXPECT_TRUE(shader.has<SurfaceInterface>());
+}
+
+// The shader's own line names the file, not the material: each key the material sets gets its own line naming both.
+TEST(MaterialData, AMaterialWhoseShaderHasNoManifestEntryLogsEachKeyItSets) {
+	const ShaderAssets assets("material_shader_unlisted_keys");
+	const ScopedDefaultLogger log; // before the world, whose logger copies its sinks
+	const test_support::EngineWorld w(assets.Root());
+	engine::level::LoadLevelFromSource(w.World(), R"({"entities": [
+		{"name": "Meadow", "components": {"material": {}, "shader": {
+			"path": "shaders/grass/unlisted.wgsl",
+			"flags": ["WIND"],
+			"textures": {"noise": "textures/n.png"},
+			"params": {"wind": 0.5}
+		}}}
+	]})");
+
+	const std::string out = log.Output();
+	for (const char* key : {"WIND", "noise", "wind"}) {
+		const auto lines = LinesWith(out, std::string{"'"} + key + "'");
+		ASSERT_EQ(lines.size(), 1U) << key << "\n" << out;
+		EXPECT_NE(lines[0].find("Meadow"), std::string::npos) << lines[0];
+	}
+	EXPECT_FALSE(w.World().lookup("Meadow").has<SurfaceInputs>());
 }
 
 // Editing shaders.json and loading a level again needs no rebuild: the loader reads the manifest afresh.

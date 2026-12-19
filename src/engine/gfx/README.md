@@ -123,4 +123,4 @@ so vertex and material alpha stay opacity.
 The test also compiles the Renderer's own steps, `lines.wgsl`, `output.wgsl` and the skinning pass's compute shader
 `skinning.wgsl`, and builds a pipeline asynchronously.
 
-Not yet here: the transient texture pool, and custom shaders' textures and params.
+Not yet here: the transient texture pool.

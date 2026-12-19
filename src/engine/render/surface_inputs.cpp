@@ -20,12 +20,16 @@ std::string NameOf(const flecs::entity material) {
 	return name != nullptr && *name != '\0' ? std::string{name} : std::to_string(material.id());
 }
 
-// The interface of `material`'s surface shader, or null (logged as why `key` is ignored, unless `quiet`).
-const assets::SurfaceInterface*
-InterfaceOf(const flecs::entity material, const std::string_view key, const bool quiet = false) {
+// The interface of `material`'s surface shader, or null.
+const assets::SurfaceInterface* FindInterface(const flecs::entity material) {
 	const flecs::entity shader = material.target<UseShader>();
-	const auto* surface = shader.is_valid() ? shader.try_get<assets::SurfaceInterface>() : nullptr;
-	if (surface == nullptr && !quiet) {
+	return shader.is_valid() ? shader.try_get<assets::SurfaceInterface>() : nullptr;
+}
+
+// FindInterface, logging why `key` is ignored when there is none.
+const assets::SurfaceInterface* RequireInterface(const flecs::entity material, const std::string_view key) {
+	const auto* surface = FindInterface(material);
+	if (surface == nullptr) {
 		ecs::Log(material.world())
 			.warn(
 				"[Render] Material '{}' has no surface shader with a shaders.json entry; '{}' ignored",
@@ -61,7 +65,7 @@ SurfaceInputs InputsOf(const flecs::entity material) {
 } // namespace
 
 bool SetSurfaceFlag(const flecs::entity material, const std::string_view flag, const bool on) {
-	const auto* surface = InterfaceOf(material, flag);
+	const auto* surface = RequireInterface(material, flag);
 	if (surface == nullptr) return false;
 	if (std::ranges::find(surface->entry.flags, flag) == surface->entry.flags.end()) {
 		LogUnknown(material, *surface, "flag", flag);
@@ -80,7 +84,7 @@ bool SetSurfaceFlag(const flecs::entity material, const std::string_view flag, c
 }
 
 bool SetSurfaceParam(const flecs::entity material, const std::string_view name, const glm::vec4& value) {
-	const auto* surface = InterfaceOf(material, name);
+	const auto* surface = RequireInterface(material, name);
 	if (surface == nullptr) return false;
 	if (surface->entry.FindParam(name) == nullptr) {
 		LogUnknown(material, *surface, "param", name);
@@ -99,7 +103,7 @@ bool SetSurfaceParam(const flecs::entity material, const std::string_view name, 
 }
 
 bool SetSurfaceTexture(const flecs::entity material, const std::string_view name, const flecs::entity texture) {
-	const auto* surface = InterfaceOf(material, name);
+	const auto* surface = RequireInterface(material, name);
 	if (surface == nullptr) return false;
 	const auto& textures = surface->entry.textures;
 	const auto found = std::ranges::find(textures, name);
@@ -137,8 +141,25 @@ void LoadShaderComponent(const flecs::entity material, const nlohmann::json& j) 
 	if (loaded_before) {
 		assets::ReadSurfaceInterface(shader);
 	}
-	const auto* surface = InterfaceOf(material, "shader", true);
-	if (surface == nullptr) return; // the manifest doesn't list it: logged as the interface was read
+	const auto* surface = FindInterface(material);
+	if (surface == nullptr) {
+		// The shader's own line names its file; each key the material sets names the material too.
+		for (const char* group : {"flags", "textures", "params"}) {
+			const auto keys = j.find(group);
+			if (keys == j.end()) continue;
+			if (keys->is_array()) {
+				for (const auto& key : *keys) {
+					RequireInterface(material, key.is_string() ? key.get<std::string>() : key.dump());
+				}
+			}
+			else if (keys->is_object()) {
+				for (const auto& item : keys->items()) {
+					RequireInterface(material, item.key());
+				}
+			}
+		}
+		return;
+	}
 
 	if (const auto flags = j.find("flags"); flags != j.end() && flags->is_array()) {
 		for (const auto& flag : *flags) {
