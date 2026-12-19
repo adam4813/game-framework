@@ -177,10 +177,9 @@ bool InstanceOf(const UIDrawCommand& cmd, const window::CanvasFit& viewport, Can
 // new batch under `scissor`.
 void Append(CanvasDraws& out, const CanvasInstance& instance, const uint64_t texture, const ScissorRect& scissor) {
 	// A shape samples nothing, so it joins any open batch with its scissor; a textured rect or glyph needs its texture.
-	const bool joins =
-		!out.batches.empty()
-		&& out.batches.back().scissor == scissor
-		&& (texture == 0 || out.batches.back().texture == 0 || out.batches.back().texture == texture);
+	const bool joins = !out.batches.empty()
+					   && out.batches.back().scissor == scissor
+					   && (texture == 0 || out.batches.back().texture == 0 || out.batches.back().texture == texture);
 	if (!joins) {
 		out.batches.push_back({.first = static_cast<uint32_t>(out.instances.size()), .scissor = scissor});
 	}

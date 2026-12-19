@@ -41,7 +41,10 @@ WebGpuCanvas::GpuFont UploadFont(const gfx::Gpu& gpu, const FrameAsset& asset) {
 	if (!atlas || atlas->height <= 0) return out;
 	out.font.atlas = std::move(*atlas);
 	font::SdfAtlas& built = out.font.atlas;
-	const wgpu::Extent3D size{.width = static_cast<uint32_t>(built.width), .height = static_cast<uint32_t>(built.height)};
+	const wgpu::Extent3D size{
+		.width = static_cast<uint32_t>(built.width),
+		.height = static_cast<uint32_t>(built.height)
+	};
 	const wgpu::TextureDescriptor descriptor{
 		.label = "font atlas",
 		.usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,

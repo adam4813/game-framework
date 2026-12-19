@@ -29,8 +29,7 @@ enum class CanvasShape : uint32_t {
 	Circle,     // a = center and radius (x, y, z)
 	Triangle,   // a = two corners, b.xy = the third
 	Textured,   // the quad sampled from texels a.xy (its top left) to a.zw (its bottom right), wrapped by its sampler
-	Glyph,      // a glyph from its font's SDF atlas: texels a as Textured; b.x = window pixels per unit of field value,
-	            // b.y = the field's value on the glyph's edge
+	Glyph,      // an SDF atlas glyph: texels a as Textured; b.x = window pixels per field unit, b.y = the edge's value
 };
 
 // One quad, laid out as canvas.wgsl's Instance (a vertex buffer stepped per instance). Window pixels throughout.
@@ -77,7 +76,7 @@ using CanvasFonts = std::function<const CanvasFont*(uint64_t font)>;
 struct CanvasDraws {
 	std::vector<CanvasInstance> instances;
 	std::vector<CanvasBatch> batches;
-	std::vector<core::Rect> clips;          // scratch: the open clips, each cut to the ones around it, in Canvas units
+	std::vector<core::Rect> clips;         // scratch: the open clips, each cut to the ones around it, in Canvas units
 	std::vector<font::PlacedGlyph> glyphs; // scratch: one text's layout
 };
 
