@@ -9,8 +9,8 @@
 
 #include <glm/glm.hpp>
 
-#include "scoped_default_logger.hpp"
 #include "engine/engine.hpp"
+#include "scoped_default_logger.hpp"
 
 using test_support::ScopedDefaultLogger;
 

@@ -12,9 +12,9 @@
 #include <spdlog/sinks/ostream_sink.h>
 #include <spdlog/spdlog.h>
 
-#include "scoped_default_logger.hpp"
 #include "engine/engine.hpp"
 #include "engine_world.hpp"
+#include "scoped_default_logger.hpp"
 #include "temp_directory.hpp"
 
 using test_support::ScopedDefaultLogger;
