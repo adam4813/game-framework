@@ -18,6 +18,8 @@ flecs::entity_t Either(const flecs::entity_t entity, const flecs::entity_t part)
 RenderMaterial MaterialForPart(const RenderMaterial& entity, const RenderMaterial& part) {
 	const Material& e = entity.fields;
 	const Material& p = part.fields;
+	// What the shader takes comes with it, from whichever material names it.
+	const RenderMaterial& shader = entity.surface_shader != 0 ? entity : part;
 	return {
 		.fields =
 			{
@@ -38,7 +40,11 @@ RenderMaterial MaterialForPart(const RenderMaterial& entity, const RenderMateria
 		.normal_map = Either(entity.normal_map, part.normal_map),
 		.orm_map = Either(entity.orm_map, part.orm_map),
 		.emissive_map = Either(entity.emissive_map, part.emissive_map),
-		.surface_shader = Either(entity.surface_shader, part.surface_shader),
+		.surface_shader = shader.surface_shader,
+		.own_flags = shader.own_flags,
+		.textures = shader.textures,
+		.first_param = shader.first_param,
+		.param_count = shader.param_count,
 	};
 }
 

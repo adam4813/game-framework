@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <format>
-#include <string>
 #include <utility>
+#include <vector>
 
 #include <spdlog/spdlog.h>
+
+#include "engine/assets/assets.hpp"
 
 namespace engine::render {
 
@@ -17,10 +19,11 @@ constexpr uint64_t kWarmUpWaitNs = 5'000'000'000;
 #ifdef ENGINE_DEBUG_UI
 std::string Describe(const gfx::SurfacePipelineKey& key) {
 	return std::format(
-		"{} pass, {}{}{}{}{} samples",
+		"{} pass, {}{}{}{}{}{} samples",
 		key.variant.pass == gfx::PassKind::Translucent ? "translucent" : "opaque",
 		key.variant.alpha_mask ? "ALPHA_MASK, " : "",
 		key.variant.unlit ? "UNLIT, " : "",
+		key.variant.own_flags != 0U ? std::format("own flags {:#x}, ", key.variant.own_flags) : std::string{},
 		key.raster.double_sided ? "double-sided, " : "",
 		key.raster.mirrored ? "mirrored, " : "",
 		key.samples
@@ -33,19 +36,23 @@ std::string Describe(const gfx::SurfacePipelineKey& key) {
 SurfacePipelines::SurfacePipelines(
 	const gfx::Gpu& gpu,
 	const gfx::SurfaceLayouts& layouts,
-	std::filesystem::path shader_dir
-) : gpu_(gpu), layouts_(layouts), shaderDir_(std::move(shader_dir)) {
+	std::filesystem::path engine_dir
+) : gpu_(gpu), layouts_(layouts), engineDir_(std::move(engine_dir)) {
 	gfx::ShaderSource fallback;
 	fallback.AppendText(gfx::FallbackSurfaceWgsl(), "<fallback surface>");
 	fallback_.build = std::make_unique<gfx::ShaderBuild>(gpu_, fallback, "fallback surface");
 
-	const auto manifest = gfx::LoadShaderManifest(shaderDir_ / gfx::kManifestFile);
+	Shader& standard = shaders_[0];
+	standard.dir = engineDir_;
+	standard.label = gfx::kStandardShaderFile;
+	standard.layout = {.group = layouts_.material, .pipeline = layouts_.pipeline};
+	const auto manifest = gfx::LoadShaderManifest(engineDir_ / gfx::kManifestFile);
 	if (!manifest) {
 		spdlog::error("[render] {}; every surface draws magenta", manifest.error());
 		return;
 	}
-	const auto standard = std::ranges::find(manifest->shaders, gfx::kStandardShaderFile, &gfx::ManifestEntry::path);
-	if (standard == manifest->shaders.end()) {
+	const auto entry = std::ranges::find(manifest->shaders, gfx::kStandardShaderFile, &gfx::ManifestEntry::path);
+	if (entry == manifest->shaders.end()) {
 		spdlog::error(
 			"[render] {} lists no {}; every surface draws magenta",
 			gfx::kManifestFile,
@@ -53,34 +60,92 @@ SurfacePipelines::SurfacePipelines(
 		);
 		return;
 	}
-	standard_ = *standard;
+	standard.entry = *entry;
+}
+
+bool SurfacePipelines::Sync(const std::span<const FrameAsset> assets) {
+	bool changed = false;
+	std::vector<uint64_t> live{0};
+	for (const FrameAsset& asset : assets) {
+		if (asset.kind != assets::AssetType::Shader || asset.path == nullptr) continue;
+		live.push_back(asset.id);
+		const auto* surface = static_cast<const assets::SurfaceInterface*>(asset.data);
+		const auto found = shaders_.find(asset.id);
+		const bool same = found != shaders_.end()
+						  && found->second.entry.has_value() == (surface != nullptr)
+						  && (surface == nullptr || found->second.version == surface->version);
+		if (same) continue;
+
+		changed = true;
+		const std::filesystem::path file{*asset.path};
+		Shader shader{
+			.dir = file.parent_path(),
+			.label = file.filename().generic_string(),
+			.layout = {.group = layouts_.material, .pipeline = layouts_.pipeline},
+		};
+		if (surface != nullptr) {
+			shader.entry = surface->entry;
+			shader.version = surface->version;
+			shader.layout = gfx::MakeMaterialLayout(gpu_.device, layouts_, surface->entry);
+		}
+		shaders_.insert_or_assign(asset.id, std::move(shader));
+	}
+	changed |=
+		std::erase_if(shaders_, [&](const auto& shader) { return std::ranges::find(live, shader.first) == live.end(); })
+		> 0;
+	return changed;
+}
+
+bool SurfacePipelines::Compiles(const uint64_t id) const {
+	const auto found = shaders_.find(id);
+	return found != shaders_.end() && found->second.entry.has_value();
+}
+
+const gfx::ManifestEntry* SurfacePipelines::EntryOf(const uint64_t shader) const {
+	const Shader& found = ShaderOf(shader);
+	return found.entry ? &*found.entry : nullptr;
+}
+
+const wgpu::BindGroupLayout& SurfacePipelines::MaterialLayoutOf(const uint64_t shader) const {
+	return ShaderOf(shader).layout.group;
+}
+
+SurfacePipelines::Shader& SurfacePipelines::ShaderOf(const uint64_t id) {
+	const auto found = shaders_.find(id);
+	return found != shaders_.end() ? found->second : shaders_.at(0);
+}
+
+const SurfacePipelines::Shader& SurfacePipelines::ShaderOf(const uint64_t id) const {
+	const auto found = shaders_.find(id);
+	return found != shaders_.end() ? found->second : shaders_.at(0);
 }
 
 uint32_t SurfacePipelines::ModuleKey(const gfx::ShaderVariant& variant) {
 	return (variant.alpha_mask ? 1U : 0U) | (variant.unlit ? 2U : 0U) | (variant.own_flags << 2U);
 }
 
-SurfacePipelines::Shader& SurfacePipelines::ShaderOf(const gfx::ShaderVariant& variant) {
-	auto [it, added] = shaders_.try_emplace(ModuleKey(variant));
-	Shader& shader = it->second;
-	if (added && standard_) {
-		auto source = gfx::ComposeSurfaceSource(shaderDir_, shaderDir_, *standard_, variant);
+SurfacePipelines::Module& SurfacePipelines::ModuleOf(Shader& shader, const gfx::ShaderVariant& variant) {
+	auto [it, added] = shader.modules.try_emplace(ModuleKey(variant));
+	Module& module = it->second;
+	if (added && shader.entry) {
+		auto source = gfx::ComposeSurfaceSource(engineDir_, shader.dir, *shader.entry, variant);
 		if (source) {
-			shader.build = std::make_unique<gfx::ShaderBuild>(gpu_, *source, standard_->path);
+			module.build = std::make_unique<gfx::ShaderBuild>(gpu_, *source, shader.label);
 		}
 		else {
 			spdlog::error("[render] {}; its draws are magenta", source.error());
 		}
 	}
-	return shader;
+	return module;
 }
 
 gfx::PipelineBuild& SurfacePipelines::Build(
 	std::map<gfx::SurfacePipelineKey, gfx::PipelineBuild>& pipelines,
 	const Shader& shader,
+	const Module& module,
 	const gfx::SurfacePipelineKey& key,
 	const gfx::PipelineMode mode,
-	const char* label
+	const std::string& label
 ) {
 	auto [it, added] = pipelines.try_emplace(key);
 	// A Sync build replaces an Async one still compiling; a build that failed stays failed, never retried each Frame.
@@ -88,50 +153,57 @@ gfx::PipelineBuild& SurfacePipelines::Build(
 								  && it->second.Mode() == gfx::PipelineMode::Async
 								  && it->second.State() == gfx::BuildState::Pending;
 	if (added || replaces_pending) {
-		it->second = gfx::BuildSurfacePipeline(gpu_, layouts_, shader.build->Module(), key, label, mode);
+		it->second = gfx::BuildSurfacePipeline(gpu_, shader.layout.pipeline, module.build->Module(), key, label, mode);
 	}
 	return it->second;
 }
 
 void SurfacePipelines::WarmUp(const std::span<const gfx::SurfacePipelineKey> keys) {
 	for (const gfx::SurfacePipelineKey& key : keys) {
-		if (pipelines_.contains(key)) continue;
-		const Shader& shader = ShaderOf(key.variant);
+		if (!Compiles(key.shader)) continue; // the fallback, made when first drawn
+		Shader& shader = ShaderOf(key.shader);
+		if (shader.pipelines.contains(key)) continue;
+		const Module& module = ModuleOf(shader, key.variant);
 		// A module still compiling is fine to build from; one that failed draws the fallback instead.
-		if (shader.build == nullptr || shader.build->Poll(gpu_.instance) == gfx::BuildState::Failed) continue;
-		Build(pipelines_, shader, key, gfx::PipelineMode::Async, gfx::kStandardShaderFile);
+		if (module.build == nullptr || module.build->Poll(gpu_.instance) == gfx::BuildState::Failed) continue;
+		Build(shader.pipelines, shader, module, key, gfx::PipelineMode::Async, shader.label);
 	}
 }
 
-const wgpu::RenderPipeline* SurfacePipelines::Fallback(const gfx::SurfacePipelineKey& key) {
+const wgpu::RenderPipeline* SurfacePipelines::Fallback(Shader& shader, const gfx::SurfacePipelineKey& key) {
 	gfx::SurfacePipelineKey fallback = key;
 	fallback.variant = {.pass = key.variant.pass};
-	gfx::PipelineBuild& build = Build(fallbacks_, fallback_, fallback, gfx::PipelineMode::Sync, "fallback surface");
+	gfx::PipelineBuild& build =
+		Build(shader.fallbacks, shader, fallback_, fallback, gfx::PipelineMode::Sync, "fallback surface");
 	build.Poll(gpu_.instance);
 	return build.Usable() ? &build.Pipeline() : nullptr;
 }
 
 const wgpu::RenderPipeline* SurfacePipelines::Get(const gfx::SurfacePipelineKey& key) {
-	const Shader& shader = ShaderOf(key.variant);
-	if (shader.build == nullptr || shader.build->Poll(gpu_.instance) == gfx::BuildState::Failed) return Fallback(key);
+	Shader& shader = ShaderOf(key.shader);
+	if (!Compiles(key.shader)) return Fallback(shader, key);
+	const Module& module = ModuleOf(shader, key.variant);
+	if (module.build == nullptr || module.build->Poll(gpu_.instance) == gfx::BuildState::Failed) {
+		return Fallback(shader, key);
+	}
 
-	const auto found = pipelines_.find(key);
-	if (found != pipelines_.end()) {
+	const auto found = shader.pipelines.find(key);
+	if (found != shader.pipelines.end()) {
 		// Warmed but still compiling: wait for it where the GPU can (desktop), rather than compile it a second time.
 		found->second.Wait(gpu_, kWarmUpWaitNs);
 		if (found->second.Usable()) return &found->second.Pipeline();
-		if (found->second.State() == gfx::BuildState::Failed) return Fallback(key);
+		if (found->second.State() == gfx::BuildState::Failed) return Fallback(shader, key);
 	}
 #ifdef ENGINE_DEBUG_UI
 	spdlog::warn(
 		"[render] Pipeline '{} {}' {}; created synchronously this Frame",
-		gfx::kStandardShaderFile,
+		shader.label,
 		Describe(key),
-		found == pipelines_.end() ? "was not in the warm-up" : "was still warming up"
+		found == shader.pipelines.end() ? "was not in the warm-up" : "was still warming up"
 	);
 #endif
-	gfx::PipelineBuild& build = Build(pipelines_, shader, key, gfx::PipelineMode::Sync, gfx::kStandardShaderFile);
-	return build.Usable() ? &build.Pipeline() : Fallback(key);
+	gfx::PipelineBuild& build = Build(shader.pipelines, shader, module, key, gfx::PipelineMode::Sync, shader.label);
+	return build.Usable() ? &build.Pipeline() : Fallback(shader, key);
 }
 
 } // namespace engine::render

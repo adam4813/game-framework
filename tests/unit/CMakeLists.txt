@@ -262,6 +262,12 @@ add_engine_test(material_data_test
     material_data_test.cpp
 )
 
+# A material's own surface shader as the Renderer reads it: flag bits, own textures, the manifest entry in the
+# Frame's asset list, and the material block's packing
+add_engine_test(surface_material_test
+    surface_material_test.cpp
+)
+
 # Runtime Assets: an image or mesh made in code has no path, lives until its maker destroys it, and changes by
 # writing its data and bumping its version
 add_engine_test(runtime_asset_test
@@ -520,7 +526,9 @@ if (ENGINE_RENDERER STREQUAL "webgpu")
     add_engine_test(surface_shaders_test WEBGPU_RUNTIME
         surface_shaders_test.cpp
     )
-    target_compile_definitions(surface_shaders_test PRIVATE ENGINE_WGSL_DIR="${CMAKE_SOURCE_DIR}/assets/shaders/wgsl")
+    target_compile_definitions(surface_shaders_test PRIVATE
+        ENGINE_WGSL_DIR="${CMAKE_SOURCE_DIR}/assets/shaders/wgsl"
+        ENGINE_GAMES_DIR="${CMAKE_SOURCE_DIR}/games")
     # The SDL3 window's input: SDL events as the InputSample a Frame reads
     add_engine_test(sdl_input_test
         sdl_input_test.cpp

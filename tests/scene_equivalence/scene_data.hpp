@@ -366,6 +366,17 @@ inline constexpr std::string_view kTestSceneJson = R"json(
       }
     },
     {
+      "name": "TestSurfaceInputs",
+      "components": {
+        "shader": {
+          "path": "tests/scene_equivalence/shaders/fixture.wgsl",
+          "flags": ["WIND"],
+          "textures": {"noise": "textures/checker.png"},
+          "params": {"tint": [255, 0, 0, 255], "wind": 0.5}
+        }
+      }
+    },
+    {
       "name": "TestHidden",
       "components": {
         "hidden": {}
@@ -839,6 +850,13 @@ void OnInit(Entity self) {
 
     Entity surface_shader_ent = CreateNamedEntity("TestSurfaceShader");
     surface_shader_ent.SetSurfaceShader("./shaders/water.wgsl");
+
+    Entity surface_inputs_ent = CreateNamedEntity("TestSurfaceInputs");
+    surface_inputs_ent.SetSurfaceShader("./tests/scene_equivalence/shaders/fixture.wgsl");
+    surface_inputs_ent.SetSurfaceFlag("WIND", true);
+    surface_inputs_ent.SetSurfaceTexture("noise", "./textures/checker.png");
+    surface_inputs_ent.SetSurfaceParam("tint", vec4(1, 0, 0, 1));
+    surface_inputs_ent.SetSurfaceParam("wind", vec4(0.5, 0, 0, 0));
 
     Entity hidden_ent = CreateNamedEntity("TestHidden");
     SetHidden(hidden_ent, true);

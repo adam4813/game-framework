@@ -1,0 +1,13 @@
+{
+  "shaders": [
+    {
+      "path": "stripes.wgsl",
+      "flags": ["STRIPES"],
+      "textures": ["pattern"],
+      "params": {
+        "frequency": { "type": "f32", "default": 6.0 },
+        "stripe_color": { "type": "color", "default": [40, 60, 200, 255] }
+      }
+    }
+  ]
+}

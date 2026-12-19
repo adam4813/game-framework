@@ -73,18 +73,18 @@ Every surface shader's pipelines share one layout (`MakeSurfaceLayouts`), within
 |---|---|
 | 0, frame/view | One uniform buffer holding every view, picked by dynamic offset: view-projection, eye, viewport, the directional and ambient light, the cluster grid. |
 | 1, pass | The 9 engine textures (shadow cascades and atlas, environment x3, probes x3, AO) as 1x1 dummies until their passes come, so the layout never changes; a sampler and a comparison sampler; storage for the point lights, the cluster ranges, the cluster light indices (`u32`) and the shadow matrices. |
-| 2, material | The standard material: a uniform block (dynamic offset) and the 4 PBR maps with their samplers. Only albedo is read until phase 3. |
+| 2, material | One layout per surface shader, generated from its manifest entry (`MakeMaterialLayout`): a uniform block (dynamic offset), then a texture and sampler per PBR map (unless `"pbr_maps": false`) and per texture of its own, 7 at most. Only albedo of the maps is read until phase 3. |
 | 3, per draw | A storage buffer of model and normal matrices, indexed by `instance_index`: every draw is instanced, a single one with a count of 1. |
 
-Storage buffers: 5 of 8 in the fragment stage, 1 of 8 in the vertex stage. `assets/shaders/wgsl/bindings.wgsl` and
-`material.wgsl` declare the same bindings; change them together. The vertex layout is rigid: position, normal, uv0 and
+Storage buffers: 5 of 8 in the fragment stage, 1 of 8 in the vertex stage; sampled textures: at most 9 + 7 of 16.
+`assets/shaders/wgsl/bindings.wgsl` and `MaterialDeclarations` declare the same bindings; change them together. The vertex layout is rigid: position, normal, uv0 and
 color0, each in its own buffer. Depth is reversed-Z `depth32float` (cleared to 0, compare `greater`); color is
 `rgba16float`.
 
 ## Pipelines
 
-`BuildSurfacePipeline` makes the pipeline a `SurfacePipelineKey` names: the surface shader (0, the standard one, until
-custom shaders come), its variant (pass kind and flags), the raster state (cull and winding) and the sample count. The
+`BuildSurfacePipeline` makes the pipeline a `SurfacePipelineKey` names: the surface shader (0 for the standard one, else
+its shader Asset), its variant (pass kind and flags), the raster state (cull and winding) and the sample count. The
 pass kind stands for the blend and depth state: opaque writes depth with no blending; translucent blends by source
 alpha (raylib's) and tests depth without writing it. The vertex layout and the target formats have one value each this
 phase, so they aren't in the key. The Renderer's pipeline cache and warm-up are in
@@ -92,11 +92,16 @@ phase, so they aren't in the key. The Renderer's pipeline cache and warm-up are 
 
 ## Shaders
 
-The engine's WGSL is in the root assets' `shaders/wgsl/`, beside its manifest, `shaders.json`. The manifest lists each
-surface shader and its own flags (at most 4); `ValidVariants` gives every combination with the engine's flags
+The engine's WGSL is in the root assets' `shaders/wgsl/`, beside its manifest, `shaders.json`; a game's surface shaders
+are in its own assets, beside its own `shaders.json`. A manifest lists each surface shader with its own flags (at most
+4), textures (3 beside the PBR maps, 7 with `"pbr_maps": false`) and params (`f32`, `vec2` to `vec4`, `color`, with
+defaults; `ManifestParam::offset` is each one's place in the material block, after the engine's `color` and
+`alpha_cutoff`). `MaterialDeclarations` generates the material group from an entry, so a file reads `tex_<name>`,
+`samp_<name>` and `material.<name>` and never names a binding; `ValidVariants` gives every combination with the engine's flags
 (`ALPHA_MASK`, `UNLIT`) for each pass kind: opaque and translucent, 4 each. Translucent keeps `ALPHA_MASK`, so a
 see-through cutout keeps its holes. A variant's source is `ComposeSurfaceSource`'s: a prelude of WGSL `const` flags,
-then `bindings.wgsl`, `surface.wgsl` (the contract, ADR 0013), `material.wgsl`, the shader's own file, a no-op
+then `bindings.wgsl`, `surface.wgsl` (the contract, ADR 0013), the generated material group, `material.wgsl` (the
+standard material, `standard_surface()`, left out without the PBR maps), the shader's own file, a no-op
 `vertex_offset` when it declares none, and the pass file (`opaque.wgsl`; translucent shades the same way, so it uses
 it too, and blending and depth write are pipeline state).
 
@@ -108,8 +113,9 @@ then). A compile error is logged as `[gfx] <file>:<line>:<column>: <message>`, t
 through the source's line map; the build is `Failed`, and the Renderer draws what used it with the fallback, magenta.
 The game keeps running.
 
-`surface_shaders_test` compiles every manifest entry in every combination on Dawn's Null device and builds its
-pipelines on the fixed layouts in every raster state, which checks them against the core limits. It also compiles each
+`surface_shaders_test` compiles every entry of every manifest (the engine's and each game's in the build) in every
+combination on Dawn's Null device and builds its pipelines on the fixed layouts and its material group in every raster
+state, which checks them against the core limits. It also compiles each
 surface alone (`ComposeSurfaceAlone`: no bindings, no pass), so one that reads the camera, lights or per-draw data fails:
 that is the purity check. The alpha mask tests `SurfaceOut.coverage` (the texture's alpha), as the raylib build does,
 so vertex and material alpha stay opacity.

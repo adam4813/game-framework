@@ -11,3 +11,4 @@
 #include "render_settings.hpp"
 #include "render_stats.hpp"
 #include "renderer.hpp"
+#include "surface_inputs.hpp"

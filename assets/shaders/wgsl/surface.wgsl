@@ -4,7 +4,9 @@
 //
 // that says what a point of a surface looks like. It reads only its inputs, its material and textures (textureSample
 // and derivatives are allowed): no camera, fragment coordinate or scene. The engine compiles it into every pass and
-// variant (shaders.json lists it and its flags). It may also declare
+// variant. shaders.json lists it with its flags (WGSL consts), its own textures (read as tex_<name> with
+// samp_<name>) and params (read as material.<name>); the engine generates their bindings. standard_surface(in), the
+// default material, is in material.wgsl (unless the entry turns "pbr_maps" off). It may also declare
 //
 //     fn vertex_offset(in: VertexIn) -> vec3f
 //
@@ -38,21 +40,6 @@ struct VertexIn {
 	uv1: vec2f,
 	color: vec4f,
 	time: f32,
-}
-
-// The default material: the albedo map times the material color times the vertex color, lit as it faces.
-fn standard_surface(in: SurfaceIn) -> SurfaceOut {
-	let texel = textureSample(tex_albedo, samp_albedo, in.uv0);
-	var out: SurfaceOut;
-	out.albedo = texel.rgb * material.color.rgb * in.color.rgb;
-	out.alpha = texel.a * material.color.a * in.color.a;
-	out.coverage = texel.a;
-	out.emissive = vec3f(0.0);
-	out.normal = in.normal;
-	out.metallic = 0.0;
-	out.roughness = 1.0;
-	out.occlusion = 1.0;
-	return out;
 }
 
 // The world-space shading normal for a tangent-space normal (a normal map's texel, unpacked to -1..1), with the

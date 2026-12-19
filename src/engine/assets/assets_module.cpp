@@ -1,10 +1,13 @@
 #include "assets_module.hpp"
 
+#include <algorithm>
 #include <cstddef>
+#include <filesystem>
 #include <functional>
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "engine/ecs/ecs.hpp"
 #include "engine/ecs/opaque_containers.hpp"
@@ -90,6 +93,7 @@ AssetModule::AssetModule(const flecs::world& world) {
 	world.component<AssetPath>().member<std::string>("path");
 	world.component<AssetUsers>().member<int>("count");
 	world.component<AssetUnused>();
+	world.component<SurfaceInterface>().member(&SurfaceInterface::version, "version");
 	world.component<OwnedBy>().add(flecs::OnDeleteTarget, flecs::Delete);
 	world.component<TextureFilter>()
 		.constant("Nearest", TextureFilter::Nearest)
@@ -179,7 +183,51 @@ flecs::entity LoadTexture(const flecs::world& world, const std::string_view path
 }
 
 flecs::entity LoadSurfaceShader(const flecs::world& world, const std::string_view path) {
-	return LoadPathAsset(world, AssetType::Shader, path, [](flecs::entity) {});
+	return LoadPathAsset(world, AssetType::Shader, path, [](const flecs::entity shader) {
+		ReadSurfaceInterface(shader);
+	});
+}
+
+void ReadSurfaceInterface(const flecs::entity shader) {
+	const flecs::world world = shader.world();
+	const std::filesystem::path file{shader.get<AssetPath>().path};
+	const std::filesystem::path manifest_path = file.parent_path() / gfx::kManifestFile;
+	const auto manifest = gfx::LoadShaderManifest(manifest_path);
+	const auto entry =
+		manifest ? std::ranges::find(manifest->shaders, file.filename().generic_string(), &gfx::ManifestEntry::path)
+				 : std::vector<gfx::ManifestEntry>::const_iterator{};
+	if (!manifest || entry == manifest->shaders.end()) {
+		ecs::Log(world).error(
+			"[AssetModule] Surface shader '{}': {}; its draws are magenta",
+			file.generic_string(),
+			manifest ? manifest_path.generic_string() + " doesn't list it" : manifest.error()
+		);
+		shader.remove<SurfaceInterface>();
+		return;
+	}
+	const auto* current = shader.try_get<SurfaceInterface>();
+	if (current != nullptr && current->entry == *entry) {
+		return;
+	}
+	SurfaceInterface surface{.entry = *entry, .version = current != nullptr ? current->version + 1 : 0};
+	for (const std::string& texture : entry->textures) {
+		surface.roles.push_back(SurfaceTextureRole(world, texture).id());
+	}
+	shader.set<SurfaceInterface>(std::move(surface));
+}
+
+flecs::entity SurfaceTextureRole(const flecs::world& world, const std::string_view name) {
+	const std::string path = "SurfaceRole::" + std::string{name};
+	// At the root, outside every module and scene, so no Unload destroys a role.
+	const flecs::entity previous = world.set_scope(0);
+	flecs::entity role = world.lookup(path.c_str());
+	if (!role) {
+		role = world.entity(path.c_str());
+		world.set_scope(role.parent()); // its observers sit beside it: SurfaceRole::Count<name>Users
+		RegisterAssetRole(world, role);
+	}
+	world.set_scope(previous);
+	return role;
 }
 
 flecs::entity LoadSound(const flecs::world& world, const std::string_view path) {
@@ -243,6 +291,32 @@ void UpdateMesh(const flecs::entity mesh, std::vector<glm::vec2> uvs, std::vecto
 	data.uvs = std::move(uvs);
 	data.colors = std::move(colors);
 	++data.version;
+}
+
+void RegisterAssetRole(const flecs::world& world, const flecs::entity role, const RoleTargets targets) {
+	world.component<AssetRole>();
+	if (targets == RoleTargets::One) {
+		role.add(flecs::Exclusive);
+	}
+	role.add(flecs::OnInstantiate, flecs::Inherit);
+	role.add<AssetRole>();
+	const std::string name{role.name()};
+	// Self only: an instance inheriting a prefab's pair adds no user; the prefab's own pair is the one counted.
+	// Observers skip prefabs and disabled entities unless told otherwise, which would leave a prefab's pair uncounted, and
+	// an Asset shared with a disabled entity miscounted.
+	constexpr ecs_flags32_t kEveryUser = EcsQueryMatchPrefab | EcsQueryMatchDisabled;
+	world.observer(("Count" + name + "Users").c_str())
+		.with(role, flecs::Wildcard)
+		.self()
+		.query_flags(kEveryUser)
+		.event(flecs::OnAdd)
+		.each([](flecs::iter& it, size_t) { CountAssetUser(it.stage(), it.pair(0).second()); });
+	world.observer(("Release" + name + "Users").c_str())
+		.with(role, flecs::Wildcard)
+		.self()
+		.query_flags(kEveryUser)
+		.event(flecs::OnRemove)
+		.each([](flecs::iter& it, size_t) { ReleaseAssetUser(it.stage(), it.pair(0).second()); });
 }
 
 void CountAssetUser(const flecs::world& world, const flecs::entity_t asset) {

@@ -737,6 +737,27 @@ json BuildCppWorld() {
 			engine::assets::ResolveAsset(test_world.World(), "shaders/water.wgsl")
 		));
 
+	const flecs::entity surface_inputs =
+		test_world.World()
+			.entity()
+			.child_of(scene_root)
+			.set_name("TestSurfaceInputs")
+			.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(
+				test_world.World(),
+				engine::assets::ResolveAsset(test_world.World(), "tests/scene_equivalence/shaders/fixture.wgsl")
+			));
+	engine::render::SetSurfaceFlag(surface_inputs, "WIND", true);
+	engine::render::SetSurfaceTexture(
+		surface_inputs,
+		"noise",
+		engine::assets::LoadTexture(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
+		)
+	);
+	engine::render::SetSurfaceParam(surface_inputs, "tint", {1.0F, 0.0F, 0.0F, 1.0F});
+	engine::render::SetSurfaceParam(surface_inputs, "wind", {0.5F, 0.0F, 0.0F, 0.0F});
+
 	test_world.World().entity().child_of(scene_root).set_name("TestHidden").add<engine::render::Hidden>();
 
 	test_world.World()

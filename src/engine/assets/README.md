@@ -47,7 +47,9 @@ const auto& image = texture.get<engine::assets::ImageData>(); // width, height, 
 - **Asset Roles** are relationships tagged `AssetRole`, registered with `RegisterAssetRole<Role>(world)`, exclusive
   unless registered with `RoleTargets::Many` (`PartMaterial`):
   the render module's `Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap`, `UseMesh` and `UseShader`, and the animation
-  module's `UseAnimationSet`. Prefab instances inherit them, and a renderable reaches its material entity's through
+  module's `UseAnimationSet`. A role can also be made at runtime from an entity (`RegisterAssetRole(world, role)`):
+  `SurfaceTextureRole(world, name)` makes `SurfaceRole::<name>`, one per texture a surface shader declares of its own.
+  Prefab instances inherit them, and a renderable reaches its material entity's through
   `RenderWith`. `Use<Role>(user, asset)` adds the pair, or removes the role for an invalid asset.
   A role names its loader once, as `static constexpr auto kLoad = &assets::LoadTexture;`: `UsePath<Role>(user, path)`
   and the script methods load through it. `scripting::RegisterAssetRoleForScripts<Role>(world, "Name")` gives a role its
@@ -111,7 +113,8 @@ const auto& data = mesh.get<engine::assets::MeshAsset>();    // streams, indices
 // The same file's clips: a second Asset, with each clip's name, duration and channels.
 entity.add<engine::animation::UseAnimationSet>(engine::assets::LoadAnimationSet(world, path));
 
-// A material's Surface Shader (ADR 0013): one Asset per file, holding only its AssetPath.
+// A material's Surface Shader (ADR 0013): one Asset per file, holding its AssetPath and its SurfaceInterface (its entry
+// in the shaders.json beside the file; ReadSurfaceInterface reads it again, as each level load does).
 material.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world, path));
 ```
 
