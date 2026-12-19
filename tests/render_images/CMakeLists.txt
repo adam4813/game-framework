@@ -42,9 +42,6 @@ endif ()
 target_compile_definitions(render_image_test PRIVATE
     RENDER_GOLDENS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/goldens"
     RENDER_IMAGE_OUTPUT_DIR="${CMAKE_BINARY_DIR}/render_image_output")
-if (WIN32)
-    target_link_libraries(render_image_test PRIVATE dxgi dxguid) # WARP's LUID (test_gpu.cpp)
-endif ()
 # Each ctest run starts on an empty output folder, so summary.md lists this run's failures only (each test is its own
 # process and appends to it). ctest runs this fixture first even when a filter leaves it out.
 add_test(NAME render_image_output_clean

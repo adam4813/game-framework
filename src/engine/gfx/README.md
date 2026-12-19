@@ -2,15 +2,18 @@
 
 The WebGPU build's thin layer over WebGPU (render phase 2, #149): GPU start-up, the window's surface, GPU timestamps, the
 surface shaders' fixed layout, and shader compiling. Built only with `ENGINE_RENDERER=webgpu` (the `*-webgpu` presets),
-except `shaders/`, which is CPU only and builds in both (the raylib build's GLSL loads through it). Include gfx through
-`gfx.hpp`; code that must build without WebGPU includes `shaders/shaders.hpp`, the CPU half's index. The engine includes `webgpu/webgpu_cpp.h` and `webgpu.h` only,
+except `shaders/` and `startup/`, which are CPU only and build in both (the raylib build's GLSL loads through
+`shaders/`; `startup/` builds there so its test runs in every build). Include gfx through `gfx.hpp`; code that must
+build without WebGPU includes `shaders/shaders.hpp` or `startup/startup.hpp`, the CPU halves' indexes. The engine includes `webgpu/webgpu_cpp.h` and `webgpu.h` only,
 never `dawn/native/*`, so the same code builds on Dawn and on the browser's WebGPU (emdawnwebgpu).
 
 ## Structure
 
 | File | Purpose |
 |---|---|
-| `gpu.hpp/.cpp` | `Gpu` (instance, adapter, device, queue) and `StartGpu`. |
+| `gpu.hpp/.cpp` | `Gpu` (instance, adapter, device, queue), `StartGpu` and `RequestSoftwareAdapter`. |
+| `startup/adapter_choice.hpp/.cpp` | `ChooseAdapter`: hardware first, else WARP or lavapipe by backend and ID, else none. CPU only. |
+| `startup/gpu_messages.hpp/.cpp` | The desktop's player-facing sentences when there is no usable GPU. CPU only. |
 | `surface.hpp/.cpp` | `Surface`: a window's surface, sized and paced by the window, drawn into by the Renderer. |
 | `gpu_timer.hpp/.cpp` | `GpuTimer`: GPU time per pass, read back Frames later without waiting. |
 | `shader_build.hpp/.cpp` | `ShaderBuild` and `PipelineBuild`: a module or pipeline being made, its result checked without waiting. |
@@ -28,13 +31,26 @@ gfx adds none of its own.
 `RunApp` opens the `window::SdlWindow`, calls `StartGpu`, then `SdlWindow::AttachGpu` (which makes the `Surface`), and
 gives the `Gpu` and the window's `Surface` to the `render::WebGpuRenderer`.
 
-- **Desktop**: Dawn's high-performance adapter and a device on it, on an instance with `TimedWaitAny`
-  (`Gpu::timed_wait`), so `PipelineBuild::Wait` can wait for an asynchronous pipeline. One log line names the GPU and its backend; the
-  backend type (`WGPUBackendType`) appears nowhere else. Validation errors are logged as `[error] WebGPU validation
-  error: …`, and a lost device as `[error] WebGPU device lost: …`. No GPU: `RunApp` logs why and exits with 1.
+- **Desktop**: a device on an instance with `TimedWaitAny` (`Gpu::timed_wait`), so `PipelineBuild::Wait` can wait for
+  an asynchronous pipeline. One log line names the GPU and its backend; the backend type (`WGPUBackendType`) appears
+  only in `gpu.cpp`. Validation errors are logged as `[error] WebGPU validation error: …`, and a lost device as
+  `[error] WebGPU device lost: …`.
+- **The adapter** (`ChooseAdapter`, a pure function over what Dawn offered): Dawn's high-performance adapter if it is a
+  hardware GPU; else the software adapter from `RequestSoftwareAdapter` (WARP by its LUID on Windows, Vulkan's fallback
+  adapter, lavapipe, on Linux), told by backend and vendor and device ID, never by adapter type alone. Before a software
+  adapter `RunApp` asks the player every launch, with `SDL_ShowMessageBox`: **Run anyway** or **Quit** (the default and
+  Escape's, exit 1). Running on it logs one `[warning] Running on <adapter>, a software adapter…`, and the debug UI's
+  System Stats panel shows `GPU: <adapter> (software, slow)`. No adapter at all: an error box and exit 1. The sentences
+  are in `startup/gpu_messages.hpp`. Nothing is asked when `CI` is set (the run takes the software adapter), and tests
+  never call `StartGpu` on desktop: they pick their adapter (`tests/support/null_gpu.hpp`,
+  `tests/render_images/test_gpu.cpp`). `ENGINE_NO_HARDWARE_GPU` set to anything leaves hardware GPUs out, to try the
+  software path on a PC that has one.
 - **Web**: `tools/wasm_webgpu.js` (a `--pre-js` of the WebGPU build) asks for the device while the wasm downloads and
-  holds `main` back until it has one, so nothing waits inside a Frame and no Asyncify is needed. Without WebGPU, the
-  page says why in one sentence and `main` never runs. The page logs errors and loss to the console.
+  holds `main` back until it has one, so nothing waits inside a Frame and no Asyncify is needed. It checks a secure
+  context, `navigator.gpu`, an adapter, the adapter's core limits and `requestDevice`; at the first that fails the page
+  says why in one sentence (its `MESSAGES`, the web's copy of the strings table), one `console.error` names the step,
+  the adapter and the short limit, and `main` never runs. There is no software fallback on the web. The page logs
+  errors and loss to the console, and gives the adapter's vendor and architecture for the GPU line.
 
 The one optional feature asked for is `timestamp-query`, where the adapter has it (the page asks for it too). On desktop
 Dawn's `timestamp_quantization` toggle is off, so times aren't rounded; a browser rounds them to 100 us. Code that

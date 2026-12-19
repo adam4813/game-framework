@@ -887,9 +887,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	profiling::Zone _zone{"Renderer::Render"};
 	gpu_.instance.ProcessEvents(); // runs the device's callbacks: errors, loss, finished work, timestamp readbacks
 
-	const GpuTiming timing = stats_.gpu_timing;
-	stats_ = {};
-	stats_.gpu_timing = timing;
+	stats_ = {.gpu_timing = stats_.gpu_timing, .gpu_name = gpu_.adapter_name, .gpu_software = gpu_.software};
 	for (const auto& time : timer_.TakeLatest()) {
 		stats_.gpu_passes.push_back({.pass = time.pass, .ms = time.ms});
 	}
