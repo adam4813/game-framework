@@ -19,9 +19,17 @@ namespace engine::render {
 // Draws the Frame's 2D list (RenderFrame::canvas) onto the window's surface through canvas.wgsl, one instanced quad
 // pipeline (render phase 2, #149 section 8). Prepare turns the list into window-pixel instances and batches
 // (canvas_batch.hpp) and uploads them; Draw records one draw per batch, each under its scissor rect with its texture.
-// The pipeline targets the surface's format, one sample, blended as raylib blends 2D.
+// The pipeline targets the surface's format, one sample, blended as raylib blends 2D. Text draws from each font
+// Asset's SDF atlas, which SyncFonts builds from the font's file when the Asset appears.
 class WebGpuCanvas {
 public:
+	// A font Asset on the GPU: what places and shapes its glyphs (the atlas's pixels dropped once uploaded) and its
+	// atlas, R8 and sampled linearly. No texture for a font whose file isn't a font: its text draws nothing.
+	struct GpuFont {
+		CanvasFont font;
+		GpuTexture atlas;
+	};
+
 	WebGpuCanvas(const gfx::Gpu& gpu, wgpu::TextureFormat target_format, const std::filesystem::path& shader_dir);
 
 	// Works out the Frame's instances and batches in `viewport` (the Canvas's letterbox in a `surface` sized window)
@@ -37,6 +45,9 @@ public:
 		const TextureSamplers& samplers,
 		const wgpu::TextureView& white
 	);
+	// Diffs the Frame's font Assets against the fonts on the GPU: a new font's atlas is built and uploaded, a gone one's
+	// freed. A font file never changes while its Asset lives, nor the engine's own font.
+	void SyncFonts(std::span<const FrameAsset> assets);
 	// Drops the texture bind groups: a texture moved or left.
 	void ForgetTextures() { textureGroups_.clear(); }
 
@@ -62,7 +73,8 @@ private:
 	wgpu::Buffer surfaceBuffer_;
 	wgpu::BindGroup surfaceGroup_;
 	wgpu::Buffer instanceBuffer_;                       // grown as needed
-	std::map<uint64_t, wgpu::BindGroup> textureGroups_; // by image Asset (0: the white texel)
+	std::map<uint64_t, wgpu::BindGroup> textureGroups_; // by image or font Asset (0: the white texel)
+	AssetCache<GpuFont> fonts_;
 	CanvasDraws draws_;
 };
 

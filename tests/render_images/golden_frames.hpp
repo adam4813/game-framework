@@ -9,12 +9,13 @@
 #include <string_view>
 #include <vector>
 
+#include "engine/font/font.hpp"
 #include "engine/render/render.hpp"
 
 namespace render_images {
 
-// One synthetic Frame and the images and meshes its Assets point at. RenderFrame::assets points into `images`,
-// `meshes` and `mesh_parts`, so a GoldenFrame stays where it was made (MakeGoldenFrame hands out a pointer).
+// One synthetic Frame and the images, meshes and fonts its Assets point at. RenderFrame::assets points into `images`,
+// `meshes`, `mesh_parts` and `fonts`, so a GoldenFrame stays where it was made (MakeGoldenFrame hands out a pointer).
 struct GoldenFrame {
 	std::string name;
 	uint32_t width{0};
@@ -23,6 +24,7 @@ struct GoldenFrame {
 	std::deque<engine::assets::ImageData> images;
 	std::deque<engine::assets::MeshAsset> meshes;
 	std::deque<engine::assets::MeshParts> mesh_parts;
+	std::deque<engine::font::FontMetrics> fonts;
 	// Whether each adapter has its own golden (`<name>.<adapter>.png`) rather than sharing `<name>.png`: only for a
 	// feature whose pixels the adapters are allowed to place differently.
 	bool per_adapter{false};
@@ -44,6 +46,8 @@ struct GoldenFrame {
 // - skinned_bend: one column skinned on two joints, drawn in its bind pose and then posed by the skinning pass with its
 //   upper joint bent 60 degrees
 // - canvas2d: the 2D list's shapes, a tiled texture and a clip, the Canvas letterboxed at 2x into a wider window
+// - text: the engine's font from its SDF atlas at four sizes, a label centered on a button by its measured width,
+//   translucent text and clipped text, the Canvas letterboxed at 2x
 [[nodiscard]] std::vector<std::string_view> GoldenNames();
 
 // The Frame `name` names, or null for an unknown name.

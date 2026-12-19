@@ -173,12 +173,63 @@ bool InstanceOf(const UIDrawCommand& cmd, const window::CanvasFit& viewport, Can
 	return false;
 }
 
+// Adds `instance`, which samples Asset `texture`'s texture (0: none), to the open batch when it can join it, or to a
+// new batch under `scissor`.
+void Append(CanvasDraws& out, const CanvasInstance& instance, const uint64_t texture, const ScissorRect& scissor) {
+	// A shape samples nothing, so it joins any open batch with its scissor; a textured rect or glyph needs its texture.
+	const bool joins = !out.batches.empty()
+					   && out.batches.back().scissor == scissor
+					   && (texture == 0 || out.batches.back().texture == 0 || out.batches.back().texture == texture);
+	if (!joins) {
+		out.batches.push_back({.first = static_cast<uint32_t>(out.instances.size()), .scissor = scissor});
+	}
+	CanvasBatch& batch = out.batches.back();
+	if (texture != 0) batch.texture = texture;
+	++batch.count;
+	out.instances.push_back(instance);
+}
+
+// Adds a glyph instance for each inked glyph of text command `cmd` in `font`, where LayoutText puts it.
+void AppendText(
+	const UIDrawCommand& cmd,
+	const CanvasFont& font,
+	const window::CanvasFit& viewport,
+	const ScissorRect& scissor,
+	CanvasDraws& out
+) {
+	font::LayoutText(font.metrics, cmd.text, cmd.font_size, out.glyphs);
+	const float texel = cmd.font_size / static_cast<float>(font::kSdfSize); // Canvas units a texel covers
+	// The field's value runs over `spread` texels per unit, so per unit it covers this many window pixels.
+	const float pixels_per_value = font.atlas.spread * texel * viewport.scale;
+	for (const font::PlacedGlyph& placed : out.glyphs) {
+		if (placed.codepoint >= font.atlas.glyphs.size()) continue;
+		const font::SdfGlyph& glyph = font.atlas.glyphs[placed.codepoint];
+		if (glyph.width == 0 || glyph.height == 0) continue; // no ink
+		const Rect rect{
+			.x = cmd.p0.x + placed.x + glyph.left * cmd.font_size,
+			.y = cmd.p0.y + placed.y + glyph.top * cmd.font_size,
+			.w = static_cast<float>(glyph.width) * texel,
+			.h = static_cast<float>(glyph.height) * texel,
+		};
+		const Rect window = viewport.RectToWindow(rect);
+		const CanvasInstance instance{
+			.quad = {window.x, window.y, window.w, window.h},
+			.a = glm::vec4{glyph.x, glyph.y, glyph.x + glyph.width, glyph.y + glyph.height},
+			.b = {pixels_per_value, font.atlas.edge, 0.0F, 0.0F},
+			.color = cmd.color,
+			.shape = CanvasShape::Glyph,
+		};
+		Append(out, instance, cmd.font, scissor);
+	}
+}
+
 } // namespace
 
 void BuildCanvasDraws(
 	const std::span<const UIDrawCommand> commands,
 	const window::CanvasFit& viewport,
-	CanvasDraws& out
+	CanvasDraws& out,
+	const CanvasFonts& fonts
 ) {
 	out.instances.clear();
 	out.batches.clear();
@@ -198,21 +249,16 @@ void BuildCanvasDraws(
 			scissor = out.clips.empty() ? whole : ScissorOf(out.clips.back(), viewport);
 			continue;
 		}
+		if (cmd.kind == UIDrawKind::Text) {
+			const CanvasFont* font = fonts ? fonts(cmd.font) : nullptr;
+			if (font != nullptr) {
+				AppendText(cmd, *font, viewport, scissor, out);
+			}
+			continue;
+		}
 		CanvasInstance instance;
 		if (!InstanceOf(cmd, viewport, instance)) continue;
-		const uint64_t texture = cmd.kind == UIDrawKind::TexturedRect ? cmd.texture : 0;
-		// A shape samples nothing, so it joins any open batch with its scissor; a textured rect needs its texture.
-		const bool joins =
-			!out.batches.empty()
-			&& out.batches.back().scissor == scissor
-			&& (texture == 0 || out.batches.back().texture == 0 || out.batches.back().texture == texture);
-		if (!joins) {
-			out.batches.push_back({.first = static_cast<uint32_t>(out.instances.size()), .scissor = scissor});
-		}
-		CanvasBatch& batch = out.batches.back();
-		if (texture != 0) batch.texture = texture;
-		++batch.count;
-		out.instances.push_back(instance);
+		Append(out, instance, cmd.kind == UIDrawKind::TexturedRect ? cmd.texture : 0, scissor);
 	}
 }
 
