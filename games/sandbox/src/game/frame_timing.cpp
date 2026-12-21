@@ -22,13 +22,9 @@ std::optional<float> FrameTimeWindow::Add(const float deltaTime) {
 	return ms;
 }
 
-void SetUncapped(const flecs::world& world, const bool uncapped) {
-	if (uncapped) {
-		world.get_mut<window::WindowSettings>().frame_rate.mode = window::FrameRateMode::Uncapped;
-	}
-	else {
-		world.get_mut<window::WindowSettings>().frame_rate = {};
-	}
+void SetFrameRateUncapped(const flecs::world& world, const bool uncapped) {
+	world.get_mut<window::WindowSettings>().frame_rate.mode =
+		uncapped ? window::FrameRateMode::Uncapped : window::FrameRateMode::Capped;
 }
 
 } // namespace game

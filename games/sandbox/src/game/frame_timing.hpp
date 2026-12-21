@@ -16,7 +16,8 @@ struct FrameTimeWindow {
 	std::optional<float> Add(float deltaTime);
 };
 
-// Paces Frames as fast as the machine allows (true) or at the Window's default rate (false), to measure frame times.
-void SetUncapped(const flecs::world& world, bool uncapped);
+// Paces Frames as fast as the machine allows (true), to measure frame times, or back at the Frame rate's cap (false).
+// Only the mode changes, so the cap stays what it was.
+void SetFrameRateUncapped(const flecs::world& world, bool uncapped);
 
 } // namespace game

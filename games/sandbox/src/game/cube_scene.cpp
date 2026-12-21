@@ -83,6 +83,7 @@ void CubeScene::Load(flecs::world& world) {
 	frameTimes_ = {};
 	// Spins the stress groups' parents, so their children's WorldTransforms change every Frame.
 	world.system<spatial::Transform>("CubeStressSpin")
+		.kind(flecs::OnUpdate)
 		.with<CubeStressMover>()
 		.each([](const flecs::iter& it, size_t, spatial::Transform& transform) {
 			transform.rotation.y += kStressSpinRadiansPerSecond * it.delta_time();
@@ -190,7 +191,7 @@ void CubeScene::TickStress(const flecs::world& world, const float deltaTime) {
 		if (stressRoot_) world.entity(stressRoot_).destruct();
 		stressRoot_ = stress.items > 0 ? SpawnCubeStress(world, sceneRoot_, stress.items) : flecs::entity{};
 	}
-	if (stress.uncapped != appliedStress_.uncapped) SetUncapped(world, stress.uncapped);
+	if (stress.uncapped != appliedStress_.uncapped) SetFrameRateUncapped(world, stress.uncapped);
 	appliedStress_ = stress;
 	if (const auto ms = frameTimes_.Add(deltaTime)) stress.frame_ms = *ms;
 }
@@ -261,7 +262,7 @@ void CubeScene::Unload(flecs::world& world) {
 	}
 	// The stress cubes were children of sceneRoot_; only the uncapped Frame rate outlives the scene.
 	stressRoot_ = flecs::entity{};
-	if (appliedStress_.uncapped) SetUncapped(world, false);
+	if (appliedStress_.uncapped) SetFrameRateUncapped(world, false);
 	appliedStress_ = {};
 	// The runtime image has no path, so destroying the quad left it alive: it is this scene's to destroy.
 	if (runtimeTexture_) {

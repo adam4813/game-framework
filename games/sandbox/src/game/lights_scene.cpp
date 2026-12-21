@@ -145,7 +145,7 @@ void LightsScene::Mouselook(const flecs::world& world) const {
 void LightsScene::Tick(const flecs::world& world, const float deltaTime) {
 	auto& demo = world.get_mut<LightsDemo>();
 	if (demo.lights != applied_.lights || demo.outside_lights != applied_.outside_lights) SpawnLights(world, demo);
-	if (demo.uncapped != applied_.uncapped) SetUncapped(world, demo.uncapped);
+	if (demo.uncapped != applied_.uncapped) SetFrameRateUncapped(world, demo.uncapped);
 	applied_ = demo;
 	Mouselook(world);
 
@@ -177,7 +177,7 @@ void LightsScene::DrawUI(const flecs::world& world, const input::InputState&, ui
 }
 
 void LightsScene::Unload(flecs::world& world) {
-	if (applied_.uncapped) SetUncapped(world, false);
+	if (applied_.uncapped) SetFrameRateUncapped(world, false);
 	world.set<input::CursorLock>({.wanted = false});
 	if (sceneRoot_) {
 		sceneRoot_.destruct();
