@@ -486,6 +486,15 @@ const wgpu::RenderPipeline* WebGpuRenderer::OutputPipeline() {
 	return outputPipeline_->Poll(gpu_.instance) == gfx::BuildState::Ready ? &outputPipeline_->Pipeline() : nullptr;
 }
 
+bool WebGpuRenderer::ForceDeviceLoss() {
+	if (lostOnPurpose_ || DeviceLost()) {
+		return false;
+	}
+	lostOnPurpose_ = true;
+	gfx::ForceDeviceLoss(gpu_);
+	return true;
+}
+
 bool WebGpuRenderer::Compiling() {
 	UpdateSkinningState();
 	if (skinning_ == SkinningState::Pending || canvas_.Compiling()) {

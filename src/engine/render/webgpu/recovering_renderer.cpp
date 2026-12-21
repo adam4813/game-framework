@@ -42,28 +42,41 @@ void RecoveringRenderer::Render(const RenderFrame& frame) {
 }
 
 void RecoveringRenderer::Recover(const double now) {
-	switch (policy_.Next(now)) {
-	case gfx::DeviceLossPolicy::Step::Wait: return;
-	case gfx::DeviceLossPolicy::Step::Fail: GiveUp(attemptError_.empty() ? lossReason_ : attemptError_); return;
-	case gfx::DeviceLossPolicy::Step::Attempt: break;
+	const gfx::DeviceLossPolicy::Step step = policy_.Next(now);
+	if (step == gfx::DeviceLossPolicy::Step::Fail) {
+		GiveUp(attemptError_.empty() ? lossReason_ : attemptError_);
+		return;
+	}
+	if (step == gfx::DeviceLossPolicy::Step::Wait) {
+		return;
+	}
+	if (!attempting_) {
+		attempting_ = true;
+		attemptStartedAt_ = now;
 	}
 	auto restarted = restart_();
-	if (!restarted) {
-		spdlog::warn("[render] No new GPU device after the loss: {}", restarted.error());
-		attemptError_ = std::move(restarted.error());
+	if (restarted && *restarted == nullptr && now - attemptStartedAt_ < kRestartLimit) {
+		return; // still coming: asked again next Frame
+	}
+	attempting_ = false;
+	if (!restarted || *restarted == nullptr) {
+		attemptError_ = restarted ? std::string("the browser gave no device in time") : std::move(restarted.error());
+		spdlog::warn("[render] No new GPU device after the loss: {}", attemptError_);
 		policy_.AttemptFailed(now);
 		if (policy_.Next(now) == gfx::DeviceLossPolicy::Step::Fail) {
 			GiveUp(attemptError_);
 		}
 		return;
 	}
-	if (*restarted == nullptr) {
-		return; // still coming: asked again next Frame
-	}
 	renderer_ = *std::move(restarted);
 	policy_.Recovered();
 	warming_ = true;
 	restartedAt_ = now;
+	spdlog::warn(
+		"[render] The GPU device was lost ({}); recovered on a new one in {:.0f} ms",
+		lossReason_,
+		(Now() - lostAt_) * 1000.0 // the new device and the Renderer's start-up included
+	);
 }
 
 void RecoveringRenderer::Draw(const RenderFrame& frame, const double now) {
@@ -72,11 +85,6 @@ void RecoveringRenderer::Draw(const RenderFrame& frame, const double now) {
 			return; // the window keeps its last image a little longer
 		}
 		warming_ = false;
-		spdlog::warn(
-			"[render] The GPU device was lost ({}); recovered on a new one in {:.0f} ms",
-			lossReason_,
-			(Now() - lostAt_) * 1000.0 // the new device, the Renderer's start-up and its shaders included
-		);
 	}
 	renderer_->Render(frame);
 }
@@ -92,10 +100,6 @@ void RecoveringRenderer::GiveUp(const std::string_view reason) {
 
 const RenderStats& RecoveringRenderer::Stats() const { return renderer_ ? renderer_->Stats() : idleStats_; }
 
-void RecoveringRenderer::ForceDeviceLoss() {
-	if (renderer_) {
-		renderer_->ForceDeviceLoss();
-	}
-}
+bool RecoveringRenderer::ForceDeviceLoss() { return renderer_ && renderer_->ForceDeviceLoss(); }
 
 } // namespace engine::render

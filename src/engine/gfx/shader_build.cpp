@@ -97,7 +97,7 @@ PipelineBuild::PipelineBuild(
 					return;
 				}
 				result->state = BuildState::Failed;
-				// Cancelled: the instance went first (a lost device's Renderer dropped, or shutdown), so nothing failed.
+				// Canceled: the instance went first (a lost device's Renderer dropped, or shutdown), so nothing failed.
 				if (status != wgpu::CreatePipelineAsyncStatus::CallbackCancelled) {
 					spdlog::error("[gfx] Pipeline '{}' failed: {}", name, Text(message));
 				}

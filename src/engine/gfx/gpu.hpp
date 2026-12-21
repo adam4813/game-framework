@@ -13,7 +13,7 @@
 namespace engine::gfx {
 
 // Why the GPU device was lost, once it was: the desktop device's lost callback writes it, from whatever thread Dawn
-// runs it on, and DeviceLostReason reads it. A device closing (destroyed at shutdown, its callback cancelled) isn't a
+// runs it on, and DeviceLostReason reads it. A device closing (destroyed at shutdown, its callback canceled) isn't a
 // loss and writes nothing.
 class DeviceLoss {
 public:

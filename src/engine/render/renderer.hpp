@@ -21,9 +21,10 @@ public:
 	// What the last Render did, for the stats overlays.
 	[[nodiscard]] virtual const RenderStats& Stats() const = 0;
 
-	// A debug hook (DeviceLossDrill): loses the GPU device as a driver reset would, so the next Render recovers from
-	// it. Does nothing on a Renderer with no device to lose (raylib's).
-	virtual void ForceDeviceLoss() {}
+	// A debug hook (DeviceLossDrill): loses the GPU device as a driver reset would, so a later Render recovers from it.
+	// False when there was no device to lose: a Renderer without one (raylib's), one still recovering, or one whose
+	// device was already made to go.
+	virtual bool ForceDeviceLoss() { return false; }
 };
 
 // Singleton: the world's Renderer, owned by the EngineContext, or null in a world nothing draws (a server, the tests).
@@ -32,8 +33,8 @@ struct RendererRef {
 	Renderer* ptr{nullptr};
 };
 
-// Singleton, a debug drill for device-loss recovery: while `losses` is above 0, the Renderer's GPU device is lost once
-// a Frame (Renderer::ForceDeviceLoss) and `losses` counts down. Set it through the Remote API: 1 tries a recovery,
+// Singleton, a debug drill for device-loss recovery: while `losses` is above 0, the Renderer's GPU device is lost
+// whenever it has one to lose (Renderer::ForceDeviceLoss), at most once a Frame, and `losses` counts down. Set it through the Remote API: 1 tries a recovery,
 // 4 or more makes it give up (more than 3 losses in 60 s). Does nothing in a world with no Renderer.
 struct DeviceLossDrill {
 	int32_t losses{0};

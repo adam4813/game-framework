@@ -20,7 +20,7 @@ namespace engine::render {
 // and the world keeps ticking. One warning names the loss and how long recovery took.
 //
 // gfx::DeviceLossPolicy decides when to try (at once, then about 1 s after a failed attempt) and when to give up (3
-// failed attempts, or more than 3 losses in 60 s). Giving up logs an error, calls `failed` with the reason once and
+// failed attempts, or more than 3 losses in 60 s). An attempt whose device hasn't come in kRestartLimit failed. Giving up logs an error, calls `failed` with the reason once and
 // draws nothing from then on; it never crashes or switches to the software adapter.
 class RecoveringRenderer final : public Renderer {
 public:
@@ -31,12 +31,14 @@ public:
 
 	// The longest a new WebGpuRenderer waits for its shaders before drawing anyway, in seconds.
 	static constexpr double kWarmUpLimit = 2.0;
+	// The longest an attempt waits for a device still coming (the web's), in seconds, before it counts as failed.
+	static constexpr double kRestartLimit = 5.0;
 
 	RecoveringRenderer(std::unique_ptr<WebGpuRenderer> renderer, Restart restart, Failed failed);
 
 	void Render(const RenderFrame& frame) override;
 	[[nodiscard]] const RenderStats& Stats() const override;
-	void ForceDeviceLoss() override;
+	bool ForceDeviceLoss() override;
 
 	// Whether recovery gave up: rendering has stopped for good.
 	[[nodiscard]] bool HasFailed() const { return failed_; }
@@ -56,7 +58,9 @@ private:
 	std::string attemptError_; // why the last attempt found no device, for giving up
 	double lostAt_{0.0};
 	double restartedAt_{0.0};
-	bool warming_{false}; // renderer_ is new and hasn't drawn yet
+	double attemptStartedAt_{0.0};
+	bool attempting_{false}; // an attempt's device is still coming
+	bool warming_{false};    // renderer_ is new and hasn't drawn yet
 	bool failed_{false};
 	RenderStats idleStats_; // what Stats says while no WebGpuRenderer draws: nothing drawn
 };

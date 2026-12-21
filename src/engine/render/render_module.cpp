@@ -484,8 +484,9 @@ RenderModule::RenderModule(const flecs::world& world) {
 		if (drill.losses <= 0 || renderer == nullptr) {
 			return;
 		}
-		--drill.losses;
-		renderer->ForceDeviceLoss();
+		if (renderer->ForceDeviceLoss()) {
+			--drill.losses;
+		}
 	});
 
 	// === Emit render pipeline metrics ===

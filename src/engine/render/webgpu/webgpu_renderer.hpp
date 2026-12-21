@@ -53,7 +53,8 @@ public:
 
 	void Render(const RenderFrame& frame) override;
 	[[nodiscard]] const RenderStats& Stats() const override { return stats_; }
-	void ForceDeviceLoss() override { gfx::ForceDeviceLoss(gpu_); }
+	// Once: the device's loss lands a Frame later on the web, and the drill mustn't count a second.
+	bool ForceDeviceLoss() override;
 
 	// Why its GPU device was lost, or null while it works. A lost device draws nothing and can't come back: the caller
 	// makes a new Renderer on a new one (RecoveringRenderer).
@@ -141,6 +142,7 @@ private:
 
 	gfx::Gpu gpu_;
 	gfx::Surface& surface_;
+	bool lostOnPurpose_{false}; // ForceDeviceLoss ran
 #ifdef ENGINE_DEBUG_UI
 	WebGpuImGui debug_ui_;
 #endif

@@ -64,7 +64,7 @@ uploads every Asset again from the asset list (ADR 0012). No Frame is drawn in b
 image, and the world keeps ticking. One `[warning] [render] The GPU device was lost (<reason>); recovered on a new one in
 <n> ms` says so.
 
-- **Desktop**: the device's lost callback writes `Gpu::loss`; a device destroyed at shutdown or its callback cancelled
+- **Desktop**: the device's lost callback writes `Gpu::loss`; a device destroyed at shutdown or its callback canceled
   isn't a loss and writes nothing, so shutdown logs nothing. `RestartGpu` is `StartGpu` again, on the same kind of
   adapter: software only when the game already ran on it, never a switch to software mid-game.
 - **Web**: the page watches the device it gave (`device.lost`) and sets `Module.webgpuLost`; any reason counts, since

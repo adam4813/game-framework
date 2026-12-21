@@ -108,15 +108,13 @@ EM_JS(void, ShowPageMessage, (const char* message), {
 // and stops the main loop; the desktop shows an error box (unless unattended), and RunApp leaves its loop and exits
 // non-zero (HasFailed). Nothing is saved either way.
 std::unique_ptr<render::RecoveringRenderer>
-MakeRenderer(gfx::Gpu gpu, window::SdlWindow& window, const std::string& asset_dir, const bool hardware) {
-	const gfx::GpuStartOptions restart_options{
-		.hardware = hardware,
-		.run_on_software = [software = gpu.software](std::string_view) { return software; },
-	};
+MakeRenderer(gfx::Gpu gpu, window::SdlWindow& window, const std::string& asset_dir, gfx::GpuStartOptions options) {
+	// Nobody is asked again: a software adapter only when the game already ran on one.
+	options.run_on_software = [software = gpu.software](std::string_view) { return software; };
 	auto first = std::make_unique<render::WebGpuRenderer>(std::move(gpu), window.Surface(), asset_dir);
 	auto restart =
-		[&window, asset_dir, restart_options]() -> std::expected<std::unique_ptr<render::WebGpuRenderer>, std::string> {
-		auto restarted = gfx::RestartGpu(restart_options);
+		[&window, asset_dir, options]() -> std::expected<std::unique_ptr<render::WebGpuRenderer>, std::string> {
+		auto restarted = gfx::RestartGpu(options);
 		if (!restarted) {
 			return std::unexpected(std::move(restarted.error().reason));
 		}
@@ -169,7 +167,7 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 		return 1;
 	}
 	window->AttachGpu(*gpu);
-	auto renderer = MakeRenderer(*std::move(gpu), *window, window->AssetDirectory(), gpu_options.hardware);
+	auto renderer = MakeRenderer(*std::move(gpu), *window, window->AssetDirectory(), gpu_options);
 #if !defined(__EMSCRIPTEN__)
 	// Kept to leave the loop when graphics stop for good; the context owns it, and outlives the loop.
 	const render::RecoveringRenderer* recovering = renderer.get();
