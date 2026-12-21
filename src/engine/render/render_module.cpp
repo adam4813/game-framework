@@ -269,6 +269,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.set<RenderStats>({});
 	world.component<RendererRef>();
 	world.set<RendererRef>({});
+	world.component<DeviceLossDrill>().member<int32_t>("losses");
+	world.set<DeviceLossDrill>({});
 	world.component<RenderSettings>().member<int32_t>("msaa_samples");
 	world.set<RenderSettings>(LoadRenderSettings(world.get<window::AssetRoot>().path));
 
@@ -472,6 +474,20 @@ RenderModule::RenderModule(const flecs::world& world) {
 
 	// The RenderFrame and its extraction (ADR 0010): the frame's clear is the first OnStore system.
 	RegisterRenderExtraction(world);
+
+	// === SYSTEM: the device-loss drill ===
+	// Not Pausable and in every scene: recovery is tried in whatever the game shows. OnStore, so the loss lands before
+	// this Frame's Render, which recovers.
+	std::ignore = world.system("RunDeviceLossDrill").kind(flecs::OnStore).run([](const flecs::iter& it) {
+		auto& drill = it.stage().get_mut<DeviceLossDrill>();
+		Renderer* renderer = it.stage().get<RendererRef>().ptr;
+		if (drill.losses <= 0 || renderer == nullptr) {
+			return;
+		}
+		if (renderer->ForceDeviceLoss()) {
+			--drill.losses;
+		}
+	});
 
 	// === Emit render pipeline metrics ===
 	// Runs PostFrame. The values are the RenderStats App copied from the Renderer after the last Frame's Render, and

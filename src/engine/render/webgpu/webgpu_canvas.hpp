@@ -53,6 +53,9 @@ public:
 
 	// The batches Prepare made this Frame: one draw call each.
 	[[nodiscard]] size_t BatchCount() const { return draws_.batches.size(); }
+	// Whether its shader or pipeline is still compiling, so Draw would leave the list out. Starts the pipeline once its
+	// shader compiled. False once it is ready, and when either failed.
+	[[nodiscard]] bool Compiling();
 
 private:
 	[[nodiscard]] const wgpu::RenderPipeline* Pipeline();

@@ -26,4 +26,8 @@ std::string NoAdapterMessage(const std::string_view reason) {
 	return std::format("This game needs a GPU with {}. ({})", GpuApiName(), reason);
 }
 
+std::string RecoveryFailedMessage(const std::string_view reason) {
+	return std::format("Graphics stopped working. ({})", reason);
+}
+
 } // namespace engine::gfx

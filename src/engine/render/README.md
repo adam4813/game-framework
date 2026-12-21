@@ -14,7 +14,9 @@ then the 3D lines, then the translucent items back to front; the MSAA resolve fo
 the result into the Canvas's letterbox on the window's surface, the 2D list draws over it ("The Canvas on WebGPU" below),
 and the debug UI (`webgpu_imgui.hpp`) draws last, over the whole window. Its pipeline
 cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" below). Its GPU, layouts and
-shaders come from the gfx layer (`src/engine/gfx/README.md`).
+shaders come from the gfx layer (`src/engine/gfx/README.md`). `RunApp` wraps it in a `RecoveringRenderer`
+(`webgpu/recovering_renderer.hpp`), which makes a new one on a new device when the GPU device is lost; the
+`DeviceLossDrill` singleton (`renderer.hpp`) loses it on purpose to try that (gfx README, "Device loss").
 
 ## Relationships and Material Entities
 

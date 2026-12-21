@@ -5,6 +5,8 @@
 //    navigator.gpu, an adapter, the adapter's core limits and requestDevice; at the first that fails, the status line
 //    says why in one sentence (MESSAGES), one console error has the step, the adapter and the short limit, and main
 //    never runs. There is no software fallback on the web.
+//    After a loss it asks again when the engine wants a new device (Module.restartWebGpu), and tells the engine of a
+//    lost one (Module.webgpuLost).
 // 2. Sizes the canvas with CSS, so the SDL3 window follows the page instead of setting the canvas's size itself.
 // 3. Turns a refused pointer lock into a warning.
 
@@ -125,14 +127,42 @@
 				Module["webgpuErrors"]++;
 				console.error("WebGPU error: " + event.error.message);
 			};
+			// Told to gfx::DeviceLostReason, which recovers (the engine logs it), for the device the engine draws on: a
+			// device it replaced is lost too, and that isn't news. The engine never destroys its device, so "destroyed"
+			// is a test losing it on purpose and counts as well.
 			device.lost.then(function (lost) {
-				if (lost.reason !== "destroyed") {
-					console.error("WebGPU device lost: " + lost.message);
+				if (Module["webgpuDevice"] === device) {
+					Module["webgpuLost"] = lost.message || lost.reason || "the browser gave no reason";
 				}
 			});
 			return device;
 		});
 	}
+
+	// After a loss, gfx::RestartGpu asks for a new device through this, each Frame until it has an answer: undefined
+	// while the browser is asking (the first call starts it), "" once the new device is Module.webgpuDevice, else why
+	// there is none, after which the next call asks again. Nothing is shown here: the engine decides when to give up.
+	var restart = null;
+	Module["restartWebGpu"] = function () {
+		if (!restart) {
+			var asking = (restart = { done: false, error: "" });
+			acquire().then(function (gpuDevice) {
+				Module["webgpuDevice"] = gpuDevice;
+				delete Module["webgpuLost"];
+				asking.done = true;
+			}, function (reason) {
+				asking.error = (reason instanceof Refusal ? reason.step : String(reason)) || "no reason given";
+				asking.done = true;
+			});
+			return undefined;
+		}
+		if (!restart.done) {
+			return undefined;
+		}
+		var error = restart.error;
+		restart = null;
+		return error;
+	};
 
 	var device = acquire();
 	device.catch(function () {}); // reported once main would start, below
