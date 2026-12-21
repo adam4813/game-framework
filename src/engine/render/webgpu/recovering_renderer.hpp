@@ -52,7 +52,7 @@ private:
 	Restart restart_;
 	Failed onFailed_;
 	gfx::DeviceLossPolicy policy_;
-	std::string lossReason_;  // why the device was lost, for the warning
+	std::string lossReason_;   // why the device was lost, for the warning
 	std::string attemptError_; // why the last attempt found no device, for giving up
 	double lostAt_{0.0};
 	double restartedAt_{0.0};

@@ -59,7 +59,7 @@ std::optional<std::string> TakeString(char* text) {
 // Why the page's device was lost (tools/wasm_webgpu.js), malloc'd, or null while it works.
 EM_JS(char*, PageDeviceLost, (), {
 	const lost = Module["webgpuLost"];
-	return lost === undefined ? 0 : stringToNewUTF8(lost);
+	return lost == null ? 0 : stringToNewUTF8(lost);
 });
 
 EM_JS(void, DestroyPageDevice, (), {
@@ -73,7 +73,7 @@ EM_JS(void, DestroyPageDevice, (), {
 // the new device is Module.webgpuDevice, else why there is none (malloc'd).
 EM_JS(char*, PollPageRestart, (), {
 	const result = Module["restartWebGpu"]();
-	return result === undefined ? 0 : stringToNewUTF8(result);
+	return result == null ? 0 : stringToNewUTF8(result);
 });
 
 StartResult Start(const GpuStartOptions&) {

@@ -99,7 +99,7 @@ gfx::GpuStartOptions GpuOptions(const window::SdlWindow& window) {
 EM_JS(void, ShowPageMessage, (const char* message), {
 	Module["canvas"].style.visibility = "hidden";
 	Module["setStatus"](UTF8ToString(message));
-	Module["setStatus"] = function() {};
+	Module["setStatus"] = function(){};
 });
 #endif
 
@@ -114,8 +114,8 @@ MakeRenderer(gfx::Gpu gpu, window::SdlWindow& window, const std::string& asset_d
 		.run_on_software = [software = gpu.software](std::string_view) { return software; },
 	};
 	auto first = std::make_unique<render::WebGpuRenderer>(std::move(gpu), window.Surface(), asset_dir);
-	auto restart = [&window, asset_dir, restart_options]()
-		-> std::expected<std::unique_ptr<render::WebGpuRenderer>, std::string> {
+	auto restart =
+		[&window, asset_dir, restart_options]() -> std::expected<std::unique_ptr<render::WebGpuRenderer>, std::string> {
 		auto restarted = gfx::RestartGpu(restart_options);
 		if (!restarted) {
 			return std::unexpected(std::move(restarted.error().reason));

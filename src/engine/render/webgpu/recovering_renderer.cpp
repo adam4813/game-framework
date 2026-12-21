@@ -10,9 +10,7 @@ namespace engine::render {
 namespace {
 
 // Seconds on the steady clock, for the policy and the recovery time.
-double Now() {
-	return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
+double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 } // namespace
 
@@ -46,9 +44,7 @@ void RecoveringRenderer::Render(const RenderFrame& frame) {
 void RecoveringRenderer::Recover(const double now) {
 	switch (policy_.Next(now)) {
 	case gfx::DeviceLossPolicy::Step::Wait: return;
-	case gfx::DeviceLossPolicy::Step::Fail:
-		GiveUp(attemptError_.empty() ? lossReason_ : attemptError_);
-		return;
+	case gfx::DeviceLossPolicy::Step::Fail: GiveUp(attemptError_.empty() ? lossReason_ : attemptError_); return;
 	case gfx::DeviceLossPolicy::Step::Attempt: break;
 	}
 	auto restarted = restart_();
