@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <format>
 #include <string>
 #include <vector>
 
@@ -16,6 +17,14 @@ using namespace engine;
 namespace game {
 
 namespace {
+
+// The draw-call stress's item count each key picks: the parity bar's 5,200 and 20,000 (#299), and off.
+constexpr std::array<std::pair<int, int>, 3> kStressKeys{{
+	{input::KeyCode::Key7, 0},
+	{input::KeyCode::Key8, 5200},
+	{input::KeyCode::Key9, 20000},
+}};
+constexpr float kStressSpinRadiansPerSecond = 1.0F;
 
 constexpr int kRuntimeTextureSize = 8;
 constexpr float kRuntimeTextureInterval = 1.0F; // seconds between refills
@@ -68,6 +77,18 @@ void CubeScene::Load(flecs::world& world) {
 	SetupPhysicsDemo(world);
 	SetupRuntimeAlbedo(world);
 	BuildUI(world);
+
+	world.set<CubeStress>({});
+	appliedStress_ = {};
+	frameTimes_ = {};
+	// Spins the stress groups' parents, so their children's WorldTransforms change every Frame.
+	world.system<spatial::Transform>("CubeStressSpin")
+		.with<CubeStressMover>()
+		.each([](const flecs::iter& it, size_t, spatial::Transform& transform) {
+			transform.rotation.y += kStressSpinRadiansPerSecond * it.delta_time();
+		})
+		.add<ecs::Pausable>()
+		.child_of(sceneRoot_);
 }
 
 void CubeScene::SetupPhysicsDemo(const flecs::world& world) const {
@@ -129,7 +150,8 @@ void CubeScene::BuildUI(const flecs::world& world) {
 
 	std::ignore = ui::CreateLabel(world, {.x = 0.0F, .y = h / 2.0F, .w = w, .h = 20.0F}, "Press ESC to pause", 16.0F)
 					  .set<ui::Label>(
-						  {.text = "ESC: pause  |  Space/Click: jump  |  P: toggle particles  |  T: texture",
+						  {.text = "ESC: pause  |  Space/Click: jump  |  P: toggle particles  |  T: texture  |  7-9: draw stress 0, 5,200, "
+						   "20,000  |  U: uncap",
 						   .font_size = 16.0F,
 						   .color = core::colors::Subtle}
 					  )
@@ -161,11 +183,24 @@ void CubeScene::BuildUI(const flecs::world& world) {
 	settingsModal_ = settings::BuildSettingsModal(world, uiRoot_, w, h);
 }
 
+void CubeScene::TickStress(const flecs::world& world, const float deltaTime) {
+	if (!world.has<CubeStress>()) return;
+	auto& stress = world.get_mut<CubeStress>();
+	if (stress.items != appliedStress_.items) {
+		if (stressRoot_) world.entity(stressRoot_).destruct();
+		stressRoot_ = stress.items > 0 ? SpawnCubeStress(world, sceneRoot_, stress.items) : flecs::entity{};
+	}
+	if (stress.uncapped != appliedStress_.uncapped) SetUncapped(world, stress.uncapped);
+	appliedStress_ = stress;
+	if (const auto ms = frameTimes_.Add(deltaTime)) stress.frame_ms = *ms;
+}
+
 void CubeScene::Tick(const flecs::world& world, const float deltaTime) {
 	const bool paused = world.has<scene::Paused>();
 	if (!paused) {
 		TickRuntimeAlbedo(deltaTime);
 	}
+	TickStress(world, deltaTime);
 	// The LineQueue is cleared after each draw, so the lines are pushed every frame.
 	if (world.has<render::LineQueue>()) {
 		auto& lines = world.get_mut<render::LineQueue>().lines;
@@ -189,6 +224,24 @@ void CubeScene::HandleInput(const flecs::world& world, const input::InputState& 
 			world.add<scene::Paused>();
 		}
 	}
+	auto& stress = world.get_mut<CubeStress>();
+	for (const auto& [key, items] : kStressKeys) {
+		if (input.keys[key].pressed) stress.items = items;
+	}
+	if (input.keys[input::KeyCode::U].pressed) stress.uncapped = !stress.uncapped;
+}
+
+void CubeScene::DrawUI(const flecs::world& world, const input::InputState&, ui::UIDrawList& list) {
+	const auto& stress = world.get<CubeStress>();
+	if (stress.items == 0 && !stress.uncapped) return;
+	const auto& stats = world.get<render::RenderStats>();
+	list.PushText(
+		std::format("Stress {} cubes   Frame {:.2f} ms   draw calls {}", stress.items, stress.frame_ms, stats.draw_calls),
+		16.0F,
+		14.0F,
+		20.0F,
+		core::colors::Title
+	);
 }
 
 void CubeScene::Unload(flecs::world& world) {
@@ -201,6 +254,10 @@ void CubeScene::Unload(flecs::world& world) {
 		uiRoot_.destruct();
 		uiRoot_ = flecs::entity{};
 	}
+	// The stress cubes were children of sceneRoot_; only the uncapped Frame rate outlives the scene.
+	stressRoot_ = flecs::entity{};
+	if (appliedStress_.uncapped) SetUncapped(world, false);
+	appliedStress_ = {};
 	// The runtime image has no path, so destroying the quad left it alive: it is this scene's to destroy.
 	if (runtimeTexture_) {
 		runtimeTexture_.destruct();

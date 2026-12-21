@@ -31,8 +31,6 @@ constexpr float kMarkerRadius = 0.07F;
 // The outside lights' disc, centered behind the camera.
 constexpr glm::vec3 kOutsideCenter{0.0F, 0.0F, -80.0F};
 
-constexpr float kWindowSeconds = 1.0F;
-
 constexpr float kLookRadiansPerPixel = 0.0025F;
 constexpr float kMaxPitch = glm::radians(85.0F);
 
@@ -83,8 +81,7 @@ void LightsScene::Load(flecs::world& world) {
 	level::LoadLevel(world, assets::ResolveAsset(world, "levels/lights_demo.level.json"), sceneRoot_);
 	world.set<LightsDemo>({});
 	applied_ = {};
-	windowSeconds_ = 0.0F;
-	windowFrames_ = 0;
+	frameTimes_ = {};
 	SpawnLights(world, applied_);
 }
 
@@ -148,20 +145,11 @@ void LightsScene::Mouselook(const flecs::world& world) const {
 void LightsScene::Tick(const flecs::world& world, const float deltaTime) {
 	auto& demo = world.get_mut<LightsDemo>();
 	if (demo.lights != applied_.lights || demo.outside_lights != applied_.outside_lights) SpawnLights(world, demo);
-	if (demo.uncapped != applied_.uncapped) {
-		world.get_mut<window::WindowSettings>().frame_rate.mode =
-			demo.uncapped ? window::FrameRateMode::Uncapped : window::FrameRateMode::Capped;
-	}
+	if (demo.uncapped != applied_.uncapped) SetUncapped(world, demo.uncapped);
 	applied_ = demo;
 	Mouselook(world);
 
-	windowSeconds_ += deltaTime;
-	++windowFrames_;
-	if (windowSeconds_ >= kWindowSeconds) {
-		demo.frame_ms = windowSeconds_ * 1000.0F / static_cast<float>(windowFrames_);
-		windowSeconds_ = 0.0F;
-		windowFrames_ = 0;
-	}
+	if (const auto ms = frameTimes_.Add(deltaTime)) demo.frame_ms = *ms;
 }
 
 void LightsScene::DrawUI(const flecs::world& world, const input::InputState&, ui::UIDrawList& list) {
@@ -189,7 +177,7 @@ void LightsScene::DrawUI(const flecs::world& world, const input::InputState&, ui
 }
 
 void LightsScene::Unload(flecs::world& world) {
-	if (applied_.uncapped) world.get_mut<window::WindowSettings>().frame_rate = {};
+	if (applied_.uncapped) SetUncapped(world, false);
 	world.set<input::CursorLock>({.wanted = false});
 	if (sceneRoot_) {
 		sceneRoot_.destruct();
