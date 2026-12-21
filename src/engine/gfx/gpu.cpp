@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <format>
+#include <mutex>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -45,6 +46,36 @@ EM_JS(char*, PageAdapterName, (), {
 	return stringToNewUTF8([ info["vendor"], info["architecture"] ].filter(Boolean).join(" "));
 });
 
+// Takes a string an EM_JS function malloc'd, or null for none.
+std::optional<std::string> TakeString(char* text) {
+	if (text == nullptr) {
+		return std::nullopt;
+	}
+	std::string taken = text;
+	std::free(text);
+	return taken;
+}
+
+// Why the page's device was lost (tools/wasm_webgpu.js), malloc'd, or null while it works.
+EM_JS(char*, PageDeviceLost, (), {
+	const lost = Module["webgpuLost"];
+	return lost === undefined ? 0 : stringToNewUTF8(lost);
+});
+
+EM_JS(void, DestroyPageDevice, (), {
+	const device = Module["webgpuDevice"];
+	if (device) {
+		device.destroy();
+	}
+});
+
+// Where the page's request for a new device stands, starting one when none is in flight: null while it waits, "" when
+// the new device is Module.webgpuDevice, else why there is none (malloc'd).
+EM_JS(char*, PollPageRestart, (), {
+	const result = Module["restartWebGpu"]();
+	return result === undefined ? 0 : stringToNewUTF8(result);
+});
+
 StartResult Start(const GpuStartOptions&) {
 	Gpu gpu;
 	gpu.instance = wgpu::CreateInstance();
@@ -55,9 +86,7 @@ StartResult Start(const GpuStartOptions&) {
 		);
 	}
 	gpu.device = wgpu::Device::Acquire(device);
-	char* name = PageAdapterName();
-	gpu.adapter_name = name;
-	std::free(name);
+	gpu.adapter_name = TakeString(PageAdapterName()).value_or("");
 	return gpu;
 }
 
@@ -264,12 +293,17 @@ StartResult Start(const GpuStartOptions& options) {
 			spdlog::error("WebGPU {} error: {}", ErrorName(type), Text(message));
 		}
 	);
+	// Shared with the callback, which can run after this Gpu and its copies are gone: the device lives as long as
+	// anything made on it.
+	gpu.loss = std::make_shared<DeviceLoss>();
 	descriptor.SetDeviceLostCallback(
 		wgpu::CallbackMode::AllowSpontaneous,
-		[](const wgpu::Device&, const wgpu::DeviceLostReason reason, const wgpu::StringView message) {
-			// Destroyed and CallbackCancelled are the device closing at shutdown.
+		[loss = gpu.loss](const wgpu::Device&, const wgpu::DeviceLostReason reason, const wgpu::StringView message) {
+			// Destroyed and CallbackCancelled are the device closing at shutdown: no loss.
 			if (reason != wgpu::DeviceLostReason::Destroyed && reason != wgpu::DeviceLostReason::CallbackCancelled) {
-				spdlog::error("WebGPU device lost: {}", Text(message));
+				// The first line: Dawn follows it with where it was raised and the backend's own messages.
+				const std::string_view text = Text(message).substr(0, Text(message).find('\n'));
+				loss->Report(text.empty() ? std::string("Dawn gave no reason") : std::string(text));
 			}
 		}
 	);
@@ -327,6 +361,49 @@ std::expected<Gpu, GpuStartError> StartGpu(const GpuStartOptions& options) {
 		gpu->queue = gpu->device.GetQueue();
 	}
 	return gpu;
+}
+
+std::expected<std::optional<Gpu>, GpuStartError> RestartGpu(const GpuStartOptions& options) {
+#if defined(__EMSCRIPTEN__)
+	const std::optional<std::string> poll = TakeString(PollPageRestart());
+	if (!poll) {
+		return std::optional<Gpu>{};
+	}
+	if (!poll->empty()) {
+		return std::unexpected(GpuStartError{.kind = GpuStartError::Kind::NoDevice, .reason = *poll});
+	}
+#endif
+	auto gpu = StartGpu(options);
+	if (!gpu) {
+		return std::unexpected(std::move(gpu.error()));
+	}
+	return std::optional<Gpu>(*std::move(gpu));
+}
+
+std::optional<std::string> DeviceLostReason([[maybe_unused]] const Gpu& gpu) {
+#if defined(__EMSCRIPTEN__)
+	return TakeString(PageDeviceLost());
+#else
+	return gpu.loss ? gpu.loss->Reason() : std::nullopt;
+#endif
+}
+
+void ForceDeviceLoss([[maybe_unused]] const Gpu& gpu) {
+#if defined(__EMSCRIPTEN__)
+	DestroyPageDevice();
+#else
+	gpu.device.ForceLoss(wgpu::DeviceLostReason::Unknown, "lost on purpose by the device-loss drill");
+#endif
+}
+
+void DeviceLoss::Report(std::string reason) {
+	const std::scoped_lock lock(mutex_);
+	reason_ = std::move(reason);
+}
+
+std::optional<std::string> DeviceLoss::Reason() const {
+	const std::scoped_lock lock(mutex_);
+	return reason_;
 }
 
 } // namespace engine::gfx

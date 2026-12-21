@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstddef>
+#include <tuple>
 
 #include <spdlog/spdlog.h>
 
@@ -109,6 +110,14 @@ WebGpuCanvas::WebGpuCanvas(
 		return;
 	}
 	shader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kCanvasShaderFile);
+}
+
+bool WebGpuCanvas::Compiling() {
+	if (shader_ != nullptr && shader_->Poll(gpu_.instance) == gfx::BuildState::Pending) {
+		return true;
+	}
+	std::ignore = Pipeline();
+	return pipeline_ && pipeline_->Poll(gpu_.instance) == gfx::BuildState::Pending;
 }
 
 const wgpu::RenderPipeline* WebGpuCanvas::Pipeline() {

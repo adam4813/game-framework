@@ -486,6 +486,18 @@ const wgpu::RenderPipeline* WebGpuRenderer::OutputPipeline() {
 	return outputPipeline_->Poll(gpu_.instance) == gfx::BuildState::Ready ? &outputPipeline_->Pipeline() : nullptr;
 }
 
+bool WebGpuRenderer::Compiling() {
+	UpdateSkinningState();
+	if (skinning_ == SkinningState::Pending || canvas_.Compiling()) {
+		return true;
+	}
+	if (outputShader_ != nullptr && outputShader_->Poll(gpu_.instance) == gfx::BuildState::Pending) {
+		return true;
+	}
+	std::ignore = OutputPipeline();
+	return outputPipeline_ && outputPipeline_->Poll(gpu_.instance) == gfx::BuildState::Pending;
+}
+
 void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 	profiling::Zone _zone{"Renderer::SyncAssets"};
 	const auto image_of = [](const FrameAsset& asset) -> const assets::ImageData& {

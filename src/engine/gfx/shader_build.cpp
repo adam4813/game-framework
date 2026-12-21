@@ -96,8 +96,11 @@ PipelineBuild::PipelineBuild(
 					result->state = BuildState::Ready;
 					return;
 				}
-				spdlog::error("[gfx] Pipeline '{}' failed: {}", name, Text(message));
 				result->state = BuildState::Failed;
+				// Cancelled: the instance went first (a lost device's Renderer dropped, or shutdown), so nothing failed.
+				if (status != wgpu::CreatePipelineAsyncStatus::CallbackCancelled) {
+					spdlog::error("[gfx] Pipeline '{}' failed: {}", name, Text(message));
+				}
 			}
 		);
 		Poll(gpu.instance);
@@ -115,8 +118,10 @@ PipelineBuild::PipelineBuild(
 				result->state = BuildState::Ready;
 				return;
 			}
-			spdlog::error("[gfx] Pipeline '{}' failed: {}", name, Text(message));
 			result->state = BuildState::Failed;
+			if (status != wgpu::PopErrorScopeStatus::CallbackCancelled) { // as above
+				spdlog::error("[gfx] Pipeline '{}' failed: {}", name, Text(message));
+			}
 		}
 	);
 	Poll(gpu.instance);

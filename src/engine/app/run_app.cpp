@@ -1,6 +1,9 @@
 #include "run_app.hpp"
 
+#include <expected>
 #include <memory>
+#include <string>
+#include <string_view>
 
 #include <spdlog/sinks/basic_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
@@ -19,6 +22,7 @@
 
 #ifdef ENGINE_RENDERER_WEBGPU
 #include "engine/gfx/gfx.hpp"
+#include "engine/render/webgpu/recovering_renderer.hpp"
 #include "engine/render/webgpu/webgpu_renderer.hpp"
 #include "engine/window/sdl/sdl_window.hpp"
 #else
@@ -88,6 +92,54 @@ gfx::GpuStartOptions GpuOptions(const window::SdlWindow& window) {
 	}
 	return options;
 }
+
+#if defined(__EMSCRIPTEN__)
+// Shows `message` in place of the game, for good (tools/wasm_shell.html's status line): the canvas goes, since its frozen
+// image would show through the message.
+EM_JS(void, ShowPageMessage, (const char* message), {
+	Module["canvas"].style.visibility = "hidden";
+	Module["setStatus"](UTF8ToString(message));
+	Module["setStatus"] = function() {};
+});
+#endif
+
+// The WebGPU Renderer on `gpu`, made again on a new device when the device is lost. The new device is on the same kind
+// of adapter: software only when the game already ran on it. When recovery gives up, the web shows the shell's message
+// and stops the main loop; the desktop shows an error box (unless unattended), and RunApp leaves its loop and exits
+// non-zero (HasFailed). Nothing is saved either way.
+std::unique_ptr<render::RecoveringRenderer>
+MakeRenderer(gfx::Gpu gpu, window::SdlWindow& window, const std::string& asset_dir, const bool hardware) {
+	const gfx::GpuStartOptions restart_options{
+		.hardware = hardware,
+		.run_on_software = [software = gpu.software](std::string_view) { return software; },
+	};
+	auto first = std::make_unique<render::WebGpuRenderer>(std::move(gpu), window.Surface(), asset_dir);
+	auto restart = [&window, asset_dir, restart_options]()
+		-> std::expected<std::unique_ptr<render::WebGpuRenderer>, std::string> {
+		auto restarted = gfx::RestartGpu(restart_options);
+		if (!restarted) {
+			return std::unexpected(std::move(restarted.error().reason));
+		}
+		if (!*restarted) {
+			return nullptr;
+		}
+		window.AttachGpu(**restarted);
+		return std::make_unique<render::WebGpuRenderer>(**std::move(restarted), window.Surface(), asset_dir);
+	};
+	auto failed = [&window](const std::string_view reason) {
+#if defined(__EMSCRIPTEN__)
+		static_cast<void>(window);
+		static_cast<void>(reason);
+		ShowPageMessage(std::string(gfx::kWebRecoveryFailedMessage).c_str());
+		emscripten_pause_main_loop();
+#else
+		if (!Unattended()) {
+			window.ShowError(gfx::RecoveryFailedMessage(reason));
+		}
+#endif
+	};
+	return std::make_unique<render::RecoveringRenderer>(std::move(first), std::move(restart), std::move(failed));
+}
 #endif
 
 } // namespace
@@ -104,7 +156,8 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 	if (!window->IsOpen()) {
 		return 1;
 	}
-	auto gpu = gfx::StartGpu(GpuOptions(*window));
+	const gfx::GpuStartOptions gpu_options = GpuOptions(*window);
+	auto gpu = gfx::StartGpu(gpu_options);
 	if (!gpu) {
 		spdlog::critical("The game can't start its graphics: {}", gpu.error().reason);
 #if !defined(__EMSCRIPTEN__)
@@ -116,11 +169,13 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 		return 1;
 	}
 	window->AttachGpu(*gpu);
-	auto& surface = window->Surface();
-	const std::string asset_dir = window->AssetDirectory();
+	auto renderer = MakeRenderer(*std::move(gpu), *window, window->AssetDirectory(), gpu_options.hardware);
+#if !defined(__EMSCRIPTEN__)
+	// Kept to leave the loop when graphics stop for good; the context owns it, and outlives the loop.
+	const render::RecoveringRenderer* recovering = renderer.get();
+#endif
 	context = std::make_unique<EngineContext>(std::move(window));
-	// Before setup: physics asks whether one exists.
-	context->SetRenderer(std::make_unique<render::WebGpuRenderer>(*std::move(gpu), surface, asset_dir));
+	context->SetRenderer(std::move(renderer)); // before setup: physics asks whether one exists
 #else
 	auto window = std::make_unique<window::RaylibWindow>();
 	window->Init(config.window_width, config.window_height, config.window_title);
@@ -163,14 +218,23 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 	g_app = app.get();
 	emscripten_set_main_loop(TickWrapper, 0, 1);
 #else
-	while (!app->QuitRequested()) {
+#ifdef ENGINE_RENDERER_WEBGPU
+	const auto graphics_failed = [recovering] { return recovering->HasFailed(); };
+#else
+	const auto graphics_failed = [] { return false; };
+#endif
+	while (!app->QuitRequested() && !graphics_failed()) {
 		app->Tick();
 		app->PostTick();
 		profiling::MarkFrame();
 	}
+	const bool failed = graphics_failed();
 	// Here, not at static teardown: the context closes the world, the Renderer and the Window in that order.
 	app.reset();
 	context.reset();
+	if (failed) {
+		return 1;
+	}
 #endif
 
 	return 0;
