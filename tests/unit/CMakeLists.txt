@@ -328,6 +328,11 @@ add_engine_test(raycast_script_test
     raycast_script_test.cpp
 )
 
+# A scene activated in a module constructor loads at the root scope, and the world closes with it active (#316)
+add_engine_test(scene_load_scope_test
+    scene_load_scope_test.cpp
+)
+
 # Camera loader: projection names from the reflected constants, a warning on an unknown one
 add_engine_test(camera_loader_test
     camera_loader_test.cpp
