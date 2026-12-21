@@ -4,7 +4,9 @@
 
 #include <flecs.h>
 
+#include "cube_stress.hpp"
 #include "engine/engine.hpp"
+#include "frame_timing.hpp"
 
 namespace game {
 
@@ -20,6 +22,8 @@ public:
 	void Load(flecs::world& world) override;
 	void Tick(const flecs::world& world, float deltaTime) override;
 	void HandleInput(const flecs::world& world, const engine::input::InputState& input) override;
+	void
+	DrawUI(const flecs::world& world, const engine::input::InputState& input, engine::ui::UIDrawList& list) override;
 	void Unload(flecs::world& world) override;
 
 	// Callback when quit button is pressed.
@@ -30,6 +34,7 @@ private:
 	void SetupRuntimeAlbedo(const flecs::world& world);
 	void TickRuntimeAlbedo(float deltaTime);
 	void BuildUI(const flecs::world& world);
+	void TickStress(const flecs::world& world, float deltaTime);
 
 	flecs::entity sceneRoot_;
 	flecs::entity uiRoot_;
@@ -42,6 +47,12 @@ private:
 	flecs::entity runtimeTexture_;
 	int runtimeTextureStep_{0};
 	float runtimeTextureTimer_{0.0F};
+
+	// Draw-call stress (CubeStress): the cubes' root, the settings in effect (to notice a change from a key or the
+	// Remote API) and the frame-time window being averaged.
+	flecs::entity stressRoot_;
+	CubeStress appliedStress_;
+	FrameTimeWindow frameTimes_;
 };
 
 } // namespace game
