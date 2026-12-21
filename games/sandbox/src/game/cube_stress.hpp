@@ -7,9 +7,9 @@ namespace game {
 // Singleton: the Cube scene's draw-call stress, reflected so the Remote API can set the count and read the frame time
 // (the parity bar's stress rows, #299). The scene respawns the cubes when `items` changes.
 struct CubeStress {
-	int items{0};          // stress cubes behind the demo; 0 is off. Keys 7, 8 and 9 pick 0, 5,200 and 20,000
-	bool uncapped{false};  // run Frames as fast as the machine allows, to measure
-	float frame_ms{0.0F};  // average over the last window
+	int items{0};         // stress cubes behind the demo; 0 is off. Keys 7, 8 and 9 pick 0, 5,200 and 20,000
+	bool uncapped{false}; // run Frames as fast as the machine allows, to measure
+	float frame_ms{0.0F}; // average over the last window
 };
 
 // Tag: a stress parent the scene's system spins, so its four children's WorldTransforms change every Frame.

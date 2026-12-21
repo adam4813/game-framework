@@ -150,8 +150,8 @@ void CubeScene::BuildUI(const flecs::world& world) {
 
 	std::ignore = ui::CreateLabel(world, {.x = 0.0F, .y = h / 2.0F, .w = w, .h = 20.0F}, "Press ESC to pause", 16.0F)
 					  .set<ui::Label>(
-						  {.text = "ESC: pause  |  Space/Click: jump  |  P: toggle particles  |  T: texture  |  7-9: draw stress 0, 5,200, "
-						   "20,000  |  U: uncap",
+						  {.text = "ESC: pause  |  Space/Click: jump  |  P: toggle particles  |  T: texture  |  "
+								   "7-9: draw stress 0, 5,200, 20,000  |  U: uncap",
 						   .font_size = 16.0F,
 						   .color = core::colors::Subtle}
 					  )
@@ -236,7 +236,12 @@ void CubeScene::DrawUI(const flecs::world& world, const input::InputState&, ui::
 	if (stress.items == 0 && !stress.uncapped) return;
 	const auto& stats = world.get<render::RenderStats>();
 	list.PushText(
-		std::format("Stress {} cubes   Frame {:.2f} ms   draw calls {}", stress.items, stress.frame_ms, stats.draw_calls),
+		std::format(
+			"Stress {} cubes   Frame {:.2f} ms   draw calls {}",
+			stress.items,
+			stress.frame_ms,
+			stats.draw_calls
+		),
 		16.0F,
 		14.0F,
 		20.0F,

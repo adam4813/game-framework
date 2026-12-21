@@ -63,14 +63,19 @@ flecs::entity SpawnCubeStress(const flecs::world& world, const flecs::entity par
 	std::array<flecs::entity, kMaterialColors.size()> materials;
 	for (size_t i = 0; i < materials.size(); ++i) {
 		materials[i] = world.entity().child_of(root).set<render::Material>(
-			{.color = kMaterialColors[i], .cast_shadow = (i & 1U) == 0, .unlit = (i & 2U) != 0, .double_sided = (i & 4U) != 0}
+			{.color = kMaterialColors[i],
+			 .cast_shadow = (i & 1U) == 0,
+			 .unlit = (i & 2U) != 0,
+			 .double_sided = (i & 4U) != 0}
 		);
 	}
 
 	const int shared = items * 4 / 10;
 	const int inlined = items * 2 / 10;
 	const int groups = (items - shared - inlined) / 4;
-	Grid grid{.side = std::max(1, static_cast<int>(std::ceil(std::sqrt(static_cast<float>(shared + inlined + groups)))))};
+	Grid grid{
+		.side = std::max(1, static_cast<int>(std::ceil(std::sqrt(static_cast<float>(shared + inlined + groups)))))
+	};
 
 	const render::CubePrimitive cube{.size = glm::vec3{kCubeSize}};
 	for (int i = 0; i < shared; ++i) {
@@ -90,12 +95,14 @@ flecs::entity SpawnCubeStress(const flecs::world& world, const flecs::entity par
 	}
 	const render::CubePrimitive small{.size = glm::vec3{kGroupCubeSize}};
 	for (int g = 0; g < groups; ++g) {
-		const auto mover = world.entity()
-							   .child_of(root)
-							   .set<spatial::Transform>({.position = grid.Next()})
-							   .add<CubeStressMover>();
+		const auto mover =
+			world.entity().child_of(root).set<spatial::Transform>({.position = grid.Next()}).add<CubeStressMover>();
 		for (int c = 0; c < 4; ++c) {
-			const glm::vec3 offset{(c & 1) != 0 ? kGroupOffset : -kGroupOffset, 0.0F, (c & 2) != 0 ? kGroupOffset : -kGroupOffset};
+			const glm::vec3 offset{
+				(c & 1) != 0 ? kGroupOffset : -kGroupOffset,
+				0.0F,
+				(c & 2) != 0 ? kGroupOffset : -kGroupOffset
+			};
 			std::ignore = world.entity()
 							  .child_of(mover)
 							  .set<spatial::Transform>({.position = offset})
