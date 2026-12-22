@@ -11,8 +11,8 @@
 
 namespace engine::render {
 
-// One material's uniform block, laid out as the Material struct the engine generates for its surface shader
-// (gfx::MaterialDeclarations): one dynamic-offset stride.
+// One material's block, laid out as the Material struct the engine generates for its surface shader
+// (gfx::MaterialDeclarations): one slot of the material group's storage buffer.
 using MaterialBlock = std::array<std::byte, gfx::kMaterialBlockBytes>;
 
 // `material`'s block: its color in 0..1 (bytes 0-15), its alpha_cutoff (16-19), then each param of `entry` at its

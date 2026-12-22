@@ -242,7 +242,20 @@ std::string MaterialDeclarations(const ManifestEntry& entry) {
 	for (const ManifestParam& param : entry.params) {
 		wgsl += std::format("\t{}: {},\n", param.name, InfoOf(param.type).wgsl);
 	}
-	wgsl += "}\n@group(2) @binding(0) var<uniform> material: Material;\n";
+	// The shader reads `material`, a copy the pass loads per vertex and per fragment, so draws of different materials
+	// can share one instanced draw.
+	wgsl += std::format(
+		"}}\n"
+		"struct MaterialSlot {{\n"
+		"\t@size({}) block: Material,\n"
+		"}}\n"
+		"@group(2) @binding(0) var<storage, read> material_slots: array<MaterialSlot>;\n"
+		"var<private> material: Material;\n"
+		"fn load_material(slot: u32) {{\n"
+		"\tmaterial = material_slots[slot].block;\n"
+		"}}\n",
+		kMaterialBlockBytes
+	);
 	uint32_t binding = 1;
 	const auto declare = [&](const std::string_view name) {
 		wgsl += std::format("@group(2) @binding({}) var tex_{}: texture_2d<f32>;\n", binding, name);

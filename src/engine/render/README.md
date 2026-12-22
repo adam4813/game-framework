@@ -591,7 +591,8 @@ Renderer draws at the window's real pixels (the device pixel ratio on the web), 
 - **canvas_batch.hpp/cpp** — `BuildCanvasDraws`: the 2D list as window-pixel SDF instances and batches, for the WebGPU
   Renderer's `WebGpuCanvas` (`webgpu/webgpu_canvas.hpp`).
 - **frustum.hpp/cpp** — the view frustum's cull test.
-- **render_stats.hpp** — `RenderStats`, what the last Render did, including GPU time per pass (`gpu_timing`,
+- **render_stats.hpp** — `RenderStats`, what the last Render did, readable over the Remote API
+  (`engine.render.RenderModule.RenderStats`, all but `gpu_name` and `gpu_passes`), including GPU time per pass (`gpu_timing`,
   `gpu_passes`; the WebGPU Renderer only, `src/engine/gfx/README.md`), which `RenderStatsPlot` plots as `gpu/<pass>`
   in ms, the adapter for the debug panel's GPU line (`gpu_name`, `gpu_software`), `skins_posed` (models the WebGPU skinning pass posed), and `draws_skipped`: what the WebGPU Renderer left out because its shader was still compiling or failed (the
   image tests, `tests/render_images/`, draw until a Frame has none).

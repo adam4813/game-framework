@@ -1,11 +1,13 @@
 #pragma once
 
 #include <array>
+#include <compare>
 #include <filesystem>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <webgpu/webgpu_cpp.h>
@@ -76,27 +78,32 @@ private:
 		wgpu::Buffer indices;
 		uint32_t index_count{0};
 	};
-	// One draw of one unit shape or mesh part, before runs of them are grouped into instanced draws. `material` indexes
-	// drawMaterials_. A mesh part has its mesh Asset in `mesh` (0 for a unit shape, drawn as `shape`). A posed model's
-	// part has its model's region of posedBuffer_ in `posed` (vertex_count 0 for none: the mesh's own streams).
+	// What one draw of a unit shape or mesh part draws with and draws, bar its Draw (instances_). Equal ones share an
+	// instanced draw call, whatever their materials: each instance reads its own block. `group` is DrawGroupOf's. A mesh
+	// part has its mesh Asset in `mesh` (0 for a unit shape, drawn as `shape`). A posed model's part has its model's
+	// region of posedBuffer_ in `posed` (vertex_count 0 for none: the mesh's own streams).
 	struct SurfaceDraw {
 		gfx::SurfacePipelineKey key{};
-		uint32_t material{0};
+		uint32_t group{0};
 		UnitShape shape{UnitShape::Cube};
 		flecs::entity_t mesh{0};
 		uint32_t part{0};
 		SkinRegion posed{};
-		glm::mat4 model{1.0F};
 
-		// Whether `other` draws the same geometry with the same pipeline and material, so the two share a draw call.
-		[[nodiscard]] bool SharesDrawWith(const SurfaceDraw& other) const {
-			return key == other.key
-				   && material == other.material
-				   && shape == other.shape
-				   && mesh == other.mesh
-				   && part == other.part
-				   && posed == other.posed;
-		}
+		auto operator<=>(const SurfaceDraw&) const = default;
+	};
+	// One draw, laid out as bindings.wgsl's Draw.
+	struct DrawData {
+		glm::mat4 model;
+		std::array<glm::vec4, 3> normal; // a mat3x3f's columns, each padded to 16 bytes
+		uint32_t material;               // the drawMaterials_ index, which is its slot in materialBuffer_
+		std::array<uint32_t, 3> spare;
+	};
+	static_assert(sizeof(DrawData) == 128);
+	// drawOrder_[first, first + count): draws that share one instanced draw call.
+	struct DrawRun {
+		uint32_t first{0};
+		uint32_t count{0};
 	};
 	// Where the skinning pass stands this Frame. Ready: the posed regions hold this Frame's poses. Pending: its shader
 	// is still compiling (a browser's a Frame or more later), so posed parts are left out and counted as skipped.
@@ -127,12 +134,17 @@ private:
 	// The drawMaterials_ index of what `item` draws with: its entity's material, or for a model part with a material
 	// Asset, the two merged (MaterialForPart), added once per pair a Frame.
 	uint32_t DrawMaterialOf(const RenderFrame& frame, const DrawItem& item);
+	// The drawMaterials_ index standing for every material that binds what `material` does (SurfaceDraw::group).
+	uint32_t DrawGroupOf(uint32_t material);
+	[[nodiscard]] static DrawData InstanceOf(const glm::mat4& model, uint32_t material);
+	// Fills drawOrder_ with draws_'s indices, one batch's together, in the order they were collected within it, and
+	// runs_ with a run per batch.
+	void OrderByBatch();
 	void CollectDraws(const RenderFrame& frame, const View& view);
 	void WriteLines(const RenderFrame& frame);
-	// Draws draws_[first, last): runs of one pipeline, material and shape as one instanced draw each.
+	// Draws runs_[first, last), one instanced draw each.
 	void DrawSurfaces(const wgpu::RenderPassEncoder& pass, size_t first, size_t last);
 	void DrawLines(const wgpu::RenderPassEncoder& pass);
-	[[nodiscard]] const wgpu::BindGroup& MaterialGroup(uint32_t material);
 	void BuildOutputPipeline(const std::filesystem::path& shader_dir);
 	void BuildLinesShader(const std::filesystem::path& shader_dir);
 	// The output step's pipeline, made once its shader compiled; null until then, or when output.wgsl failed.
@@ -162,7 +174,7 @@ private:
 	std::vector<wgpu::Texture> dummies_;
 
 	wgpu::Buffer frameBuffer_;    // group 0: one view
-	wgpu::Buffer materialBuffer_; // group 2's uniform blocks, gfx::kUniformStride apart, grown as needed
+	wgpu::Buffer materialBuffer_; // group 2's material blocks, gfx::kMaterialBlockBytes apart, grown as needed
 	wgpu::Buffer drawBuffer_;     // group 3's Draw array, grown as needed
 	wgpu::Buffer lightBuffer_;    // the point lights, kMaxVisibleLights of them at most
 	wgpu::Buffer clusterBuffer_;  // the cluster ranges, kClusterCount
@@ -176,6 +188,8 @@ private:
 	// in binding order (0 for the white stand-in).
 	using MaterialGroupKey = std::array<flecs::entity_t, 1 + gfx::kMaxMaterialTextures>;
 	std::map<MaterialGroupKey, wgpu::BindGroup> materialGroups_;
+	[[nodiscard]] MaterialGroupKey GroupKeyOf(const RenderMaterial& material);
+	[[nodiscard]] const wgpu::BindGroup& MaterialGroup(uint32_t material);
 	std::vector<flecs::entity_t> groupTextures_; // scratch: one group's textures
 
 	window::CanvasFit viewport_; // where the Canvas lands in the surface this Frame
@@ -221,9 +235,16 @@ private:
 	// scratch: the materials the Frame's draws use, the frame's own first, then each (entity, part) pair's merge
 	std::vector<RenderMaterial> drawMaterials_;
 	std::map<std::pair<uint32_t, uint32_t>, uint32_t> mergedMaterials_; // scratch: (material, part_material) -> index
-	std::vector<SurfaceDraw> draws_;   // scratch: the Frame's opaque draws, grouped, then its translucent ones in order
-	size_t opaqueDraws_{0};            // how many of draws_ are opaque
-	std::vector<glm::mat4> drawData_;  // scratch: group 3's contents, model and normal matrix per draw
+	std::map<MaterialGroupKey, uint32_t> firstOfGroup_; // scratch: what a material binds -> DrawGroupOf's index
+	std::vector<uint32_t> drawGroups_;        // scratch: DrawGroupOf per drawMaterials_ entry, kNoGroup until asked for
+	std::vector<SurfaceDraw> draws_;          // scratch: the Frame's opaque draws, then its translucent ones
+	std::map<SurfaceDraw, uint32_t> batches_; // scratch: OrderByBatch's count, then next place, per batch
+	std::vector<uint32_t*> drawBatch_;        // scratch: each draw's entry in batches_
+	std::vector<uint32_t> drawOrder_;         // scratch: draws_ in drawing order: opaque by batch, then translucent
+	std::vector<DrawRun> runs_;               // scratch: the Frame's draw calls, the opaque ones first
+	size_t opaqueRuns_{0};                    // how many of runs_ are opaque
+	std::vector<DrawData> instances_;         // scratch: each of draws_'s Draw
+	std::vector<DrawData> drawData_;          // scratch: group 3's contents, instances_ in drawing order
 	std::vector<uint8_t> uniformData_; // scratch: a buffer's contents before it is written
 	std::vector<uint32_t> indexData_;  // scratch: the cluster light indices widened to u32
 	std::vector<LineVertex> lineData_; // scratch: the Frame's line vertices, two a line

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <compare>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -19,7 +20,7 @@ struct SkinRegion {
 	uint32_t first_vertex{0};
 	uint32_t vertex_count{0};
 
-	[[nodiscard]] bool operator==(const SkinRegion&) const = default;
+	auto operator<=>(const SkinRegion&) const = default;
 };
 
 // One model the compute pass poses this Frame: RenderFrame::skins[skin], into `region`.

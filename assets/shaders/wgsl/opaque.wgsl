@@ -19,12 +19,14 @@ struct VertexOutput {
 	@location(1) normal: vec3f,
 	@location(2) uv0: vec2f,
 	@location(3) color: vec4f,
+	@location(4) @interpolate(flat) material_slot: u32,
 }
 
 @vertex
 fn vs_main(vertex: VertexInput) -> VertexOutput {
 	let item = draws[vertex.instance];
-	let normal = normalize((item.normal * vec4f(vertex.normal, 0.0)).xyz);
+	load_material(item.material); // before vertex_offset, which may read it
+	let normal = normalize(item.normal * vertex.normal);
 	var world = (item.model * vec4f(vertex.position, 1.0)).xyz;
 	world += vertex_offset(VertexIn(world, normal, vertex.uv0, vec2f(0.0), vertex.color, frame.eye.w));
 
@@ -34,11 +36,13 @@ fn vs_main(vertex: VertexInput) -> VertexOutput {
 	out.normal = normal;
 	out.uv0 = vertex.uv0;
 	out.color = vertex.color;
+	out.material_slot = item.material;
 	return out;
 }
 
 @fragment
 fn fs_main(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> @location(0) vec4f {
+	load_material(in.material_slot);
 	// A back face is drawn only for a double-sided material. It carries its front face's normal, so flip it to light
 	// the side the camera sees.
 	var normal = normalize(in.normal);

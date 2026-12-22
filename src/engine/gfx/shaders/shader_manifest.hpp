@@ -33,8 +33,8 @@ inline constexpr std::size_t kMaxOwnFlags = 4;
 // 1's 9 engine textures and these stay within WebGPU's core 16 sampled textures a stage).
 inline constexpr std::size_t kMaxMaterialTextures = 7;
 inline constexpr std::size_t kPbrMapCount = 4; // albedo, normal, orm, emissive, in binding order
-// Bytes the material block may fill: one dynamic-offset stride (gfx::kUniformStride). The engine's color and
-// alpha_cutoff take the first 20.
+// Bytes the material block may fill, and the stride of the material group's array of them, whatever the shader. The
+// engine's color and alpha_cutoff take the first 20.
 inline constexpr uint32_t kMaterialBlockBytes = 256;
 inline constexpr uint32_t kMaterialEngineBytes = 20;
 
@@ -114,7 +114,8 @@ struct ShaderVariant {
 [[nodiscard]] std::string VariantPrelude(const ManifestEntry& entry, const ShaderVariant& variant);
 
 // The material group (group 2) the engine generates for `entry`, so its file names no @group or @binding: the
-// Material block (color, alpha_cutoff, then the params) at binding 0, then a texture and its sampler per texture at
+// Material blocks (color, alpha_cutoff, then the params) at binding 0, which load_material(slot) copies into the
+// `material` a surface shader reads, then a texture and its sampler per texture at
 // bindings 1 and 2, 3 and 4, ...: the PBR maps first (tex_albedo, tex_normal, tex_orm, tex_emissive) unless pbr_maps
 // is off, then the entry's own (tex_<name>, samp_<name>). gfx's MakeMaterialLayout builds the same layout.
 [[nodiscard]] std::string MaterialDeclarations(const ManifestEntry& entry);
