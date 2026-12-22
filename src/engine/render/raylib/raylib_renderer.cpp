@@ -185,13 +185,21 @@ void RaylibRenderer::DrawDirect(const RenderFrame& frame, const uint32_t index) 
 	const DrawMaterial material = MaterialOf(frame, item);
 	const DepthWriteScope depth{material};
 
-	const auto draw_unit = [&](const UnitMesh mesh, const glm::mat4& model) { gpu.DrawUnit(mesh, model, material); };
+	const auto count_draw = [this] {
+		++stats_.draw_calls;
+		++stats_.instances;
+	};
+	const auto draw_unit = [&](const UnitMesh mesh, const glm::mat4& model) {
+		gpu.DrawUnit(mesh, model, material);
+		count_draw();
+	};
 	if (ForEachShapePart(item, draw_unit)) return;
 
 	const MeshEntry* mesh = meshes_.Find(item.mesh);
 	if (mesh == nullptr) return;
 	if (const Mesh* runtime = gpu.LoadedRuntimeMesh(mesh->runtime)) {
 		gpu.DrawRuntimeMesh(*runtime, item.transform, material);
+		count_draw();
 		return;
 	}
 	const auto part = static_cast<int>(item.part);
@@ -231,6 +239,7 @@ void RaylibRenderer::DrawDirect(const RenderFrame& frame, const uint32_t index) 
 		}
 	}
 	gpu.DrawModelPart(mesh->model, part, item.transform, material, skinned);
+	count_draw();
 }
 
 void RaylibRenderer::DrawBatch(const RenderFrame& frame) {

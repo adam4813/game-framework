@@ -265,7 +265,32 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 RenderModule::RenderModule(const flecs::world& world) {
 	world.component<LineQueue>();
 	world.set<LineQueue>({});
-	world.component<RenderStats>();
+	world.component<GpuTiming>()
+		.constant("NotSupported", GpuTiming::NotSupported)
+		.constant("Precise", GpuTiming::Precise)
+		.constant("Coarse", GpuTiming::Coarse);
+	// gpu_name (a view of the Renderer's storage) and gpu_passes (a list) stay out: the debug panels show them.
+	world.component<RenderStats>()
+		.member(&RenderStats::gpu_timing, "gpu_timing")
+		.member(&RenderStats::gpu_software, "gpu_software")
+		.member(&RenderStats::batched, "batched")
+		.member(&RenderStats::culled, "culled")
+		.member(&RenderStats::draw_calls, "draw_calls")
+		.member(&RenderStats::instances, "instances")
+		.member(&RenderStats::group_ms, "group_ms")
+		.member(&RenderStats::draw_ms, "draw_ms")
+		.member(&RenderStats::batched_quads, "batched_quads")
+		.member(&RenderStats::batched_cubes, "batched_cubes")
+		.member(&RenderStats::batched_spheres, "batched_spheres")
+		.member(&RenderStats::batched_capsules, "batched_capsules")
+		.member(&RenderStats::batched_meshes, "batched_meshes")
+		.member(&RenderStats::lights, "lights")
+		.member(&RenderStats::lights_visible, "lights_visible")
+		.member(&RenderStats::lights_dropped, "lights_dropped")
+		.member(&RenderStats::lights_cluster_dropped, "lights_cluster_dropped")
+		.member(&RenderStats::light_cluster_ms, "light_cluster_ms")
+		.member(&RenderStats::skins_posed, "skins_posed")
+		.member(&RenderStats::draws_skipped, "draws_skipped");
 	world.set<RenderStats>({});
 	world.component<RendererRef>();
 	world.set<RendererRef>({});
