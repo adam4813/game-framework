@@ -46,6 +46,7 @@ struct PointLight {
 // Group 3, per draw: indexed by instance_index, so a single draw is instancing with a count of 1.
 struct Draw {
 	model: mat4x4f,
-	normal: mat4x4f, // the inverse transpose of model
+	normal: mat3x3f, // the inverse transpose of model's upper 3x3
+	material: u32,   // its material's slot in group 2's material_slots
 }
 @group(3) @binding(0) var<storage, read> draws: array<Draw>;
