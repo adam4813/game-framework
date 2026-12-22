@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
-#include <tuple>
+#include <ranges>
 #include <utility>
 #include <vector>
 
@@ -727,6 +727,47 @@ const wgpu::BindGroup& WebGpuRenderer::MaterialGroup(const uint32_t material) {
 	return it->second;
 }
 
+WebGpuRenderer::DrawData WebGpuRenderer::InstanceOf(const glm::mat4& model, const uint32_t material) {
+	// A shape scaled flat (a size of 0) has no inverse; its normals then go through the model matrix as they are.
+	const glm::mat3 linear(model);
+	const bool invertible = std::abs(glm::determinant(linear)) > kSingularDeterminant;
+	const glm::mat3 normal = invertible ? glm::inverseTranspose(linear) : linear;
+	return {
+		.model = model,
+		.normal = {glm::vec4(normal[0], 0.0F), glm::vec4(normal[1], 0.0F), glm::vec4(normal[2], 0.0F)},
+		.material = material,
+		.spare = {},
+	};
+}
+
+void WebGpuRenderer::OrderByBatch() {
+	// A counting sort: a Frame has few batches however many draws, so this beats comparing and moving the draws.
+	batches_.clear();
+	drawBatch_.clear();
+	for (const SurfaceDraw& draw : draws_) {
+		// Neighbors usually share a batch (extraction walks one table at a time), so the last one saves a lookup.
+		uint32_t* batch = nullptr;
+		if (!drawBatch_.empty() && draw == draws_[drawBatch_.size() - 1]) {
+			batch = drawBatch_.back();
+		}
+		else {
+			batch = &batches_.try_emplace(draw, 0).first->second;
+		}
+		++*batch;
+		drawBatch_.push_back(batch);
+	}
+	uint32_t next = 0;
+	for (uint32_t& batch : batches_ | std::views::values) {
+		const uint32_t count = std::exchange(batch, next); // its count becomes where its first draw goes
+		runs_.push_back({.first = next, .count = count});
+		next += count;
+	}
+	drawOrder_.resize(draws_.size());
+	for (uint32_t i = 0; i < draws_.size(); ++i) {
+		drawOrder_[(*drawBatch_[i])++] = i;
+	}
+}
+
 void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 	const auto start = std::chrono::steady_clock::now();
 	const ViewEye eye = EyeOf(view);
@@ -740,6 +781,7 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 	mergedMaterials_.clear();
 	firstOfGroup_.clear();
 	drawGroups_.clear();
+	instances_.clear();
 	const auto collect = [&](const uint32_t index) {
 		const DrawItem& item = frame.draws[index];
 		if (item.material >= frame.materials.size()) return;
@@ -750,11 +792,10 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 		const bool shape = ForEachUnitPart(item, [&](const UnitShape unit, const glm::mat4& model) {
 			draws_.push_back({
 				.key = SurfaceKeyOf(drawn, item, model, samples_),
-				.material = material,
 				.group = group,
 				.shape = unit,
-				.model = model,
 			});
+			instances_.push_back(InstanceOf(model, material));
 		});
 		if (!shape && item.mesh != 0) {
 			const SkinRegion posed = PosedRegionOf(frame, item);
@@ -764,13 +805,12 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 			}
 			draws_.push_back({
 				.key = SurfaceKeyOf(drawn, item, item.transform, samples_),
-				.material = material,
 				.group = group,
 				.mesh = item.mesh,
 				.part = item.part,
 				.posed = posed,
-				.model = item.transform,
 			});
+			instances_.push_back(InstanceOf(item.transform, material));
 		}
 		BatchedCount(stats_, item.shape) += static_cast<int>(draws_.size() - before);
 	};
@@ -780,30 +820,29 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 		}
 	}
 	// Grouped so each run of one pipeline, texture set and shape or mesh part is one instanced draw.
-	std::ranges::stable_sort(draws_, {}, [](const SurfaceDraw& draw) {
-		return std::tuple(draw.key, draw.group, draw.mesh, draw.part, draw.shape, draw.posed.first_vertex);
-	});
-	opaqueDraws_ = draws_.size();
+	OrderByBatch();
+	opaqueRuns_ = runs_.size();
+	const size_t opaque = draws_.size();
 	// Translucent ones keep the back-to-front order: only neighbors that match share a draw.
 	for (const uint32_t index : passes_.translucent) {
 		collect(index);
+	}
+	for (size_t i = opaque; i < draws_.size(); ++i) {
+		drawOrder_.push_back(static_cast<uint32_t>(i));
+		if (i > opaque && draws_[i] == draws_[i - 1]) {
+			++runs_.back().count;
+		}
+		else {
+			runs_.push_back({.first = static_cast<uint32_t>(i), .count = 1});
+		}
 	}
 	stats_.batched = static_cast<int>(draws_.size());
 	stats_.group_ms = MillisecondsSince(start);
 	if (draws_.empty()) return;
 
 	drawData_.clear();
-	for (const SurfaceDraw& draw : draws_) {
-		// A shape scaled flat (a size of 0) has no inverse; its normals then go through the model matrix as they are.
-		const glm::mat3 linear(draw.model);
-		const bool invertible = std::abs(glm::determinant(linear)) > kSingularDeterminant;
-		const glm::mat3 normal = invertible ? glm::inverseTranspose(linear) : linear;
-		drawData_.push_back({
-			.model = draw.model,
-			.normal = {glm::vec4(normal[0], 0.0F), glm::vec4(normal[1], 0.0F), glm::vec4(normal[2], 0.0F)},
-			.material = draw.material,
-			.spare = {},
-		});
+	for (const uint32_t index : drawOrder_) {
+		drawData_.push_back(instances_[index]);
 	}
 	const uint64_t bytes = drawData_.size() * sizeof(DrawData);
 	if (!drawBuffer_ || drawBuffer_.GetSize() < bytes) {
@@ -848,13 +887,9 @@ void WebGpuRenderer::DrawSurfaces(const wgpu::RenderPassEncoder& pass, const siz
 	uint32_t bound_group = kNoGroup;
 	const wgpu::Buffer* bound_indices = nullptr; // the bound geometry, known by its index buffer and posed region
 	SkinRegion bound_posed{};
-	for (size_t begin = first; begin < last;) {
-		const SurfaceDraw& head = draws_[begin];
-		size_t end = begin + 1;
-		while (end < last && draws_[end].SharesDrawWith(head)) {
-			++end;
-		}
-		const auto count = static_cast<uint32_t>(end - begin);
+	for (size_t i = first; i < last; ++i) {
+		const DrawRun& run = runs_[i];
+		const SurfaceDraw& head = draws_[drawOrder_[run.first]];
 
 		// The geometry: a unit shape, or a mesh part's run of its mesh's indices.
 		const std::array<wgpu::Buffer, gfx::kVertexStreamCount>* streams = nullptr;
@@ -872,8 +907,7 @@ void WebGpuRenderer::DrawSurfaces(const wgpu::RenderPassEncoder& pass, const siz
 			range = mesh->parts[head.part];
 		}
 		if (indices == nullptr || !*indices || range.index_count == 0) {
-			begin = end; // a mesh not uploaded yet, or one with no triangles: nothing to draw
-			continue;
+			continue; // a mesh not uploaded yet, or one with no triangles: nothing to draw
 		}
 
 		if (const wgpu::RenderPipeline* pipeline = pipelines_->Get(head.key)) {
@@ -901,14 +935,13 @@ void WebGpuRenderer::DrawSurfaces(const wgpu::RenderPassEncoder& pass, const siz
 				bound_indices = indices;
 				bound_posed = posed;
 			}
-			pass.DrawIndexed(range.index_count, count, range.first_index, 0, static_cast<uint32_t>(begin));
+			pass.DrawIndexed(range.index_count, run.count, range.first_index, 0, run.first);
 			++stats_.draw_calls;
-			stats_.instances += static_cast<int>(count);
+			stats_.instances += static_cast<int>(run.count);
 		}
 		else {
 			++stats_.draws_skipped;
 		}
-		begin = end;
 	}
 	stats_.draw_ms += MillisecondsSince(start);
 }
@@ -955,7 +988,8 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 
 	const View* view = frame.views.empty() ? nullptr : &frame.views.front();
 	draws_.clear();
-	opaqueDraws_ = 0;
+	runs_.clear();
+	opaqueRuns_ = 0;
 	lineVertices_ = 0;
 	if (view != nullptr) {
 		profiling::Zone _lighting{"Renderer::Lighting"};
@@ -998,9 +1032,9 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
 		if (view != nullptr) {
 			profiling::Zone _draw{"Renderer::Scene"};
-			DrawSurfaces(pass, 0, opaqueDraws_);
+			DrawSurfaces(pass, 0, opaqueRuns_);
 			DrawLines(pass);
-			DrawSurfaces(pass, opaqueDraws_, draws_.size());
+			DrawSurfaces(pass, opaqueRuns_, runs_.size());
 		}
 		pass.End();
 	}
