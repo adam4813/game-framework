@@ -83,8 +83,10 @@ function(setup_game_target target)
         VERBATIM
     )
 
+    # The heap starts at 64 MB and grows as needed. Past the maximum (512 MB) an allocation fails and the game dies with
+    # "memory access out of bounds", so leave room for peaks: Sandbox's 20,000-cube stress reaches 160 MB.
     set(INITIAL_MEMORY_BYTES 67108864)
-    set(MAXIMUM_MEMORY_BYTES 134217728)
+    set(MAXIMUM_MEMORY_BYTES 536870912)
 
     if (ARG_SHELL_FILE)
         cmake_path(ABSOLUTE_PATH ARG_SHELL_FILE BASE_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} NORMALIZE OUTPUT_VARIABLE SHELL_FILE)
