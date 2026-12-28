@@ -43,6 +43,14 @@ add_engine_test(animation_playback_test
     animation_playback_test.cpp
 )
 
+add_engine_test(skeleton_sampler_test
+    skeleton_sampler_test.cpp
+)
+
+add_engine_test(skeleton_pose_test
+    skeleton_pose_test.cpp
+)
+
 # Point lights: the range a light derives from its attenuation, and what the render module hands the Renderer
 add_engine_test(point_light_test
     point_light_test.cpp

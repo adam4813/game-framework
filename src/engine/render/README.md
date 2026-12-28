@@ -150,7 +150,8 @@ the web (see "Shaders" below).
   flag. Models with `wireframe` draw directly, one call per sub-mesh, before the batch.
 - **Culling** — the Renderer leaves out an item whose bounds (`DrawItem::bounds`, grown by `kCullMargin`) the view
   can't see, and its shadow with it. A model sub-mesh's bounds are its part's (`assets::MeshParts`), read on the CPU.
-  A skinned item is never culled, since its pose can leave its bind-pose bounds.
+  A posed model's parts are bounded by its posed sphere instead (below). A skinned item raylib poses (its `skins` entry
+  names an animation set) is never culled.
 - **Models are Assets** — `"mesh": {"path": ...}` points the entity's `UseMesh` Asset Role at the mesh Asset for that
   file (`assets::LoadMesh`, ADR 0012), which holds the model's local bounds (`MeshBounds`) read on the CPU, so a
   headless world knows them. Every entity naming the path shares the Asset, which is destroyed with its last user, and
@@ -175,6 +176,11 @@ the web (see "Shaders" below).
 - **Skinned models** — a `mesh` entity that also has a `skeletal_animation_set` (`UseAnimationSet`) is drawn skinned,
   item by item and never in the batch, at its `AnimationPlayer`'s clip and time (the item's `skins` entry; clip 0 at
   time 0 without a player). See `src/engine/animation/README.md`.
+- **Poses on the CPU** — every entity drawing a mesh Asset with a skin gets an `animation::SkeletonPose`
+  (`AttachSkeletonPoses`), which `PoseSkeletons` (`OnUpdate`, after `AdvanceAnimation`, `GameScene`, not `Pausable`;
+  `skeleton_posing.hpp`) samples only when the player's time, clip or animation set changed, or once at rest with no
+  bound player. Extraction copies it into the Frame (`SkinPose`, `joint_matrices`) for the WebGPU Renderer's skinning,
+  and bounds every part of the model by the sphere around its posed joints. Unmatched clip joints are logged.
 - **Shadows** — cheap **planar projected shadows** flattened onto `DirectionalLight.shadow_ground_y`. No render targets,
   so it works on desktop and WebGL alike.
 - **Unlit** — `Material.unlit` draws the colour exactly as given, skipping the scene light (flat white art, markers,
@@ -377,7 +383,7 @@ at 20,000), so toggle it on state changes, not every Frame.
 ## RenderFrame and extraction
 
 Each Frame, the `RenderFrame` singleton (`render_frame.hpp`) holds the whole Frame as plain data (ADR 0010): `views`,
-`draws`, `materials`, `skins`, `lights`, `environment`, `assets`, `lines`, `canvas`, `debug_ui` and `settings`. It is
+`draws`, `materials`, `skins`, `joint_matrices`, `lights`, `environment`, `assets`, `lines`, `canvas`, `debug_ui` and `settings`. It is
 reused from Frame to Frame, vectors cleared and capacity kept. App hands it to `Renderer::Render` once per Frame, after
 the world has run and before the window presents; the Renderer keeps no pointer into it afterward. A world with no
 Renderer (a server, the tests) still fills it.
@@ -393,9 +399,10 @@ Renderer (a server, the tests) still fills it.
   draws, and `views` is empty.
 - **`DrawItem`** — `{shape, shape_size, mesh, material, transform, bounds, flags, entity, part, extra,
   part_material}`. A cube, sphere, quad or capsule is one item with its own size in `shape_size`, out of the transform.
-  A `UseMesh` model is one item per part (`assets::MeshParts`, raylib's mesh order), each bounded by its part, with
-  `part_material` indexing `materials` for the part's material Asset (`kNoPartMaterial` for none); a skinned one has
-  `extra` index its `skins` entry (`{animation_set, clip, time}`); a runtime mesh is one item whose version is its
+  A `UseMesh` model is one item per part (`assets::MeshParts`, raylib's mesh order), each bounded by its part (by the
+  posed sphere for a posed model), with `part_material` indexing `materials` for the part's material Asset
+  (`kNoPartMaterial` for none); a model with an animation set or a `SkeletonPose` has `extra` index its one `skins`
+  entry, shared by all its parts; a runtime mesh is one item whose version is its
   `assets` entry's. `Translucent` is a flag (also set for a part whose glTF material blends), as are the Material's
   `cast_shadow`, `double_sided`, `unlit` and `wireframe`. `bounds` is a world-space sphere.
 - **Materials** are resolved once per Frame per material entity (a `RenderWith` target, or a parent's), shared by every
@@ -403,6 +410,11 @@ Renderer (a server, the tests) still fills it.
   per Frame too. A material entity's textures and Surface Shader
   are its Asset Role targets, inherited through `IsA`. A shape with no material source draws plain white, lit; a model
   with none isn't extracted, nor a skinned one whose animation set has no clips.
+- **Skins** — `SkinPose {mesh, joint_offset, joint_count, pose_version, animation_set, clip, time}`, one per model:
+  `joint_count` matrices of `joint_matrices` from `joint_offset` are the `SkeletonPose`'s joints in model space, each a
+  `JointMatrix` (3x4 affine as three rows, `ToJointMatrix`); `pose_version` changes only when they do. A model with no
+  skin (or not yet posed) has `joint_count` 0. `animation_set`, `clip` and `time` are what raylib poses from until the
+  swap; a skin with no animation set draws unposed there.
 - **Views** — the first `Camera` only, as `View {id, view, proj, projection, viewport, target}`: `id` is the camera
   entity, the projection uses the Canvas aspect, and `target` 0 is the Canvas. The Renderer draws a view between the
   fixed clip planes `kClipNear` and `kClipFar` (`DrawProjection`). With no camera, `ExtractView` logs once.
@@ -474,6 +486,8 @@ GPU.
 - **render_frame.hpp** — the `RenderFrame` singleton and the types it holds (`DrawItem`, `RenderMaterial`, `SkinPose`,
   `View`, `RenderLight`, `FrameAsset`).
 - **render_extraction.hpp/cpp** — the systems that clear and fill the `RenderFrame`.
+- **skeleton_posing.hpp/cpp** — `AttachSkeletonPoses` and `PoseSkeletons`, which keep each skinned model's
+  `animation::SkeletonPose` current.
 - **render_components.hpp** — plain-data components: shape primitives, `Material`, the texture Asset Roles (`Albedo`,
   `NormalMap`, `OrmMap`, `EmissiveMap`), the `UseMesh` and `UseShader` Asset Roles,
   `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`AmbientLight`, `DirectionalLight`, `PointLight`),

@@ -168,8 +168,12 @@ TEST(DrawPasses, AnItemReachingIntoTheViewIsKept) {
 	EXPECT_EQ(Split(frame).batched, std::vector<uint32_t>{0});
 }
 
+// A skins entry raylib poses: it names an animation set.
+const engine::render::SkinPose kAnimatedSkin{.animation_set = 7};
+
 TEST(DrawPasses, ASkinnedPartIsNeverCulled) {
 	RenderFrame frame;
+	frame.skins = {kAnimatedSkin};
 	DrawItem skinned = ModelPart({0, 0, 50}, kModel);
 	skinned.extra = 0;
 	frame.draws = {skinned};
@@ -178,9 +182,23 @@ TEST(DrawPasses, ASkinnedPartIsNeverCulled) {
 	EXPECT_EQ(passes.culled, 0);
 }
 
+TEST(DrawPasses, ASkinPosedOnlyOnTheCpuIsCulledAndBatchedLikeARigidPart) {
+	RenderFrame frame;
+	frame.skins = {{.joint_count = 2, .pose_version = 1}}; // no animation set: raylib draws it unposed
+	DrawItem behind = ModelPart({0, 0, 50}, kModel);
+	behind.extra = 0;
+	DrawItem seen = ModelPart({0, 0, -5}, kModel);
+	seen.extra = 0;
+	frame.draws = {behind, seen};
+	const DrawPasses passes = Split(frame);
+	EXPECT_EQ(passes.culled, 1);
+	EXPECT_EQ(passes.batched, std::vector<uint32_t>{1});
+}
+
 TEST(DrawPasses, DirectDrawsGoWireframeModelsThenSkinnedThenRuntimeMeshes) {
 	RenderFrame frame;
 	frame.assets = {{.id = kRuntimeMesh, .kind = engine::assets::AssetType::Mesh, .data = &kRuntimeMeshData}};
+	frame.skins = {kAnimatedSkin};
 	DrawItem skinned = ModelPart({0, 0, -5}, kModel);
 	skinned.extra = 0;
 	frame.draws = {

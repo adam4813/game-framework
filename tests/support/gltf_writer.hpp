@@ -216,4 +216,66 @@ private:
 	std::vector<std::string> accessors_;
 };
 
+// Writes a .glb skinned on two joints: Root at the origin and Tip, its child, 2 up. The unit quad in the XY plane,
+// (0, 0, 0) to (1, 1, 0), is drawn `primitives` times on one node (one part each); its bottom vertices follow Root, its
+// top ones Tip, so Root's radius is 1 and Tip's sqrt(2). `node_transform` is JSON members added to the mesh node
+// (`,"translation":[...]`). Each entry of `clips` is a LINEAR animation lifting Tip from (0, 2, 0) at 0 s to (0, 4, 0)
+// at `end` s. Returns the file's path.
+inline std::filesystem::path WriteSkinnedQuadGlb(
+	const std::string& name,
+	const std::string& node_transform = "",
+	const int primitives = 1,
+	const std::vector<GltfClip>& clips = {}
+) {
+	GlbBuilder glb;
+	const int positions = glb.Floats({0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0}, "VEC3");
+	const int indices = glb.U16({0, 1, 2, 0, 2, 3}, "SCALAR");
+	const int joints = glb.U16({0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0}, "VEC4");
+	const int weights = glb.Floats({1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0}, "VEC4");
+	const int inverse_binds = glb.Floats(
+		{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0,  0, 1,  // Root: identity
+		 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -2, 0, 1}, // Tip: move down 2 (column-major)
+		"MAT4"
+	);
+	const std::string primitive = R"({"attributes":{"POSITION":)"
+								  + std::to_string(positions)
+								  + R"(,"JOINTS_0":)"
+								  + std::to_string(joints)
+								  + R"(,"WEIGHTS_0":)"
+								  + std::to_string(weights)
+								  + R"(},"indices":)"
+								  + std::to_string(indices)
+								  + "}";
+	std::string all_primitives;
+	for (int p = 0; p < primitives; ++p) all_primitives += (p == 0 ? "" : ",") + primitive;
+	std::string animations;
+	for (const GltfClip& clip : clips) {
+		const int times = glb.Floats({0.0F, clip.end}, "SCALAR");
+		const int lifts = glb.Floats({0, 2, 0, 0, 4, 0}, "VEC3");
+		animations += std::string{animations.empty() ? "" : ","}
+					  + R"({"name":")"
+					  + clip.name
+					  + R"(","channels":[{"sampler":0,"target":{"node":2,"path":"translation"}}],)"
+					  + R"("samplers":[{"input":)"
+					  + std::to_string(times)
+					  + R"(,"output":)"
+					  + std::to_string(lifts)
+					  + "}]}";
+	}
+	return glb.Write(
+		name,
+		R"("nodes":[{"mesh":0,"skin":0)"
+			+ node_transform
+			+ R"(},)"
+			  R"({"name":"Root","children":[2]},{"name":"Tip","translation":[0,2,0]}],)"
+			  R"("skins":[{"joints":[1,2],"inverseBindMatrices":)"
+			+ std::to_string(inverse_binds)
+			+ "}],"
+			+ R"("meshes":[{"primitives":[)"
+			+ all_primitives
+			+ "]}]"
+			+ (animations.empty() ? "" : R"(,"animations":[)" + animations + "]")
+	);
+}
+
 } // namespace test_support
