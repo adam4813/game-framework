@@ -18,6 +18,8 @@ inline constexpr auto kManifestFile = "shaders.json";
 inline constexpr auto kStandardShaderFile = "standard.wgsl";
 // The output step, which copies the Frame's color target onto the window's surface.
 inline constexpr auto kOutputShaderFile = "output.wgsl";
+// The 3D lines step, which draws RenderFrame::lines in the scene's pass.
+inline constexpr auto kLinesShaderFile = "lines.wgsl";
 
 // The WGSL source of one variant of a surface shader, in order: the variant's flags (VariantPrelude), the engine's
 // bindings, the surface contract and the standard material from `engine_dir`, then the shader's own file

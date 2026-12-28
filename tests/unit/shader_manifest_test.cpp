@@ -73,16 +73,18 @@ TEST(ShaderManifest, RejectsARepeatedFlag) {
 	EXPECT_FALSE(manifest);
 }
 
-TEST(ShaderVariants, TheOpaquePassTakesEveryMaskAndUnlitCombination) {
+TEST(ShaderVariants, TheOpaqueAndTranslucentPassesTakeEveryMaskAndUnlitCombination) {
 	const engine::gfx::ManifestEntry entry{.path = "standard.wgsl"};
 
 	const auto variants = ValidVariants(entry);
 
-	EXPECT_EQ(variants.size(), 4U);
-	for (const bool mask : {false, true}) {
-		for (const bool unlit : {false, true}) {
-			const ShaderVariant wanted{.pass = PassKind::Opaque, .alpha_mask = mask, .unlit = unlit};
-			EXPECT_NE(std::ranges::find(variants, wanted), variants.end()) << mask << unlit;
+	EXPECT_EQ(variants.size(), 8U);
+	for (const PassKind pass : {PassKind::Opaque, PassKind::Translucent}) {
+		for (const bool mask : {false, true}) {
+			for (const bool unlit : {false, true}) {
+				const ShaderVariant wanted{.pass = pass, .alpha_mask = mask, .unlit = unlit};
+				EXPECT_NE(std::ranges::find(variants, wanted), variants.end()) << mask << unlit;
+			}
 		}
 	}
 }
@@ -92,8 +94,8 @@ TEST(ShaderVariants, OwnFlagsMultiplyTheEngineCombinations) {
 
 	const auto variants = ValidVariants(entry);
 
-	EXPECT_EQ(variants.size(), 16U); // 4 own-flag combinations x 4 opaque ones
-	EXPECT_EQ(std::ranges::count(variants, 0b11U, &ShaderVariant::own_flags), 4);
+	EXPECT_EQ(variants.size(), 32U); // 4 own-flag combinations x 8 engine ones
+	EXPECT_EQ(std::ranges::count(variants, 0b11U, &ShaderVariant::own_flags), 8);
 }
 
 TEST(ShaderVariants, ThePreludeDeclaresEveryFlagAsAConst) {

@@ -216,13 +216,45 @@ TEST(DrawPasses, DistanceIsMeasuredInEveryAxisFromTheEye) {
 	EXPECT_EQ(Split(frame).translucent, (std::vector<uint32_t>{1, 0}));
 }
 
-TEST(DrawPasses, TranslucentItemsAtOneDistanceKeepTheirFrameOrder) {
+TEST(DrawPasses, TranslucentDistanceIsToTheBoundsCenterNotTheOrigin) {
 	RenderFrame frame;
-	// Every part of one model sits at its origin, so they stay together and in part order.
-	for (int i = 0; i < 4; ++i) {
-		frame.draws.push_back(ModelPart({0, 0, -5}, kModel, draw_flags::kTranslucent));
-	}
-	EXPECT_EQ(Split(frame).translucent, (std::vector<uint32_t>{0, 1, 2, 3}));
+	// The first item's origin is the farther, but its bounds sit nearer: a model whose mesh hangs in front of its pivot.
+	DrawItem pivot_behind = Item({0, 0, -9}, DrawShape::Mesh, draw_flags::kTranslucent);
+	pivot_behind.bounds.center = {0, 0, -2};
+	frame.draws = {pivot_behind, Item({0, 0, -5}, DrawShape::Cube, draw_flags::kTranslucent)};
+	EXPECT_EQ(Split(frame).translucent, (std::vector<uint32_t>{1, 0}));
+}
+
+// Translucent items at one distance, each its own (entity, part).
+DrawItem Glass(const flecs::entity_t entity, const uint32_t part) {
+	DrawItem item = ModelPart({0, 0, -5}, kModel, draw_flags::kTranslucent);
+	item.entity = entity;
+	item.part = part;
+	return item;
+}
+
+TEST(DrawPasses, TranslucentItemsAtOneDistanceDrawByEntityThenPart) {
+	RenderFrame frame;
+	frame.draws = {Glass(20, 1), Glass(10, 1), Glass(20, 0), Glass(10, 0)};
+	EXPECT_EQ(Split(frame).translucent, (std::vector<uint32_t>{3, 1, 2, 0}));
+}
+
+TEST(DrawPasses, TheTranslucentOrderDoesntFollowTheFrameOrder) {
+	// A table move reorders the extraction; the same items must still draw in the same order, or they flicker.
+	RenderFrame before;
+	before.draws = {Glass(10, 0), Glass(30, 0), Glass(20, 0)};
+	RenderFrame after;
+	after.draws = {Glass(30, 0), Glass(20, 0), Glass(10, 0)};
+
+	const auto entities = [](const RenderFrame& frame) {
+		std::vector<flecs::entity_t> order;
+		for (const uint32_t i : Split(frame).translucent) {
+			order.push_back(frame.draws[i].entity);
+		}
+		return order;
+	};
+	EXPECT_EQ(entities(before), (std::vector<flecs::entity_t>{10, 20, 30}));
+	EXPECT_EQ(entities(after), entities(before));
 }
 
 TEST(DrawPasses, ASplitReplacesTheLastOne) {

@@ -156,6 +156,13 @@ void DrawRenderStats(IDebugUiBackend& ui, const flecs::world& world) {
 		)
 	);
 	ui.Text(std::format("render CPU: grp {:.2f}  draw {:.2f} ms", stats.group_ms, stats.draw_ms));
+	if (ecs::HasSingleton<render::RenderSettings>(world)) {
+		auto& settings = world.get_mut<render::RenderSettings>();
+		if (bool msaa = render::MsaaSamples(settings.msaa_samples) > 1; ui.Checkbox("4x MSAA", msaa)) {
+			settings.msaa_samples = msaa ? render::kMsaaSamples : render::kMsaaOff;
+		}
+		ui.Tooltip("RenderSettings.msaa_samples: the WebGPU Renderer rebuilds its targets when it changes");
+	}
 	if (stats.lights > 0) {
 		ui.Text(
 			std::format(

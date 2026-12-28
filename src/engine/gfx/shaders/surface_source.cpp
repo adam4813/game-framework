@@ -39,7 +39,8 @@ std::string WithoutComments(const std::string_view text) {
 
 const char* PassFile(const PassKind pass) {
 	switch (pass) {
-	case PassKind::Opaque: return "opaque.wgsl";
+	case PassKind::Opaque:
+	case PassKind::Translucent: return "opaque.wgsl"; // blending and depth write are pipeline state
 	}
 	return "opaque.wgsl";
 }

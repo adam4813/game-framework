@@ -122,12 +122,22 @@ void SplitDrawPasses(const RenderFrame& frame, const Frustum& frustum, const glm
 	out.direct.insert(out.direct.end(), out.skinned.begin(), out.skinned.end());
 	out.direct.insert(out.direct.end(), out.runtime.begin(), out.runtime.end());
 
-	const auto distance_squared = [&frame, eye](const uint32_t i) {
-		const glm::vec3 offset = glm::vec3(frame.draws[i].transform[3]) - eye;
+	SortTranslucent(frame.draws, eye, out.translucent);
+}
+
+void SortTranslucent(const std::span<const DrawItem> draws, const glm::vec3 eye, std::vector<uint32_t>& items) {
+	const auto distance_squared = [draws, eye](const uint32_t i) {
+		const glm::vec3 offset = draws[i].bounds.center - eye;
 		return glm::dot(offset, offset);
 	};
-	std::ranges::stable_sort(out.translucent, [&distance_squared](const uint32_t a, const uint32_t b) {
-		return distance_squared(a) > distance_squared(b);
+	// A total order, so the Frame order (which a table move changes) never decides it.
+	std::ranges::sort(items, [&](const uint32_t a, const uint32_t b) {
+		const float da = distance_squared(a);
+		const float db = distance_squared(b);
+		if (da != db) return da > db;
+		if (draws[a].entity != draws[b].entity) return draws[a].entity < draws[b].entity;
+		if (draws[a].part != draws[b].part) return draws[a].part < draws[b].part;
+		return a < b;
 	});
 }
 

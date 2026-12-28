@@ -38,21 +38,35 @@ private:
 	std::shared_ptr<Result> result_;
 };
 
-// A render pipeline being made, its validation error caught in an error scope rather than reported as uncaught.
-// Failed when the device refused it (the message is logged once under `label`).
+// How a pipeline is made. Sync: CreateRenderPipeline, whose pipeline can be drawn with at once (the device reports a
+// validation error later, caught in an error scope). Async: CreateRenderPipelineAsync, which compiles off the Frame's
+// path; its pipeline exists only once the build is Ready.
+enum class PipelineMode : uint8_t { Sync, Async };
+
+// A render pipeline being made. Failed when the device refused it (the message is logged once under `label`).
 class PipelineBuild {
 public:
 	PipelineBuild() = default; // nothing built: Failed
-	PipelineBuild(const Gpu& gpu, const wgpu::RenderPipelineDescriptor& descriptor, std::string_view label);
+	PipelineBuild(
+		const Gpu& gpu,
+		const wgpu::RenderPipelineDescriptor& descriptor,
+		std::string_view label,
+		PipelineMode mode = PipelineMode::Sync
+	);
 
 	BuildState Poll(const wgpu::Instance& instance);
+	// Waits up to `timeout_ns` for a Pending build where the GPU can wait (Gpu::timed_wait); polls where it can't.
+	BuildState Wait(const Gpu& gpu, uint64_t timeout_ns);
 	[[nodiscard]] BuildState State() const;
-	[[nodiscard]] const wgpu::RenderPipeline& Pipeline() const { return pipeline_; }
+	[[nodiscard]] PipelineMode Mode() const { return mode_; }
+	// Whether a draw may use Pipeline() now: a Sync build unless it Failed, an Async one once Ready.
+	[[nodiscard]] bool Usable() const;
+	[[nodiscard]] const wgpu::RenderPipeline& Pipeline() const;
 
 	struct Result;
 
 private:
-	wgpu::RenderPipeline pipeline_;
+	PipelineMode mode_{PipelineMode::Sync};
 	wgpu::Future future_{};
 	std::shared_ptr<Result> result_;
 };

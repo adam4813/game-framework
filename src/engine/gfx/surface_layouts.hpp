@@ -7,6 +7,7 @@
 
 #include "gpu.hpp"
 #include "shader_build.hpp"
+#include "shaders/surface_pipeline_key.hpp"
 
 // The fixed layout every surface shader's pipelines share (render phase 2, #149, section 3), within WebGPU's core
 // limits (4 bind groups, 8 storage buffers a stage). assets/shaders/wgsl/bindings.wgsl and material.wgsl declare the
@@ -70,24 +71,22 @@ struct SurfaceLayouts {
 // stream in its own vertex buffer, in that slot order.
 inline constexpr uint32_t kVertexStreamCount = 4;
 
-// How a surface pipeline rasterizes: cull back faces unless double-sided; a mirrored transform turns its faces
-// clockwise, so its front faces wind clockwise.
-struct SurfaceRaster {
-	bool double_sided{false};
-	bool mirrored{false};
-
-	bool operator==(const SurfaceRaster&) const = default;
-};
-
-// Makes an opaque pass pipeline from a compiled surface variant (vs_main and fs_main) on `layouts`: kColorFormat
-// with no blending, reversed-Z depth (greater, writing), one sample.
+// Makes the pipeline `key` names from a compiled surface variant (vs_main and fs_main) on `layouts`, into kColorFormat
+// and kDepthFormat targets of key.samples samples, culled and wound by key.raster. Reversed-Z depth test (greater);
+// the opaque pass writes depth with no blending, the translucent one blends over what's drawn (source alpha) without
+// writing depth.
 [[nodiscard]] PipelineBuild BuildSurfacePipeline(
 	const Gpu& gpu,
 	const SurfaceLayouts& layouts,
 	const wgpu::ShaderModule& module,
-	SurfaceRaster raster,
-	std::string_view label
+	const SurfacePipelineKey& key,
+	std::string_view label,
+	PipelineMode mode
 );
+
+// The blend the translucent pass draws with, raylib's alpha blending: color and alpha both over what's there, weighted
+// by the source alpha.
+[[nodiscard]] wgpu::BlendState AlphaBlend();
 
 // A surface shader's stand-in when it fails: every draw that uses it comes out magenta, placed as the shader would
 // place it (no vertex_offset). Built from code, so it can't fail the way a file can; same layouts and vertex layout.

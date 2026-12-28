@@ -29,7 +29,9 @@ BuildState Finish(const Gpu& gpu, Build& build) {
 }
 
 std::string Describe(const engine::gfx::ShaderVariant& variant) {
-	return "mask="
+	return "pass="
+		   + std::to_string(static_cast<int>(variant.pass))
+		   + " mask="
 		   + std::to_string(variant.alpha_mask)
 		   + " unlit="
 		   + std::to_string(variant.unlit)
@@ -64,14 +66,22 @@ TEST(SurfaceShaders, EveryManifestEntryCompilesInEveryCombination) {
 
 			for (const bool double_sided : {false, true}) {
 				for (const bool mirrored : {false, true}) {
-					auto pipeline = engine::gfx::BuildSurfacePipeline(
-						*gpu,
-						layouts,
-						shader.Module(),
-						{.double_sided = double_sided, .mirrored = mirrored},
-						entry.path
-					);
-					EXPECT_EQ(Finish(*gpu, pipeline), BuildState::Ready);
+					for (const uint32_t samples : {1U, 4U}) {
+						const engine::gfx::SurfacePipelineKey key{
+							.variant = variant,
+							.raster = {.double_sided = double_sided, .mirrored = mirrored},
+							.samples = samples,
+						};
+						auto pipeline = engine::gfx::BuildSurfacePipeline(
+							*gpu,
+							layouts,
+							shader.Module(),
+							key,
+							entry.path,
+							engine::gfx::PipelineMode::Sync
+						);
+						EXPECT_EQ(Finish(*gpu, pipeline), BuildState::Ready) << samples;
+					}
 				}
 			}
 		}
@@ -136,7 +146,51 @@ TEST(SurfaceShaders, TheFallbackBuilds) {
 
 	engine::gfx::ShaderBuild shader(*gpu, source, "fallback");
 	ASSERT_EQ(Finish(*gpu, shader), BuildState::Ready) << testing::PrintToString(shader.Errors());
-	auto pipeline = engine::gfx::BuildSurfacePipeline(*gpu, layouts, shader.Module(), {}, "fallback");
+	auto pipeline = engine::gfx::BuildSurfacePipeline(
+		*gpu,
+		layouts,
+		shader.Module(),
+		{},
+		"fallback",
+		engine::gfx::PipelineMode::Sync
+	);
 
 	EXPECT_EQ(Finish(*gpu, pipeline), BuildState::Ready);
+}
+
+// The Renderer's own steps, beside the surface shaders: the 3D lines and the output step.
+TEST(SurfaceShaders, TheStepShadersCompile) {
+	auto gpu = engine::test::NullGpu();
+	ASSERT_TRUE(gpu) << "no Null device";
+	for (const auto* file : {engine::gfx::kLinesShaderFile, engine::gfx::kOutputShaderFile}) {
+		SCOPED_TRACE(file);
+		engine::gfx::ShaderSource source;
+		const auto loaded = source.AppendFile(kEngineShaders / file);
+		ASSERT_TRUE(loaded) << loaded.error();
+		engine::gfx::ShaderBuild shader(*gpu, source, file);
+		EXPECT_EQ(Finish(*gpu, shader), BuildState::Ready) << testing::PrintToString(shader.Errors());
+	}
+}
+
+TEST(SurfaceShaders, AnAsyncPipelineIsUsableOnceReady) {
+	auto gpu = engine::test::NullGpu();
+	ASSERT_TRUE(gpu) << "no Null device";
+	const auto layouts = engine::gfx::MakeSurfaceLayouts(gpu->device);
+	engine::gfx::ShaderSource source;
+	source.AppendText(engine::gfx::FallbackSurfaceWgsl(), "<fallback>");
+	engine::gfx::ShaderBuild shader(*gpu, source, "fallback");
+	ASSERT_EQ(Finish(*gpu, shader), BuildState::Ready) << testing::PrintToString(shader.Errors());
+
+	auto pipeline = engine::gfx::BuildSurfacePipeline(
+		*gpu,
+		layouts,
+		shader.Module(),
+		{.variant = {.pass = engine::gfx::PassKind::Translucent}, .samples = 4},
+		"fallback",
+		engine::gfx::PipelineMode::Async
+	);
+
+	ASSERT_EQ(Finish(*gpu, pipeline), BuildState::Ready);
+	EXPECT_TRUE(pipeline.Usable());
+	EXPECT_TRUE(pipeline.Pipeline());
 }

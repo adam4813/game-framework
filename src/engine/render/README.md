@@ -5,11 +5,13 @@ Data-driven 3D rendering for Flecs ECS. An entity is drawn by combining an
 render module draws nothing itself: each Frame its extraction systems fill the `RenderFrame` with plain data, and App
 hands that to the `Renderer` (`renderer.hpp`; `RaylibRenderer` in `raylib/`), the one call that draws (ADR 0010).
 The WebGPU build (`ENGINE_RENDERER=webgpu`, render phase 2) uses `WebGpuRenderer` in `webgpu/` instead. So far it
-draws the first view's opaque shapes (cube, sphere, quad, capsule) through the standard surface shader
-(`surface_pipelines.hpp`), lit by Phong over the clustered lights as the raylib build lights them, with their albedo
-textures (`webgpu_textures.hpp`), into an RGBA16F target with reversed-Z depth. The output step copies that onto the
-window's surface at its own size, and the debug UI (`webgpu_imgui.hpp`) draws on top. Meshes, lines, translucent items
-and the 2D list come in later changes. Its GPU, layouts and shaders come from the gfx layer (`src/engine/gfx/README.md`).
+draws the first view's shapes (cube, sphere, quad, capsule) through the standard surface shader, lit by Phong over the
+clustered lights as the raylib build lights them, with their albedo textures (`webgpu_textures.hpp`), into RGBA16F
+color and reversed-Z depth targets of `RenderSettings.msaa_samples` samples. One pass draws the opaque shapes, then the
+3D lines, then the translucent shapes back to front; the MSAA resolve follows as its own step, then the output step
+copies the result onto the window's surface at its own size, and the debug UI (`webgpu_imgui.hpp`) draws on top. Its
+pipeline cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" below). Meshes and the 2D
+list come in later changes. Its GPU, layouts and shaders come from the gfx layer (`src/engine/gfx/README.md`).
 
 ## Relationships and Material Entities
 
@@ -311,8 +313,9 @@ runtime meshes. Use it for placement previews (a translucent copy of a model), g
 
 A `Translucent` entity's items are flagged `kTranslucent` and skip the opaque passes. The Renderer draws them after all
 opaque geometry, alpha-blended, with depth test on and depth write off, so they never hide what draws after them. It
-sorts them back to front by the distance from the camera to each item's `WorldTransform` position
-(`SplitDrawPasses`), so overlapping translucent objects composite in the right order. `Material.unlit` gives the flat color a preview usually wants; a tint
+sorts them back to front by the distance from the camera to the center of each item's bounding sphere
+(`SortTranslucent`, for each view), so overlapping translucent objects composite in the right order. Items at the same
+distance draw by entity, then part, never by the Frame's order, so an archetype table move can't make them flicker. `Material.unlit` gives the flat color a preview usually wants; a tint
 and an albedo work as on the opaque path. Removing the tag returns the entity to the opaque passes.
 
 Limits:
@@ -321,7 +324,8 @@ Limits:
   round (a long object beside a small one), can blend in the wrong order where they overlap. One concave model seen
   through itself can show its far faces over its near ones; a capsule's body and caps blend over each other at the
   seams.
-- **No instancing.** Each translucent entity is its own draw call, so keep the count small (tens, not thousands).
+- **No instancing** on raylib: each translucent entity is its own draw call, so keep the count small (tens, not
+  thousands). The WebGPU Renderer instances neighbors in the sorted order that share a material and shape.
 - **Culled like opaque items**, by their bounds.
 - **Shadows** still draw for a translucent object with `cast_shadow`, as solid as an opaque one's; turn `cast_shadow`
   off for a ghostly preview.
@@ -389,6 +393,45 @@ Renderer (a server, the tests) still fills it.
   extraction.
 - **Settings** — `clear_color`, which the Renderer clears the Canvas to; kept from Frame to Frame.
 
+## Render settings
+
+`RenderSettings` (`render_settings.hpp`) is a reflected world singleton holding the game's render quality: one setting
+for the whole game, not per level. Extraction copies it into `RenderFrame::settings` each Frame.
+
+| Field | Meaning |
+|---|---|
+| `msaa_samples` | MSAA samples per pixel of the 3D targets: 1 (off) or 4 (the default). Any other value draws with 4. |
+
+Set it three ways:
+
+- **Code**: `world.set<render::RenderSettings>({.msaa_samples = 1});`
+- **Game JSON**: the game's `config/render.json`, read when the render module starts, each field optional; an unknown
+  field or a bad value is logged and its default kept. Sandbox's is `games/sandbox/assets/config/render.json`:
+
+  ```json
+  {"msaa_samples": 4}
+  ```
+
+- **Live**: the debug UI's System Stats panel has a `4x MSAA` checkbox.
+
+The WebGPU Renderer rebuilds its targets and re-derives its pipeline warm-up when the sample count changes. The raylib
+Renderer ignores the settings: its MSAA is the window's.
+
+## Pipeline warm-up
+
+The WebGPU Renderer keys its surface pipelines by `gfx::SurfacePipelineKey` (shader, pass kind, flags, raster state,
+sample count). Whenever the Frame's asset list changes version (`AssetListVersion`: an Asset added, removed or
+changed, a scene load) or the sample count changes, it derives the pipelines that Frame's draws use (`DeriveWarmUp`:
+each material times the pass kinds, flags and raster states of its draws, off-screen ones included) and starts them
+with `CreateRenderPipelineAsync`, so they compile in parallel off the Frame's path. Nobody writes the list by hand. A
+draw whose warmed pipeline is still compiling waits for it on desktop (Dawn's `TimedWaitAny`), which is what a scene's
+first Frame does. A draw whose pipeline isn't ready otherwise (never warmed, or still compiling in a browser, which
+can't wait) gets one made synchronously that Frame, with a warning in debug UI builds:
+`[render] Pipeline 'standard.wgsl opaque pass, UNLIT, 4 samples' was not in the warm-up; created synchronously this Frame`.
+Draws are never skipped, so images and tests stay deterministic. A pipeline that first shows up while the asset list
+stays put (an entity spawned later with a material whose flags no draw used yet, one turned `Translucent` or mirrored)
+misses the warm-up and takes that synchronous path.
+
 ## The Renderer
 
 `Renderer` (`renderer.hpp`) has one call, `Render(const RenderFrame&)`, and `Stats()`, which App copies into the
@@ -423,6 +466,8 @@ GPU.
   `raylib_gpu_draw.cpp`: lit, instanced and 2D draws) and its `RaylibImGui`.
 - **render_passes.hpp/cpp** — the Renderer's pure CPU half: the draw projection, the main directional light, and the
   split of the Frame's items into passes (culling, the translucent sort).
+- **render_settings.hpp/cpp** — the `RenderSettings` singleton and its `config/render.json`.
+- **pipeline_warm_up.hpp/cpp** — the surface pipelines a Frame needs (`DeriveWarmUp`) and the asset list's version.
 - **asset_cache.hpp** — a Renderer's GPU copies of one kind of Asset, diffed against the Frame's list.
 - **light_clusters.hpp/cpp** — the light importance sort and the clustered-light build (ADR 0009).
 - **shape_mesh.hpp/cpp** — the unit shapes (cube, sphere, plane, cylinder) built on the CPU, and `ForEachUnitPart`,
