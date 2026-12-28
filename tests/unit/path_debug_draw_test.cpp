@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <vector>
 
@@ -36,7 +37,7 @@ struct DebugDrawWorld {
 	void Step() const { engine::fixed_step::RunFrame(World(), 1.0F / 60.0F); }
 
 	// How many commands of `kind` the Frame hands the Renderer on the Canvas.
-	[[nodiscard]] long Count(const engine::ui::UIDrawKind kind) const {
+	[[nodiscard]] std::ptrdiff_t Count(const engine::ui::UIDrawKind kind) const {
 		return std::ranges::count(
 			World().get<engine::render::RenderFrame>().canvas,
 			kind,
