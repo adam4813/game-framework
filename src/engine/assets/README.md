@@ -20,12 +20,12 @@ Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes
   `NewRuntimeAsset`).
 - **runtime_asset_scripts.hpp/cpp** — the runtime Asset API for scripts (`self.CreateImage(...)`).
 - **gltf_importer.hpp/cpp** — the engine's one glTF importer: `ImportGltfModel` (mesh, materials, images) and
-  `ImportGltfClips`, pure functions over a file with no world, window or GPU. It opens files with `ParseGltf` from
-  **cgltf_prefixed.hpp**, the engine's own cgltf copy (include it, never `<cgltf.h>`, and not from a public header).
+  `ImportGltfClips`, pure functions over a file with no world, window or GPU. It parses files with cgltf, whose
+  one implementation is in gltf_importer.cpp.
 - **model_assets.cpp** — `LoadMesh` and `LoadAnimationSet`: the importer's data made into the mesh, material, image and
   animation-set Assets of a model file.
-- **image_file.hpp**, **raylib/raylib_image_file.cpp** — `DecodeImageFile` / `DecodeImageBytes`: an image file's (or an
-  embedded image's) pixels on the CPU, with no window or GPU. raylib does the decoding.
+- **image_file.hpp/cpp** — `DecodeImageFile` / `DecodeImageBytes`: an image file's (or an
+  embedded image's) pixels on the CPU, with no window or GPU, decoded by stb_image (PNG, JPEG, BMP, TGA and GIF).
 - **assets.hpp** — Public umbrella header.
 
 ## Texture Assets
@@ -135,22 +135,19 @@ material.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world,
   joint per animated node and per ancestor of one, named after its node so clips bind to it; each vertex weighs 1.0 on
   its node's nearest jointed ancestor (else the root). Static nodes' transforms are baked in; a skinned node keeps
   glTF's bind space. It lives as long as the
-  mesh Asset. `MeshBounds` is the box around it, `MeshParts` its parts: one per triangle list, nodes in file order, which is
-  raylib's mesh order, so a DrawItem's `part` names the same sub-mesh on both sides; strips and fans, which raylib
-  skips, come after. A runtime
+  mesh Asset. `MeshBounds` is the box around it, `MeshParts` its parts: one per triangle list, nodes in file order; strips
+  and fans come after. A runtime
   mesh has `MeshData` instead and one part.
 - **`AnimationClips`** — each clip's channels name their joint, so a clip drives any rig with matching joint names.
-  A clip lasts until its last keyframe, which can differ by under a Frame from raylib's whole-frame count. A Surface
+  A clip lasts until its last keyframe. A Surface
   Shader has no CPU data.
 - **What the importer takes** — see `gltf_importer.hpp`: what it supports, what it warns about and ignores (morph
   targets, `TEXCOORD_1`, `KHR_texture_transform` and other material extensions), and what fails the load (Draco,
   meshopt, KTX2/basisu, any other required extension). A file that fails still gets its Assets, empty, and logs why once.
   A mirroring node transform swaps each triangle's winding, so faces still point out. Embedded images decode through
-  raylib's stb_image until the swap.
-- **The drawing side** (the RaylibRenderer) still loads a model and its clips by the Asset's path, and frees them when
-  the Asset is gone; it reads `doubleSided` with its own cgltf read (`render/raylib/gltf_materials.hpp`) until the swap.
-  It doesn't read a Surface Shader yet: it draws every material with its built-in shaders, picked by the `Material`
-  fields.
+  `DecodeImageBytes`.
+- **The drawing side** (the Renderer) uploads the `MeshAsset` it finds in the `RenderFrame`, and frees its copy when the
+  Asset is gone.
 
 ## Sound and music Assets
 

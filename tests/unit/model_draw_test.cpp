@@ -34,9 +34,9 @@ TEST(ModelDraw, AModelLoadsOnceAndDrawsForEachUser) {
 	w.Frame(2);
 
 	EXPECT_EQ(w.renderer.meshes.uploaded, std::vector{mesh.id()});
-	ASSERT_EQ(w.renderer.batched.size(), 2U);
-	EXPECT_EQ(w.renderer.batched[0].item.mesh, mesh.id());
-	EXPECT_EQ(w.renderer.batched[1].item.mesh, mesh.id());
+	ASSERT_EQ(w.renderer.opaque.size(), 2U);
+	EXPECT_EQ(w.renderer.opaque[0].item.mesh, mesh.id());
+	EXPECT_EQ(w.renderer.opaque[1].item.mesh, mesh.id());
 }
 
 TEST(ModelDraw, TheModelIsFreedWhenItsLastUserGoes) {
@@ -60,11 +60,11 @@ TEST(ModelDraw, AnInstanceOfAModelPrefabDrawsItsModel) {
 
 	w.Frame();
 
-	ASSERT_EQ(w.renderer.batched.size(), 1U);
-	EXPECT_EQ(w.renderer.batched[0].item.mesh, mesh.id());
+	ASSERT_EQ(w.renderer.opaque.size(), 1U);
+	EXPECT_EQ(w.renderer.opaque[0].item.mesh, mesh.id());
 }
 
-TEST(ModelDraw, AModelWithAnAnimationSetDrawsSkinnedAndNeverInTheBatch) {
+TEST(ModelDraw, AModelWithAnAnimationSetDrawsSkinnedOnce) {
 	ModelDrawWorld w;
 	const std::string path = test_support::WriteQuadGlb("walker.glb", {{.name = "A"}, {.name = "B"}}).string();
 	const auto set = engine::assets::LoadAnimationSet(w.World(), path);
@@ -74,10 +74,8 @@ TEST(ModelDraw, AModelWithAnAnimationSetDrawsSkinnedAndNeverInTheBatch) {
 
 	w.Frame();
 
-	EXPECT_EQ(w.renderer.animationSets.uploaded, std::vector{set.id()});
-	ASSERT_EQ(w.renderer.direct.size(), 1U);
-	EXPECT_NE(w.renderer.direct[0].item.extra, engine::render::kNoExtra);
-	EXPECT_TRUE(w.renderer.batched.empty()); // not drawn a second time unskinned
+	ASSERT_EQ(w.renderer.opaque.size(), 1U);
+	EXPECT_NE(w.renderer.opaque[0].item.extra, engine::render::kNoExtra);
 }
 
 TEST(ModelDraw, AMaterialsAlphaCutoffReachesItsDraw) {
@@ -89,8 +87,8 @@ TEST(ModelDraw, AMaterialsAlphaCutoffReachesItsDraw) {
 
 	w.Frame();
 
-	ASSERT_EQ(w.renderer.batched.size(), 1U);
-	EXPECT_FLOAT_EQ(w.renderer.batched[0].material.fields.alpha_cutoff, 0.5F);
+	ASSERT_EQ(w.renderer.opaque.size(), 1U);
+	EXPECT_FLOAT_EQ(w.renderer.opaque[0].material.fields.alpha_cutoff, 0.5F);
 }
 
 } // namespace

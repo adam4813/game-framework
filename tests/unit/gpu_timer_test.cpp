@@ -1,4 +1,4 @@
-// gfx::GpuTimer on Dawn's Null device (the WebGPU build only): pass times come back Frames later, with the passes'
+// gfx::GpuTimer on Dawn's Null device: pass times come back Frames later, with the passes'
 // names, without the Frame ever waiting; at most 3 Frames are on their way; and without timestamp-query nothing is
 // timed and nothing fails. The Null device keeps no real clock, so the times themselves aren't checked.
 

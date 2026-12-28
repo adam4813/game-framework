@@ -477,8 +477,7 @@
             "r": 200
           },
           "double_sided": true,
-          "unlit": false,
-          "wireframe": false
+          "unlit": false
         }
       },
       "name": "TestMaterial",
@@ -968,8 +967,7 @@
             "r": 255
           },
           "double_sided": false,
-          "unlit": false,
-          "wireframe": false
+          "unlit": false
         },
         "SpriteAtlas": {
           "image_height_px": 128,

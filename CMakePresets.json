@@ -49,28 +49,8 @@
 			"toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
 			"cacheVariables": {
 				"VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
-				"VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/triplets",
 				"VCPKG_TARGET_TRIPLET": "wasm32-emscripten",
-				"EMSCRIPTEN_ROOT_PATH": "$env{EMSDK}/upstream/emscripten",
-				"raylib_USE_STATIC_LIBS": "ON"
-			}
-		},
-		{
-			"name": "desktop-test-webgpu",
-			"displayName": "Desktop Test, WebGPU renderer",
-			"inherits": "desktop-test",
-			"cacheVariables": {
-				"ENGINE_RENDERER": "webgpu",
-				"VCPKG_MANIFEST_FEATURES": "webgpu"
-			}
-		},
-		{
-			"name": "wasm-webgpu",
-			"displayName": "WebAssembly Build, WebGPU renderer",
-			"inherits": "wasm",
-			"cacheVariables": {
-				"ENGINE_RENDERER": "webgpu",
-				"VCPKG_MANIFEST_FEATURES": "webgpu"
+				"EMSCRIPTEN_ROOT_PATH": "$env{EMSDK}/upstream/emscripten"
 			}
 		},
 		{
@@ -101,16 +81,6 @@
 			"cacheVariables": {
 				"BUILD_TESTING": "ON",
 				"CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
-			}
-		},
-		{
-			"name": "macos-intel-test-webgpu",
-			"displayName": "Desktop Test, WebGPU renderer (Intel macOS, MacPorts LLVM 20)",
-			"inherits": "macos-intel-test",
-			"binaryDir": "${sourceDir}/build/desktop-test-webgpu",
-			"cacheVariables": {
-				"ENGINE_RENDERER": "webgpu",
-				"VCPKG_MANIFEST_FEATURES": "webgpu"
 			}
 		}
 	],
@@ -163,30 +133,6 @@
 			"configuration": "Release"
 		},
 		{
-			"name": "desktop-test-webgpu-debug",
-			"displayName": "Desktop Test Debug, WebGPU renderer",
-			"configurePreset": "desktop-test-webgpu",
-			"configuration": "Debug"
-		},
-		{
-			"name": "desktop-test-webgpu-release",
-			"displayName": "Desktop Test Release, WebGPU renderer",
-			"configurePreset": "desktop-test-webgpu",
-			"configuration": "Release"
-		},
-		{
-			"name": "wasm-webgpu-debug",
-			"displayName": "WebAssembly Debug, WebGPU renderer",
-			"configurePreset": "wasm-webgpu",
-			"configuration": "Debug"
-		},
-		{
-			"name": "wasm-webgpu-release",
-			"displayName": "WebAssembly Release, WebGPU renderer",
-			"configurePreset": "wasm-webgpu",
-			"configuration": "Release"
-		},
-		{
 			"name": "macos-intel-debug",
 			"displayName": "Intel macOS Debug",
 			"configurePreset": "macos-intel",
@@ -212,17 +158,6 @@
 			"name": "macos-intel-test-release",
 			"displayName": "Intel macOS Test Release",
 			"configurePreset": "macos-intel-test",
-			"configuration": "Release",
-			"condition": {
-				"type": "equals",
-				"lhs": "${hostSystemName}",
-				"rhs": "Darwin"
-			}
-		},
-		{
-			"name": "macos-intel-test-webgpu-release",
-			"displayName": "Intel macOS Test Release, WebGPU renderer",
-			"configurePreset": "macos-intel-test-webgpu",
 			"configuration": "Release",
 			"condition": {
 				"type": "equals",
@@ -260,53 +195,9 @@
 			}
 		},
 		{
-			"name": "desktop-test-webgpu-debug",
-			"displayName": "Desktop Tests (Debug), WebGPU renderer",
-			"configurePreset": "desktop-test-webgpu",
-			"configuration": "Debug",
-			"output": {
-				"outputOnFailure": true
-			},
-			"execution": {
-				"noTestsAction": "error",
-				"stopOnFailure": false
-			}
-		},
-		{
-			"name": "desktop-test-webgpu-release",
-			"displayName": "Desktop Tests (Release), WebGPU renderer",
-			"configurePreset": "desktop-test-webgpu",
-			"configuration": "Release",
-			"output": {
-				"outputOnFailure": true
-			},
-			"execution": {
-				"noTestsAction": "error",
-				"stopOnFailure": false
-			}
-		},
-		{
 			"name": "macos-intel-test-release",
 			"displayName": "Intel macOS Tests (Release)",
 			"configurePreset": "macos-intel-test",
-			"configuration": "Release",
-			"condition": {
-				"type": "equals",
-				"lhs": "${hostSystemName}",
-				"rhs": "Darwin"
-			},
-			"output": {
-				"outputOnFailure": true
-			},
-			"execution": {
-				"noTestsAction": "error",
-				"stopOnFailure": false
-			}
-		},
-		{
-			"name": "macos-intel-test-webgpu-release",
-			"displayName": "Intel macOS Tests (Release), WebGPU renderer",
-			"configurePreset": "macos-intel-test-webgpu",
 			"configuration": "Release",
 			"condition": {
 				"type": "equals",

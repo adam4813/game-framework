@@ -6,24 +6,8 @@
 
 namespace engine::render {
 
-glm::mat4 DrawProjection(const View& view) {
-	// Both projections put 1 / half the view's extent (at depth 1, or at every depth) on their diagonal.
-	const float half_w = 1.0F / view.proj[0][0];
-	const float half_h = 1.0F / view.proj[1][1];
-	if (view.projection == Projection::Orthographic) {
-		return glm::ortho(-half_w, half_w, -half_h, half_h, kClipNear, kClipFar);
-	}
-	return glm::frustum(
-		-half_w * kClipNear,
-		half_w * kClipNear,
-		-half_h * kClipNear,
-		half_h * kClipNear,
-		kClipNear,
-		kClipFar
-	);
-}
-
 glm::mat4 ReversedZProjection(const View& view) {
+	// Both projections put 1 / half the view's extent (at depth 1, or at every depth) on their diagonal.
 	const float half_w = 1.0F / view.proj[0][0];
 	const float half_h = 1.0F / view.proj[1][1];
 	const glm::mat4 zero_to_one = view.projection == Projection::Orthographic
@@ -71,56 +55,27 @@ RenderLight MainDirectionalLight(const std::span<const RenderLight> lights) {
 		.casts_shadows = defaults.casts_shadows,
 		.specular_strength = defaults.specular_strength,
 		.shininess = defaults.shininess,
-		.shadow_ground_y = defaults.shadow_ground_y,
-		.shadow_color = defaults.shadow_color,
 	};
 }
 
 void SplitDrawPasses(const RenderFrame& frame, const Frustum& frustum, const glm::vec3 eye, DrawPasses& out) {
-	out.direct.clear();
-	out.batched.clear();
+	out.opaque.clear();
 	out.translucent.clear();
-	out.skinned.clear();
-	out.runtime.clear();
 	out.culled = 0;
-
-	// A runtime mesh Asset carries its MeshData; a model file's Asset carries none, and the Renderer loads it by path.
-	out.runtime_meshes.clear();
-	for (const FrameAsset& asset : frame.assets) {
-		if (asset.kind == assets::AssetType::Mesh && asset.data != nullptr) {
-			out.runtime_meshes.push_back(asset.id);
-		}
-	}
-	std::ranges::sort(out.runtime_meshes);
 
 	for (uint32_t i = 0; i < frame.draws.size(); ++i) {
 		const DrawItem& item = frame.draws[i];
-		const bool skinned = frame.RaylibPose(item) != nullptr;
-		if (!skinned && !frustum.ContainsSphere(item.bounds.center, item.bounds.radius * kCullMargin)) {
+		if (!frustum.ContainsSphere(item.bounds.center, item.bounds.radius * kCullMargin)) {
 			++out.culled;
 			continue;
 		}
 		if ((item.flags & draw_flags::kTranslucent) != 0U) {
 			out.translucent.push_back(i);
 		}
-		else if (item.shape != DrawShape::Mesh) {
-			out.batched.push_back(i);
-		}
-		else if (skinned) {
-			out.skinned.push_back(i);
-		}
-		else if (std::ranges::binary_search(out.runtime_meshes, item.mesh)) {
-			out.runtime.push_back(i);
-		}
-		else if ((item.flags & draw_flags::kWireframe) != 0U) {
-			out.direct.push_back(i); // the batch can't instance a wireframe
-		}
 		else {
-			out.batched.push_back(i);
+			out.opaque.push_back(i);
 		}
 	}
-	out.direct.insert(out.direct.end(), out.skinned.begin(), out.skinned.end());
-	out.direct.insert(out.direct.end(), out.runtime.begin(), out.runtime.end());
 
 	SortTranslucent(frame.draws, eye, out.translucent);
 }

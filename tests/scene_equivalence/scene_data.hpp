@@ -259,7 +259,6 @@ inline constexpr std::string_view kTestSceneJson = R"json(
       "components": {
         "material": {
           "color": [200, 100, 50, 255],
-          "wireframe": false,
           "cast_shadow": true,
           "double_sided": true,
           "alpha_cutoff": 0.5
@@ -418,7 +417,6 @@ inline constexpr std::string_view kTestSceneJson = R"json(
         },
         "material": {
           "color": [255, 255, 255, 255],
-          "wireframe": false,
           "cast_shadow": true
         }
       }
@@ -789,7 +787,6 @@ void OnInit(Entity self) {
     Entity material_ent = CreateNamedEntity("TestMaterial");
     Material@ mat = material_ent.AddMaterial();
     mat.color = MakeRgba(200, 100, 50, 255);
-    mat.wireframe = false;
     mat.cast_shadow = true;
     mat.double_sided = true;
     mat.alpha_cutoff = 0.5f;

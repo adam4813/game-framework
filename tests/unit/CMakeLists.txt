@@ -81,7 +81,7 @@ add_engine_test(uniform_grid_2d_test
     uniform_grid_2d_test.cpp
 )
 
-# gfx's shader files: the prepended GLSL header, #include expansion, and the line map behind a compile error's file:line
+# gfx's shader files: #include expansion and the line map behind a compile error's file:line
 add_engine_test(shader_source_test
     shader_source_test.cpp
 )
@@ -96,36 +96,31 @@ add_engine_test(shader_manifest_test
     shader_manifest_test.cpp
 )
 
-# The desktop WebGPU build's adapter choice: hardware first, else WARP or lavapipe by backend and ID, else none
+# The desktop's adapter choice: hardware first, else WARP or lavapipe by backend and ID, else none
 add_engine_test(adapter_choice_test
     adapter_choice_test.cpp
 )
 
-# The WebGPU build's device-loss retry policy: 3 attempts about 1 s apart, more than 3 losses in 60 s a failure
+# The device-loss retry policy: 3 attempts about 1 s apart, more than 3 losses in 60 s a failure
 add_engine_test(device_loss_policy_test
     device_loss_policy_test.cpp
 )
 
 # The glTF importer: parts in file order, baked node transforms, skins and joint radii, strips and fans, materials and
-# images, clips' channels, and the features that warn or fail. Settles that cgltf links beside raylib's copy.
+# images, clips' channels, and the features that warn or fail.
 add_engine_test(gltf_importer_test
     gltf_importer_test.cpp
 )
 target_compile_definitions(gltf_importer_test PRIVATE SANDBOX_MODELS_DIR="${CMAKE_SOURCE_DIR}/games/sandbox/assets/models")
 
-# The RaylibRenderer's glTF doubleSided read, since raylib's LoadModel drops the flag (gone at the swap)
-add_engine_test(gltf_materials_test
-    gltf_materials_test.cpp
+# Image files decoded to RGBA8 on the CPU: the formats read, from a file and from memory, and what can't be decoded
+add_engine_test(image_file_test
+    image_file_test.cpp
 )
 
 # Font Assets and MeasureText: real widths headless, per font, used by UI layout and scripts
 add_engine_test(font_test
     font_test.cpp
-)
-
-# Render command batching: double-sided and culled draws split, tint doesn't
-add_engine_test(render_batch_test
-    render_batch_test.cpp
 )
 
 # Translucent pass: back-to-front sort, and Translucent entities leaving the opaque passes for a depth-write-off pass
@@ -527,26 +522,24 @@ add_engine_test(ui_child_order_test
     ui_child_order_test.cpp
 )
 
-# The WebGPU build only: Dawn creates an instance, and the exe runs from its build folder with no missing DLL
-if (ENGINE_RENDERER STREQUAL "webgpu")
-    add_engine_test(webgpu_instance_test WEBGPU_RUNTIME
-        webgpu_instance_test.cpp
-    )
-    # GPU time per pass on Dawn's Null device: read back Frames later, never more than 3 in flight
-    add_engine_test(gpu_timer_test WEBGPU_RUNTIME
-        gpu_timer_test.cpp
-    )
-    # The shader manifest on the Null device: every entry compiles in every combination on the fixed layouts within
-    # core limits; a broken shader names its file:line; the magenta fallback builds
-    add_engine_test(surface_shaders_test WEBGPU_RUNTIME
-        surface_shaders_test.cpp
-    )
-    target_compile_definitions(surface_shaders_test PRIVATE
-        ENGINE_WGSL_DIR="${CMAKE_SOURCE_DIR}/assets/shaders/wgsl"
-        ENGINE_GAMES_DIR="${CMAKE_SOURCE_DIR}/games"
-        ENGINE_TEST_SHADERS_DIR="${CMAKE_SOURCE_DIR}/tests/scene_equivalence/shaders")
-    # The SDL3 window's input: SDL events as the InputSample a Frame reads
-    add_engine_test(sdl_input_test
-        sdl_input_test.cpp
-    )
-endif ()
+# Dawn creates an instance, and the exe runs from its build folder with no missing DLL
+add_engine_test(webgpu_instance_test WEBGPU_RUNTIME
+    webgpu_instance_test.cpp
+)
+# GPU time per pass on Dawn's Null device: read back Frames later, never more than 3 in flight
+add_engine_test(gpu_timer_test WEBGPU_RUNTIME
+    gpu_timer_test.cpp
+)
+# The shader manifest on the Null device: every entry compiles in every combination on the fixed layouts within
+# core limits; a broken shader names its file:line; the magenta fallback builds
+add_engine_test(surface_shaders_test WEBGPU_RUNTIME
+    surface_shaders_test.cpp
+)
+target_compile_definitions(surface_shaders_test PRIVATE
+    ENGINE_WGSL_DIR="${CMAKE_SOURCE_DIR}/assets/shaders/wgsl"
+    ENGINE_GAMES_DIR="${CMAKE_SOURCE_DIR}/games"
+    ENGINE_TEST_SHADERS_DIR="${CMAKE_SOURCE_DIR}/tests/scene_equivalence/shaders")
+# The SDL3 window's input: SDL events as the InputSample a Frame reads
+add_engine_test(sdl_input_test
+    sdl_input_test.cpp
+)

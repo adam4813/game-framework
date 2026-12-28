@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string_view>
@@ -13,9 +14,9 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtx/matrix_decompose.hpp>
 
-// The engine's prefixed cgltf copy is implemented in this translation unit; every other user includes the header alone.
+// The program's one copy of cgltf.
 #define CGLTF_IMPLEMENTATION
-#include "cgltf_prefixed.hpp"
+#include <cgltf.h>
 
 namespace engine::assets {
 
@@ -32,6 +33,20 @@ constexpr std::array<std::string_view, 4> kUndecodableExtensions = {
 // A required extension the importer reads (KHR_mesh_quantization) or may ignore with a warning.
 bool RequiredExtensionIsSupported(const std::string_view name) {
 	return name == "KHR_mesh_quantization" || name == "KHR_texture_transform" || name.starts_with("KHR_materials_");
+}
+
+struct CgltfDeleter {
+	void operator()(cgltf_data* data) const { cgltf_free(data); }
+};
+using GltfData = std::unique_ptr<cgltf_data, CgltfDeleter>;
+
+// Parses the .glb/.gltf file at `path` (its JSON: nodes, meshes, materials, animations). Null when the file is missing
+// or fails to parse.
+GltfData ParseGltf(const std::string& path) {
+	constexpr cgltf_options options{};
+	cgltf_data* data = nullptr;
+	if (cgltf_parse_file(&options, path.c_str(), &data) != cgltf_result_success) return nullptr;
+	return GltfData{data};
 }
 
 // A parsed file with its buffers loaded, or why it can't be used; `warnings` collects what the file uses that is ignored.
@@ -362,7 +377,6 @@ std::string FolderOf(const std::string& path) {
 
 ImportedImage ReadImage(const cgltf_image& image, const std::string& folder) {
 	ImportedImage out;
-	if (image.mime_type != nullptr) out.mime_type = image.mime_type;
 	if (image.buffer_view != nullptr) {
 		const auto* bytes = cgltf_buffer_view_data(image.buffer_view);
 		if (bytes != nullptr) out.bytes.assign(bytes, bytes + image.buffer_view->size);
@@ -373,7 +387,6 @@ ImportedImage ReadImage(const cgltf_image& image, const std::string& folder) {
 	if (uri.starts_with("data:")) {
 		const auto comma = uri.find(";base64,");
 		if (comma == std::string_view::npos) return out;
-		if (out.mime_type.empty()) out.mime_type = std::string{uri.substr(5, comma - 5)};
 		const std::string_view base64 = uri.substr(comma + 8);
 		const size_t padding = base64.ends_with("==") ? 2 : base64.ends_with('=') ? 1 : 0;
 		const size_t size = base64.size() / 4 * 3 - padding;
@@ -532,8 +545,8 @@ std::expected<ImportedModel, std::string> ImportGltfModel(const std::string& pat
 	const cgltf_skin* skin = data.skins_count > 0 ? &data.skins[0] : nullptr;
 	if (data.skins_count > 1) model.warnings.emplace_back("only the first skin is read");
 	std::vector<NodeVertices> node_vertices; // for a rigid skin
-	// Triangle lists first, in raylib's mesh order (nodes in file order, then each node's primitives), so a part index
-	// names the same sub-mesh on both renderers; raylib skips strips and fans, so their parts come after.
+	// Triangle lists first (nodes in file order, then each node's primitives), then strips and fans: the order part
+	// indices name sub-meshes in (assets::MeshParts).
 	for (const bool lists : {true, false}) {
 		for (cgltf_size n = 0; n < data.nodes_count; ++n) {
 			const cgltf_node& node = data.nodes[n];

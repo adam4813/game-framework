@@ -143,12 +143,12 @@ Flecs code. Decisions with history behind them are in `docs/adr/`.
 
 ## Platform and dependencies
 
-- **Every Raylib, miniaudio and ImGui call lives behind a seam** (ADR 0001): the window behind
+- **Every SDL, WebGPU, miniaudio and ImGui call lives behind a seam** (ADR 0001): the window behind
   `window::Window` (games read `window::Canvas`, `FrameClock` and `AssetRoot` and write `WindowSettings`), audio
   behind `audio::IAudioBackend` (games call `audio::PlaySound` and friends), the debug UI behind
   `debug::IDebugUiBackend` (panels draw with `debug::GetDebugUi(world)`),
   saves behind `save::ISaveBackend` (games call `save::Write` and friends), drawing behind
-  `render::Renderer` (ADR 0010; `RaylibRenderer` in `engine/render/raylib/`). Game and engine logic use their interfaces
+  `render::Renderer` (ADR 0010; `WebGpuRenderer` in `engine/render/webgpu/`). Game and engine logic use their interfaces
   and POD types (`Rect`, `Rgba`, glm).
 - **Game logic reads input through the engine**: `InputState`, and in a game its action layer (key bindings
   mapped to game actions), never raw key codes in logic.

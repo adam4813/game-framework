@@ -100,7 +100,7 @@ inline constexpr uint32_t kVertexStreamCount = 4;
 	PipelineMode mode
 );
 
-// The blend the translucent pass draws with, raylib's alpha blending: color and alpha both over what's there, weighted
+// The blend the translucent pass draws with, and lines and the 2D list: color and alpha both over what's there, weighted
 // by the source alpha.
 [[nodiscard]] wgpu::BlendState AlphaBlend();
 

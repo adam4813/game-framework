@@ -19,7 +19,7 @@ namespace engine::render {
 // Draws the Frame's 2D list (RenderFrame::canvas) onto the window's surface through canvas.wgsl, one instanced quad
 // pipeline (render phase 2, #149 section 8). Prepare turns the list into window-pixel instances and batches
 // (canvas_batch.hpp) and uploads them; Draw records one draw per batch, each under its scissor rect with its texture.
-// The pipeline targets the surface's format, one sample, blended as raylib blends 2D. Text draws from each font
+// The pipeline targets the surface's format, one sample, alpha-blended (gfx::AlphaBlend). Text draws from each font
 // Asset's SDF atlas, which SyncFonts builds from the font's file when the Asset appears.
 class WebGpuCanvas {
 public:
@@ -36,7 +36,7 @@ public:
 	// and writes them for Draw.
 	void Prepare(std::span<const ui::UIDrawCommand> commands, const window::CanvasFit& viewport, glm::uvec2 surface);
 	// Records the prepared batches into `pass`, whose target is the surface. Textures come from `textures` (a white
-	// texel for one that isn't there, so its rect draws in its tint, as raylib draws it). Returns false when the list
+	// texel for one that isn't there, so its rect draws in its tint). Returns false when the list
 	// had something to draw but the pipeline isn't usable yet (still compiling) or failed: nothing 2D shows. Leaves the
 	// pass's scissor rect on the last batch's.
 	bool Draw(

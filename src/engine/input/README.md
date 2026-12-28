@@ -180,7 +180,7 @@ open under the hidden cursor.
 
 Read `cursor_locked` rather than assuming the request held: a browser grants the lock only on a user gesture and drops
 it on Esc. While `wanted` stays true the window asks again on the next mouse press (off the debug UI), so a game that
-opens a menu when the lock goes sets `wanted` to false. Other web caveats: raylib keeps only the last `mousemove` per frame, and Firefox may
+opens a menu when the lock goes sets `wanted` to false. On the web, Firefox may
 defer the lock to the next click.
 
 Working example: `games/sandbox/src/game/lights_scene.cpp` (`Mouselook`).

@@ -74,12 +74,4 @@ std::string ShaderSource::Locate(const uint32_t line) const {
 	return names_[origin.name] + ":" + std::to_string(origin.line);
 }
 
-std::expected<std::string, std::string>
-LoadShaderSource(const std::filesystem::path& path, const std::string_view header) {
-	ShaderSource source;
-	if (auto loaded = source.AppendFile(path); !loaded) return std::unexpected(std::move(loaded).error());
-	if (source.Text().starts_with("#version")) return source.Text();
-	return std::string{header} + source.Text();
-}
-
 } // namespace engine::gfx

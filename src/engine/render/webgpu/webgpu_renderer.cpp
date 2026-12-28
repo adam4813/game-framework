@@ -263,7 +263,7 @@ const wgpu::RenderPipeline* WebGpuRenderer::LinesPipeline() {
 			.attributeCount = 2,
 			.attributes = attributes,
 		};
-		// Blended as raylib's lines are, so a line's alpha shows; an opaque line just covers.
+		// Blended, so a line's alpha shows; an opaque line just covers.
 		const wgpu::BlendState blend = gfx::AlphaBlend();
 		const wgpu::ColorTargetState target{.format = gfx::kColorFormat, .blend = &blend};
 		const wgpu::FragmentState fragment{
@@ -814,10 +814,8 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 		}
 		BatchedCount(stats_, item.shape) += static_cast<int>(draws_.size() - before);
 	};
-	for (const auto* list : {&passes_.direct, &passes_.batched}) {
-		for (const uint32_t index : *list) {
-			collect(index);
-		}
+	for (const uint32_t index : passes_.opaque) {
+		collect(index);
 	}
 	// Grouped so each run of one pipeline, texture set and shape or mesh part is one instanced draw.
 	OrderByBatch();

@@ -1,7 +1,7 @@
 # Game Engine — Framework Documentation
 
-The engine is a small, data-driven C++23 game engine built on **Flecs 4.x** (ECS), **Raylib**
-(window, input, audio and rendering), **Jolt** (physics), **AngelScript** (scripting) and **nlohmann_json**
+The engine is a small, data-driven C++23 game engine built on **Flecs 4.x** (ECS), **WebGPU** (rendering,
+through Dawn), **SDL3** (window and input), **miniaudio** (audio), **Jolt** (physics), **AngelScript** (scripting) and **nlohmann_json**
 (data). Everything is a module that a single `EngineContext` imports into one Flecs world; game behavior is expressed
 as **components + systems + data**, not hardcoded branches.
 
@@ -33,8 +33,8 @@ src/engine/
 │
 ├── core/                     # Shared utilities (math, hashing, etc.)
 ├── ecs/                      # ECS metadata (components, phases, pausable and fixed-step tags, pipeline builders)
-├── window/                   # The Window: input, frame pacing and the Canvas (window/raylib/; window/sdl/ in the WebGPU build)
-├── gfx/                      # The WebGPU build's GPU start-up and window surface (not a Flecs module)
+├── window/                   # The Window: input, frame pacing and the Canvas (window/sdl/)
+├── gfx/                      # WebGPU: GPU start-up and window surface (not a Flecs module)
 │
 └── <moduleA>/, <moduleB>/, …  # Flecs modules (each imports via world.import<T>())
     ├── <module>_module.{hpp,cpp}   # Module entry point; registers systems & observers
@@ -87,8 +87,8 @@ task queue.
   it to keep running (input, rendering, audio, UI).
 - **Entity linkage** — use relationships (e.g., `RenderWith`, `LookAt`) in JSON with `"link"` and `"refs"` fields to
   declare parent-child and cross-entity relationships; the level loader resolves them after building the tree.
-- **Library seams** — game/engine logic uses data and module functions (`window::Canvas`, `save::Write`), never Raylib
-  directly; each library sits behind its module's adapter (ADR 0001).
+- **Library seams** — game/engine logic uses data and module functions (`window::Canvas`, `save::Write`), never SDL,
+  WebGPU or miniaudio directly; each library sits behind its module's adapter (ADR 0001).
 - **Game code includes** — import `#include "engine/engine.hpp"` to access all engine modules, components, and
   singletons. The one-way dependency (engine never includes game code) is maintained, making this safe and convenient.
 - **Naming** — `snake_case` files, `PascalCase` types/methods/functions, `camelCase` locals/fields.

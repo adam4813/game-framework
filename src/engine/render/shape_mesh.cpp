@@ -19,8 +19,7 @@ void AddVertex(ShapeMesh& mesh, const glm::vec3 position, const glm::vec3 normal
 }
 
 // A square face of side 1 centered at `center`, facing `normal`, spanned by `right` and `up` (right x up = normal), so
-// its two triangles wind counter-clockwise seen from the front. Its uv runs (0, 0) to (1, 1) along right and up, as
-// raylib's generated cube's faces do.
+// its two triangles wind counter-clockwise seen from the front. Its uv runs (0, 0) to (1, 1) along right and up.
 void AddFace(
 	ShapeMesh& mesh,
 	const glm::vec3 center,

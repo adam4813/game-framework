@@ -39,7 +39,7 @@ TEST(TextureDraw, AnInlineMaterialDrawsWithItsAlbedo) {
 
 	w.Frame();
 
-	EXPECT_EQ(RecordingRenderer::Albedos(w.renderer.batched), std::vector{image.id()});
+	EXPECT_EQ(RecordingRenderer::Albedos(w.renderer.opaque), std::vector{image.id()});
 	EXPECT_NE(w.renderer.Texture(image.id()), nullptr);
 }
 
@@ -51,7 +51,7 @@ TEST(TextureDraw, AMaterialEntityLendsItsAlbedoThroughRenderWith) {
 
 	w.Frame();
 
-	EXPECT_EQ(RecordingRenderer::Albedos(w.renderer.batched), std::vector{image.id()});
+	EXPECT_EQ(RecordingRenderer::Albedos(w.renderer.opaque), std::vector{image.id()});
 }
 
 TEST(TextureDraw, AMaterialPrefabsAlbedoIsInheritedThroughIsA) {
@@ -64,7 +64,7 @@ TEST(TextureDraw, AMaterialPrefabsAlbedoIsInheritedThroughIsA) {
 
 	w.Frame();
 
-	EXPECT_EQ(RecordingRenderer::Albedos(w.renderer.batched), (std::vector{image.id(), image.id()}));
+	EXPECT_EQ(RecordingRenderer::Albedos(w.renderer.opaque), (std::vector{image.id(), image.id()}));
 }
 
 TEST(TextureDraw, AnImageIsUploadedOnceAndFreedWhenItsAssetGoes) {
@@ -79,7 +79,7 @@ TEST(TextureDraw, AnImageIsUploadedOnceAndFreedWhenItsAssetGoes) {
 	image.destruct();
 	w.Frame();
 	EXPECT_EQ(w.renderer.textures.unloaded, std::vector{id});
-	EXPECT_EQ(RecordingRenderer::Albedos(w.renderer.batched), std::vector<flecs::entity_t>{0});
+	EXPECT_EQ(RecordingRenderer::Albedos(w.renderer.opaque), std::vector<flecs::entity_t>{0});
 }
 
 TEST(TextureDraw, ANewerImageVersionRewritesTheGpuTexture) {

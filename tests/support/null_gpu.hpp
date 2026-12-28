@@ -1,6 +1,6 @@
 #pragma once
 
-// A gfx::Gpu on Dawn's Null backend, for tests of the WebGPU build that create GPU objects without drawing anything:
+// A gfx::Gpu on Dawn's Null backend, for tests that create GPU objects without drawing anything:
 // it validates and compiles as a real device does, with WebGPU's core limits, but runs nothing.
 
 #include <optional>

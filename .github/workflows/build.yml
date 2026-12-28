@@ -35,11 +35,10 @@ jobs:
       - id: detect
         uses: $/.github/actions/changed-targets
 
-  # Engine unit tests and the scene equivalence test: the `engine_tests` target and the `engine` CTest label.
-  # Each OS builds both renderers until the WebGPU swap (#149): raylib (desktop-test, the default) and WebGPU
-  # (desktop-test-webgpu). The raylib legs keep their old names, which branch protection may require.
+  # Engine unit tests, image tests and the scene equivalence test: the `engine_tests` target and the `engine` CTest
+  # label.
   test:
-    name: Build on ${{ matrix.os }} (Desktop${{ matrix.renderer == 'webgpu' && ', WebGPU' || '' }})
+    name: Build on ${{ matrix.os }} (Desktop)
     needs: changes
     if: needs.changes.outputs.tests == 'true'
     runs-on: ${{ matrix.os }}
@@ -48,18 +47,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ windows-latest, ubuntu-latest ]
-        renderer: [ raylib, webgpu ]
         include:
-          - renderer: raylib
-            preset: desktop-test
-          - renderer: webgpu
-            preset: desktop-test-webgpu
-          # macOS builds WebGPU only: raylib goes at the swap. ARM, because the Intel images' virtual GPU hangs or
-          # draws wrong pixels with MSAA (actions/runner-images#14836). ctest lists the tests, not the build: macOS
-          # scans each new exe, which can pass CMake's 5 s discovery limit.
+          # ARM, because the Intel images' virtual GPU hangs or draws wrong pixels with MSAA
+          # (actions/runner-images#14836). ctest lists the tests, not the build: macOS scans each new exe, which can
+          # pass CMake's 5 s discovery limit.
           - os: macos-26
-            renderer: webgpu
-            preset: desktop-test-webgpu
             configure-args: "['-DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST']"
 
     steps:
@@ -73,16 +65,15 @@ jobs:
         with:
           em-version: ${{ env.EM-VERSION }}
           target: Desktop
-          renderer: ${{ matrix.renderer }}
 
       - name: Run CMake with Presets
         uses: lukka/run-cmake@v10
         with:
-          configurePreset: ${{ matrix.preset }}
+          configurePreset: desktop-test
           configurePresetAdditionalArgs: ${{ matrix.configure-args || '[]' }}
-          buildPreset: ${{ matrix.preset }}-release
+          buildPreset: desktop-test-release
           buildPresetAdditionalArgs: "['--target', 'engine_tests']"
-          testPreset: ${{ matrix.preset }}-release
+          testPreset: desktop-test-release
           testPresetAdditionalArgs: "['--output-on-failure', '-L', '^engine$']"
 
       # Configure is where vcpkg builds ports, so save them even when a later build or test fails.
@@ -94,22 +85,22 @@ jobs:
       # lavapipe on Linux. Every run uploads what it drew; a golden that failed adds a row to summary.md with its
       # actual, golden and diff PNGs beside it. macOS runs no goldens, so it has nothing to summarize.
       - name: Image Test Summary
-        if: always() && matrix.renderer == 'webgpu' && runner.os != 'macOS'
+        if: always() && runner.os != 'macOS'
         shell: bash
-        run: bash .github/scripts/image-test-summary.sh build/desktop-test-webgpu/render_image_output
+        run: bash .github/scripts/image-test-summary.sh build/desktop-test/render_image_output
 
       - name: Upload Image Test Results
-        if: always() && matrix.renderer == 'webgpu'
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: render-images-${{ matrix.os }}
-          path: build/desktop-test-webgpu/render_image_output/
+          path: build/desktop-test/render_image_output/
           if-no-files-found: ignore
 
-      # ctest ran it already; this run writes scene_test_output/ at the repo root for the summary and artifact. The
-      # renderer doesn't change authored components, so only the raylib leg checks and uploads it.
+      # ctest ran it already; this run writes scene_test_output/ at the repo root for the summary and artifact.
+      # macOS skips it and the steps that read it: Windows and Linux cover it.
       - name: Run Scene Equivalence Test
-        if: matrix.renderer == 'raylib'
+        if: runner.os != 'macOS'
         shell: bash
         run: |
           TEST_EXE_PATH=$(find build/desktop-test/tests/scene_equivalence/Release -name "scene_equivalence_test*" -type f | head -1)
@@ -146,7 +137,7 @@ jobs:
       # The test only compares the three authoring paths with each other, so a new or changed authored component
       # passes it without the committed scene_test_output/ being regenerated. This fails on that drift.
       - name: Check Scene Equivalence Output Is Committed
-        if: matrix.renderer == 'raylib'
+        if: runner.os != 'macOS'
         shell: bash
         run: |
           if ! git diff --exit-code -- scene_test_output/; then
@@ -161,7 +152,7 @@ jobs:
           fi
 
       - name: Generate Scene Equivalence Status
-        if: always() && matrix.renderer == 'raylib'
+        if: always() && runner.os != 'macOS'
         shell: bash
         run: |
           echo "### 🔍 Scene Equivalence Test Results" >> $GITHUB_STEP_SUMMARY
@@ -174,7 +165,7 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
 
       - name: Upload Scene Equivalence Test Artifacts
-        if: always() && matrix.renderer == 'raylib'
+        if: always() && runner.os != 'macOS'
         uses: actions/upload-artifact@v7
         with:
           name: scene-equivalence-test-${{ matrix.os }}
@@ -182,25 +173,13 @@ jobs:
           if-no-files-found: warn
 
   # Full Emscripten link of the engine through tests/wasm_link (engine_wasm_link): the games' link flags and
-  # the whole engine_lib archive. Link-only; build-games.yml builds and packages each game for the web. The WebGPU leg
-  # (wasm-webgpu) links emdawnwebgpu too, and builds the image tests and runs them in headless Chrome on SwiftShader.
+  # the whole engine_lib archive. Link-only; build-games.yml builds and packages each game for the web. It
+  # also builds the image tests and runs them in headless Chrome on SwiftShader.
   wasm-link:
-    name: Build on ubuntu-latest (WebAssembly${{ matrix.renderer == 'webgpu' && ', WebGPU' || '' }})
+    name: Build on ubuntu-latest (WebAssembly)
     needs: changes
     if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-latest
-
-    strategy:
-      fail-fast: false
-      matrix:
-        renderer: [ raylib, webgpu ]
-        include:
-          - renderer: raylib
-            preset: wasm
-            targets: "['--target', 'engine_wasm_link']"
-          - renderer: webgpu
-            preset: wasm-webgpu
-            targets: "['--target', 'engine_wasm_link', 'render_image_test']"
 
     steps:
       - name: Checkout repository
@@ -213,14 +192,13 @@ jobs:
         with:
           em-version: ${{ env.EM-VERSION }}
           target: WebAssembly
-          renderer: ${{ matrix.renderer }}
 
       - name: Run CMake with Presets
         uses: lukka/run-cmake@v10
         with:
-          configurePreset: ${{ matrix.preset }}
-          buildPreset: ${{ matrix.preset }}-release
-          buildPresetAdditionalArgs: ${{ matrix.targets }}
+          configurePreset: wasm
+          buildPreset: wasm-release
+          buildPresetAdditionalArgs: "['--target', 'engine_wasm_link', 'render_image_test']"
 
       - name: Save vcpkg binary cache
         if: ${{ !cancelled() && env.VCPKG_ARCHIVES != '' }}
@@ -228,21 +206,20 @@ jobs:
 
       # Every golden and one Sandbox smoke test (Cube) on SwiftShader, Chrome's software WebGPU adapter.
       - name: Run Image Tests in Chrome
-        if: matrix.renderer == 'webgpu'
         shell: bash
         env:
           CHROME: google-chrome
         run: |
-          node tools/render_image_web.mjs build/wasm-webgpu/tests/render_images/Release render_image_output \
+          node tools/render_image_web.mjs build/wasm/tests/render_images/Release render_image_output \
             --filter 'ImageCompare.*:AdapterCheck.*:Frames/Golden.*:Scenes/SandboxSmoke.*/Cube'
 
       - name: Image Test Summary
-        if: always() && matrix.renderer == 'webgpu'
+        if: always()
         shell: bash
         run: bash .github/scripts/image-test-summary.sh render_image_output
 
       - name: Upload Image Test Results
-        if: always() && matrix.renderer == 'webgpu'
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: render-images-web

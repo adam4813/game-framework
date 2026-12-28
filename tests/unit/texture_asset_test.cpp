@@ -21,38 +21,39 @@ using engine::render::NormalMap;
 
 namespace {
 
-void AppendBigEndian(std::string& out, const uint32_t value) {
-	for (int shift = 24; shift >= 0; shift -= 8) {
-		out.push_back(static_cast<char>((value >> shift) & 0xFFU));
-	}
+void AppendLittleEndian(std::string& out, const uint16_t value) {
+	out.push_back(static_cast<char>(value & 0xFFU));
+	out.push_back(static_cast<char>(value >> 8U));
 }
 
-// Writes a `width` x `height` QOI image of one opaque color, so the test commits no binary asset. QOI is one of the
-// formats the image decoder reads; every pixel is a QOI_OP_RGBA chunk.
-std::filesystem::path WriteQoi(const std::string& name, const uint32_t width, const uint32_t height) {
+// Writes a `width` x `height` uncompressed TGA image of one opaque color, so the test commits no binary asset.
+// Each test's files carry its name, since tests may run as parallel processes that share the folder.
+std::filesystem::path WriteTga(const std::string& name, const uint16_t width, const uint16_t height) {
 	static std::atomic<int> counter{0};
 	const auto dir = std::filesystem::temp_directory_path() / "texture_asset_test";
 	std::filesystem::create_directories(dir);
-	const auto path = dir / (std::to_string(counter++) + "_" + name);
+	const std::string test = testing::UnitTest::GetInstance()->current_test_info()->name();
+	const auto path = dir / (test + "_" + std::to_string(counter++) + "_" + name);
 
-	std::string qoi = "qoif";
-	AppendBigEndian(qoi, width);
-	AppendBigEndian(qoi, height);
-	qoi.push_back(4); // channels
-	qoi.push_back(0); // sRGB
-	for (uint32_t i = 0; i < width * height; ++i) {
-		qoi.append({static_cast<char>(0xFE), static_cast<char>(200), static_cast<char>(100), static_cast<char>(50)});
+	std::string tga(12, '\0');
+	tga[2] = 2; // uncompressed true color
+	AppendLittleEndian(tga, width);
+	AppendLittleEndian(tga, height);
+	tga.push_back(32);   // bits per pixel
+	tga.push_back(0x28); // 8 bits of alpha, first row at the top
+	for (uint32_t i = 0; i < uint32_t{width} * height; ++i) {
+		tga.append(
+			{static_cast<char>(50), static_cast<char>(100), static_cast<char>(200), static_cast<char>(255)}
+		); // BGRA
 	}
-	qoi.append(7, '\0');
-	qoi.push_back(1);
 
 	std::ofstream file(path, std::ios::binary);
-	file.write(qoi.data(), static_cast<std::streamsize>(qoi.size()));
+	file.write(tga.data(), static_cast<std::streamsize>(tga.size()));
 	return path;
 }
 
 struct TextureWorld : test_support::EngineWorld {
-	std::string path = WriteQoi("brick.qoi", 3, 2).string();
+	std::string path = WriteTga("brick.tga", 3, 2).string();
 };
 
 TEST(TextureAsset, TwoUsersOfOnePathShareOneAsset) {
@@ -127,7 +128,7 @@ TEST(TextureAsset, TheFrameNeverHoldsATextureItsStepDestroyed) {
 
 TEST(TextureAsset, ARoleHoldsOneTextureAndSwappingItReleasesTheOld) {
 	TextureWorld w;
-	const std::string other = WriteQoi("stone.qoi", 1, 1).string();
+	const std::string other = WriteTga("stone.tga", 1, 1).string();
 	const auto e = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));
 	const flecs::entity first = e.target<Albedo>();
 
@@ -240,7 +241,7 @@ struct ScriptWorld : test_support::EngineWorld {
 };
 
 TEST(TextureScript, GetAlbedoReadsThePathOfTheMaterialsTexture) {
-	const std::string path = WriteQoi("brick.qoi", 1, 1).generic_string();
+	const std::string path = WriteTga("brick.tga", 1, 1).generic_string();
 	const ScriptWorld w(path, R"(
 		void Tick(Entity self, float dt) { self.GetAlbedoProbe().path = self.GetAlbedo(); }
 	)");
@@ -249,7 +250,7 @@ TEST(TextureScript, GetAlbedoReadsThePathOfTheMaterialsTexture) {
 }
 
 TEST(TextureScript, SetAlbedoPointsTheMaterialNotTheCubeAtThePath) {
-	const std::string path = WriteQoi("brick.qoi", 1, 1).generic_string();
+	const std::string path = WriteTga("brick.tga", 1, 1).generic_string();
 	const ScriptWorld w("", "void Tick(Entity self, float dt) { self.SetAlbedo('" + path + "'); }");
 
 	EXPECT_EQ(w.material.target<Albedo>().get<AssetPath>().path, path);
@@ -257,7 +258,7 @@ TEST(TextureScript, SetAlbedoPointsTheMaterialNotTheCubeAtThePath) {
 }
 
 TEST(TextureScript, SetAlbedoWithAnEmptyPathRemovesTheMaterialsTexture) {
-	const std::string path = WriteQoi("brick.qoi", 1, 1).generic_string();
+	const std::string path = WriteTga("brick.tga", 1, 1).generic_string();
 	const ScriptWorld w(path, R"(void Tick(Entity self, float dt) { self.SetAlbedo(""); })");
 
 	EXPECT_FALSE(w.material.has<Albedo>(flecs::Wildcard));
@@ -266,7 +267,7 @@ TEST(TextureScript, SetAlbedoWithAnEmptyPathRemovesTheMaterialsTexture) {
 
 // The renderer draws an entity that has its own Material with that Material, so its roles are the ones scripts reach.
 TEST(TextureScript, SetAlbedoPointsTheEntityItselfWhenItHasItsOwnMaterial) {
-	const std::string path = WriteQoi("brick.qoi", 1, 1).generic_string();
+	const std::string path = WriteTga("brick.tga", 1, 1).generic_string();
 	ScriptWorld w("", "void Tick(Entity self, float dt) { self.SetAlbedo('" + path + "'); }");
 	w.cube.set<engine::render::Material>({});
 	w.material.remove<Albedo>(flecs::Wildcard);

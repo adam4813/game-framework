@@ -80,7 +80,7 @@ wgpu::Surface CreateWgpuSurface(SDL_Window* window, const wgpu::Instance& instan
 		descriptor.nextInChain = &xlib;
 	}
 #else
-#error "The WebGPU build has no window surface for this platform yet"
+#error "The engine has no window surface for this platform yet"
 #endif
 	return instance.CreateSurface(&descriptor);
 }
@@ -200,7 +200,7 @@ void SdlWindow::SizeSurface() {
 
 void SdlWindow::SetFullscreen(const bool fullscreen) {
 #if defined(__EMSCRIPTEN__)
-	// Straight to the browser, as the raylib window does: the canvas's CSS size follows the screen, and SDL follows the
+	// Straight to the browser: the canvas's CSS size follows the screen, and SDL follows the
 	// canvas. A request made outside a click or key waits for the next one.
 	if (!fullscreen) {
 		emscripten_exit_fullscreen();
@@ -299,7 +299,7 @@ WindowPoll SdlWindow::Poll(const input::CursorLock& cursor_lock, debug::IDebugUi
 	WaitForFrameCap();
 	UpdateClock();
 
-	// imgui's binding sees events only while the debug UI shows, as raylib's feed does: hidden, its queue would grow.
+	// imgui's binding sees events only while the debug UI shows: hidden, its queue would grow.
 	bool to_debug_ui = false;
 #ifdef ENGINE_DEBUG_UI
 	to_debug_ui = debug_ui.IsVisible() && ImGui::GetCurrentContext() != nullptr;
@@ -329,7 +329,7 @@ WindowPoll SdlWindow::Poll(const input::CursorLock& cursor_lock, debug::IDebugUi
 		Handle(event, to_debug_ui);
 	}
 #if !defined(__EMSCRIPTEN__)
-	// A minimized window runs no Frames, as raylib's doesn't: wait for it to come back, or for a close.
+	// A minimized window runs no Frames: wait for it to come back, or for a close.
 	while ((SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED) != 0 && !closeRequested_ && SDL_WaitEvent(&event)) {
 		Handle(event, to_debug_ui);
 	}

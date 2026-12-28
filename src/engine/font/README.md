@@ -49,11 +49,10 @@ Level JSON: `"font": {"path": "fonts/x.ttf"}` on an entity points its text at th
 - **A missing file** still gets its Asset, with empty metrics (its text measures 0), and logs once.
 - **The drawing side** is the Renderer: it loads each font Asset (`ReadFontFile`, or `EngineFontFile` for the
   engine's own) and frees it when the Asset goes. The 2D list's text with no font names the default font
-  (`UIExtractDrawList`). The WebGPU Renderer draws every font from its SDF atlas (`BuildSdfAtlas`) where `LayoutText`
-  places its glyphs, so drawn text equals measured text. The RaylibRenderer draws the engine's own font in raylib's
-  built-in font, whose widths only approximate the measured ones, and a game's TTF with raylib, which doesn't kern.
-- **stb linkage.** raylib compiles its own stb_truetype with internal linkage; ours is `STBTT_STATIC` (and
-  `STBRP_STATIC`), so the wasm link, where raylib's `stbrp_pack_rects` is global, has no duplicate symbols.
+  (`UIExtractDrawList`). The Renderer draws every font from its SDF atlas (`BuildSdfAtlas`) where `LayoutText`
+  places its glyphs, so drawn text equals measured text.
+- **stb linkage.** Our stb_truetype is `STBTT_STATIC` (and `STBRP_STATIC`), so it can't clash with a library's own copy
+  in the link.
 
 ## Registered observers
 

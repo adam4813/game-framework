@@ -59,7 +59,7 @@ LightClusters Build(const std::vector<RenderLight>& lights, const ClusterView& v
 	return clusters;
 }
 
-// The cluster a fragment at `position` reads, worked out the way lighting.glsl does: from its pixel and view depth.
+// The cluster a fragment at `position` reads, worked out the way lighting.wgsl does: from its pixel and view depth.
 int ClusterAt(const glm::vec3 position, const ClusterView& view) {
 	const float depth = -position.z;
 	const float scale = view.orthographic ? 1.0F : depth;

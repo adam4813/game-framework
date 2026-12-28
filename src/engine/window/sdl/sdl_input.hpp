@@ -11,9 +11,9 @@ union SDL_Event;
 namespace engine::window {
 
 // SDL's events as the InputSample a Frame reads: the SdlWindow hands it every event its poll takes, then asks for the
-// sample. Keys are read by their place on the keyboard (SDL scancodes), as raylib's were, so WASD stays under the left
+// sample. Keys are read by their place on the keyboard (SDL scancodes), so WASD stays under the left
 // hand on any layout. Held keys and buttons carry over from Frame to Frame; presses, motion, wheel and text last one
-// Frame. Typed text keeps printable ASCII only, as raylib's did. Mouse positions are in SDL's window coordinates until
+// Frame. Typed text keeps printable ASCII only. Mouse positions are in SDL's window coordinates until
 // Sample maps them to the Canvas.
 class SdlInput {
 public:

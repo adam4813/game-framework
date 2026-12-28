@@ -13,16 +13,13 @@
 #include "render_stats.hpp"
 
 // The Renderer's CPU half: what to draw in which pass, worked out from a RenderFrame by pure functions, so it is tested
-// without a GPU (ADR 0010). The RaylibRenderer issues the draws.
+// without a GPU (ADR 0010). The WebGpuRenderer issues the draws.
 namespace engine::render {
 
 // The projection `view` is drawn with: the shape of its `proj` (field of view or size, and aspect), between the clip
-// planes kClipNear and kClipFar.
-[[nodiscard]] glm::mat4 DrawProjection(const View& view);
-
-// DrawProjection with reversed depth for a [0, 1] depth range (WebGPU's): kClipNear lands on depth 1 and kClipFar on
-// 0, so float depth keeps its precision far from the camera. Draw with a depth buffer cleared to 0 and the `greater`
-// compare. x and y land where DrawProjection puts them.
+// planes kClipNear and kClipFar, with reversed depth for a [0, 1] depth range (WebGPU's). kClipNear lands on depth 1 and
+// kClipFar on 0, so float depth keeps its precision far from the camera. Draw with a depth buffer cleared to 0 and the
+// `greater` compare. x and y land where the view's `proj` puts them.
 [[nodiscard]] glm::mat4 ReversedZProjection(const View& view);
 
 // Where a view's eye is and the way it looks, in world space.
@@ -49,23 +46,15 @@ inline constexpr float kCullMargin = 1.1F;
 
 // The Frame's draws sorted into the passes they are drawn in, as indices into RenderFrame::draws.
 struct DrawPasses {
-	// Opaque items drawn one at a time before the batch, in this order: wireframe model parts, skinned parts, then
-	// runtime-mesh parts, each kind in Frame order.
-	std::vector<uint32_t> direct;
-	// Opaque shapes and model parts for the instanced batch, in Frame order.
-	std::vector<uint32_t> batched;
+	// Opaque items in Frame order: the Renderer batches them, so their order isn't seen.
+	std::vector<uint32_t> opaque;
 	// Translucent items in SortTranslucent's order.
 	std::vector<uint32_t> translucent;
 	int culled{0}; // items left out because the view can't see them
-
-	std::vector<flecs::entity_t> runtime_meshes; // scratch: the Frame's runtime mesh Assets, sorted
-	std::vector<uint32_t> skinned;               // scratch
-	std::vector<uint32_t> runtime;               // scratch
 };
 
 // Sorts the draws of `frame` into `out` for a view seen through `frustum` from `eye`. An item whose bounds (grown by
-// kCullMargin) the frustum misses is culled, except a skinned one (its skins entry names an animation set), which raylib
-// poses on its own.
+// kCullMargin) the frustum misses is culled.
 void SplitDrawPasses(const RenderFrame& frame, const Frustum& frustum, glm::vec3 eye, DrawPasses& out);
 
 // Orders `items` (indices into `draws`) back to front for one view seen from `eye`: by the distance to each item's

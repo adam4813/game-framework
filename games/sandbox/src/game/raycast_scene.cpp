@@ -27,7 +27,7 @@ constexpr float kNormalLength = 0.8F;
 constexpr core::Rgba kRayHitColor{.r = 80, .g = 230, .b = 100, .a = 255};
 constexpr core::Rgba kRayMissColor{.r = 240, .g = 220, .b = 60, .a = 255};
 constexpr core::Rgba kNormalColor{.r = 80, .g = 220, .b = 240, .a = 255};
-constexpr core::Rgba kSweptSphereColor{.r = 240, .g = 140, .b = 60, .a = 255};
+constexpr core::Rgba kSweptSphereColor{.r = 240, .g = 140, .b = 60, .a = 110};
 
 glm::vec3 AimDirection(const float angleDeg) {
 	const float radians = glm::radians(angleDeg);
@@ -70,14 +70,14 @@ void RaycastScene::Load(flecs::world& world) {
 				  .set<render::Material>(
 					  {.color = {.r = 255, .g = 60, .b = 60, .a = 255}, .cast_shadow = false, .unlit = true}
 				  );
-	// A unit sphere, scaled to the cast's radius where it stopped, and to nothing when there's none to show.
+	// A unit sphere, see-through so what it touches shows, scaled to the cast's radius where it stopped, and to nothing
+	// when there's none to show.
 	sweptSphere_ = world.entity("SphereCastShape")
 					   .child_of(sceneRoot_)
 					   .set<spatial::Transform>({.scale = glm::vec3{0.0F}})
 					   .set<render::SpherePrimitive>({.radius = 1.0F})
-					   .set<render::Material>(
-						   {.color = kSweptSphereColor, .wireframe = true, .cast_shadow = false, .unlit = true}
-					   );
+					   .set<render::Material>({.color = kSweptSphereColor, .cast_shadow = false, .unlit = true})
+					   .add<render::Translucent>();
 }
 
 void RaycastScene::HandleInput(const flecs::world& world, const input::InputState& input) {

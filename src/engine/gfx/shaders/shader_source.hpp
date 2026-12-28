@@ -8,8 +8,7 @@
 #include <string_view>
 #include <vector>
 
-// Turns shader files into the source a compiler takes, so one file serves every target and every variant. CPU only:
-// it builds in both renderers' builds (the raylib build's GLSL uses LoadShaderSource).
+// Turns shader files into the source a compiler takes, so one file serves every target and every variant. CPU only.
 namespace engine::gfx {
 
 // One shader's source, spliced from generated text and files, that remembers where each of its lines came from, so a
@@ -41,10 +40,5 @@ private:
 	std::vector<std::string> names_;
 	std::set<std::filesystem::path> files_; // appended so far, normalized
 };
-
-// Reads the GLSL shader at `path` and prepends `header` (the target's #version and precision lines), splicing includes
-// as ShaderSource does. A shader that starts with its own #version line keeps it and gets no header. The error names
-// the file that couldn't be read.
-std::expected<std::string, std::string> LoadShaderSource(const std::filesystem::path& path, std::string_view header);
 
 } // namespace engine::gfx

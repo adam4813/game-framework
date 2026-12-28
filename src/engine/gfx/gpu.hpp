@@ -25,7 +25,7 @@ private:
 	std::optional<std::string> reason_;
 };
 
-// The GPU the WebGPU build draws with. The handles are webgpu_cpp.h's, which count references, so a copy shares them
+// The GPU the engine draws with. The handles are webgpu_cpp.h's, which count references, so a copy shares them
 // and the device lives until the last copy goes.
 struct Gpu {
 	wgpu::Instance instance;

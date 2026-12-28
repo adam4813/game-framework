@@ -24,7 +24,6 @@ namespace engine::assets {
 struct ImportedImage {
 	std::string path;           // an external image's file, resolved against the model's folder; empty when embedded
 	std::vector<uint8_t> bytes; // an embedded image's encoded file (PNG, JPEG)
-	std::string mime_type;      // an embedded image's type, as the file says it ("image/png"); may be empty
 };
 
 // How a material's alpha is used, after glTF's alphaMode.

@@ -52,12 +52,12 @@ Box(const window::CanvasFit& viewport, const Rect rect, const float radius, cons
 	};
 }
 
-// raylib's corner radius: roundness (at most 1) times half the shorter side.
+// The corner radius: roundness (at most 1) times half the shorter side.
 float CornerRadius(const Rect rect, const float roundness) {
 	return std::min(roundness, 1.0F) * std::min(rect.w, rect.h) * 0.5F;
 }
 
-// raylib's outline inside a rect: a width over the rect's width or height is cut to half its shorter side.
+// The width of an outline inside a rect: a width over the rect's width or height is cut to half its shorter side.
 float OutlineWidth(const Rect rect, const float thickness) {
 	if (thickness > rect.w || thickness > rect.h) return std::min(rect.w, rect.h) * 0.5F;
 	return thickness;
@@ -81,7 +81,7 @@ bool InstanceOf(const UIDrawCommand& cmd, const window::CanvasFit& viewport, Can
 	case UIDrawKind::Rect: out = Box(viewport, cmd.rect, 0.0F, 0.0F, cmd.color); return true;
 	case UIDrawKind::RoundedRect:
 	{
-		// raylib draws a plain rect for no roundness or a rect under a unit wide.
+		// No roundness, or a rect under a unit wide, draws a plain rect.
 		const bool rounded = cmd.roundness > 0.0F && cmd.rect.w >= 1.0F && cmd.rect.h >= 1.0F;
 		const float radius = rounded ? CornerRadius(cmd.rect, cmd.roundness) : 0.0F;
 		out = Box(viewport, cmd.rect, radius, 0.0F, cmd.color);
@@ -96,7 +96,7 @@ bool InstanceOf(const UIDrawCommand& cmd, const window::CanvasFit& viewport, Can
 	}
 	case UIDrawKind::RoundedRectLines:
 	{
-		// raylib draws it outside the rect: the outline's outer corners are rounder by its width. With no roundness,
+		// Drawn outside the rect: the outline's outer corners are rounder by its width. With no roundness,
 		// it is a plain outline inside the rect grown by the width.
 		const float thickness = std::max(cmd.thickness, 0.0F);
 		const Rect outer{
@@ -120,7 +120,7 @@ bool InstanceOf(const UIDrawCommand& cmd, const window::CanvasFit& viewport, Can
 	{
 		const glm::vec2 ends[2] = {viewport.ToWindow(cmd.p0), viewport.ToWindow(cmd.p1)};
 		const float half = cmd.thickness * viewport.scale * 0.5F;
-		if (!(half > 0.0F) || ends[0] == ends[1]) return false; // raylib draws nothing
+		if (!(half > 0.0F) || ends[0] == ends[1]) return false; // nothing to draw
 		out = {
 			.quad = QuadAround(ends, half),
 			.a = {ends[0], ends[1]},

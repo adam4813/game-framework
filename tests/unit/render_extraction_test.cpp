@@ -146,7 +146,7 @@ TEST(RenderExtraction, AModelIsOneItemPerPartInFileOrderEachBoundedByItsPart) {
 	EXPECT_FLOAT_EQ(draws[1].bounds.radius, std::sqrt(2.0F) / 2.0F);
 }
 
-TEST(RenderExtraction, ASkinnedModelHasASkinsEntryWithItsSetClipAndTime) {
+TEST(RenderExtraction, ASkinnedModelHasASkinsEntryWithItsPose) {
 	ExtractionWorld w;
 	const std::string path = test_support::WriteQuadGlb("skinned.glb", {{.name = "A"}, {.name = "B"}}).string();
 	const auto set = engine::assets::LoadAnimationSet(w.World(), path);
@@ -164,9 +164,7 @@ TEST(RenderExtraction, ASkinnedModelHasASkinsEntryWithItsSetClipAndTime) {
 	ASSERT_EQ(draws.size(), 1U);
 	ASSERT_LT(draws[0].extra, w.Frame().skins.size());
 	const auto& skin = w.Frame().skins[draws[0].extra];
-	EXPECT_EQ(skin.animation_set, set.id());
-	EXPECT_EQ(skin.clip, 1); // "B"
-	EXPECT_FLOAT_EQ(skin.time, 0.0F);
+	EXPECT_EQ(skin.mesh, draws[0].mesh);
 	EXPECT_EQ(skin.entity, model.id());
 	EXPECT_EQ(skin.joint_count, 2U); // the file has no skin of its own: its rigid one's root and the quad's node
 }
@@ -319,14 +317,14 @@ TEST(RenderExtraction, TranslucentAndMaterialFieldsBecomeFlags) {
 	const auto plain = w.Cube();
 	const auto glass = w.Cube().add<Translucent>();
 	const auto flat = w.World().entity().set<Transform>({}).set<CubePrimitive>({}).set<Material>(
-		{.wireframe = true, .cast_shadow = false, .unlit = true, .double_sided = true}
+		{.cast_shadow = false, .unlit = true, .double_sided = true}
 	);
 
 	w.Step();
 
 	EXPECT_EQ(w.DrawsOf(plain).at(0).flags, draw_flags::kCastsShadow);
 	EXPECT_EQ(w.DrawsOf(glass).at(0).flags, draw_flags::kCastsShadow | draw_flags::kTranslucent);
-	EXPECT_EQ(w.DrawsOf(flat).at(0).flags, draw_flags::kUnlit | draw_flags::kDoubleSided | draw_flags::kWireframe);
+	EXPECT_EQ(w.DrawsOf(flat).at(0).flags, draw_flags::kUnlit | draw_flags::kDoubleSided);
 }
 
 TEST(RenderExtraction, EntitiesRenderingWithOneMaterialEntityShareOneMaterial) {

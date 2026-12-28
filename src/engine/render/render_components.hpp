@@ -51,8 +51,7 @@ struct UseMesh {
 // Surface Shader, a shader Asset whose AssetPath is the surface shader file. Sits on a material entity (or an entity
 // with an inline Material) like the texture roles: exclusive, inherited by prefab instances, and reached through
 // RenderWith. Level JSON: "shader": {"path": "shaders/x.wgsl"}, with the material's SurfaceInputs and own textures beside
-// it. The WebGPU Renderer draws the material with it; the RaylibRenderer draws every material with its built-in
-// shaders, picked by the Material fields, and ignores the surface shader.
+// it. The Renderer draws the material with it.
 struct UseShader {
 	static constexpr auto kLoad = &assets::LoadSurfaceShader;
 };
@@ -72,7 +71,7 @@ struct SurfaceParam {
 //              "params": {"wind": 0.5}}
 //
 // The loader checks each key against the shader's manifest entry: an unknown flag, texture or param (or a value that
-// doesn't fit its param's type) is logged with the material's name and left out. Read by the WebGPU Renderer only.
+// doesn't fit its param's type) is logged with the material's name and left out.
 struct SurfaceInputs {
 	std::vector<std::string> flags;
 	std::vector<SurfaceParam> params;
@@ -81,7 +80,6 @@ struct SurfaceInputs {
 // Surface appearance shared by every primitive.
 struct Material {
 	core::Rgba color{.r = 200, .g = 200, .b = 200, .a = 255};
-	bool wireframe{false};
 	bool cast_shadow{true};
 	bool unlit{false}; // draw the colour as-is, skipping the scene lighting
 	// Draw both faces (no back-face culling), lighting the back face with its flipped normal. A model's glTF
@@ -127,8 +125,7 @@ struct AmbientLight {
 };
 
 // Directional light (like the sun): parallel rays travelling along `direction`. The first entity
-// carrying one drives Phong shading and, when `casts_shadows` is set, planar projected shadows
-// onto the plane y = `shadow_ground_y`.
+// carrying one drives Phong shading. No shadows are drawn until render phase 4 (#151), which reads `casts_shadows`.
 struct DirectionalLight {
 	glm::vec3 direction{-0.5F, -1.0F, -0.35F}; // direction the light travels
 	core::Rgba color{.r = 255, .g = 244, .b = 214, .a = 255};
@@ -136,6 +133,7 @@ struct DirectionalLight {
 	float specular_strength{0.4F};
 	float shininess{24.0F};
 	bool casts_shadows{true};
+	// Loaded and ignored: they belonged to the planar shadows raylib drew. Phase 4 removes them.
 	float shadow_ground_y{0.0F};
 	core::Rgba shadow_color{.r = 10, .g = 12, .b = 16, .a = 120};
 };

@@ -21,7 +21,7 @@ namespace {
 using engine::audio::MiniaudioAudio;
 
 constexpr int kRate = 48000;
-constexpr float kGain = 0.6875F; // the level raylib mixed a centered sound at
+constexpr float kGain = 0.6875F; // the level every sound is mixed at
 constexpr float kTolerance = 1e-3F;
 // A sound whose pitch can change comes out of the resampler this many frames late.
 constexpr std::size_t kResamplerDelay = 1;

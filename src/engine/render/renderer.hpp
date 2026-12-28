@@ -9,8 +9,8 @@ namespace engine::render {
 
 // What draws the Frame (ADR 0010). App calls Render once per Frame, after the world has run and before the window
 // presents: the one call that crosses the seam. The Renderer pulls what it needs from the frame (it uploads new Assets
-// and evicts gone ones itself) and keeps no pointer into it once Render returns. Implementations: RaylibRenderer
-// (render/raylib/). A world with no Renderer (a server, the tests) still fills the RenderFrame.
+// and evicts gone ones itself) and keeps no pointer into it once Render returns. Implementation: WebGpuRenderer
+// (render/webgpu/). A world with no Renderer (a server, the tests) still fills the RenderFrame.
 class Renderer {
 public:
 	virtual ~Renderer() = default;
@@ -22,7 +22,7 @@ public:
 	[[nodiscard]] virtual const RenderStats& Stats() const = 0;
 
 	// A debug hook (DeviceLossDrill): loses the GPU device as a driver reset would, so a later Render recovers from it.
-	// False when there was no device to lose: a Renderer without one (raylib's), one still recovering, or one whose
+	// False when there was no device to lose: a Renderer without one (a test's), one still recovering, or one whose
 	// device was already made to go.
 	virtual bool ForceDeviceLoss() { return false; }
 };

@@ -51,7 +51,6 @@ uint32_t MaterialFlags(const Material& m) {
 	if (m.cast_shadow) flags |= draw_flags::kCastsShadow;
 	if (m.double_sided) flags |= draw_flags::kDoubleSided;
 	if (m.unlit) flags |= draw_flags::kUnlit;
-	if (m.wireframe) flags |= draw_flags::kWireframe;
 	return flags;
 }
 
@@ -242,26 +241,21 @@ DrawBounds BoundsOf(const animation::PoseBounds& sphere, const glm::mat4& transf
 	};
 }
 
-// A skinned model's skins entry, its joints appended to the frame's joint_matrices. `pose` is its SkeletonPose once
-// sampled, else null. For raylib: the AnimationPlayer's clip and time, the first clip for an unbound player
-// (clip_index -1), and clip 0 at time 0 without one.
+// A posed model's skins entry, its joints appended to the frame's joint_matrices.
 SkinPose SkinEntryOf(
-	const flecs::entity entity,
+	const flecs::entity_t entity,
 	const flecs::entity_t mesh,
-	const flecs::entity_t set,
-	const animation::SkeletonPose* pose,
+	const animation::SkeletonPose& pose,
 	RenderFrame& frame
 ) {
-	SkinPose skin{.entity = entity.id(), .mesh = mesh, .animation_set = set};
-	if (const auto* player = entity.try_get<animation::AnimationPlayer>(); player != nullptr) {
-		skin.clip = std::max(player->clip_index, 0);
-		skin.time = player->time;
-	}
-	if (pose == nullptr) return skin;
-	skin.joint_offset = static_cast<uint32_t>(frame.joint_matrices.size());
-	skin.joint_count = static_cast<uint32_t>(pose->joints.size());
-	skin.pose_version = pose->version;
-	for (const glm::mat4& joint : pose->joints) {
+	const SkinPose skin{
+		.entity = entity,
+		.mesh = mesh,
+		.joint_offset = static_cast<uint32_t>(frame.joint_matrices.size()),
+		.joint_count = static_cast<uint32_t>(pose.joints.size()),
+		.pose_version = pose.version,
+	};
+	for (const glm::mat4& joint : pose.joints) {
 		frame.joint_matrices.push_back(ToJointMatrix(joint));
 	}
 	return skin;
@@ -295,7 +289,7 @@ void ResolvePartMaterials(
 void RegisterMeshExtraction(const flecs::world& world) {
 	// One item per mesh part. A runtime mesh has one part, and its version is in the asset list. Like today's draw
 	// systems, a model with no material source isn't drawn, nor a skinned one whose animation set has no clips. A
-	// model with an animation set or a posed skeleton gets one skins entry, which all its parts share.
+	// posed model gets one skins entry, which all its parts share.
 	world.system<const spatial::WorldTransform>("ExtractMeshes")
 		.with<UseMesh>(flecs::Wildcard) // field 1: self or inherited through IsA, one target per table
 		.with<animation::UseAnimationSet>(flecs::Wildcard)
@@ -320,12 +314,9 @@ void RegisterMeshExtraction(const flecs::world& world) {
 				const flecs::entity mesh = it.pair(1).second();
 				const auto* parts = mesh.try_get<assets::MeshParts>();
 				if (parts == nullptr || parts->parts.empty()) continue; // a model file that failed to load
-				flecs::entity_t set = 0;
 				if (it.is_set(2)) {
-					const flecs::entity clips = it.pair(2).second();
-					const auto* data = clips.try_get<assets::AnimationClips>();
-					if (data == nullptr || data->clips.empty()) continue; // a set that failed to load
-					set = clips.id();
+					const auto* clips = it.pair(2).second().try_get<assets::AnimationClips>();
+					if (clips == nullptr || clips->clips.empty()) continue; // a set that failed to load
 				}
 				const auto wt = it.field<const spatial::WorldTransform>(0);
 				const TableMaterial material(it, 3, frame, cache);
@@ -343,9 +334,9 @@ void RegisterMeshExtraction(const flecs::world& world) {
 					const animation::SkeletonPose* pose =
 						poses != nullptr && poses[i].version != 0 ? &poses[i] : nullptr;
 					uint32_t extra = kNoExtra;
-					if (set != 0 || pose != nullptr) {
+					if (pose != nullptr) {
 						extra = static_cast<uint32_t>(frame.skins.size());
-						frame.skins.push_back(SkinEntryOf(entity, mesh.id(), set, pose, frame));
+						frame.skins.push_back(SkinEntryOf(entity.id(), mesh.id(), *pose, frame));
 					}
 					// Every part of a posed model is bounded by the posed sphere: its bind-pose box no longer holds it.
 					const bool posed_bounds = pose != nullptr && pose->bounds.radius > 0.0F;
@@ -440,8 +431,6 @@ void RegisterLightExtraction(const flecs::world& world) {
 					.casts_shadows = dl.casts_shadows,
 					.specular_strength = dl.specular_strength,
 					.shininess = dl.shininess,
-					.shadow_ground_y = dl.shadow_ground_y,
-					.shadow_color = dl.shadow_color,
 				});
 			});
 			point_query.each([&frame](const flecs::entity e, const PointLight& pl, const spatial::WorldTransform& wt) {

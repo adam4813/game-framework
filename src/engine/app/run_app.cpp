@@ -17,18 +17,12 @@
 #include "engine/debug/imgui/imgui_debug_ui.hpp"
 #include "engine/ecs/flecs_remote.hpp"
 #include "engine/engine_context.hpp"
-#include "engine/profiling/profiling_trace.hpp"
-#include "engine/save/save.hpp"
-
-#ifdef ENGINE_RENDERER_WEBGPU
 #include "engine/gfx/gfx.hpp"
+#include "engine/profiling/profiling_trace.hpp"
 #include "engine/render/webgpu/recovering_renderer.hpp"
 #include "engine/render/webgpu/webgpu_renderer.hpp"
+#include "engine/save/save.hpp"
 #include "engine/window/sdl/sdl_window.hpp"
-#else
-#include "engine/render/raylib/raylib_renderer.hpp"
-#include "engine/window/raylib/raylib_window.hpp"
-#endif
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
@@ -76,7 +70,6 @@ void InstallLogging(const std::string& log_file) {
 	profiling::InstallFlecsSystemZones();
 }
 
-#ifdef ENGINE_RENDERER_WEBGPU
 // A run nobody watches, which must never wait on a message box: CI sets CI.
 bool Unattended() { return core::ReadEnv("CI").has_value(); }
 
@@ -138,7 +131,6 @@ MakeRenderer(gfx::Gpu gpu, window::SdlWindow& window, const std::string& asset_d
 	};
 	return std::make_unique<render::RecoveringRenderer>(std::move(first), std::move(restart), std::move(failed));
 }
-#endif
 
 } // namespace
 
@@ -147,7 +139,6 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 
 	// Static so the WASM main loop, which never returns here, still sees live objects.
 	static std::unique_ptr<EngineContext> context;
-#ifdef ENGINE_RENDERER_WEBGPU
 	// The window first: on the web, SDL resets the canvas it opens on, so the surface comes after it.
 	auto window = std::make_unique<window::SdlWindow>();
 	window->Init(config.window_width, config.window_height, config.window_title);
@@ -174,12 +165,6 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 #endif
 	context = std::make_unique<EngineContext>(std::move(window));
 	context->SetRenderer(std::move(renderer)); // before setup: physics asks whether one exists
-#else
-	auto window = std::make_unique<window::RaylibWindow>();
-	window->Init(config.window_width, config.window_height, config.window_title);
-	context = std::make_unique<EngineContext>(std::move(window));
-	context->SetRenderer(std::make_unique<render::RaylibRenderer>()); // before setup: physics asks whether one exists
-#endif
 	auto& world = *context->GetWorld();
 	audio::SetBackend(world, std::make_unique<audio::MiniaudioAudio>()); // before setup loads a sound
 #ifdef ENGINE_DEBUG_UI
@@ -216,17 +201,12 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 	g_app = app.get();
 	emscripten_set_main_loop(TickWrapper, 0, 1);
 #else
-#ifdef ENGINE_RENDERER_WEBGPU
-	const auto graphics_failed = [recovering] { return recovering->HasFailed(); };
-#else
-	const auto graphics_failed = [] { return false; };
-#endif
-	while (!app->QuitRequested() && !graphics_failed()) {
+	while (!app->QuitRequested() && !recovering->HasFailed()) {
 		app->Tick();
 		app->PostTick();
 		profiling::MarkFrame();
 	}
-	const bool failed = graphics_failed();
+	const bool failed = recovering->HasFailed();
 	// Here, not at static teardown: the context closes the world, the Renderer and the Window in that order.
 	app.reset();
 	context.reset();

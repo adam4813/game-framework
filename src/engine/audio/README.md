@@ -20,8 +20,8 @@ its own subclass: `audio::SetBackend(world, std::make_unique<RecordingAudio>())`
 (`tests/unit/audio_backend_test.cpp`).
 
 `MiniaudioAudio` plays WAV and Ogg Vorbis (`stb_vorbis`) files; no other format is built in. Sounds are decoded whole when
-loaded, and music is streamed. The mix is stereo at 48 kHz, with every sound centered at the level raylib's mixer gave
-it (`kMasterGain`), which the games' volumes were set by. `MiniaudioAudio{MiniaudioAudio::Output::Offline}` opens no
+loaded, and music is streamed. The mix is stereo at 48 kHz, with every sound centered at one level
+(`kMasterGain`), which the games' volumes were set by. `MiniaudioAudio{MiniaudioAudio::Output::Offline}` opens no
 device: `Read()` returns the mix, so a test checks what a player would hear (`tests/unit/miniaudio_audio_test.cpp`).
 Include miniaudio through `miniaudio/miniaudio_config.hpp` only.
 

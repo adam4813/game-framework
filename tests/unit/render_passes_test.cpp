@@ -45,36 +45,8 @@ DrawPasses Split(const RenderFrame& frame) {
 }
 
 constexpr flecs::entity_t kModel = 500;
-constexpr flecs::entity_t kRuntimeMesh = 600;
-const engine::assets::MeshData kRuntimeMeshData{};
 
 // ── View ────────────────────────────────────────────────────────────────────────────────────────
-
-TEST(DrawProjection, APerspectiveViewIsDrawnBetweenTheClipPlanes) {
-	const View view{.view = kView, .proj = glm::perspective(glm::radians(60.0F), 16.0F / 9.0F, 0.1F, 100.0F)};
-	const glm::mat4 expected = glm::perspective(glm::radians(60.0F), 16.0F / 9.0F, kClipNear, kClipFar);
-	const glm::mat4 drawn = DrawProjection(view);
-	for (int c = 0; c < 4; ++c) {
-		for (int r = 0; r < 4; ++r) {
-			EXPECT_NEAR(drawn[c][r], expected[c][r], 1e-4F) << c << "," << r;
-		}
-	}
-}
-
-TEST(DrawProjection, AnOrthographicViewKeepsItsSizeBetweenTheClipPlanes) {
-	const View view{
-		.view = kView,
-		.proj = glm::ortho(-16.0F, 16.0F, -9.0F, 9.0F, 0.1F, 100.0F),
-		.projection = Projection::Orthographic,
-	};
-	const glm::mat4 expected = glm::ortho(-16.0F, 16.0F, -9.0F, 9.0F, kClipNear, kClipFar);
-	const glm::mat4 drawn = DrawProjection(view);
-	for (int c = 0; c < 4; ++c) {
-		for (int r = 0; r < 4; ++r) {
-			EXPECT_NEAR(drawn[c][r], expected[c][r], 1e-5F) << c << "," << r;
-		}
-	}
-}
 
 // Where `projection` puts a point `depth` in front of the eye (on the view axis, and off it at (x, y)): NDC.
 glm::vec3 Ndc(const glm::mat4& projection, const float depth, const glm::vec2 xy = glm::vec2(0.0F)) {
@@ -104,11 +76,11 @@ TEST(ReversedZProjection, NearIsDepthOneAndFarIsDepthZero) {
 	}
 }
 
-TEST(ReversedZProjection, PointsLandWhereTheDrawProjectionPutsThem) {
+TEST(ReversedZProjection, PointsLandWhereTheViewsProjectionPutsThem) {
 	const View view{.view = kView, .proj = glm::perspective(glm::radians(60.0F), 16.0F / 9.0F, 0.1F, 100.0F)};
 	for (const glm::vec2 xy : {glm::vec2(0.0F), glm::vec2(1.0F, -2.0F), glm::vec2(-3.0F, 0.5F)}) {
 		const glm::vec3 reversed = Ndc(ReversedZProjection(view), 5.0F, xy);
-		const glm::vec3 drawn = Ndc(DrawProjection(view), 5.0F, xy);
+		const glm::vec3 drawn = Ndc(view.proj, 5.0F, xy);
 
 		EXPECT_NEAR(reversed.x, drawn.x, 1e-5F);
 		EXPECT_NEAR(reversed.y, drawn.y, 1e-5F);
@@ -144,12 +116,11 @@ TEST(MainDirectionalLight, WithNoneTheDefaultSunShines) {
 
 // ── Passes ──────────────────────────────────────────────────────────────────────────────────────
 
-TEST(DrawPasses, ShapesAndModelPartsGoToTheBatch) {
+TEST(DrawPasses, ShapesAndModelPartsAreOpaqueInFrameOrder) {
 	RenderFrame frame;
 	frame.draws = {Item({0, 0, -5}), ModelPart({0, 0, -6}, kModel), Item({1, 0, -5}, DrawShape::Capsule)};
 	const DrawPasses passes = Split(frame);
-	EXPECT_EQ(passes.batched, (std::vector<uint32_t>{0, 1, 2}));
-	EXPECT_TRUE(passes.direct.empty());
+	EXPECT_EQ(passes.opaque, (std::vector<uint32_t>{0, 1, 2}));
 	EXPECT_TRUE(passes.translucent.empty());
 }
 
@@ -157,7 +128,7 @@ TEST(DrawPasses, AnItemTheViewCantSeeIsCulled) {
 	RenderFrame frame;
 	frame.draws = {Item({0, 0, 5}), Item({0, 0, -5}), Item({50, 0, -5})};
 	const DrawPasses passes = Split(frame);
-	EXPECT_EQ(passes.batched, std::vector<uint32_t>{1});
+	EXPECT_EQ(passes.opaque, std::vector<uint32_t>{1});
 	EXPECT_EQ(passes.culled, 2);
 }
 
@@ -165,26 +136,12 @@ TEST(DrawPasses, AnItemReachingIntoTheViewIsKept) {
 	RenderFrame frame;
 	// Centered just past the right edge (x = 5 at depth 5), its bounds reach back in.
 	frame.draws = {Item({5.5F, 0, -5})};
-	EXPECT_EQ(Split(frame).batched, std::vector<uint32_t>{0});
+	EXPECT_EQ(Split(frame).opaque, std::vector<uint32_t>{0});
 }
 
-// A skins entry raylib poses: it names an animation set.
-const engine::render::SkinPose kAnimatedSkin{.animation_set = 7};
-
-TEST(DrawPasses, ASkinnedPartIsNeverCulled) {
+TEST(DrawPasses, APosedPartIsCulledByItsBoundsLikeAnyOther) {
 	RenderFrame frame;
-	frame.skins = {kAnimatedSkin};
-	DrawItem skinned = ModelPart({0, 0, 50}, kModel);
-	skinned.extra = 0;
-	frame.draws = {skinned};
-	const DrawPasses passes = Split(frame);
-	EXPECT_EQ(passes.direct, std::vector<uint32_t>{0});
-	EXPECT_EQ(passes.culled, 0);
-}
-
-TEST(DrawPasses, ASkinPosedOnlyOnTheCpuIsCulledAndBatchedLikeARigidPart) {
-	RenderFrame frame;
-	frame.skins = {{.joint_count = 2, .pose_version = 1}}; // no animation set: raylib draws it unposed
+	frame.skins = {{.joint_count = 2, .pose_version = 1}};
 	DrawItem behind = ModelPart({0, 0, 50}, kModel);
 	behind.extra = 0;
 	DrawItem seen = ModelPart({0, 0, -5}, kModel);
@@ -192,24 +149,7 @@ TEST(DrawPasses, ASkinPosedOnlyOnTheCpuIsCulledAndBatchedLikeARigidPart) {
 	frame.draws = {behind, seen};
 	const DrawPasses passes = Split(frame);
 	EXPECT_EQ(passes.culled, 1);
-	EXPECT_EQ(passes.batched, std::vector<uint32_t>{1});
-}
-
-TEST(DrawPasses, DirectDrawsGoWireframeModelsThenSkinnedThenRuntimeMeshes) {
-	RenderFrame frame;
-	frame.assets = {{.id = kRuntimeMesh, .kind = engine::assets::AssetType::Mesh, .data = &kRuntimeMeshData}};
-	frame.skins = {kAnimatedSkin};
-	DrawItem skinned = ModelPart({0, 0, -5}, kModel);
-	skinned.extra = 0;
-	frame.draws = {
-		ModelPart({0, 0, -5}, kRuntimeMesh),
-		skinned,
-		ModelPart({0, 0, -5}, kModel, draw_flags::kWireframe),
-		ModelPart({0, 0, -5}, kModel),
-	};
-	const DrawPasses passes = Split(frame);
-	EXPECT_EQ(passes.direct, (std::vector<uint32_t>{2, 1, 0}));
-	EXPECT_EQ(passes.batched, std::vector<uint32_t>{3});
+	EXPECT_EQ(passes.opaque, std::vector<uint32_t>{1});
 }
 
 TEST(DrawPasses, TranslucentItemsDrawFarthestFirst) {
@@ -222,7 +162,7 @@ TEST(DrawPasses, TranslucentItemsDrawFarthestFirst) {
 	};
 	const DrawPasses passes = Split(frame);
 	EXPECT_EQ(passes.translucent, (std::vector<uint32_t>{1, 2, 0}));
-	EXPECT_EQ(passes.batched, std::vector<uint32_t>{3});
+	EXPECT_EQ(passes.opaque, std::vector<uint32_t>{3});
 }
 
 TEST(DrawPasses, DistanceIsMeasuredInEveryAxisFromTheEye) {
@@ -282,7 +222,7 @@ TEST(DrawPasses, ASplitReplacesTheLastOne) {
 	SplitDrawPasses(frame, ViewFrustum(), glm::vec3{0.0F}, passes);
 	frame.draws = {Item({0, 0, -5})};
 	SplitDrawPasses(frame, ViewFrustum(), glm::vec3{0.0F}, passes);
-	EXPECT_EQ(passes.batched, std::vector<uint32_t>{0});
+	EXPECT_EQ(passes.opaque, std::vector<uint32_t>{0});
 	EXPECT_EQ(passes.culled, 0);
 }
 

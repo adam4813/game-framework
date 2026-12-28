@@ -11,7 +11,7 @@ namespace engine::render {
 // - double_sided and unlit are on when either sets them; cast_shadow only when both do.
 // - The entity's alpha_cutoff, when above 0, replaces the part's.
 // - The entity's surface shader replaces the part's, with what the material sets on it (flags, own textures,
-//   params); wireframe is the entity's.
+//   params).
 // Changing one part of every entity is an edit of its material Asset; per-entity, per-part overrides wait for a game
 // that needs them.
 [[nodiscard]] RenderMaterial MaterialForPart(const RenderMaterial& entity, const RenderMaterial& part);

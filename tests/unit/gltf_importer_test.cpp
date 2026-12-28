@@ -213,7 +213,6 @@ TEST(GltfImporter, AFileWithNeitherSkinNorAnimationHasNoSkin) {
 	EXPECT_FALSE(model->mesh.skin.has_value());
 }
 
-// raylib skips strips and fans, so their parts come after every triangle list: the earlier parts keep raylib's order.
 TEST(GltfImporter, AMirroringNodeKeepsItsFacesPointingOut) {
 	GlbBuilder glb;
 	const int positions = glb.Floats(kQuad, "VEC3");
@@ -231,6 +230,7 @@ TEST(GltfImporter, AMirroringNodeKeepsItsFacesPointingOut) {
 	EXPECT_NEAR(model->mesh.normals.at(0).z, 1.0F, 1e-5F);
 }
 
+// Strips and fans come after every triangle list, in the same order among themselves.
 TEST(GltfImporter, StripsAndFansBecomeTrianglesAfterTheTriangleListsAndUnindexedPrimitivesGetIndices) {
 	GlbBuilder glb;
 	const int positions = glb.Floats(kQuad, "VEC3");
@@ -391,7 +391,6 @@ TEST(GltfImporter, MaterialsKeepTheirFactorsModesAndImages) {
 	EXPECT_TRUE(model->images[0].bytes.empty());
 	EXPECT_TRUE(model->images[1].path.empty());
 	EXPECT_EQ(std::string(model->images[1].bytes.begin(), model->images[1].bytes.end()), "not really a png");
-	EXPECT_EQ(model->images[1].mime_type, "image/png");
 }
 
 TEST(GltfImporter, ClipsHoldEachJointsChannelsWithTheirInterpolation) {

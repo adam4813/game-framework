@@ -34,7 +34,6 @@ inline constexpr uint32_t kCastsShadow = 1U << 0U;
 inline constexpr uint32_t kDoubleSided = 1U << 1U;
 inline constexpr uint32_t kTranslucent = 1U << 2U; // the Translucent tag: blended, sorted by the Renderer
 inline constexpr uint32_t kUnlit = 1U << 3U;
-inline constexpr uint32_t kWireframe = 1U << 4U;
 } // namespace draw_flags
 
 // DrawItem::extra when the item has no skins entry.
@@ -62,13 +61,13 @@ struct DrawItem {
 	// draw_flags bits: the entity's material's, plus kTranslucent for a model part whose glTF material blends.
 	uint32_t flags{0};
 	flecs::entity_t entity{0}; // the drawn entity, with generation
-	uint32_t part{0};          // the mesh part (sub-mesh) in raylib's mesh order; 0 for a shape
-	// Index into RenderFrame::skins for a skinned model (every part of one model shares its entry), else kNoExtra. A
+	uint32_t part{0};          // the mesh part (sub-mesh), its index in the mesh's MeshParts; 0 for a shape
+	// Index into RenderFrame::skins for a posed model (every part of one model shares its entry), else kNoExtra. A
 	// posed model's parts are bounded by its posed sphere, not their bind-pose boxes.
 	uint32_t extra{kNoExtra};
 	// Index into RenderFrame::materials of a model part's own material Asset (`<file>#material/<name>`), else
 	// kNoPartMaterial. The part draws with MaterialForPart(materials[material], materials[part_material])
-	// (part_material.hpp). The RaylibRenderer reads the model's materials from its own copy of the file instead.
+	// (part_material.hpp).
 	uint32_t part_material{kNoPartMaterial};
 };
 
@@ -95,18 +94,13 @@ struct RenderMaterial {
 // which the Renderer keys the model's posed vertices by. Its joints' model-space matrices
 // (animation::SkeletonPose, posed by PoseSkeletons) are `joint_count` entries of RenderFrame::joint_matrices from
 // `joint_offset`, in the skin's joint order; `pose_version` changes only when they do, so a Renderer re-skins only a
-// changed pose. A model with no skin (an animated file without one) or not yet posed has `joint_count` 0.
-// `animation_set`, `clip` and `time` are what the RaylibRenderer poses from instead, until the swap: which clip of
-// which animation set (0 for none: raylib draws it unposed), and how far into it.
+// changed pose. A model with no skin, or not yet posed, has no entry and draws in its bind pose.
 struct SkinPose {
 	flecs::entity_t entity{0};
 	flecs::entity_t mesh{0}; // the UseMesh target (a mesh Asset, with generation)
 	uint32_t joint_offset{0};
 	uint32_t joint_count{0};
 	uint32_t pose_version{0};
-	flecs::entity_t animation_set{0}; // the UseAnimationSet target
-	int clip{0};
-	float time{0.0F};
 };
 
 // A joint's model-space affine matrix as three rows (the transpose of its first three rows): column i of the glm
@@ -134,7 +128,7 @@ struct View {
 enum class LightKind { Directional, Point };
 
 // One light, in the units it was authored in. A point light's `range` is EffectiveRange (its authored range, or the
-// one derived from its attenuation when that is 0). The directional-only fields carry today's Phong and planar shadow.
+// one derived from its attenuation when that is 0). The directional-only fields carry today's Phong.
 struct RenderLight {
 	LightKind kind{LightKind::Point};
 	flecs::entity_t id{0};
@@ -147,8 +141,6 @@ struct RenderLight {
 	bool casts_shadows{false};
 	float specular_strength{0.0F}; // directional
 	float shininess{0.0F};         // directional
-	float shadow_ground_y{0.0F};   // directional
-	core::Rgba shadow_color{};     // directional
 };
 
 // The light every surface gets: the world's AmbientLight, or its defaults when the world sets none.
@@ -178,7 +170,7 @@ struct FrameSettings {
 	core::Rgba clear_color{core::colors::Background};
 	uint32_t msaa_samples{kMsaaSamples}; // the RenderSettings singleton's, as MsaaSamples reads it: 1 or 4
 	// The Canvas size in its own units (the window::Canvas singleton's), which views' viewports and the 2D list are in.
-	// The WebGPU Renderer fits it into the window's pixels (window::FitCanvas).
+	// The Renderer fits it into the window's pixels (window::FitCanvas).
 	window::Canvas canvas{};
 };
 
@@ -200,14 +192,6 @@ struct RenderFrame {
 	std::vector<ui::UIDrawCommand> canvas; // the 2D list in paint order: (layer, seq) ascending
 	const ImDrawData* debug_ui{nullptr};   // the debug UI's frame, null while it is hidden or compiled out
 	FrameSettings settings{};
-
-	// The skins entry `item` draws with when raylib poses it from an animation set, else null: none, or a skin posed only
-	// on the CPU (no set), which raylib draws unposed with the rigid parts until the swap.
-	[[nodiscard]] const SkinPose* RaylibPose(const DrawItem& item) const {
-		if (item.extra >= skins.size()) return nullptr; // kNoExtra included
-		const SkinPose& skin = skins[item.extra];
-		return skin.animation_set != 0 ? &skin : nullptr;
-	}
 
 	void Clear() {
 		views.clear();

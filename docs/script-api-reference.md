@@ -126,7 +126,7 @@ The Asset an entity uses in each role, as methods on `Entity`. Every role has th
 |-----------------|---------------------------------------------------------------------------------------------|--------------|
 | `Albedo`        | The material's base color texture.                                                          | the material |
 | `NormalMap`, `OrmMap`, `EmissiveMap` | The material's other textures. Data only for now: drawing ignores them. | the material |
-| `SurfaceShader` | The material's Surface Shader. The WebGPU Renderer draws with it; raylib ignores it.        | the material |
+| `SurfaceShader` | The material's Surface Shader. The Renderer draws with it.                                  | the material |
 | `Mesh`          | The model the entity draws.                                                                 | the entity   |
 | `AnimationSet`  | The clips it plays. Beside a mesh, the model draws skinned.                                 | the entity   |
 | `Sound`         | What its `SoundEffect` plays.                                                               | the entity   |

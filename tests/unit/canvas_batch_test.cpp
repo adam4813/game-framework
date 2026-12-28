@@ -168,7 +168,7 @@ TEST(CanvasBatch, ARectBecomesABoxInWindowPixels) {
 	EXPECT_EQ(draws.instances[0].b.x, 0.0F);                                // corner radius
 }
 
-// raylib's rule: the corner radius is roundness times half the shorter side.
+// The corner radius is roundness times half the shorter side.
 TEST(CanvasBatch, ARoundedRectsCornerRadiusIsRoundnessTimesHalfItsShorterSide) {
 	UIDrawList list;
 	list.PushRoundedRect({.x = 0, .y = 0, .w = 80, .h = 20}, 0.5F, kWhite);
@@ -179,7 +179,7 @@ TEST(CanvasBatch, ARoundedRectsCornerRadiusIsRoundnessTimesHalfItsShorterSide) {
 	EXPECT_FLOAT_EQ(draws.instances[0].b.x, 5.0F * 1.25F);
 }
 
-// raylib draws a rect's outline inside it, but a rounded rect's outside it, its outer corners rounder by the width.
+// A rect's outline is inside it, but a rounded rect's outside it, its outer corners rounder by the width.
 TEST(CanvasBatch, ARectOutlineIsInsideTheRectAndARoundedOneOutside) {
 	UIDrawList list;
 	list.PushRectLines({.x = 0, .y = 0, .w = 80, .h = 20}, 4.0F, kWhite);

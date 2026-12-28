@@ -16,7 +16,7 @@ struct ImDrawData; // Dear ImGui's draw lists for one frame; the Renderer draws 
 namespace engine::debug {
 
 // Immediate-mode debug UI (tuning panels, debug buttons, editors). Game code draws through this
-// interface so it never includes ImGui or Raylib; reach it with GetDebugUi(world).
+// interface so it never includes ImGui; reach it with GetDebugUi(world).
 //
 // Frame model: App opens the debug UI frame with BeginFrame (before any phase), so panel
 // systems may call widgets from any phase up to and including OnUpdate — run panels whose buttons

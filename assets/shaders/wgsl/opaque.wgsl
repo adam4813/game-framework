@@ -57,6 +57,6 @@ fn fs_main(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> @loca
 	if (!UNLIT) {
 		color = s.albedo * scene_lighting(in.world_position, s.normal, in.clip.xy);
 	}
-	// Clamped, as raylib's 8-bit target clamps it, until HDR (phase 3).
+	// Clamped, as an 8-bit target would clamp it, until HDR (phase 3).
 	return saturate(vec4f(color + s.emissive, s.alpha));
 }

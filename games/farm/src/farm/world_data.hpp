@@ -11,7 +11,7 @@
 
 #include "engine/engine.hpp"
 
-// Pure C++ world-generation data types for the farm prototype. No ECS or Raylib dependency —
+// Pure C++ world-generation data types for the farm prototype. No ECS or engine dependency —
 // WorldGen::Generate consumes WorldGenParams + a seed and returns a fully populated WorldData.
 // Everything here is a plain value type so a world can be generated, compared, saved, and
 // previewed without a running game world.
