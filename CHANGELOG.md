@@ -22,8 +22,8 @@ form of each renamed or removed call below.
   specifies, so bounds and mesh colliders of such a model can shift. Clip names are no longer cut to 31 characters, so a
   game that names a longer clip uses its full name.
 - **Scenes load at the root scope** (#329): entities made by the `Load` of a scene that a module's constructor activates
-  no longer sit under that module. `game.GameModule.TitleUI` is now `TitleUI`, as it already was after a scene switch, so
-  a script, test or tool that looks one up by its full path drops the module part.
+  no longer sit under that module. `game.GameModule.TitleUI` is now `TitleUI`, as it already was after a scene switch.
+  A script, test or tool that looks one up by its full path drops the module part.
 - **`render::LoadShaderSource`** (#307) is `gfx::LoadShaderSource`, in `engine/gfx/shaders/shader_source.hpp`.
 
 ### Removed
