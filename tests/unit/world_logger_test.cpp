@@ -22,7 +22,7 @@ namespace {
 class ScopedDefaultLogger {
 public:
 	ScopedDefaultLogger() : previous_(spdlog::default_logger()) {
-		const auto sink = std::make_shared<spdlog::sinks::ostream_sink_st>(out_);
+		const auto sink = std::make_shared<spdlog::sinks::ostream_sink_mt>(out_);
 		const auto logger = std::make_shared<spdlog::logger>("default", sink);
 		// "\n" in place of the platform end of line, so the expected output is the same on Windows.
 		logger->set_formatter(
