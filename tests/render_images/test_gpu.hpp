@@ -26,7 +26,8 @@ enum class AdapterKind {
 // The name the command line and the reports use: warp, lavapipe, swiftshader, gpu.
 [[nodiscard]] std::string_view AdapterName(AdapterKind kind);
 [[nodiscard]] std::optional<AdapterKind> ParseAdapter(std::string_view name);
-// The platform's software adapter: WARP on Windows, lavapipe on Linux, SwiftShader on the web.
+// The platform's software adapter: WARP on Windows, lavapipe on Linux, SwiftShader on the web. macOS has none, so it's
+// the GPU there.
 [[nodiscard]] AdapterKind DefaultAdapter();
 
 // What identifies an adapter: the PCI-style vendor and device IDs on native, the browser's vendor and architecture

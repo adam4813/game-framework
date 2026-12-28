@@ -72,6 +72,8 @@ private:
 	bool sdlStarted_{false}; // SDL_Init succeeded, so the destructor calls SDL_Quit
 #if defined(__EMSCRIPTEN__)
 	double pixelRatio_{0.0}; // the page's device pixel ratio at the last poll
+#elif defined(__APPLE__)
+	void* metalView_{nullptr}; // the SDL_MetalView whose layer surface_ draws into; made by AttachGpu
 #endif
 };
 

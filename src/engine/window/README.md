@@ -93,8 +93,9 @@ something subclasses `Window` and overrides `Poll` (`tests/unit/window_test.cpp`
 With `ENGINE_RENDERER=webgpu`, `RunApp` opens an `SdlWindow` instead of the `RaylibWindow`; game code doesn't change.
 It reads keys by their place on the keyboard (SDL scancodes), as raylib does, and keeps typed text to printable ASCII.
 It owns the window's graphics surface (`gfx::Surface`, made by `AttachGpu`): the WebGPU Renderer draws into it and
-`Present` shows it. VSync waits for the display; Capped and Uncapped show each Frame at once, and on desktop Capped
-sleeps until the next Frame is due. In a browser the page's animation frame paces every mode. On desktop `Ask` and
+`Present` shows it. On macOS the surface is the layer of a Metal view the window makes once (`SDL_Metal_CreateView`) and
+keeps, so a new GPU after a device loss draws into the same view. VSync waits for the display; Capped and Uncapped show
+each Frame at once, and on desktop Capped sleeps until the next Frame is due. In a browser the page's animation frame paces every mode. On desktop `Ask` and
 `ShowError` put a message box over the window (`SDL_ShowMessageBox`): `RunApp` uses them when the PC has no usable GPU
 (`src/engine/gfx/README.md`, "Start-up").
 

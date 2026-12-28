@@ -21,7 +21,11 @@ The tests draw on a software adapter, picked by name and checked by vendor and d
 | `warp` (Windows default) | Windows legs | DXGI's WARP LUID, chained into the adapter request | vendor `0x1414`, device `0x008c` |
 | `lavapipe` (Linux default) | Linux legs (`mesa-vulkan-drivers`) | `VK_DRIVER_FILES` set to Mesa's `lvp_icd` when unset | vendor `0x10005` (Mesa), device `0` |
 | `swiftshader` (web default) | wasm leg, headless Chrome | `--use-webgpu-adapter=swiftshader` | the browser's vendor `google`, architecture `swiftshader` (no IDs on the web) |
-| `gpu` | local only | the high-performance adapter | nothing: for measuring and local looks |
+| `gpu` (macOS default) | local only | the high-performance adapter | nothing: for measuring and local looks |
+
+Metal has no software adapter, so on macOS ctest runs everything but the goldens, on the GPU. Its texture filtering puts
+`rough` and `derivatives_normals` over the tolerance, as on any GPU, and `lines` has no golden for one. Run them by hand
+to look at (`render_image_test --gtest_filter='Frames/Golden.*'`).
 
 ## Tolerance
 

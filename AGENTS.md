@@ -31,9 +31,10 @@ Working examples of engine features (scenes, level JSON, particles, nav graphs, 
 - Configure the WASM build with:
   - `cmake --preset wasm`
   - `cmake --build --preset wasm-release`
-- On the Intel Mac, use the `macos-intel`, `macos-intel-test` presets (and their `-release`/`-debug` build and test
-  presets) in place of `desktop`/`desktop-test`. They carry the toolchain environment (README, "macOS Intel").
-  Emscripten isn't installed there, so the `wasm` preset is checked by CI on the pull request.
+- On the Intel Mac, use the `macos-intel`, `macos-intel-test`, `macos-intel-test-webgpu` presets (and their
+  `-release`/`-debug` build and test presets) in place of `desktop`/`desktop-test`/`desktop-test-webgpu`. They carry
+  the toolchain environment (README, "macOS Intel"). Emscripten isn't installed there, so the `wasm` preset is checked
+  by CI on the pull request.
 - CMake uses `GLOB_RECURSE` — new `.cpp` files in `src/` are auto-discovered.
 - VCPKG manages dependencies (Raylib, nlohmann-json, Flecs). `vcpkg-ports/` holds our overlay ports, which win over
   the baseline's; each portfile says why it exists and when to drop it.
