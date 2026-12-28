@@ -268,7 +268,13 @@ void SdlWindow::ApplyCursorLock(const bool wanted, const bool press_on_debug_ui)
 void SdlWindow::Handle(const SDL_Event& event, [[maybe_unused]] const bool to_debug_ui) {
 #ifdef ENGINE_DEBUG_UI
 	if (to_debug_ui) {
-		ImGui_ImplSDL3_ProcessEvent(&event);
+		// SDL names no window for a button released off this one (off the canvas in a browser), and imgui's binding drops
+		// an event of a window it doesn't know, so a dragged panel would follow the mouse until the next click.
+		SDL_Event for_debug_ui = event;
+		if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.windowID == 0) {
+			for_debug_ui.button.windowID = SDL_GetWindowID(window_);
+		}
+		ImGui_ImplSDL3_ProcessEvent(&for_debug_ui);
 	}
 #endif
 	if (event.type == SDL_EVENT_QUIT) {

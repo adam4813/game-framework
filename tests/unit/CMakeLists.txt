@@ -182,6 +182,10 @@ if (ENABLE_DEBUG_UI)
     add_engine_test(imgui_debug_ui_test
         imgui_debug_ui_test.cpp
     )
+    # The SDL3 window with the debug UI showing: what a poll hands to each
+    add_engine_test(sdl_window_test
+        sdl_window_test.cpp
+    )
     # The GPU timings panel (debug builds only): its rolling history and what it shows with and without timestamps
     add_engine_test(gpu_timings_panel_test
         gpu_timings_panel_test.cpp
