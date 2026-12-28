@@ -224,7 +224,10 @@ TEST(MaterialDeclarations, DeclareTheBlockThePbrMapsAndTheOwnTextures) {
 	const std::string wgsl = MaterialDeclarations(manifest->shaders[0]);
 
 	EXPECT_NE(wgsl.find("\ttint: vec4f,\n\twind: f32,\n"), std::string::npos) << wgsl;
-	EXPECT_NE(wgsl.find("@group(2) @binding(0) var<uniform> material: Material;"), std::string::npos);
+	EXPECT_NE(
+		wgsl.find("@group(2) @binding(0) var<storage, read> material_slots: array<MaterialSlot>;"),
+		std::string::npos
+	);
 	EXPECT_NE(wgsl.find("@group(2) @binding(1) var tex_albedo: texture_2d<f32>;"), std::string::npos);
 	EXPECT_NE(wgsl.find("@group(2) @binding(8) var samp_emissive: sampler;"), std::string::npos);
 	EXPECT_NE(wgsl.find("@group(2) @binding(9) var tex_noise: texture_2d<f32>;"), std::string::npos);

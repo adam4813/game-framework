@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include <glm/gtc/matrix_transform.hpp>
 #include <gtest/gtest.h>
 
 #include "crash_visibility.hpp"
@@ -146,6 +147,52 @@ TEST(SkinningPass, AModelWhosePoseHoldsStillIsNotPosedAgain) {
 	++frame.skins[0].pose_version;
 	renderer.Render(frame);
 	EXPECT_EQ(renderer.Stats().skins_posed, 1);
+	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";
+}
+
+// --- Instancing ------------------------------------------------------------------------------------------------------
+
+// A horde whose entities each carry a Material of their own costs one draw call, and each keeps its own color.
+TEST(Instancing, CubesOfDifferentColorsShareOneDrawCall) {
+	const TestGpu* gpu = SharedGpu();
+	ASSERT_NE(gpu, nullptr);
+	constexpr int kSide = 120;
+	const std::vector<engine::core::Rgba> colors{{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}};
+	engine::render::RenderFrame frame;
+	frame.settings.canvas = {kSide, kSide};
+	frame.views.push_back({
+		.id = 1,
+		.view = glm::lookAt(glm::vec3{0.0F, 0.0F, 5.0F}, glm::vec3{0.0F}, glm::vec3{0.0F, 1.0F, 0.0F}),
+		.proj = glm::perspective(glm::radians(60.0F), 1.0F, engine::render::kClipNear, engine::render::kClipFar),
+		.viewport = {0, 0, kSide, kSide},
+	});
+	for (uint32_t i = 0; i < colors.size(); ++i) {
+		const glm::vec3 center{(static_cast<float>(i) - 1.0F) * 1.5F, 0.0F, 0.0F}; // left to right
+		frame.materials.push_back({.fields = {.color = colors[i], .unlit = true}});
+		frame.draws.push_back({
+			.shape = engine::render::DrawShape::Cube,
+			.shape_size = glm::vec3{1.0F},
+			.material = i,
+			.transform = glm::translate(glm::mat4{1.0F}, center),
+			.bounds = {.center = center, .radius = 1.0F},
+		});
+	}
+	const int errors_before = ErrorCount();
+	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, kSide, kSide);
+	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
+	const auto image =
+		DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const engine::render::RenderFrame& { return frame; });
+	ASSERT_TRUE(image) << image.error();
+
+	EXPECT_EQ(renderer.Stats().instances, 3);
+	EXPECT_EQ(renderer.Stats().draw_calls, 1);
+	const auto pixel = [&](const int x) {
+		const auto at = image->rgba.begin() + (kSide / 2 * kSide + x) * 4;
+		return std::vector<uint8_t>(at, at + 3);
+	};
+	EXPECT_EQ(pixel(25), (std::vector<uint8_t>{255, 0, 0}));
+	EXPECT_EQ(pixel(60), (std::vector<uint8_t>{0, 255, 0}));
+	EXPECT_EQ(pixel(95), (std::vector<uint8_t>{0, 0, 255}));
 	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";
 }
 

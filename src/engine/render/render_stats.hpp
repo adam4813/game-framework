@@ -32,8 +32,8 @@ struct RenderStats {
 
 	int batched{0};       // unit meshes and model parts the opaque batch drew, after culling (a capsule counts three)
 	int culled{0};        // items outside the view
-	int draw_calls{0};    // GL draw calls the batch issued
-	int instances{0};     // instances the batch drew
+	int draw_calls{0};    // draw calls for shapes, models and 3D lines (raylib's leaves out the lines)
+	int instances{0};     // shapes and model parts those draws drew
 	double group_ms{0.0}; // CPU time grouping/sorting the batch
 	double draw_ms{0.0};  // CPU time issuing the batch's draws
 	// `batched` by shape.

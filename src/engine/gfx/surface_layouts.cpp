@@ -79,7 +79,8 @@ struct Frame {
 
 struct Draw {
 	model: mat4x4f,
-	normal: mat4x4f,
+	normal: mat3x3f,
+	material: u32,
 }
 @group(3) @binding(0) var<storage, read> draws: array<Draw>;
 
@@ -126,7 +127,7 @@ SurfaceLayouts MakeSurfaceLayouts(const wgpu::Device& device) {
 MaterialLayout
 MakeMaterialLayout(const wgpu::Device& device, const SurfaceLayouts& layouts, const ManifestEntry& entry) {
 	std::vector<wgpu::BindGroupLayoutEntry> material{
-		Buffer(0, kVertexAndFragment, wgpu::BufferBindingType::Uniform, true)
+		Buffer(0, kVertexAndFragment, wgpu::BufferBindingType::ReadOnlyStorage, false)
 	};
 	const auto textures = static_cast<uint32_t>(entry.MaterialTextureCount());
 	for (uint32_t texture = 0; texture < textures; ++texture) {

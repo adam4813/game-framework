@@ -116,10 +116,10 @@ Every surface shader's pipelines share one layout (`MakeSurfaceLayouts`), within
 |---|---|
 | 0, frame/view | One uniform buffer holding every view, picked by dynamic offset: view-projection, eye, viewport, the directional and ambient light, the cluster grid. |
 | 1, pass | The 9 engine textures (shadow cascades and atlas, environment x3, probes x3, AO) as 1x1 dummies until their passes come, so the layout never changes; a sampler and a comparison sampler; storage for the point lights, the cluster ranges, the cluster light indices (`u32`) and the shadow matrices. |
-| 2, material | One layout per surface shader, generated from its manifest entry (`MakeMaterialLayout`): a uniform block (dynamic offset), then a texture and sampler per PBR map (unless `"pbr_maps": false`) and per texture of its own, 7 at most. Only albedo of the maps is read until phase 3. |
-| 3, per draw | A storage buffer of model and normal matrices, indexed by `instance_index`: every draw is instanced, a single one with a count of 1. |
+| 2, material | One layout per surface shader, generated from its manifest entry (`MakeMaterialLayout`): a storage buffer of material blocks, 256 bytes apart, then a texture and sampler per PBR map (unless `"pbr_maps": false`) and per texture of its own, 7 at most. Only albedo of the maps is read until phase 3. |
+| 3, per draw | A storage buffer of model matrix, normal matrix and material slot, indexed by `instance_index`: every draw is instanced, a single one with a count of 1. The slot picks each instance's block of group 2, so draws whose materials differ but bind the same textures share one draw call. |
 
-Storage buffers: 5 of 8 in the fragment stage, 1 of 8 in the vertex stage; sampled textures: at most 9 + 7 of 16.
+Storage buffers: 6 of 8 in the fragment stage, 2 of 8 in the vertex stage; sampled textures: at most 9 + 7 of 16.
 `assets/shaders/wgsl/bindings.wgsl` and `MaterialDeclarations` declare the same bindings; change them together. The vertex layout is rigid: position, normal, uv0 and
 color0, each in its own buffer. Depth is reversed-Z `depth32float` (cleared to 0, compare `greater`); color is
 `rgba16float`.

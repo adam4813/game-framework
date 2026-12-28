@@ -17,11 +17,11 @@
 //   1  pass         the 9 engine textures (1x1 dummies until their passes come), 2 samplers, and storage for the point
 //                   lights, the cluster ranges, the cluster light indices and the shadow matrices
 //   2  material     one layout per surface shader, generated from its shaders.json entry (MakeMaterialLayout): its
-//                   uniform block (dynamic offset), then a texture and sampler per PBR map (unless "pbr_maps" is off)
+//                   storage buffer of material blocks (kMaterialBlockBytes apart), then a texture and sampler per PBR map (unless "pbr_maps" is off)
 //                   and per texture of its own, up to 7
-//   3  per draw     a storage buffer of Draw, indexed by instance_index
+//   3  per draw     a storage buffer of Draw, indexed by instance_index; Draw::material picks its block of group 2
 //
-// Storage buffers: 5 of 8 in the fragment stage, 1 of 8 in the vertex stage.
+// Storage buffers: 6 of 8 in the fragment stage, 2 of 8 in the vertex stage.
 namespace engine::gfx {
 
 inline constexpr wgpu::TextureFormat kColorFormat = wgpu::TextureFormat::RGBA16Float;
@@ -29,7 +29,7 @@ inline constexpr wgpu::TextureFormat kColorFormat = wgpu::TextureFormat::RGBA16F
 inline constexpr wgpu::TextureFormat kDepthFormat = wgpu::TextureFormat::Depth32Float;
 inline constexpr float kDepthClear = 0.0F;
 
-// Bytes between views in group 0's buffer and between materials in group 2's: the dynamic offset alignment.
+// Bytes between the blocks of a uniform buffer picked by dynamic offset (group 0's views): its alignment.
 inline constexpr uint64_t kUniformStride = 256;
 
 namespace pass_binding {
@@ -42,7 +42,7 @@ inline constexpr uint32_t kClusterLights = 13;
 inline constexpr uint32_t kShadowMatrices = 14;
 } // namespace pass_binding
 
-// The material group: binding 0 is its uniform block, then a texture and its sampler per texture, the PBR maps first
+// The material group: binding 0 is the material blocks, then a texture and its sampler per texture, the PBR maps first
 // (albedo, normal, orm, emissive), then the shader's own: texture i at binding 1 + 2i, its sampler at 2 + 2i.
 [[nodiscard]] constexpr uint32_t MaterialTextureBinding(const uint32_t texture) { return 1 + texture * 2; }
 
