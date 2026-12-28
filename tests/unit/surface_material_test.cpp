@@ -5,6 +5,7 @@
 
 #include <cstring>
 #include <string>
+#include <tuple>
 
 #include <gtest/gtest.h>
 
@@ -144,6 +145,32 @@ TEST(SurfaceMaterial, TheShaderAssetsManifestEntryIsInTheFramesAssetList) {
 	EXPECT_EQ(surface->entry.path, "grass.wgsl");
 	EXPECT_EQ(found->version, surface->version);
 	ASSERT_NE(found->path, nullptr);
+}
+
+// A scene switched at the end of the Frame (the Remote API's) changes the world between extraction and drawing: the old
+// scene's Assets lose their last user, and the new scene loads its own. The Renderer still reads the old Frame.
+TEST(SurfaceMaterial, TheFramesAssetsStayReadableWhenTheSceneChangesBeforeTheDraw) {
+	GrassWorld w("surface_material_scene_change");
+	engine::level::LoadLevelFromSource(w.World(), kMeadowLevel);
+	w.Step();
+	const flecs::entity meadow = w.World().lookup("Meadow");
+	const flecs::entity shader = meadow.target<engine::render::UseShader>();
+	const flecs::entity mask = w.Texture("textures/mask.png");
+
+	meadow.destruct();
+	for (int i = 0; i < 100; ++i) {
+		std::ignore = engine::assets::LoadTexture(w.World(), "textures/next_scene_" + std::to_string(i) + ".png");
+	}
+
+	const auto in_frame = [&](const flecs::entity asset) {
+		return *std::ranges::find(w.Frame().assets, asset.id(), &engine::render::FrameAsset::id);
+	};
+	ASSERT_TRUE(shader.is_alive());
+	EXPECT_EQ(in_frame(shader).data, &shader.get<engine::assets::SurfaceInterface>());
+	EXPECT_EQ(in_frame(shader).path, &shader.get<engine::assets::AssetPath>().path);
+	ASSERT_TRUE(mask.is_alive());
+	EXPECT_EQ(in_frame(mask).data, &mask.get<engine::assets::ImageData>());
+	EXPECT_EQ(in_frame(mask).path, &mask.get<engine::assets::AssetPath>().path);
 }
 
 TEST(SurfaceMaterial, TheBlockPacksColorCutoffAndEachParamOrItsDefaultAtItsOffset) {

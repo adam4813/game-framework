@@ -70,7 +70,7 @@ flecs::entity DefaultFontHolder(const flecs::world& world) { return world.compon
 
 FontModule::FontModule(const flecs::world& world) {
 	// The advances stay out of reflection, like an image's pixels.
-	world.component<FontMetrics>();
+	world.component<FontMetrics>().add(flecs::Sparse); // the RenderFrame points at it, see AssetModule
 	world.component<DefaultFont>();
 	world.component<EngineFont>().member<flecs::entity_t>("font");
 	assets::RegisterAssetRole<UseFont>(world);

@@ -176,3 +176,6 @@ e.set<engine::audio::Music>({.loop = true}).add<engine::audio::UseMusic>(engine:
 - `DestroyUnusedAssets` (`PreFrame`, immediate) — destroys each path Asset tagged `AssetUnused` that still has no user,
   and takes the tag off one that has. It runs in every scene, paused or not. It runs at the start of the Frame, before
   extraction, because the `RenderFrame` points at each Asset's data until then and is drawn after `world.progress()`.
+  The components it points at (`AssetPath`, `ImageData`, `MeshData`, `MeshAsset`, `MeshParts`, `AnimationClips`,
+  `SurfaceInterface`, `font::FontMetrics`) are `flecs::Sparse`: adding a tag or another Asset before the draw doesn't
+  move them. In a `run()` system, read them with `it.field_at<T>(index, row)`, not `it.field<T>(index)`.
