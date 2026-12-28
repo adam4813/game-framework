@@ -167,7 +167,8 @@ TEST(RenderExtraction, ASkinnedModelHasASkinsEntryWithItsSetClipAndTime) {
 	EXPECT_EQ(skin.animation_set, set.id());
 	EXPECT_EQ(skin.clip, 1); // "B"
 	EXPECT_FLOAT_EQ(skin.time, 0.0F);
-	EXPECT_EQ(skin.joint_count, 0U); // the file has no skin to pose on the CPU
+	EXPECT_EQ(skin.entity, model.id());
+	EXPECT_EQ(skin.joint_count, 2U); // the file has no skin of its own: its rigid one's root and the quad's node
 }
 
 TEST(RenderExtraction, AModelWithNoMaterialOrAFailedAnimationSetIsNotDrawnAsToday) {

@@ -153,6 +153,23 @@ uint64_t GrownSize(const uint64_t needed, const uint64_t floor) { return std::bi
 
 constexpr uint32_t kOutputVertices = 3; // the output step's one triangle
 
+// The skinning pass's per-model block, laid out as skinning.wgsl's Skin.
+struct SkinUniforms {
+	uint32_t vertex_count{0};
+	uint32_t joint_offset{0};
+	uint32_t joint_count{0};
+	uint32_t out_base{0};
+};
+static_assert(sizeof(SkinUniforms) == 16, "SkinUniforms follows skinning.wgsl's Skin");
+
+constexpr uint64_t kPosedVertexBytes = sizeof(glm::vec3) * 2; // a posed position and normal
+constexpr auto kFloatsPerPosedVertex = static_cast<uint32_t>(kPosedVertexBytes / sizeof(float));
+constexpr uint32_t kSkinWorkgroupSize = 64; // skinning.wgsl's kWorkgroupSize
+constexpr uint32_t kSkinningBindings = 8;   // skinning.wgsl's group: the Skin block, 6 read-only buffers, the pool
+// Room for this many joint matrices and dispatches before their buffers first grow (each growth doubles).
+constexpr uint64_t kInitialJoints = 64;
+constexpr uint64_t kInitialSkinJobs = 4;
+
 } // namespace
 
 WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::filesystem::path& asset_dir) :
@@ -222,6 +239,7 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 
 	BuildOutputPipeline(shader_dir);
 	BuildLinesShader(shader_dir);
+	BuildSkinning(shader_dir);
 }
 
 WebGpuRenderer::~WebGpuRenderer() = default;
@@ -280,6 +298,159 @@ const wgpu::RenderPipeline* WebGpuRenderer::LinesPipeline() {
 	}
 	it->second.Poll(gpu_.instance);
 	return it->second.Usable() ? &it->second.Pipeline() : nullptr;
+}
+
+void WebGpuRenderer::BuildSkinning(const std::filesystem::path& shader_dir) {
+	std::array<wgpu::BindGroupLayoutEntry, kSkinningBindings> entries{};
+	for (uint32_t i = 0; i < kSkinningBindings; ++i) {
+		entries[i].binding = i;
+		entries[i].visibility = wgpu::ShaderStage::Compute;
+		entries[i].buffer.type = wgpu::BufferBindingType::ReadOnlyStorage;
+	}
+	entries[0].buffer.type = wgpu::BufferBindingType::Uniform;
+	entries[0].buffer.hasDynamicOffset = true;
+	entries[0].buffer.minBindingSize = sizeof(SkinUniforms);
+	entries[kSkinningBindings - 1].buffer.type = wgpu::BufferBindingType::Storage;
+	const wgpu::BindGroupLayoutDescriptor group{.entryCount = entries.size(), .entries = entries.data()};
+	skinningLayout_ = gpu_.device.CreateBindGroupLayout(&group);
+	const wgpu::PipelineLayoutDescriptor layout{.bindGroupLayoutCount = 1, .bindGroupLayouts = &skinningLayout_};
+	skinningPipelineLayout_ = gpu_.device.CreatePipelineLayout(&layout);
+
+	gfx::ShaderSource source;
+	if (auto loaded = source.AppendFile(shader_dir / gfx::kSkinningShaderFile); !loaded) {
+		spdlog::error("[render] {}; skinned models stand in their bind pose", loaded.error());
+		skinning_ = SkinningState::Failed;
+		return;
+	}
+	skinningShader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kSkinningShaderFile);
+}
+
+void WebGpuRenderer::UpdateSkinningState() {
+	if (skinning_ != SkinningState::Pending) return;
+	switch (skinningShader_->Poll(gpu_.instance)) {
+	case gfx::BuildState::Pending: return;
+	case gfx::BuildState::Failed:
+		spdlog::error("[render] {} failed; skinned models stand in their bind pose", gfx::kSkinningShaderFile);
+		skinning_ = SkinningState::Failed;
+		return;
+	case gfx::BuildState::Ready: break;
+	}
+	wgpu::ComputePipelineDescriptor descriptor;
+	descriptor.label = "skinning";
+	descriptor.layout = skinningPipelineLayout_;
+	descriptor.compute.module = skinningShader_->Module();
+	descriptor.compute.entryPoint = "cs_main";
+	skinningPipeline_ = gpu_.device.CreateComputePipeline(&descriptor);
+	skinning_ = SkinningState::Ready;
+}
+
+const wgpu::BindGroup& WebGpuRenderer::SkinGroup(const flecs::entity_t mesh, const GpuMesh& gpu_mesh) {
+	auto [it, added] = skinGroups_.try_emplace(mesh);
+	if (added) {
+		const GpuSkin& skin = *gpu_mesh.skin;
+		const auto whole = [](const uint32_t binding, const wgpu::Buffer& buffer) {
+			return BufferEntry(binding, buffer, buffer.GetSize());
+		};
+		it->second = MakeGroup(
+			gpu_.device,
+			skinningLayout_,
+			{
+				BufferEntry(0, skinParamsBuffer_, sizeof(SkinUniforms)),
+				whole(1, gpu_mesh.streams[0]),
+				whole(2, gpu_mesh.streams[1]),
+				whole(3, skin.joints),
+				whole(4, skin.weights),
+				whole(5, skin.inverse_binds),
+				whole(6, paletteBuffer_),
+				whole(7, posedBuffer_),
+			}
+		);
+	}
+	return it->second;
+}
+
+void WebGpuRenderer::PrepareSkins(const RenderFrame& frame) {
+	profiling::Zone _zone{"Renderer::PrepareSkins"};
+	UpdateSkinningState();
+	skinJobs_.clear();
+	if (skinning_ == SkinningState::Failed) return;
+	skinRegions_.Sync(
+		frame.skins,
+		[&](const flecs::entity_t mesh) -> uint32_t {
+			const GpuMesh* gpu_mesh = meshes_.Find(mesh);
+			return gpu_mesh != nullptr && gpu_mesh->skin ? gpu_mesh->skin->vertex_count : 0;
+		},
+		skinJobs_
+	);
+	const uint64_t pool = uint64_t{skinRegions_.Capacity()} * kPosedVertexBytes;
+	if (pool > 0 && (!posedBuffer_ || posedBuffer_.GetSize() < pool)) {
+		// Only after the regions grew, which poses every one again into the new buffer.
+		posedBuffer_ = MakeBuffer(gpu_.device, pool, wgpu::BufferUsage::Vertex | wgpu::BufferUsage::Storage);
+		skinGroups_.clear();
+	}
+	if (skinning_ == SkinningState::Pending) {
+		skinRegions_.Invalidate(); // posed once the shader is ready
+		skinJobs_.clear();
+		return;
+	}
+	stats_.skins_posed = static_cast<int>(skinJobs_.size());
+	if (skinJobs_.empty()) return;
+
+	const uint64_t palette = frame.joint_matrices.size() * sizeof(JointMatrix);
+	if (!paletteBuffer_ || paletteBuffer_.GetSize() < palette) {
+		paletteBuffer_ = MakeBuffer(
+			gpu_.device,
+			GrownSize(palette, kInitialJoints * sizeof(JointMatrix)),
+			wgpu::BufferUsage::Storage
+		);
+		skinGroups_.clear();
+	}
+	gpu_.queue.WriteBuffer(paletteBuffer_, 0, frame.joint_matrices.data(), palette);
+
+	const uint64_t params = skinJobs_.size() * gfx::kUniformStride;
+	if (!skinParamsBuffer_ || skinParamsBuffer_.GetSize() < params) {
+		skinParamsBuffer_ = MakeBuffer(
+			gpu_.device,
+			GrownSize(params, kInitialSkinJobs * gfx::kUniformStride),
+			wgpu::BufferUsage::Uniform
+		);
+		skinGroups_.clear();
+	}
+	uniformData_.assign(params, 0);
+	for (size_t i = 0; i < skinJobs_.size(); ++i) {
+		const SkinJob& job = skinJobs_[i];
+		const SkinPose& skin = frame.skins[job.skin];
+		const GpuSkin& gpu_skin = *meshes_.Find(skin.mesh)->skin; // Sync gave a region only to an uploaded skin
+		const SkinUniforms uniforms{
+			.vertex_count = job.region.vertex_count,
+			.joint_offset = skin.joint_offset,
+			.joint_count = std::min(skin.joint_count, gpu_skin.joint_count),
+			.out_base = job.region.first_vertex * kFloatsPerPosedVertex,
+		};
+		std::memcpy(uniformData_.data() + i * gfx::kUniformStride, &uniforms, sizeof(uniforms));
+	}
+	gpu_.queue.WriteBuffer(skinParamsBuffer_, 0, uniformData_.data(), uniformData_.size());
+}
+
+void WebGpuRenderer::EncodeSkinning(const RenderFrame& frame, const wgpu::CommandEncoder& encoder) {
+	if (skinJobs_.empty()) return;
+	const wgpu::ComputePassDescriptor descriptor{.label = "skinning", .timestampWrites = timer_.TimePass("skinning")};
+	const wgpu::ComputePassEncoder pass = encoder.BeginComputePass(&descriptor);
+	pass.SetPipeline(skinningPipeline_);
+	for (size_t i = 0; i < skinJobs_.size(); ++i) {
+		const SkinJob& job = skinJobs_[i];
+		const flecs::entity_t mesh = frame.skins[job.skin].mesh;
+		const auto offset = static_cast<uint32_t>(i * gfx::kUniformStride);
+		pass.SetBindGroup(0, SkinGroup(mesh, *meshes_.Find(mesh)), 1, &offset);
+		pass.DispatchWorkgroups((job.region.vertex_count + kSkinWorkgroupSize - 1) / kSkinWorkgroupSize);
+	}
+	pass.End();
+}
+
+SkinRegion WebGpuRenderer::PosedRegionOf(const RenderFrame& frame, const DrawItem& item) const {
+	if (skinning_ == SkinningState::Failed || item.extra >= frame.skins.size()) return {};
+	const SkinRegion* region = skinRegions_.Find(frame.skins[item.extra].entity);
+	return region != nullptr ? *region : SkinRegion{};
 }
 
 void WebGpuRenderer::BuildOutputPipeline(const std::filesystem::path& shader_dir) {
@@ -350,9 +521,15 @@ void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 	meshes_.Sync(
 		frame.assets,
 		assets::AssetType::Mesh,
-		[&](const FrameAsset& asset) { return UploadMesh(gpu_, asset); },
-		[&](const FrameAsset& asset, GpuMesh& mesh) { mesh = UploadMesh(gpu_, asset); },
-		[](const GpuMesh&) {}
+		[&](const FrameAsset& asset) {
+			skinGroups_.clear(); // a skin group holds its mesh's buffers
+			return UploadMesh(gpu_, asset);
+		},
+		[&](const FrameAsset& asset, GpuMesh& mesh) {
+			skinGroups_.clear();
+			mesh = UploadMesh(gpu_, asset);
+		},
+		[&](const GpuMesh&) { skinGroups_.clear(); }
 	);
 }
 
@@ -531,11 +708,17 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 			});
 		});
 		if (!shape && item.mesh != 0) {
+			const SkinRegion posed = PosedRegionOf(frame, item);
+			if (posed.vertex_count > 0 && skinning_ == SkinningState::Pending) {
+				++stats_.draws_skipped; // not posed until the skinning pass's shader is ready
+				return;
+			}
 			draws_.push_back({
 				.key = SurfaceKeyOf(fields, item, item.transform, samples_),
 				.material = material,
 				.mesh = item.mesh,
 				.part = item.part,
+				.posed = posed,
 				.model = item.transform,
 			});
 		}
@@ -548,7 +731,7 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 	}
 	// Grouped so each run of one pipeline, material and shape or mesh part is one instanced draw.
 	std::ranges::stable_sort(draws_, {}, [](const SurfaceDraw& draw) {
-		return std::tuple(draw.key, draw.material, draw.mesh, draw.part, draw.shape);
+		return std::tuple(draw.key, draw.material, draw.mesh, draw.part, draw.shape, draw.posed.first_vertex);
 	});
 	opaqueDraws_ = draws_.size();
 	// Translucent ones keep the back-to-front order: only neighbors that match share a draw.
@@ -606,7 +789,8 @@ void WebGpuRenderer::DrawSurfaces(const wgpu::RenderPassEncoder& pass, const siz
 
 	const wgpu::RenderPipeline* bound_pipeline = nullptr;
 	uint32_t bound_material = UINT32_MAX;
-	const wgpu::Buffer* bound_indices = nullptr; // the bound geometry, known by its index buffer
+	const wgpu::Buffer* bound_indices = nullptr; // the bound geometry, known by its index buffer and posed region
+	SkinRegion bound_posed{};
 	for (size_t begin = first; begin < last;) {
 		const SurfaceDraw& head = draws_[begin];
 		size_t end = begin + 1;
@@ -645,12 +829,21 @@ void WebGpuRenderer::DrawSurfaces(const wgpu::RenderPassEncoder& pass, const siz
 				pass.SetBindGroup(2, MaterialGroup(head.material), 1, &offset);
 				bound_material = head.material;
 			}
-			if (indices != bound_indices) {
+			const SkinRegion& posed = head.posed;
+			if (indices != bound_indices || posed != bound_posed) {
 				for (uint32_t slot = 0; slot < gfx::kVertexStreamCount; ++slot) {
 					pass.SetVertexBuffer(slot, (*streams)[slot]);
 				}
+				if (posed.vertex_count > 0) {
+					// The model's posed positions, then its posed normals, in place of the mesh's own.
+					const uint64_t first = uint64_t{posed.first_vertex} * kPosedVertexBytes;
+					const uint64_t run = uint64_t{posed.vertex_count} * sizeof(glm::vec3);
+					pass.SetVertexBuffer(0, posedBuffer_, first, run);
+					pass.SetVertexBuffer(1, posedBuffer_, first + run, run);
+				}
 				pass.SetIndexBuffer(*indices, wgpu::IndexFormat::Uint32);
 				bound_indices = indices;
+				bound_posed = posed;
 			}
 			pass.DrawIndexed(range.index_count, count, range.first_index, 0, static_cast<uint32_t>(begin));
 			++stats_.draw_calls;
@@ -697,6 +890,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	}
 	ResizeTargets(target.GetWidth(), target.GetHeight(), frame.settings.msaa_samples);
 	WarmUp(frame);
+	PrepareSkins(frame); // before CollectDraws, which binds the posed regions
 
 	const View* view = frame.views.empty() ? nullptr : &frame.views.front();
 	draws_.clear();
@@ -717,6 +911,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 
 	timer_.BeginFrame();
 	const wgpu::CommandEncoder encoder = gpu_.device.CreateCommandEncoder();
+	EncodeSkinning(frame, encoder); // once, before every view
 	const bool multisampled = samples_ > 1;
 	{
 		// Opaque, then lines, then translucent, in one pass over the (multisampled) targets.

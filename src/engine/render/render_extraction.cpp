@@ -192,7 +192,7 @@ SkinPose SkinEntryOf(
 	const animation::SkeletonPose* pose,
 	RenderFrame& frame
 ) {
-	SkinPose skin{.mesh = mesh, .animation_set = set};
+	SkinPose skin{.entity = entity.id(), .mesh = mesh, .animation_set = set};
 	if (const auto* player = entity.try_get<animation::AnimationPlayer>(); player != nullptr) {
 		skin.clip = std::max(player->clip_index, 0);
 		skin.time = player->time;

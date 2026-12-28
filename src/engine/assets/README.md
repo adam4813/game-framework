@@ -128,7 +128,10 @@ material.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world,
   material is 0.
 - **`MeshAsset`** — flat: one set of streams (position, normal, uv0, color0, joints, weights, tangent) shared by every
   part, the indices, and the skin (`MeshSkin`: joint names, parents, inverse binds, rest pose and joint radii) when the
-  file has one. Static nodes' transforms are baked in; a skinned node keeps glTF's bind space. It lives as long as the
+  file has one. An animated file with no skin gets a generated **rigid skin**: an unnamed identity root joint, then one
+  joint per animated node and per ancestor of one, named after its node so clips bind to it; each vertex weighs 1.0 on
+  its node's nearest jointed ancestor (else the root). Static nodes' transforms are baked in; a skinned node keeps
+  glTF's bind space. It lives as long as the
   mesh Asset. `MeshBounds` is the box around it, `MeshParts` its parts: one per triangle list, nodes in file order, which is
   raylib's mesh order, so a DrawItem's `part` names the same sub-mesh on both sides; strips and fans, which raylib
   skips, come after. A runtime

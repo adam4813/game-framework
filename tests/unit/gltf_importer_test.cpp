@@ -148,6 +148,71 @@ TEST(GltfImporter, ASkinnedNodesOwnTransformIsIgnoredAsGltfSays) {
 	EXPECT_FLOAT_EQ(model->parts.parts.at(0).bounds.min.x, 0.0F);
 }
 
+// An animated file with no skin: Base (a static quad moved 5 along x), and Body (static, 2 up, no mesh) holding Arm (1
+// up, its translation animated), which holds Hand (a static quad 1 along z).
+std::filesystem::path RigidFile() {
+	GlbBuilder glb;
+	const int positions = glb.Floats(kQuad, "VEC3");
+	const int times = glb.Floats({0.0F, 1.0F}, "SCALAR");
+	const int lifts = glb.Floats({0, 1, 0, 0, 2, 0}, "VEC3");
+	return glb.Write(
+		"rigid.glb",
+		R"("nodes":[)"
+		R"({"name":"Base","mesh":0,"translation":[5,0,0]},)"
+		R"({"name":"Body","translation":[0,2,0],"children":[2]},)"
+		R"({"name":"Arm","translation":[0,1,0],"children":[3]},)"
+		R"({"name":"Hand","mesh":0,"translation":[0,0,1]}],)"
+		R"("meshes":[{"primitives":[{"attributes":{"POSITION":)"
+			+ std::to_string(positions)
+			+ R"(}}]}],"animations":[{"name":"Lift","channels":[{"sampler":0,"target":{"node":2,"path":"translation"}}],)"
+			+ R"("samplers":[{"input":)"
+			+ std::to_string(times)
+			+ R"(,"output":)"
+			+ std::to_string(lifts)
+			+ "}]}]"
+	);
+}
+
+TEST(GltfImporter, AnAnimatedFileWithNoSkinGetsARigidOneJointPerAnimatedNodeAndItsAncestorsUnderAnIdentityRoot) {
+	const auto model = ImportGltfModel(RigidFile().string());
+	ASSERT_TRUE(model.has_value()) << model.error();
+	ASSERT_TRUE(model->mesh.skin.has_value());
+
+	const auto& skin = *model->mesh.skin;
+	// The root (unnamed, so no clip drives it), then Body (Arm's ancestor) and Arm, in file order.
+	EXPECT_EQ(skin.joint_names, (std::vector<std::string>{"", "Body", "Arm"}));
+	EXPECT_EQ(skin.parents, (std::vector<int>{-1, 0, 1}));
+	EXPECT_EQ(skin.inverse_binds.at(0), glm::mat4(1.0F));
+	EXPECT_FLOAT_EQ(skin.rest_pose.at(2).translation.y, 1.0F); // Arm's own, relative to Body
+	EXPECT_FLOAT_EQ(skin.inverse_binds.at(2)[3].y, -3.0F);     // Arm is 3 up in the bind pose
+}
+
+TEST(GltfImporter, ARigidSkinsVerticesWeighOneOnTheirNodesNearestJoint) {
+	const auto model = ImportGltfModel(RigidFile().string());
+	ASSERT_TRUE(model.has_value()) << model.error();
+	const auto& mesh = model->mesh;
+	ASSERT_EQ(mesh.positions.size(), 8U); // Base's quad, then Hand's
+
+	for (size_t v = 0; v < 8; ++v) {
+		SCOPED_TRACE(v);
+		EXPECT_EQ(mesh.joints.at(v), glm::u16vec4(v < 4 ? 0 : 2, 0, 0, 0)); // Base: the root; Hand: Arm
+		EXPECT_EQ(mesh.weights.at(v), glm::vec4(1, 0, 0, 0));
+	}
+	// Vertices stay baked where the bind pose puts them: Hand's quad starts at (0, 3, 1).
+	EXPECT_EQ(mesh.positions.at(4), glm::vec3(0, 3, 1));
+	// Radii in each joint's bind space: the root's farthest is Base's (6, 1, 0); Arm's is Hand's (1, 1, 1); Body has none.
+	EXPECT_FLOAT_EQ(mesh.skin->joint_radii.at(0), std::sqrt(37.0F));
+	EXPECT_FLOAT_EQ(mesh.skin->joint_radii.at(1), 0.0F);
+	EXPECT_FLOAT_EQ(mesh.skin->joint_radii.at(2), std::sqrt(3.0F));
+}
+
+TEST(GltfImporter, AFileWithNeitherSkinNorAnimationHasNoSkin) {
+	const auto model = ImportGltfModel(test_support::WritePartsGlb("still.glb", 1).string());
+	ASSERT_TRUE(model.has_value()) << model.error();
+
+	EXPECT_FALSE(model->mesh.skin.has_value());
+}
+
 // raylib skips strips and fans, so their parts come after every triangle list: the earlier parts keep raylib's order.
 TEST(GltfImporter, AMirroringNodeKeepsItsFacesPointingOut) {
 	GlbBuilder glb;

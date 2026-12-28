@@ -158,11 +158,12 @@ TEST(SurfaceShaders, TheFallbackBuilds) {
 	EXPECT_EQ(Finish(*gpu, pipeline), BuildState::Ready);
 }
 
-// The Renderer's own steps, beside the surface shaders: the 3D lines and the output step.
+// The Renderer's own steps, beside the surface shaders: the 3D lines, the output step and the skinning pass.
 TEST(SurfaceShaders, TheStepShadersCompile) {
 	auto gpu = engine::test::NullGpu();
 	ASSERT_TRUE(gpu) << "no Null device";
-	for (const auto* file : {engine::gfx::kLinesShaderFile, engine::gfx::kOutputShaderFile}) {
+	for (const auto* file :
+		 {engine::gfx::kLinesShaderFile, engine::gfx::kOutputShaderFile, engine::gfx::kSkinningShaderFile}) {
 		SCOPED_TRACE(file);
 		engine::gfx::ShaderSource source;
 		const auto loaded = source.AppendFile(kEngineShaders / file);

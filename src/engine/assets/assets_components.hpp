@@ -153,8 +153,9 @@ struct JointTransform {
 	glm::vec3 scale{1.0F};
 };
 
-// A model's skeleton, read from the file's first skin. Every vector has one entry per joint, in the skin's joint order,
-// which is the order JOINTS_0 indexes.
+// A model's skeleton, read from the file's first skin, or generated for an animated file with none (a rigid skin,
+// gltf_importer.hpp). Every vector has one entry per joint, in the skin's joint order, which is the order JOINTS_0
+// indexes.
 struct MeshSkin {
 	std::vector<std::string> joint_names; // the joint node's name; empty when the node has none
 	std::vector<int> parents;             // the parent joint's index, -1 for a root joint

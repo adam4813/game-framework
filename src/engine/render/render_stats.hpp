@@ -44,6 +44,9 @@ struct RenderStats {
 	int lights_dropped{0};         // in view but over the Frame's budget
 	int lights_cluster_dropped{0}; // light entries over the per-cluster budget, summed over the clusters
 	double light_cluster_ms{0.0};  // CPU time culling the lights and building the cluster lists
+	// Skinned models the skinning pass posed this Frame: those whose pose version moved or whose region is new. 0 while
+	// every pose holds still (paused or stopped animations), when the Frame runs no compute pass at all.
+	int skins_posed{0};
 	// Draws and passes the Frame left out because their shader or pipeline wasn't usable: still compiling (a browser
 	// compiles a Frame or more later) or failed. 0 when the image holds everything the RenderFrame asked for, which is
 	// what the image tests wait for.

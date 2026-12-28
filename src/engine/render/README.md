@@ -9,8 +9,8 @@ draws the first view's shapes (cube, sphere, quad, capsule) and mesh parts (mode
 `webgpu_meshes.hpp`) through the standard surface shader, lit by Phong over the clustered lights as the raylib build
 lights them, with their albedo textures (`webgpu_textures.hpp`), into RGBA16F color and reversed-Z depth targets of
 `RenderSettings.msaa_samples` samples. A model part draws with its glTF material ("glTF materials and overrides"
-below); a skinned model stands in its bind pose until skinning comes. One pass draws the opaque items, then the 3D
-lines, then the translucent items back to front; the MSAA resolve follows as its own step, then the output step copies
+below); a skinned model is posed by the skinning pass ("Skinning on WebGPU" below). One pass draws the opaque items,
+then the 3D lines, then the translucent items back to front; the MSAA resolve follows as its own step, then the output step copies
 the result onto the window's surface at its own size, and the debug UI (`webgpu_imgui.hpp`) draws on top. Its pipeline
 cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" below). The 2D list comes in a later
 change. Its GPU, layouts and shaders come from the gfx layer (`src/engine/gfx/README.md`).
@@ -181,6 +181,16 @@ the web (see "Shaders" below).
   `skeleton_posing.hpp`) samples only when the player's time, clip or animation set changed, or once at rest with no
   bound player. Extraction copies it into the Frame (`SkinPose`, `joint_matrices`) for the WebGPU Renderer's skinning,
   and bounds every part of the model by the sphere around its posed joints. Unmatched clip joints are logged.
+- **Skinning on WebGPU** — before any view, one compute pass (`skinning.wgsl`) writes each posed model's vertices
+  (position and normal in model space, 24 bytes a vertex) into its region of one pooled buffer, keyed by the drawn
+  entity with its generation and freed when the model leaves the Frame's `skins` (`skin_regions.hpp`). It runs only for
+  a model whose `pose_version` moved or whose region is new, whether it's in view or not, so a paused animation costs
+  nothing: a Frame with nothing to pose runs no compute pass, and `RenderStats::skins_posed` (the stats panel's "skins
+  posed", the `render.skins_posed` plot) stays 0. The mesh's joints, weights and inverse binds upload once with it; the
+  Frame's `joint_matrices` are bound only in the compute pass. The model's parts draw from its posed positions and
+  normals with the mesh's own uv0 and color0, in the rigid vertex layout. Any joint count. While `skinning.wgsl` still
+  compiles (a browser's) the posed parts are left out (`draws_skipped`); if it fails they stand in their bind pose.
+  An animated glTF file with no skin gets a generated rigid one at import (`src/engine/assets/README.md`).
 - **Shadows** — cheap **planar projected shadows** flattened onto `DirectionalLight.shadow_ground_y`. No render targets,
   so it works on desktop and WebGL alike.
 - **Unlit** — `Material.unlit` draws the colour exactly as given, skipping the scene light (flat white art, markers,
@@ -410,7 +420,8 @@ Renderer (a server, the tests) still fills it.
   per Frame too. A material entity's textures and Surface Shader
   are its Asset Role targets, inherited through `IsA`. A shape with no material source draws plain white, lit; a model
   with none isn't extracted, nor a skinned one whose animation set has no clips.
-- **Skins** — `SkinPose {mesh, joint_offset, joint_count, pose_version, animation_set, clip, time}`, one per model:
+- **Skins** — `SkinPose {entity, mesh, joint_offset, joint_count, pose_version, animation_set, clip, time}`, one per
+  model (`entity` is the drawn entity, with generation):
   `joint_count` matrices of `joint_matrices` from `joint_offset` are the `SkeletonPose`'s joints in model space, each a
   `JointMatrix` (3x4 affine as three rows, `ToJointMatrix`); `pose_version` changes only when they do. A model with no
   skin (or not yet posed) has `joint_count` 0. `animation_set`, `clip` and `time` are what raylib poses from until the
@@ -501,6 +512,8 @@ GPU.
   split of the Frame's items into passes (culling, the translucent sort).
 - **render_settings.hpp/cpp** — the `RenderSettings` singleton and its `config/render.json`.
 - **pipeline_warm_up.hpp/cpp** — the surface pipelines a Frame needs (`DeriveWarmUp`) and the asset list's version.
+- **skin_regions.hpp/cpp** — `SkinRegions`: each posed model's region of the WebGPU skinning pass's pool, and which
+  models it poses this Frame.
 - **part_material.hpp/cpp** — what a model part draws with: its material Asset under its entity's material (the glTF
   overrides).
 - **asset_cache.hpp** — a Renderer's GPU copies of one kind of Asset, diffed against the Frame's list.
@@ -511,7 +524,7 @@ GPU.
 - **frustum.hpp/cpp** — the view frustum's cull test.
 - **render_stats.hpp** — `RenderStats`, what the last Render did, including GPU time per pass (`gpu_timing`,
   `gpu_passes`; the WebGPU Renderer only, `src/engine/gfx/README.md`), which `RenderStatsPlot` plots as `gpu/<pass>`
-  in ms, and `draws_skipped`: what the WebGPU Renderer left out because its shader was still compiling or failed (the
+  in ms, `skins_posed` (models the WebGPU skinning pass posed), and `draws_skipped`: what the WebGPU Renderer left out because its shader was still compiling or failed (the
   image tests, `tests/render_images/`, draw until a Frame has none).
 - **render_module.hpp/cpp** — reflection, scripting registration (`ScriptTraversal` tagging), observers, systems.
 - **render.hpp** — public umbrella header.
