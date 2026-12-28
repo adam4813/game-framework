@@ -11,9 +11,10 @@ never `dawn/native/*`, so the same code builds on Dawn and on the browser's WebG
 
 | File | Purpose |
 |---|---|
-| `gpu.hpp/.cpp` | `Gpu` (instance, adapter, device, queue), `StartGpu` and `RequestSoftwareAdapter`. |
+| `gpu.hpp/.cpp` | `Gpu` (instance, adapter, device, queue), `StartGpu`, `RestartGpu`, `RequestSoftwareAdapter`, and device loss (`DeviceLostReason`, `ForceDeviceLoss`). |
 | `startup/adapter_choice.hpp/.cpp` | `ChooseAdapter`: hardware first, else WARP or lavapipe by backend and ID, else none. CPU only. |
-| `startup/gpu_messages.hpp/.cpp` | The desktop's player-facing sentences when there is no usable GPU. CPU only. |
+| `startup/gpu_messages.hpp/.cpp` | The player-facing sentences when there is no usable GPU or it stopped working. CPU only. |
+| `startup/device_loss_policy.hpp/.cpp` | `DeviceLossPolicy`: when to try for a new device after a loss, and when to give up. CPU only. |
 | `surface.hpp/.cpp` | `Surface`: a window's surface, sized and paced by the window, drawn into by the Renderer. |
 | `gpu_timer.hpp/.cpp` | `GpuTimer`: GPU time per pass, read back Frames later without waiting. |
 | `shader_build.hpp/.cpp` | `ShaderBuild` and `PipelineBuild`: a module or pipeline being made, its result checked without waiting. |
@@ -29,12 +30,13 @@ gfx adds none of its own.
 ## Start-up
 
 `RunApp` opens the `window::SdlWindow`, calls `StartGpu`, then `SdlWindow::AttachGpu` (which makes the `Surface`), and
-gives the `Gpu` and the window's `Surface` to the `render::WebGpuRenderer`.
+gives the `Gpu` and the window's `Surface` to the `render::WebGpuRenderer`, inside the `render::RecoveringRenderer`
+("Device loss" below).
 
 - **Desktop**: a device on an instance with `TimedWaitAny` (`Gpu::timed_wait`), so `PipelineBuild::Wait` can wait for
   an asynchronous pipeline. One log line names the GPU and its backend; the backend type (`WGPUBackendType`) appears
-  only in `gpu.cpp`. Validation errors are logged as `[error] WebGPU validation error: …`, and a lost device as
-  `[error] WebGPU device lost: …`.
+  only in `gpu.cpp`. Validation errors are logged as `[error] WebGPU validation error: …`; a lost device is told to
+  `DeviceLostReason` ("Device loss" below).
 - **The adapter** (`ChooseAdapter`, a pure function over what Dawn offered): Dawn's high-performance adapter if it is a
   hardware GPU; else the software adapter from `RequestSoftwareAdapter` (WARP by its LUID on Windows, Vulkan's fallback
   adapter, lavapipe, on Linux), told by backend and vendor and device ID, never by adapter type alone. Before a software
@@ -50,7 +52,32 @@ gives the `Gpu` and the window's `Surface` to the `render::WebGpuRenderer`.
   context, `navigator.gpu`, an adapter, the adapter's core limits and `requestDevice`; at the first that fails the page
   says why in one sentence (its `MESSAGES`, the web's copy of the strings table), one `console.error` names the step,
   the adapter and the short limit, and `main` never runs. There is no software fallback on the web. The page logs
-  errors and loss to the console, and gives the adapter's vendor and architecture for the GPU line.
+  errors to the console, tells the engine of a lost device (`Module.webgpuLost`), and gives the adapter's vendor and
+  architecture for the GPU line.
+
+## Device loss
+
+A lost device (a driver reset, a GPU process crash) is recovered without anything on screen (#149, section 9). Each
+Frame the `render::RecoveringRenderer` asks `DeviceLostReason`; once it says lost, it drops the `WebGpuRenderer` and
+asks `RestartGpu` for a new device, and `RunApp` attaches it to the window and makes a new `WebGpuRenderer`, which
+uploads every Asset again from the asset list (ADR 0012). No Frame is drawn in between, so the window keeps its last
+image, and the world keeps ticking. One `[warning] [render] The GPU device was lost (<reason>); recovered on a new one in
+<n> ms` says so.
+
+- **Desktop**: the device's lost callback writes `Gpu::loss`; a device destroyed at shutdown or its callback canceled
+  isn't a loss and writes nothing, so shutdown logs nothing. `RestartGpu` is `StartGpu` again, on the same kind of
+  adapter: software only when the game already ran on it, never a switch to software mid-game.
+- **Web**: the page watches the device it gave (`device.lost`) and sets `Module.webgpuLost`; any reason counts, since
+  the engine never destroys its device. `RestartGpu` asks the page for a new one (`Module.restartWebGpu`), which comes a
+  Frame or more later.
+- **Giving up** (`DeviceLossPolicy`, a pure function of the loss and attempt times): the first attempt is at once, a
+  failed one waits about 1 s before the next, and the third failed attempt gives up, as do more than 3 losses in 60 s.
+  Rendering then stops for good, without a crash, and nothing is saved: the web shows "Graphics stopped working. Reload
+  the page to try again." in place of the game and stops the main loop; the desktop shows an error box ("Graphics stopped
+  working. (reason)", not when `CI` is set) and exits 1. The sentences are in `startup/gpu_messages.hpp`.
+- **Trying it**: `ForceDeviceLoss` loses the device on purpose (Dawn's `ForceLoss`, the web device's `destroy()`). Set
+  the `render::DeviceLossDrill` singleton's `losses` through the Remote API: 1 recovers once, 4 or more give up. On the
+  web, `Module.webgpuDevice.destroy()` from the console does the same.
 
 The one optional feature asked for is `timestamp-query`, where the adapter has it (the page asks for it too). On desktop
 Dawn's `timestamp_quantization` toggle is off, so times aren't rounded; a browser rounds them to 100 us. Code that

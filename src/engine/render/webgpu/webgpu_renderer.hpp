@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include <webgpu/webgpu_cpp.h>
@@ -52,6 +53,16 @@ public:
 
 	void Render(const RenderFrame& frame) override;
 	[[nodiscard]] const RenderStats& Stats() const override { return stats_; }
+	// Once: the device's loss lands a Frame later on the web, and the drill mustn't count a second.
+	bool ForceDeviceLoss() override;
+
+	// Why its GPU device was lost, or null while it works. A lost device draws nothing and can't come back: the caller
+	// makes a new Renderer on a new one (RecoveringRenderer).
+	[[nodiscard]] std::optional<std::string> DeviceLost() const { return gfx::DeviceLostReason(gpu_); }
+	// Whether a shader or pipeline of its own steps is still compiling (the output step, the 2D list, the skinning pass),
+	// so a Frame drawn now would leave that part out. Polls them without waiting, starting the pipelines whose shader
+	// compiled. False once all are ready or failed. Surface pipelines don't count: they never skip a draw.
+	[[nodiscard]] bool Compiling();
 
 private:
 	// One end of a 3D line, laid out as lines.wgsl's LineVertex: position (float32x3), color (unorm8x4).
@@ -131,6 +142,7 @@ private:
 
 	gfx::Gpu gpu_;
 	gfx::Surface& surface_;
+	bool lostOnPurpose_{false}; // ForceDeviceLoss ran
 #ifdef ENGINE_DEBUG_UI
 	WebGpuImGui debug_ui_;
 #endif

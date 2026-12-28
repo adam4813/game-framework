@@ -101,6 +101,11 @@ add_engine_test(adapter_choice_test
     adapter_choice_test.cpp
 )
 
+# The WebGPU build's device-loss retry policy: 3 attempts about 1 s apart, more than 3 losses in 60 s a failure
+add_engine_test(device_loss_policy_test
+    device_loss_policy_test.cpp
+)
+
 # The glTF importer: parts in file order, baked node transforms, skins and joint radii, strips and fans, materials and
 # images, clips' channels, and the features that warn or fail. Settles that cgltf links beside raylib's copy.
 add_engine_test(gltf_importer_test
