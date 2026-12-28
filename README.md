@@ -161,7 +161,8 @@ cmake --build --preset wasm-debug
 
 The web build needs a browser with **WebGPU** (ADR 0011), such as a recent Chrome or Edge. `tools/wasm_webgpu.js`, linked
 into every game's page, asks for the GPU device before the game starts, and says why in one sentence when it can't get
-one.
+one. When a running game crashes (a wasm trap or an abort), `tools/wasm_abort.js` puts a sentence in its place asking the
+player to reload; the error itself is in the browser's console.
 
 #### WebGPU
 
