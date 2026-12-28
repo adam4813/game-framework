@@ -90,8 +90,8 @@ TEST(TextureAsset, TheAssetIsDestroyedWhenTheLastPairGoes) {
 	EXPECT_NE(LoadTexture(w.World(), w.path), texture); // the path loads a new asset
 }
 
-// A path released and loaded again before the Frame ends (a scene reload) is the same Asset: the file isn't read twice.
-TEST(TextureAsset, ATextureLoadedAgainBeforeTheFrameEndsIsKept) {
+// A path released and loaded again before the next Frame (a scene reload) is the same Asset: the file isn't read twice.
+TEST(TextureAsset, ATextureLoadedAgainBeforeTheNextFrameIsKept) {
 	TextureWorld w;
 	const auto a = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));
 	const flecs::entity texture = a.target<Albedo>();
@@ -106,6 +106,23 @@ TEST(TextureAsset, ATextureLoadedAgainBeforeTheFrameEndsIsKept) {
 	b.destruct();
 	w.Step();
 	EXPECT_FALSE(texture.is_alive()); // still goes with its last user
+}
+
+// The Frame points at each Asset's pixels until its next extraction, and the Renderer reads them after the Step (a
+// scene switch releases the old scene's textures): no Frame may hold an Asset its own Step destroyed.
+TEST(TextureAsset, TheFrameNeverHoldsATextureItsStepDestroyed) {
+	TextureWorld w;
+	const auto a = w.World().entity().add<Albedo>(LoadTexture(w.World(), w.path));
+	const flecs::entity texture = a.target<Albedo>();
+	w.Step();
+
+	a.destruct();
+	w.Step();
+
+	EXPECT_FALSE(texture.is_alive());
+	for (const engine::render::FrameAsset& asset : w.World().get<engine::render::RenderFrame>().assets) {
+		EXPECT_TRUE(w.World().is_alive(asset.id)) << "the Frame holds destroyed Asset " << asset.id;
+	}
 }
 
 TEST(TextureAsset, ARoleHoldsOneTextureAndSwappingItReleasesTheOld) {

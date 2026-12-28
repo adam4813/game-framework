@@ -138,9 +138,11 @@ AssetModule::AssetModule(const flecs::world& world) {
 
 	// The destroy half of ReleaseAssetUser. A system, not an observer of the tag: what an observer queues is applied
 	// before the rest of the batch that triggered it, so a user added later in that batch would lose the Asset.
-	// Immediate, so every change queued before it is merged and the count is final.
+	// Immediate, so every change queued before it is merged and the count is final. PreFrame, not PostFrame: the
+	// RenderFrame points at each Asset's data until its next extraction and is drawn after world.progress(), so an
+	// Asset goes at the start of the next Frame, before that extraction, never between extraction and drawing.
 	world.system<const AssetUsers>("DestroyUnusedAssets")
-		.kind(flecs::PostFrame)
+		.kind(flecs::PreFrame)
 		.with<AssetUnused>()
 		.immediate()
 		.each([](const flecs::iter& it, const size_t i, const AssetUsers& users) {

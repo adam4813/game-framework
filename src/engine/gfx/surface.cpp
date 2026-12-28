@@ -42,8 +42,17 @@ Surface::Surface(wgpu::Surface surface, const Gpu& gpu) : surface_(std::move(sur
 	immediateMode_ = PickImmediateMode({capabilities.presentModes, capabilities.presentModeCount});
 }
 
+Surface Surface::Offscreen(const Gpu& gpu, const uint32_t width, const uint32_t height) {
+	Surface surface;
+	surface.device_ = gpu.device;
+	surface.format_ = kOffscreenFormat;
+	surface.offscreen_ = true;
+	surface.Configure(width, height, true);
+	return surface;
+}
+
 Surface::~Surface() {
-	if (configured_) {
+	if (configured_ && surface_) {
 		surface_.Unconfigure();
 	}
 }
@@ -66,6 +75,8 @@ void Surface::Swap(Surface& other) noexcept {
 	std::swap(vsync_, other.vsync_);
 	std::swap(configured_, other.configured_);
 	std::swap(acquired_, other.acquired_);
+	std::swap(offscreen_, other.offscreen_);
+	std::swap(texture_, other.texture_);
 }
 
 void Surface::Configure(const uint32_t width, const uint32_t height, const bool vsync) {
@@ -79,6 +90,20 @@ void Surface::Configure(const uint32_t width, const uint32_t height, const bool 
 }
 
 void Surface::Reconfigure() {
+	if (offscreen_) {
+		texture_ = nullptr;
+		if (width_ != 0 && height_ != 0) {
+			const wgpu::TextureDescriptor descriptor{
+				.label = "offscreen surface",
+				.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::CopySrc,
+				.size = {.width = width_, .height = height_},
+				.format = format_,
+			};
+			texture_ = device_.CreateTexture(&descriptor);
+		}
+		configured_ = static_cast<bool>(texture_);
+		return;
+	}
 	if (!surface_) {
 		return;
 	}
@@ -106,6 +131,9 @@ wgpu::Texture Surface::Acquire() {
 	acquired_ = false;
 	if (!configured_) {
 		return {};
+	}
+	if (offscreen_) {
+		return texture_;
 	}
 	wgpu::SurfaceTexture current;
 	surface_.GetCurrentTexture(&current);

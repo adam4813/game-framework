@@ -84,6 +84,22 @@ jobs:
         if: ${{ !cancelled() && env.VCPKG_ARCHIVES != '' }}
         uses: $/.github/actions/save-vcpkg-cache
 
+      # The image tests (tests/render_images) ran under ctest on the leg's software adapter: WARP on Windows,
+      # lavapipe on Linux. Every run uploads what it drew; a golden that failed adds a row to summary.md with its
+      # actual, golden and diff PNGs beside it.
+      - name: Image Test Summary
+        if: always() && matrix.renderer == 'webgpu'
+        shell: bash
+        run: bash .github/scripts/image-test-summary.sh build/desktop-test-webgpu/render_image_output
+
+      - name: Upload Image Test Results
+        if: always() && matrix.renderer == 'webgpu'
+        uses: actions/upload-artifact@v7
+        with:
+          name: render-images-${{ matrix.os }}
+          path: build/desktop-test-webgpu/render_image_output/
+          if-no-files-found: ignore
+
       # ctest ran it already; this run writes scene_test_output/ at the repo root for the summary and artifact. The
       # renderer doesn't change authored components, so only the raylib leg checks and uploads it.
       - name: Run Scene Equivalence Test
@@ -161,7 +177,7 @@ jobs:
 
   # Full Emscripten link of the engine through tests/wasm_link (engine_wasm_link): the games' link flags and
   # the whole engine_lib archive. Link-only; build-games.yml builds and packages each game for the web. The WebGPU leg
-  # (wasm-webgpu) links emdawnwebgpu too.
+  # (wasm-webgpu) links emdawnwebgpu too, and builds the image tests and runs them in headless Chrome on SwiftShader.
   wasm-link:
     name: Build on ubuntu-latest (WebAssembly${{ matrix.renderer == 'webgpu' && ', WebGPU' || '' }})
     needs: changes
@@ -175,8 +191,10 @@ jobs:
         include:
           - renderer: raylib
             preset: wasm
+            targets: "['--target', 'engine_wasm_link']"
           - renderer: webgpu
             preset: wasm-webgpu
+            targets: "['--target', 'engine_wasm_link', 'render_image_test']"
 
     steps:
       - name: Checkout repository
@@ -196,8 +214,31 @@ jobs:
         with:
           configurePreset: ${{ matrix.preset }}
           buildPreset: ${{ matrix.preset }}-release
-          buildPresetAdditionalArgs: "['--target', 'engine_wasm_link']"
+          buildPresetAdditionalArgs: ${{ matrix.targets }}
 
       - name: Save vcpkg binary cache
         if: ${{ !cancelled() && env.VCPKG_ARCHIVES != '' }}
         uses: $/.github/actions/save-vcpkg-cache
+
+      # Every golden and one Sandbox smoke test (Cube) on SwiftShader, Chrome's software WebGPU adapter.
+      - name: Run Image Tests in Chrome
+        if: matrix.renderer == 'webgpu'
+        shell: bash
+        env:
+          CHROME: google-chrome
+        run: |
+          node tools/render_image_web.mjs build/wasm-webgpu/tests/render_images/Release render_image_output \
+            --filter 'ImageCompare.*:AdapterCheck.*:Frames/Golden.*:Scenes/SandboxSmoke.*/Cube'
+
+      - name: Image Test Summary
+        if: always() && matrix.renderer == 'webgpu'
+        shell: bash
+        run: bash .github/scripts/image-test-summary.sh render_image_output
+
+      - name: Upload Image Test Results
+        if: always() && matrix.renderer == 'webgpu'
+        uses: actions/upload-artifact@v7
+        with:
+          name: render-images-web
+          path: render_image_output/
+          if-no-files-found: ignore

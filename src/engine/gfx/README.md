@@ -48,6 +48,9 @@ first 8-bit non-sRGB one the surface offers, so colors reach the screen as writt
 null when there is nothing to draw into this Frame (a minimized window, a surface that needed configuring again), and
 `Present` then does nothing.
 
+`Surface::Offscreen` makes a surface with no window: an `RGBA8Unorm` texture that `Acquire` always returns and that
+can be copied from, so a Frame can be drawn and read back. The image tests (`tests/render_images/`) draw into one.
+
 ## GPU timestamps
 
 `GpuTimer` gives each timed pass a begin and end timestamp (`timestampWrites`, from `TimePass(name)`). After the last

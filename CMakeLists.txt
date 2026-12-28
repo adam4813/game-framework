@@ -184,6 +184,13 @@ if (BUILD_TESTING AND CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
     add_subdirectory(tests/unit)
 endif ()
 
+# ── image tests (WebGPU build only): goldens and Sandbox smoke tests on a software adapter, desktop and web ──
+# Built for the web too, with no BUILD_TESTING there: CI's wasm WebGPU leg runs it in headless Chrome.
+if (ENGINE_RENDERER STREQUAL "webgpu" AND PROJECT_IS_TOP_LEVEL AND (BUILD_TESTING OR EMSCRIPTEN)
+    AND NOT EXISTS "${CMAKE_SOURCE_DIR}/games/sandbox/OUT_OF_BUILD.md")
+    add_subdirectory(tests/render_images)
+endif ()
+
 # ── Game Targets (ADR-0006) ──────────────────────────────────────────────────
 # Every games/<name>/CMakeLists.txt is a Game Target; adding one needs no edit here.
 # A game folder holding OUT_OF_BUILD.md is left out (the file says why); deleting the file puts the game back. The

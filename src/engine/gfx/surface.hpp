@@ -11,10 +11,19 @@ namespace engine::gfx {
 // A window's graphics surface: the texture each Frame is drawn into, sized to the window and shown when the Frame ends.
 // The window that made it (window::SdlWindow) keeps it sized and paced; the Renderer acquires its texture and draws.
 // Its format is the first 8-bit non-sRGB one the surface offers, so colors reach the screen as written, as raylib's do.
+//
+// An offscreen surface (Offscreen) stands in for a window where nothing is shown: the image tests draw a Frame into it
+// and copy its texture back.
 class Surface {
 public:
+	// An offscreen surface's format: 8-bit, non-sRGB, as a window's usually is.
+	static constexpr wgpu::TextureFormat kOffscreenFormat = wgpu::TextureFormat::RGBA8Unorm;
+
 	Surface() = default; // no surface: Acquire returns null
 	Surface(wgpu::Surface surface, const Gpu& gpu);
+	// A surface with no window: Acquire always returns the same kOffscreenFormat texture of `width` x `height`, which
+	// can be copied from (CopySrc), and Present does nothing. Configure resizes it.
+	[[nodiscard]] static Surface Offscreen(const Gpu& gpu, uint32_t width, uint32_t height);
 	~Surface();
 	Surface(const Surface&) = delete;
 	Surface& operator=(const Surface&) = delete;
@@ -48,6 +57,8 @@ private:
 	bool vsync_{true};
 	bool configured_{false};
 	bool acquired_{false};
+	bool offscreen_{false};
+	wgpu::Texture texture_; // an offscreen surface's texture
 };
 
 } // namespace engine::gfx

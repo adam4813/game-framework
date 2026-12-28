@@ -47,7 +47,8 @@ inline void InstallCrashVisibility() {
 #ifdef _WIN32
 	SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
 	_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
-	for (const int report_type : {_CRT_WARN, _CRT_ERROR, _CRT_ASSERT}) {
+	// Unused in a Release build, where the _CrtSetReport* calls compile to nothing.
+	for ([[maybe_unused]] const int report_type : {_CRT_WARN, _CRT_ERROR, _CRT_ASSERT}) {
 		_CrtSetReportMode(report_type, _CRTDBG_MODE_FILE);
 		_CrtSetReportFile(report_type, _CRTDBG_FILE_STDERR);
 	}

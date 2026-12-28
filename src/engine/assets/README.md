@@ -50,7 +50,7 @@ const auto& image = texture.get<engine::assets::ImageData>(); // width, height, 
   `Get<Name>` / `Set<Name>` methods on the script `Entity`.
 - **Refcount.** Every role's pairs run the same two callbacks (`CountAssetUser` / `ReleaseAssetUser`), which keep
   `AssetUsers::count`; an inherited pair adds no user. Zero adds the `AssetUnused` tag, and `DestroyUnusedAssets`
-  destroys the Asset at the end of the Frame if the count is still zero. A user that takes the path up before then
+  destroys the Asset at the start of the next Frame if the count is still zero. A user that takes the path up before then
   keeps it, so swapping one user for another, or reloading a scene, doesn't load the file again. Deleting an Asset
   removes the pairs pointing at it (Flecs' default `OnDeleteTarget: Remove`). An Asset no pair ever targets stays until
   the world ends.
@@ -143,5 +143,6 @@ e.set<engine::audio::Music>({.loop = true}).add<engine::audio::UseMusic>(engine:
 
 ## Registered systems
 
-- `DestroyUnusedAssets` (`PostFrame`, immediate) — destroys each path Asset tagged `AssetUnused` that still has no user,
-  and takes the tag off one that has. It runs in every scene, paused or not.
+- `DestroyUnusedAssets` (`PreFrame`, immediate) — destroys each path Asset tagged `AssetUnused` that still has no user,
+  and takes the tag off one that has. It runs in every scene, paused or not. It runs at the start of the Frame, before
+  extraction, because the `RenderFrame` points at each Asset's data until then and is drawn after `world.progress()`.

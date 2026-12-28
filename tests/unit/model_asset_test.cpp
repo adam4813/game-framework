@@ -201,9 +201,11 @@ TEST(ModelScript, SetMeshWithAnEmptyPathRemovesTheMesh) {
 	w.model.add<UseMesh>(LoadMesh(w.World(), path));
 
 	w.Step();
-
 	EXPECT_FALSE(w.model.has<UseMesh>(flecs::Wildcard));
-	EXPECT_EQ(w.World().count<MeshBounds>(), 0);
+	EXPECT_EQ(w.World().count<MeshBounds>(), 1); // the Frame drawn after this Step still points at the Mesh
+
+	w.Step();
+	EXPECT_EQ(w.World().count<MeshBounds>(), 0); // gone at the start of the next Step
 }
 
 } // namespace
