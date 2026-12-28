@@ -84,13 +84,6 @@ TEST_P(SandboxSmoke, DrawsWithoutErrorsAndNotBlack) {
 
 	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";
 	EXPECT_GE(LitShare(*image, kBlack), kMinLitShare) << GetParam().name << " drew a black image";
-
-	// Title binds a script function to a button (SetOnClick), and closing the world with Title loaded releases that
-	// handle after the script engine is gone, which crashes with no Renderer at all. Unloading Title first avoids it.
-	if (world.IsActive<game::TitleSceneTag>()) {
-		engine::scene::ActivateScene<game::CubeSceneTag>(world.World());
-		world.Step();
-	}
 }
 
 INSTANTIATE_TEST_SUITE_P(
