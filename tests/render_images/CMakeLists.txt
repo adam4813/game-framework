@@ -48,7 +48,13 @@ add_test(NAME render_image_output_clean
     COMMAND ${CMAKE_COMMAND} -E rm -rf "${CMAKE_BINARY_DIR}/render_image_output")
 set_tests_properties(render_image_output_clean PROPERTIES FIXTURES_SETUP render_image_output LABELS engine)
 # A software adapter draws a Sandbox scene in seconds; the timeout leaves room for a slow runner.
+# macOS draws on its GPU (no software adapter), which filters textures too differently for the goldens: run those by
+# hand.
+if (APPLE)
+    set(IMAGE_TEST_FILTER TEST_FILTER "-Frames/Golden.*")
+endif ()
 gtest_discover_tests(render_image_test
+    ${IMAGE_TEST_FILTER}
     PROPERTIES LABELS engine TIMEOUT 600 FIXTURES_REQUIRED render_image_output
     DISCOVERY_TIMEOUT 60)
 add_dependencies(engine_tests render_image_test)

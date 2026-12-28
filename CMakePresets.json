@@ -99,7 +99,18 @@
 			"inherits": "macos-intel",
 			"binaryDir": "${sourceDir}/build/desktop-test",
 			"cacheVariables": {
-				"BUILD_TESTING": "ON"
+				"BUILD_TESTING": "ON",
+				"CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE": "PRE_TEST"
+			}
+		},
+		{
+			"name": "macos-intel-test-webgpu",
+			"displayName": "Desktop Test, WebGPU renderer (Intel macOS, MacPorts LLVM 20)",
+			"inherits": "macos-intel-test",
+			"binaryDir": "${sourceDir}/build/desktop-test-webgpu",
+			"cacheVariables": {
+				"ENGINE_RENDERER": "webgpu",
+				"VCPKG_MANIFEST_FEATURES": "webgpu"
 			}
 		}
 	],
@@ -207,6 +218,17 @@
 				"lhs": "${hostSystemName}",
 				"rhs": "Darwin"
 			}
+		},
+		{
+			"name": "macos-intel-test-webgpu-release",
+			"displayName": "Intel macOS Test Release, WebGPU renderer",
+			"configurePreset": "macos-intel-test-webgpu",
+			"configuration": "Release",
+			"condition": {
+				"type": "equals",
+				"lhs": "${hostSystemName}",
+				"rhs": "Darwin"
+			}
 		}
 	],
 	"testPresets": [
@@ -267,6 +289,24 @@
 			"name": "macos-intel-test-release",
 			"displayName": "Intel macOS Tests (Release)",
 			"configurePreset": "macos-intel-test",
+			"configuration": "Release",
+			"condition": {
+				"type": "equals",
+				"lhs": "${hostSystemName}",
+				"rhs": "Darwin"
+			},
+			"output": {
+				"outputOnFailure": true
+			},
+			"execution": {
+				"noTestsAction": "error",
+				"stopOnFailure": false
+			}
+		},
+		{
+			"name": "macos-intel-test-webgpu-release",
+			"displayName": "Intel macOS Tests (Release), WebGPU renderer",
+			"configurePreset": "macos-intel-test-webgpu",
 			"configuration": "Release",
 			"condition": {
 				"type": "equals",

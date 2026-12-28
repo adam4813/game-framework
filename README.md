@@ -133,6 +133,10 @@ The presets (only listed on macOS) set this environment and cache variable:
 | `CXXFLAGS`                   | `-DAS_MAX_PORTABILITY`                                           | AngelScript skips the x64 inline-asm call path that clang 20 rejects. It must be an environment variable so vcpkg's angelscript port sees it. Script-to-C++ calls get slower, and the AngelScript API is unchanged. |
 | `CMAKE_CXX_SCAN_FOR_MODULES` | `OFF`                                                            | CMake's module scan doesn't use the wrapper's libc++ headers.                                                                                                                                                       |
 
+The test presets also set `CMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST`, so `ctest` lists each exe's tests instead
+of the build. macOS scans every new exe at its first launch, and a parallel build launching many at once goes past
+CMake's 5 s limit. The first `ctest` after a build is slow for the same reason.
+
 - Plain `desktop` presets in a shell without these variables pick up whatever `CC`/`CXX` the shell has, and the engine
   fails to compile with errors like `no type named 'sort' in namespace 'std::ranges'`. Use the `macos-intel` presets.
 - Changing compilers means a clean `build/desktop` (and `build/desktop-test`).
@@ -164,8 +168,8 @@ page (`tools/wasm_shell.html`) says so instead of starting the game.
 
 The WebGPU renderer (render phase 2, #149) is being built beside raylib, which stays the default until the swap. The CMake
 option `ENGINE_RENDERER=raylib|webgpu` picks one; `webgpu` needs the vcpkg manifest feature of the same name, which
-brings in Dawn (D3D12 on Windows, Vulkan on Linux; emdawnwebgpu on the web), SDL3 and imgui's WebGPU and SDL3 bindings.
-Two presets set both:
+brings in Dawn (D3D12 on Windows, Vulkan on Linux, Metal on macOS; emdawnwebgpu on the web), SDL3 and imgui's WebGPU
+and SDL3 bindings. Two presets set both:
 
 ```bash
 cmake --preset desktop-test-webgpu              # configures build/desktop-test-webgpu
@@ -176,9 +180,14 @@ cmake --preset wasm-webgpu                      # configures build/wasm-webgpu
 cmake --build --preset wasm-webgpu-release
 ```
 
-- **Dawn builds Release only.** `triplets/x64-windows.cmake` and `triplets/x64-linux.cmake` shadow vcpkg's triplets of
-  those names (`vcpkg.json`'s `overlay-triplets` turns them on for every preset) and set `VCPKG_BUILD_TYPE release` for
-  the `dawn` port; `x64-windows-perf` does the same. A cold Dawn build takes a few minutes locally and about 16 on CI.
+On an Intel Mac, use `macos-intel-test-webgpu` and `macos-intel-test-webgpu-release` in place of the desktop pair.
+
+- **Dawn builds Release only.** `triplets/x64-windows.cmake`, `x64-linux.cmake` and `x64-osx.cmake` shadow vcpkg's
+  triplets of those names (`vcpkg.json`'s `overlay-triplets` turns them on for every preset) and set
+  `VCPKG_BUILD_TYPE release` for the `dawn` port; `x64-windows-perf` does the same. A cold Dawn build takes a few
+  minutes locally and about 16 on CI.
+- **macOS is supported on Intel**, checked by hand (CI has no macOS leg): macOS 13.2, the 13.3 SDK and an AMD Radeon Pro
+  5300M. The 13.3 SDK lacks three names Dawn uses, so `triplets/dawn_macos_sdk13.h` defines them for the `dawn` port.
 - **DLLs on Windows**: `engine_copy_webgpu_runtime(<target>)` (`cmake/WebGpuRuntime.cmake`) copies `dxcompiler.dll` and
   `dxil.dll` beside an exe, and Release Dawn's `webgpu_dawn.dll` and `abseil_dll.dll` into a Debug folder.
   `setup_game_target` calls it; an engine test that starts Dawn passes `WEBGPU_RUNTIME` to `add_engine_test`.

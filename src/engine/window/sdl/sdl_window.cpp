@@ -4,6 +4,7 @@
 #include <string>
 
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_metal.h>
 #include <spdlog/spdlog.h>
 
 #if defined(__EMSCRIPTEN__)
@@ -43,6 +44,15 @@ std::string AssetDirectoryPath() {
 EM_JS(int, PageAllowsFullscreen, (), { return document.fullscreenEnabled ? 1 : 0; });
 #endif
 
+#if defined(__APPLE__)
+// The window's surface for WebGPU: the layer of a Metal view over the window, which must outlive the surface.
+wgpu::Surface CreateWgpuSurface(const SDL_MetalView view, const wgpu::Instance& instance) {
+	wgpu::SurfaceSourceMetalLayer source;
+	source.layer = SDL_Metal_GetLayer(view);
+	const wgpu::SurfaceDescriptor descriptor{.nextInChain = &source};
+	return instance.CreateSurface(&descriptor);
+}
+#else
 // The window's surface for WebGPU, by the platform's kind of window.
 wgpu::Surface CreateWgpuSurface(SDL_Window* window, const wgpu::Instance& instance) {
 	const SDL_PropertiesID props = SDL_GetWindowProperties(window);
@@ -74,6 +84,7 @@ wgpu::Surface CreateWgpuSurface(SDL_Window* window, const wgpu::Instance& instan
 #endif
 	return instance.CreateSurface(&descriptor);
 }
+#endif
 
 } // namespace
 
@@ -81,6 +92,11 @@ SdlWindow::SdlWindow() : Window(AssetDirectoryPath()) {}
 
 SdlWindow::~SdlWindow() {
 	surface_ = {}; // before the window it shows
+#if defined(__APPLE__)
+	if (metalView_ != nullptr) {
+		SDL_Metal_DestroyView(metalView_);
+	}
+#endif
 	if (window_ != nullptr) {
 		SDL_DestroyWindow(window_);
 	}
@@ -115,7 +131,19 @@ void SdlWindow::Init(const int width, const int height, const std::string_view t
 }
 
 void SdlWindow::AttachGpu(const gfx::Gpu& gpu) {
+#if defined(__APPLE__)
+	// Made once: a new GPU after a device loss gets a new surface on the same view.
+	if (metalView_ == nullptr) {
+		metalView_ = SDL_Metal_CreateView(window_);
+	}
+	if (metalView_ == nullptr) {
+		spdlog::critical("SDL_Metal_CreateView: {}", SDL_GetError());
+		return;
+	}
+	surface_ = gfx::Surface(CreateWgpuSurface(metalView_, gpu.instance), gpu);
+#else
 	surface_ = gfx::Surface(CreateWgpuSurface(window_, gpu.instance), gpu);
+#endif
 	SizeSurface();
 }
 

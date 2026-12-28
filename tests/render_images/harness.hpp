@@ -25,7 +25,7 @@ inline constexpr AdapterKind kReferenceAdapter = AdapterKind::Warp;
 [[nodiscard]] std::filesystem::path GoldenPath(std::string_view name, bool per_adapter);
 
 // The image tests' command line, after GoogleTest took its own flags:
-//   --adapter=warp|lavapipe|swiftshader|gpu  the adapter to draw on (default: the platform's software one)
+//   --adapter=warp|lavapipe|swiftshader|gpu  the adapter to draw on (default: DefaultAdapter())
 //   --update-goldens                          write each golden from this run instead of comparing
 //   --goldens=<dir>                           where the golden PNGs are (default: the source tree's, or /goldens)
 //   --out=<dir>                               where actual, golden and diff PNGs and summary.md go

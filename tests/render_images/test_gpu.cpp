@@ -200,6 +200,8 @@ AdapterKind DefaultAdapter() {
 	return AdapterKind::SwiftShader;
 #elif defined(_WIN32)
 	return AdapterKind::Warp;
+#elif defined(__APPLE__)
+	return AdapterKind::Gpu; // Metal has no software adapter
 #else
 	return AdapterKind::Lavapipe;
 #endif
