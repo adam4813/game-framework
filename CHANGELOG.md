@@ -21,6 +21,9 @@ form of each renamed or removed call below.
 - **Skinned nodes in model files** (#317): a skinned node's own transform no longer moves its vertices, as glTF
   specifies, so bounds and mesh colliders of such a model can shift. Clip names are no longer cut to 31 characters, so a
   game that names a longer clip uses its full name.
+- **Scenes load at the root scope** (#329): entities made by the `Load` of a scene that a module's constructor activates
+  no longer sit under that module. `game.GameModule.TitleUI` is now `TitleUI`, as it already was after a scene switch, so
+  a script, test or tool that looks one up by its full path drops the module part.
 - **`render::LoadShaderSource`** (#307) is `gfx::LoadShaderSource`, in `engine/gfx/shaders/shader_source.hpp`.
 
 ### Removed
@@ -72,6 +75,8 @@ form of each renamed or removed call below.
 
 ### Fixed
 
+- **Quitting from the first scene** (#329): closing a game while the scene its module activated at start-up is still
+  active, such as a title screen, no longer crashes.
 - **Scene switches** (#309): the Renderer no longer reads images that the same Frame had just destroyed.
 
 ### Documentation
@@ -96,6 +101,7 @@ form of each renamed or removed call below.
 - #324 feat(render): Surface Shaders with their own textures and params from shaders.json (#296)
 - #326 feat(render): unsupported devices: web shell checks and the desktop software prompt (#297)
 - #327 feat(render): device-loss recovery on WebGPU (#298)
+- #329 fix(scene): load scenes at the root scope (#316)
 - #330 feat(sandbox): Cube draw stress and parity evidence (#299)
 - #331 perf(render): batch WebGPU draws across materials (#299)
 - #332 fix(build): raise the web build's memory cap to 512 MB (#300)
