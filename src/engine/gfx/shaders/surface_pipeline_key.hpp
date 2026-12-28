@@ -22,7 +22,7 @@ struct SurfaceRaster {
 // state, the raster for cull and winding. The vertex layout (the one rigid layout) and the target formats (RGBA16F
 // color, depth32float) have one value each in this phase, so they aren't in it.
 struct SurfacePipelineKey {
-	uint64_t shader{0}; // the surface shader: 0 for the standard one, the only one until custom shaders come
+	uint64_t shader{0}; // the surface shader: 0 for the standard one, else its shader Asset's id
 	ShaderVariant variant{};
 	SurfaceRaster raster{};
 	uint32_t samples{1}; // the targets' MSAA sample count

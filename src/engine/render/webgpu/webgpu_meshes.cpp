@@ -8,12 +8,11 @@ namespace engine::render {
 namespace {
 
 constexpr uint32_t kOpaqueWhite = 0xFFFFFFFFU;
-constexpr float kChannelMax = 255.0F;
 
 // An RGBA color (0..1) packed as unorm8x4: r in the lowest byte.
 uint32_t Pack(const glm::vec4& color) {
 	const auto byte = [](const float channel) {
-		return static_cast<uint32_t>(std::lround(std::clamp(channel, 0.0F, 1.0F) * kChannelMax));
+		return static_cast<uint32_t>(std::lround(std::clamp(channel, 0.0F, 1.0F) * core::kRgbaChannelMax));
 	};
 	return byte(color.r) | (byte(color.g) << 8U) | (byte(color.b) << 16U) | (byte(color.a) << 24U);
 }

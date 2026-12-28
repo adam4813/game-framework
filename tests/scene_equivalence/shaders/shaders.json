@@ -1,0 +1,13 @@
+{
+  "shaders": [
+    {
+      "path": "fixture.wgsl",
+      "flags": ["WIND"],
+      "textures": ["noise"],
+      "params": {
+        "tint": { "type": "color" },
+        "wind": { "type": "f32", "default": 0.3 }
+      }
+    }
+  ]
+}

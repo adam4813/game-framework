@@ -1,0 +1,25 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <span>
+
+#include <glm/vec4.hpp>
+
+#include "engine/gfx/shaders/shader_manifest.hpp"
+#include "render_frame.hpp"
+
+namespace engine::render {
+
+// One material's uniform block, laid out as the Material struct the engine generates for its surface shader
+// (gfx::MaterialDeclarations): one dynamic-offset stride.
+using MaterialBlock = std::array<std::byte, gfx::kMaterialBlockBytes>;
+
+// `material`'s block: its color in 0..1 (bytes 0-15), its alpha_cutoff (16-19), then each param of `entry` at its
+// offset, the value extraction resolved for it: `params` is RenderFrame::surface_params, read from
+// material.first_param. A null `entry` (the standard shader, or a shader whose Asset has no interface) packs the color
+// and cutoff alone; a param past material.param_count takes the entry's default. CPU only.
+[[nodiscard]] MaterialBlock
+PackMaterialBlock(const RenderMaterial& material, const gfx::ManifestEntry* entry, std::span<const glm::vec4> params);
+
+} // namespace engine::render

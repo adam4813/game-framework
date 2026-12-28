@@ -20,14 +20,17 @@ uint64_t Mix(uint64_t value) {
 } // namespace
 
 gfx::SurfacePipelineKey
-SurfaceKeyOf(const Material& material, const DrawItem& item, const glm::mat4& model, const uint32_t samples) {
+SurfaceKeyOf(const RenderMaterial& surface, const DrawItem& item, const glm::mat4& model, const uint32_t samples) {
+	const Material& material = surface.fields;
 	const bool translucent = (item.flags & draw_flags::kTranslucent) != 0U;
 	return {
+		.shader = surface.surface_shader,
 		.variant =
 			{
 				.pass = translucent ? gfx::PassKind::Translucent : gfx::PassKind::Opaque,
 				.alpha_mask = material.alpha_cutoff > 0.0F,
 				.unlit = material.unlit || (item.flags & draw_flags::kUnlit) != 0U,
+				.own_flags = surface.own_flags,
 			},
 		.raster =
 			{
@@ -42,7 +45,7 @@ std::vector<gfx::SurfacePipelineKey> DeriveWarmUp(const RenderFrame& frame, cons
 	std::vector<gfx::SurfacePipelineKey> keys;
 	for (const DrawItem& item : frame.draws) {
 		if (item.material >= frame.materials.size()) continue;
-		const Material material = DrawnMaterial(frame, item).fields;
+		const RenderMaterial material = DrawnMaterial(frame, item);
 		const auto add = [&](UnitShape, const glm::mat4& model) {
 			keys.push_back(SurfaceKeyOf(material, item, model, samples));
 		};

@@ -13,6 +13,7 @@ the working reference for a few engine features. Find the feature you need below
 | A texture made at runtime (`assets::CreateImage` / `UpdateImage`) as a lit mesh's albedo | `cube_scene.cpp` (`SetupRuntimeAlbedo`, `RuntimeAlbedoQuad` in `assets/levels/demo.level.json`) |
 | A mesh and a texture made at runtime by a script (`self.CreateMesh`, `self.CreateImage`) | `assets/scripts/runtime_assets.as`, `ScriptedPennant` in `assets/levels/demo.level.json` |
 | Translucent models and primitives (`"translucent": {}`), and a translucent cutout runtime mesh (`assets::CreateMesh`) | `translucent_scene.cpp` + `assets/levels/translucent_demo.level.json` |
+| A surface shader of the game's own, with its own flag, texture and param, declared in the game's own `shaders.json` and set per material in level JSON (`"shader": {"path", "flags", "textures", "params"}`; WebGPU only) | `assets/shaders/sandbox/` + `StripedCube` in `assets/levels/translucent_demo.level.json`, `src/engine/render/README.md` ("Surface shaders") |
 | Many point lights with a `range`, and reading their cost from `RenderStats` | `lights_scene.cpp` + `assets/levels/lights_demo.level.json` |
 | Mouselook: asking for the cursor lock (`input::CursorLock`) and turning the camera while the window holds it | `lights_scene.cpp` (`Mouselook`, M toggles it), `src/engine/input/README.md` ("Cursor lock") |
 | Fullscreen as a saved setting, and the Frame rate changed at runtime (`window::WindowSettings`) | `display_settings.cpp`, `lights_scene.cpp` (U uncaps), `src/engine/window/README.md` |

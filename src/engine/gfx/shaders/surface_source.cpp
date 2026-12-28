@@ -62,8 +62,13 @@ std::expected<ShaderSource, std::string> Compose(
 			return std::unexpected(std::move(appended).error());
 		}
 	}
-	for (const char* file : {"surface.wgsl", "material.wgsl"}) {
-		if (auto appended = source.AppendFile(engine_dir / file); !appended) {
+	if (auto appended = source.AppendFile(engine_dir / "surface.wgsl"); !appended) {
+		return std::unexpected(std::move(appended).error());
+	}
+	source.AppendText(MaterialDeclarations(entry), "<material group of " + entry.path + ">");
+	// The standard material reads the PBR maps, so it's there only when they are.
+	if (entry.pbr_maps) {
+		if (auto appended = source.AppendFile(engine_dir / "material.wgsl"); !appended) {
 			return std::unexpected(std::move(appended).error());
 		}
 	}

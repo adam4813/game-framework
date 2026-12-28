@@ -13,6 +13,8 @@
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtc/type_precision.hpp>
 
+#include "engine/gfx/shaders/shader_manifest.hpp"
+
 // Central asset ownership data (ADR 0012). Textures, meshes, animation sets, shaders, sounds and music are Asset
 // entities: unnamed entities under the `assets` root, holding their CPU data, found by path through AssetRegistry, and
 // used through Asset Role pairs.
@@ -40,6 +42,16 @@ struct AssetKind {
 // belongs to whoever made it.
 struct AssetPath {
 	std::string path;
+};
+
+// A Surface Shader Asset's interface (ADR 0013): its entry in the shaders.json beside its file (flags, own textures,
+// params with their defaults), and per own texture the Asset Role it's bound through (SurfaceTextureRole), in the
+// entry's order. `version` moves when a re-read finds the entry changed, so the Renderer rebuilds the shader. Not
+// reflected beyond the version: the entry is the manifest's, read from the file.
+struct SurfaceInterface {
+	gfx::ManifestEntry entry;
+	std::vector<flecs::entity_t> roles;
+	uint32_t version{0};
 };
 
 // Tag on a relationship that is an Asset Role, such as render::Albedo. `user.add<Role>(asset)` points at an Asset;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <limits>
 #include <string>
@@ -10,6 +11,7 @@
 
 #include "engine/assets/assets_components.hpp"
 #include "engine/core/core.hpp"
+#include "engine/gfx/shaders/shader_manifest.hpp"
 #include "engine/ui/ui.hpp"
 #include "engine/window/window_components.hpp"
 #include "line_queue.hpp"
@@ -70,7 +72,12 @@ struct DrawItem {
 	uint32_t part_material{kNoPartMaterial};
 };
 
-// A material as the Renderer reads it: the Material fields and the Asset ids of its roles (0 for none).
+// A material as the Renderer reads it: the Material fields and the Asset ids of its roles (0 for none). With a surface
+// shader whose Asset has a SurfaceInterface, also what the material sets on it: `own_flags` (bit i for the entry's
+// flags[i]), `textures` (the Asset of each of the entry's own textures, in its order; 0 for one the material leaves
+// unset), and its params: `param_count` values from RenderFrame::surface_params[first_param], one per param of the
+// entry in its order, the material's or else the default. Copies, not pointers into the world: a scene switch can
+// destroy the material between extraction and the Renderer. PackMaterialBlock lays the params out.
 struct RenderMaterial {
 	Material fields{};
 	flecs::entity_t albedo{0};
@@ -78,6 +85,10 @@ struct RenderMaterial {
 	flecs::entity_t orm_map{0};
 	flecs::entity_t emissive_map{0};
 	flecs::entity_t surface_shader{0};
+	uint32_t own_flags{0};
+	std::array<flecs::entity_t, gfx::kMaxMaterialTextures> textures{};
+	uint32_t first_param{0};
+	uint32_t param_count{0};
 };
 
 // A skinned model's pose, one entry per model however many parts it has: `entity` is the drawn entity, with generation,
@@ -179,6 +190,7 @@ struct RenderFrame {
 	std::vector<View> views;
 	std::vector<DrawItem> draws;
 	std::vector<RenderMaterial> materials;
+	std::vector<glm::vec4> surface_params; // every material's surface shader params, one run per RenderMaterial
 	std::vector<SkinPose> skins;
 	std::vector<JointMatrix> joint_matrices; // every skin's joints, one run per SkinPose
 	std::vector<RenderLight> lights;
@@ -201,6 +213,7 @@ struct RenderFrame {
 		views.clear();
 		draws.clear();
 		materials.clear();
+		surface_params.clear();
 		skins.clear();
 		joint_matrices.clear();
 		lights.clear();

@@ -8,19 +8,20 @@
 #include <cstring>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 #include <glm/gtc/matrix_inverse.hpp>
 #include <spdlog/spdlog.h>
 
 #include "engine/profiling/profiling.hpp"
 #include "engine/render/frustum.hpp"
+#include "engine/render/material_block.hpp"
 #include "engine/render/part_material.hpp"
 
 namespace engine::render {
 
 namespace {
 
-constexpr float kChannelMax = 255.0F; // an Rgba channel at full
 // Room for this many materials and draws before their buffers first grow (each growth doubles).
 constexpr uint64_t kInitialMaterials = 16;
 constexpr uint64_t kInitialDraws = 256;
@@ -29,19 +30,19 @@ constexpr float kSingularDeterminant = 1e-12F;
 
 wgpu::Color ToColor(const core::Rgba color) {
 	return {
-		.r = color.r / double{kChannelMax},
-		.g = color.g / double{kChannelMax},
-		.b = color.b / double{kChannelMax},
-		.a = color.a / double{kChannelMax},
+		.r = color.r / double{core::kRgbaChannelMax},
+		.g = color.g / double{core::kRgbaChannelMax},
+		.b = color.b / double{core::kRgbaChannelMax},
+		.a = color.a / double{core::kRgbaChannelMax},
 	};
 }
 
 // An Rgba as the shaders take it: rgb in 0..1, and `w` in a.
 glm::vec4 ToShaderColor(const core::Rgba color, const float w) {
 	return {
-		static_cast<float>(color.r) / kChannelMax,
-		static_cast<float>(color.g) / kChannelMax,
-		static_cast<float>(color.b) / kChannelMax,
+		static_cast<float>(color.r) / core::kRgbaChannelMax,
+		static_cast<float>(color.g) / core::kRgbaChannelMax,
+		static_cast<float>(color.b) / core::kRgbaChannelMax,
 		w
 	};
 }
@@ -61,14 +62,6 @@ struct FrameUniforms {
 };
 static_assert(sizeof(FrameUniforms) == 208, "FrameUniforms follows bindings.wgsl's Frame");
 static_assert(sizeof(FrameUniforms) <= gfx::kUniformStride);
-
-// Group 2's uniform block, laid out as material.wgsl's Material (32 bytes: WGSL rounds it to its 16-byte alignment).
-struct MaterialUniforms {
-	glm::vec4 color{1.0F};
-	float alpha_cutoff{0.0F};
-	float padding[3]{};
-};
-static_assert(sizeof(MaterialUniforms) == 32, "MaterialUniforms follows material.wgsl's Material");
 
 // One point light, laid out as bindings.wgsl's PointLight.
 struct PointLightData {
@@ -516,7 +509,9 @@ void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 			return texture.sampler != image.sampler || texture.width != image.width || texture.height != image.height;
 		}
 	);
-	// A material's group holds its textures' views, so one that moved or left is rebuilt when next drawn.
+	// A material's group holds its textures' views and its shader's layout, so one whose texture moved or left, or whose
+	// shader changed, is rebuilt when next drawn.
+	changed |= pipelines_->Sync(frame.assets);
 	if (changed) {
 		materialGroups_.clear();
 		canvas_.ForgetTextures();
@@ -633,7 +628,7 @@ void WebGpuRenderer::WriteLights() {
 	gpu_.queue.WriteBuffer(indexBuffer_, 0, indexData_.data(), indexData_.size() * sizeof(uint32_t));
 }
 
-void WebGpuRenderer::WriteMaterials() {
+void WebGpuRenderer::WriteMaterials(const RenderFrame& frame) {
 	const uint64_t needed = std::max<uint64_t>(drawMaterials_.size(), 1) * gfx::kUniformStride;
 	if (!materialBuffer_ || materialBuffer_.GetSize() < needed) {
 		materialBuffer_ = MakeBuffer(
@@ -643,14 +638,13 @@ void WebGpuRenderer::WriteMaterials() {
 		);
 		materialGroups_.clear();
 	}
+	static_assert(sizeof(MaterialBlock) == gfx::kUniformStride, "a material block is one dynamic-offset stride");
 	uniformData_.assign(needed, 0);
 	for (size_t i = 0; i < drawMaterials_.size(); ++i) {
-		const Material& fields = drawMaterials_[i].fields;
-		const MaterialUniforms uniforms{
-			.color = ToShaderColor(fields.color, static_cast<float>(fields.color.a) / kChannelMax),
-			.alpha_cutoff = fields.alpha_cutoff,
-		};
-		std::memcpy(uniformData_.data() + i * gfx::kUniformStride, &uniforms, sizeof(uniforms));
+		const RenderMaterial& material = drawMaterials_[i];
+		const MaterialBlock block =
+			PackMaterialBlock(material, pipelines_->EntryOf(material.surface_shader), frame.surface_params);
+		std::memcpy(uniformData_.data() + i * gfx::kUniformStride, block.data(), block.size());
 	}
 	gpu_.queue.WriteBuffer(materialBuffer_, 0, uniformData_.data(), uniformData_.size());
 }
@@ -666,23 +660,35 @@ uint32_t WebGpuRenderer::DrawMaterialOf(const RenderFrame& frame, const DrawItem
 }
 
 const wgpu::BindGroup& WebGpuRenderer::MaterialGroup(const uint32_t material) {
-	const flecs::entity_t albedo_id = drawMaterials_[material].albedo;
-	const GpuTexture* albedo = textures_.Find(albedo_id);
-	const bool textured = albedo != nullptr && albedo->view;
-	const flecs::entity_t key = textured ? albedo_id : 0;
+	const RenderMaterial& drawn = drawMaterials_[material];
+	const gfx::ManifestEntry* entry = pipelines_->EntryOf(drawn.surface_shader);
+	// The textures the group binds, in binding order: the PBR maps (only albedo is drawn so far), then the shader's own.
+	MaterialGroupKey key{};
+	std::vector<flecs::entity_t>& textures = groupTextures_;
+	textures.clear();
+	if (entry == nullptr || entry->pbr_maps) {
+		textures.push_back(drawn.albedo);
+		textures.resize(gfx::kPbrMapCount, 0);
+	}
+	if (entry != nullptr) {
+		textures.insert(textures.end(), drawn.textures.begin(), drawn.textures.begin() + entry->textures.size());
+		key[0] = drawn.surface_shader; // a group on the standard layout is shared by every shader without an entry
+	}
+	for (size_t i = 0; i < textures.size(); ++i) {
+		const GpuTexture* texture = textures_.Find(textures[i]);
+		key[i + 1] = texture != nullptr && texture->view ? textures[i] : 0;
+	}
 	auto [it, added] = materialGroups_.try_emplace(key);
 	if (added) {
 		const wgpu::Sampler& plain = samplers_.For({});
-		std::vector<wgpu::BindGroupEntry> entries{
-			BufferEntry(0, materialBuffer_, sizeof(MaterialUniforms)),
-			ViewEntry(1, textured ? albedo->view : white_),
-			SamplerEntry(2, textured ? samplers_.For(albedo->sampler) : plain),
-		};
-		for (uint32_t map = 1; map < gfx::kMaterialMapCount; ++map) {
-			entries.push_back(ViewEntry(1 + map * 2, white_));
-			entries.push_back(SamplerEntry(2 + map * 2, plain));
+		std::vector<wgpu::BindGroupEntry> entries{BufferEntry(0, materialBuffer_, gfx::kUniformStride)};
+		for (size_t i = 0; i < textures.size(); ++i) {
+			const GpuTexture* texture = key[i + 1] != 0 ? textures_.Find(key[i + 1]) : nullptr;
+			const uint32_t binding = gfx::MaterialTextureBinding(static_cast<uint32_t>(i));
+			entries.push_back(ViewEntry(binding, texture != nullptr ? texture->view : white_));
+			entries.push_back(SamplerEntry(binding + 1, texture != nullptr ? samplers_.For(texture->sampler) : plain));
 		}
-		it->second = MakeGroup(gpu_.device, layouts_.material, entries);
+		it->second = MakeGroup(gpu_.device, pipelines_->MaterialLayoutOf(drawn.surface_shader), entries);
 	}
 	return it->second;
 }
@@ -702,11 +708,11 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 		const DrawItem& item = frame.draws[index];
 		if (item.material >= frame.materials.size()) return;
 		const uint32_t material = DrawMaterialOf(frame, item);
-		const Material fields = drawMaterials_[material].fields; // a copy: drawMaterials_ may grow
+		const RenderMaterial drawn = drawMaterials_[material]; // a copy: drawMaterials_ may grow
 		const size_t before = draws_.size();
 		const bool shape = ForEachUnitPart(item, [&](const UnitShape unit, const glm::mat4& model) {
 			draws_.push_back({
-				.key = SurfaceKeyOf(fields, item, model, samples_),
+				.key = SurfaceKeyOf(drawn, item, model, samples_),
 				.material = material,
 				.shape = unit,
 				.model = model,
@@ -719,7 +725,7 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 				return;
 			}
 			draws_.push_back({
-				.key = SurfaceKeyOf(fields, item, item.transform, samples_),
+				.key = SurfaceKeyOf(drawn, item, item.transform, samples_),
 				.material = material,
 				.mesh = item.mesh,
 				.part = item.part,
@@ -917,7 +923,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		WriteLights();
 		WriteFrameUniforms(frame, *view, width_, height_);
 		CollectDraws(frame, *view); // merges each model part's material into drawMaterials_
-		WriteMaterials();
+		WriteMaterials(frame);
 		WriteLines(frame);
 	}
 	canvas_.Prepare(frame.canvas, viewport_, surface_size);

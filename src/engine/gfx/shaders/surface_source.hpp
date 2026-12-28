@@ -12,8 +12,6 @@ namespace engine::gfx {
 // Where the engine's WGSL files are, under the root assets (copied into each game's): its bindings, the surface
 // contract, the standard material, the pass files and the manifest.
 inline constexpr auto kEngineShaderDir = "shaders/wgsl";
-// The shader manifest, beside the files it lists.
-inline constexpr auto kManifestFile = "shaders.json";
 // The engine's default surface shader, which every material without its own draws with.
 inline constexpr auto kStandardShaderFile = "standard.wgsl";
 // The output step, which copies the Frame's color target onto the window's surface.
@@ -26,7 +24,8 @@ inline constexpr auto kSkinningShaderFile = "skinning.wgsl";
 inline constexpr auto kCanvasShaderFile = "canvas.wgsl";
 
 // The WGSL source of one variant of a surface shader, in order: the variant's flags (VariantPrelude), the engine's
-// bindings, the surface contract and the standard material from `engine_dir`, then the shader's own file
+// bindings and the surface contract from `engine_dir`, the entry's generated material group (MaterialDeclarations),
+// the standard material (material.wgsl, only with the PBR maps it reads), then the shader's own file
 // (`entry.path`, relative to `shader_dir`), a vertex_offset returning no offset when the shader declares none, and the
 // pass kind's file. Every line keeps its file:line (ShaderSource::Locate). The error names a file that couldn't be read.
 [[nodiscard]] std::expected<ShaderSource, std::string> ComposeSurfaceSource(

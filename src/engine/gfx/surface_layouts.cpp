@@ -115,29 +115,38 @@ SurfaceLayouts MakeSurfaceLayouts(const wgpu::Device& device) {
 	}
 	layouts.pass = MakeLayout(device, pass);
 
+	layouts.draw = MakeLayout(device, {Buffer(0, kVertexAndFragment, wgpu::BufferBindingType::ReadOnlyStorage, false)});
+
+	const MaterialLayout standard = MakeMaterialLayout(device, layouts, ManifestEntry{});
+	layouts.material = standard.group;
+	layouts.pipeline = standard.pipeline;
+	return layouts;
+}
+
+MaterialLayout
+MakeMaterialLayout(const wgpu::Device& device, const SurfaceLayouts& layouts, const ManifestEntry& entry) {
 	std::vector<wgpu::BindGroupLayoutEntry> material{
 		Buffer(0, kVertexAndFragment, wgpu::BufferBindingType::Uniform, true)
 	};
-	for (uint32_t map = 0; map < kMaterialMapCount; ++map) {
-		material.push_back(Texture(1 + map * 2, wgpu::TextureSampleType::Float, wgpu::TextureViewDimension::e2D));
-		material.push_back(Sampler(2 + map * 2, wgpu::SamplerBindingType::Filtering));
+	const auto textures = static_cast<uint32_t>(entry.MaterialTextureCount());
+	for (uint32_t texture = 0; texture < textures; ++texture) {
+		const uint32_t binding = MaterialTextureBinding(texture);
+		material.push_back(Texture(binding, wgpu::TextureSampleType::Float, wgpu::TextureViewDimension::e2D));
+		material.push_back(Sampler(binding + 1, wgpu::SamplerBindingType::Filtering));
 	}
-	layouts.material = MakeLayout(device, material);
-
-	layouts.draw = MakeLayout(device, {Buffer(0, kVertexAndFragment, wgpu::BufferBindingType::ReadOnlyStorage, false)});
-
-	const std::array groups{layouts.frame, layouts.pass, layouts.material, layouts.draw};
+	MaterialLayout layout{.group = MakeLayout(device, material)};
+	const std::array groups{layouts.frame, layouts.pass, layout.group, layouts.draw};
 	const wgpu::PipelineLayoutDescriptor descriptor{
 		.bindGroupLayoutCount = groups.size(),
 		.bindGroupLayouts = groups.data(),
 	};
-	layouts.pipeline = device.CreatePipelineLayout(&descriptor);
-	return layouts;
+	layout.pipeline = device.CreatePipelineLayout(&descriptor);
+	return layout;
 }
 
 PipelineBuild BuildSurfacePipeline(
 	const Gpu& gpu,
-	const SurfaceLayouts& layouts,
+	const wgpu::PipelineLayout& layout,
 	const wgpu::ShaderModule& module,
 	const SurfacePipelineKey& key,
 	const std::string_view label,
@@ -166,7 +175,7 @@ PipelineBuild BuildSurfacePipeline(
 
 	wgpu::RenderPipelineDescriptor descriptor;
 	descriptor.label = wgpu::StringView{label.data(), label.size()};
-	descriptor.layout = layouts.pipeline;
+	descriptor.layout = layout;
 	descriptor.vertex.module = module;
 	descriptor.vertex.entryPoint = "vs_main";
 	descriptor.vertex.bufferCount = buffers.size();

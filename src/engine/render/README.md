@@ -216,9 +216,9 @@ the web (see "Shaders" below).
   Each pair counts as one user of its texture, which is destroyed with its last user. A prefab's pairs are inherited by
   its instances, and a renderable reaches its material entity's through `RenderWith`. Only `Albedo` is drawn today.
   `UseShader` points a material at its Surface Shader (ADR 0013), a shader Asset for one file
-  (`assets::LoadSurfaceShader(world, path)`; level JSON `"shader": {"path": "shaders/x.wgsl"}`). It is data only for
-  now: the RaylibRenderer draws every material with its built-in lit shaders, picked by the `Material` fields, so a
-  level never names an engine GLSL file.
+  (`assets::LoadSurfaceShader(world, path)`; level JSON `"shader": {"path": "shaders/x.wgsl"}`), drawn by the WebGPU
+  Renderer (see "Surface shaders"). The RaylibRenderer draws every material with its built-in lit shaders, picked by
+  the `Material` fields, so a level never names an engine GLSL file.
 - **Texture upload** — the Renderer uploads an image Asset it hasn't seen with its `ImageData::sampler`, rewrites one
   whose `ImageData::version` moved (afresh when the size or sampler changed), and frees the GPU texture of an Asset that
   has left `RenderFrame::assets`. A file texture's sampler is mipmapped and bilinear, a runtime image's nearest unless its maker says otherwise.
@@ -460,6 +460,42 @@ Set it three ways:
 
 The WebGPU Renderer rebuilds its targets and re-derives its pipeline warm-up when the sample count changes. The raylib
 Renderer ignores the settings: its MSAA is the window's.
+
+## Surface shaders
+
+A material's own look on the WebGPU Renderer is a surface shader (ADR 0013): one WGSL file holding
+`fn surface(in: SurfaceIn) -> SurfaceOut` (the contract is `assets/shaders/wgsl/surface.wgsl`), listed in the
+`shaders.json` beside it. The engine's are in the root assets' `shaders/wgsl/`; a game keeps its own in its own assets
+with its own `shaders.json` (the Sandbox's: `games/sandbox/assets/shaders/sandbox/`). An entry declares the shader's
+interface:
+
+```json
+{ "path": "stripes.wgsl", "flags": ["STRIPES"], "textures": ["pattern"],
+  "params": { "frequency": { "type": "f32", "default": 6.0 }, "stripe_color": { "type": "color" } } }
+```
+
+- **Flags** (up to 4) are WGSL `const` bools, compiled into every combination.
+- **Textures** are read as `tex_<name>` with `samp_<name>`: up to 3 beside the 4 PBR maps, or 7 with
+  `"pbr_maps": false`, which also leaves out `standard_surface()` (it reads the maps).
+- **Params** (`f32`, `vec2`, `vec3`, `vec4`, `color`; a color is authored in 0..255 and read in 0..1) are members of
+  the material block, read as `material.<name>` beside the engine's `material.color` and `material.alpha_cutoff`.
+
+The engine generates the material group (group 2) from the entry (`gfx::MaterialDeclarations`), so a file never names a
+`@group` or `@binding`. The shader Asset carries its entry (`assets::SurfaceInterface`); each own texture is bound
+through an Asset Role made at runtime, `assets::SurfaceTextureRole(world, "pattern")` (`SurfaceRole::pattern`,
+exclusive). A level sets them per material:
+
+```json
+"shader": { "path": "shaders/sandbox/stripes.wgsl", "flags": ["STRIPES"],
+            "textures": { "pattern": "textures/checker.png" }, "params": { "frequency": 4.0 } }
+```
+
+The flags and params land in `SurfaceInputs`; a param left out takes the manifest's default. An unknown flag, texture
+or param, or a value that doesn't fit its param's type, logs one line naming the material and the key and is ignored.
+Each load of a level reads the manifest again, so editing `shaders.json` and loading the scene again takes effect
+without a rebuild; a changed entry makes the Renderer compile the shader afresh. A shader whose manifest doesn't list
+it, or that fails to compile, draws magenta. `surface_shaders_test` compiles every entry of every manifest (the
+engine's and each game's) in every flag combination on Dawn's Null device.
 
 ## Pipeline warm-up
 

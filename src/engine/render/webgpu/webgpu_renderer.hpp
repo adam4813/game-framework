@@ -112,7 +112,7 @@ private:
 	void WarmUp(const RenderFrame& frame);
 	void WriteFrameUniforms(const RenderFrame& frame, const View& view, uint32_t width, uint32_t height);
 	void WriteLights();
-	void WriteMaterials();
+	void WriteMaterials(const RenderFrame& frame);
 	// The drawMaterials_ index of what `item` draws with: its entity's material, or for a model part with a material
 	// Asset, the two merged (MaterialForPart), added once per pair a Frame.
 	uint32_t DrawMaterialOf(const RenderFrame& frame, const DrawItem& item);
@@ -160,7 +160,11 @@ private:
 	wgpu::BindGroup frameGroup_;
 	wgpu::BindGroup passGroup_;
 	wgpu::BindGroup drawGroup_;
-	std::map<flecs::entity_t, wgpu::BindGroup> materialGroups_; // by albedo texture (0 for none)
+	// A material group by what it binds: [0] its shader (0 for one on the standard layout), then each texture it binds
+	// in binding order (0 for the white stand-in).
+	using MaterialGroupKey = std::array<flecs::entity_t, 1 + gfx::kMaxMaterialTextures>;
+	std::map<MaterialGroupKey, wgpu::BindGroup> materialGroups_;
+	std::vector<flecs::entity_t> groupTextures_; // scratch: one group's textures
 
 	window::CanvasFit viewport_; // where the Canvas lands in the surface this Frame
 	// The Frame's targets, at the Canvas's letterboxed size: the scene pass draws into msaaView_ (samples_ > 1) or colorView_,

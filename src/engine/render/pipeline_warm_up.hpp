@@ -14,9 +14,10 @@
 namespace engine::render {
 
 // The surface pipeline that draws `item`, or one unit part of it placed by `model` (mirroring is read from it), with
-// `material` into targets of `samples` samples. A translucent item draws in the translucent pass.
+// `material` (its surface shader and own flags, its Material fields) into targets of `samples` samples. A translucent
+// item draws in the translucent pass.
 [[nodiscard]] gfx::SurfacePipelineKey
-SurfaceKeyOf(const Material& material, const DrawItem& item, const glm::mat4& model, uint32_t samples);
+SurfaceKeyOf(const RenderMaterial& material, const DrawItem& item, const glm::mat4& model, uint32_t samples);
 
 // Every surface pipeline the Frame's draws use: each material times the pass kinds, flags and raster states of its
 // draws, sorted, each once. Off-screen draws count (extraction never culls), so turning the camera needs none new.

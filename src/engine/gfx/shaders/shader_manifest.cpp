@@ -2,10 +2,14 @@
 
 #include <algorithm>
 #include <array>
+#include <format>
+#include <iterator>
 #include <string_view>
+#include <utility>
 
 #include <nlohmann/json.hpp>
 
+#include "engine/core/core_types.hpp"
 #include "engine/core/json_util.hpp"
 
 namespace engine::gfx {
@@ -24,6 +28,103 @@ bool IsIdentifier(const std::string_view name) {
 	return !name.empty()
 		   && letter(name.front())
 		   && std::ranges::all_of(name, [&](const char c) { return letter(c) || digit(c); });
+}
+
+// The PBR maps' names, in binding order: a shader's own textures can't take them.
+constexpr std::array<std::string_view, kPbrMapCount> kPbrMaps{"albedo", "normal", "orm", "emissive"};
+// The engine's Material members: a shader's params can't take these names.
+constexpr std::array<std::string_view, 2> kEngineParams{"color", "alpha_cutoff"};
+
+struct ParamTypeInfo {
+	std::string_view name;
+	std::string_view wgsl;
+	uint32_t size;  // bytes
+	uint32_t align; // WGSL's uniform alignment
+	int components;
+};
+
+constexpr std::array kParamTypes{
+	ParamTypeInfo{.name = "f32", .wgsl = "f32", .size = 4, .align = 4, .components = 1},
+	ParamTypeInfo{.name = "vec2", .wgsl = "vec2f", .size = 8, .align = 8, .components = 2},
+	ParamTypeInfo{.name = "vec3", .wgsl = "vec3f", .size = 12, .align = 16, .components = 3},
+	ParamTypeInfo{.name = "vec4", .wgsl = "vec4f", .size = 16, .align = 16, .components = 4},
+	ParamTypeInfo{.name = "color", .wgsl = "vec4f", .size = 16, .align = 16, .components = 4},
+};
+
+static_assert(kParamTypes.size() == static_cast<std::size_t>(ParamType::Color) + 1, "one row per ParamType");
+
+// kParamTypes is in ParamType's order.
+const ParamTypeInfo& InfoOf(const ParamType type) { return kParamTypes[static_cast<std::size_t>(type)]; }
+
+std::expected<void, std::string> ParseTextures(const nlohmann::json& doc, ManifestEntry& entry) {
+	if (!doc.contains("textures")) return {};
+	if (!doc["textures"].is_array()) return std::unexpected(entry.path + ": \"textures\" is not a list");
+	for (const auto& texture : doc["textures"]) {
+		if (!texture.is_string() || !IsIdentifier(texture.get<std::string>())) {
+			return std::unexpected(entry.path + ": texture " + texture.dump() + " is not a WGSL identifier");
+		}
+		std::string name = texture.get<std::string>();
+		if (std::ranges::find(kPbrMaps, name) != kPbrMaps.end()) {
+			return std::unexpected(entry.path + ": texture " + name + " is a PBR map's name");
+		}
+		if (std::ranges::find(entry.textures, name) != entry.textures.end()) {
+			return std::unexpected(entry.path + ": texture " + name + " is listed twice");
+		}
+		entry.textures.push_back(std::move(name));
+	}
+	if (entry.MaterialTextureCount() > kMaxMaterialTextures) {
+		return std::unexpected(
+			entry.path
+			+ ": "
+			+ std::to_string(entry.textures.size())
+			+ " textures, more than the material group's "
+			+ std::to_string(kMaxMaterialTextures - (entry.pbr_maps ? kPbrMapCount : 0))
+			+ (entry.pbr_maps ? " beside the PBR maps" : "")
+		);
+	}
+	return {};
+}
+
+// Reads the params (a JSON object, so in name order) and lays them out after the engine's fields.
+std::expected<void, std::string> ParseParams(const nlohmann::json& doc, ManifestEntry& entry) {
+	if (!doc.contains("params")) return {};
+	if (!doc["params"].is_object()) return std::unexpected(entry.path + ": \"params\" is not an object");
+	uint32_t offset = kMaterialEngineBytes;
+	for (const auto& [name, spec] : doc["params"].items()) {
+		const std::string where = entry.path + ": param " + name;
+		if (!IsIdentifier(name)) return std::unexpected(where + " is not a WGSL identifier");
+		if (std::ranges::find(kEngineParams, name) != kEngineParams.end()) {
+			return std::unexpected(where + " is the engine's");
+		}
+		const std::string type_name = spec.is_object() ? spec.value("type", std::string{}) : std::string{};
+		const auto type = std::ranges::find(kParamTypes, type_name, &ParamTypeInfo::name);
+		if (type == kParamTypes.end()) {
+			return std::unexpected(where + " has no type f32, vec2, vec3, vec4 or color");
+		}
+		ManifestParam param{
+			.name = name,
+			.type = static_cast<ParamType>(std::distance(kParamTypes.begin(), type)),
+		};
+		if (spec.contains("default")) {
+			const auto value = ReadParamValue(param, spec["default"]);
+			if (!value) return std::unexpected(where + ": default " + spec["default"].dump() + " is no " + type_name);
+			param.value = *value;
+		}
+		offset = (offset + type->align - 1) / type->align * type->align;
+		param.offset = offset;
+		offset += type->size;
+		entry.params.push_back(std::move(param));
+	}
+	if (offset > kMaterialBlockBytes) {
+		return std::unexpected(
+			entry.path
+			+ ": params fill "
+			+ std::to_string(offset)
+			+ " bytes, past "
+			+ std::to_string(kMaterialBlockBytes)
+		);
+	}
+	return {};
 }
 
 std::expected<ManifestEntry, std::string> ParseEntry(const nlohmann::json& doc, const std::size_t index) {
@@ -52,10 +153,36 @@ std::expected<ManifestEntry, std::string> ParseEntry(const nlohmann::json& doc, 
 			entry.path + ": " + std::to_string(entry.flags.size()) + " flags, more than " + std::to_string(kMaxOwnFlags)
 		);
 	}
+	entry.pbr_maps = doc.value("pbr_maps", true);
+	if (auto textures = ParseTextures(doc, entry); !textures) return std::unexpected(std::move(textures).error());
+	if (auto params = ParseParams(doc, entry); !params) return std::unexpected(std::move(params).error());
 	return entry;
 }
 
 } // namespace
+
+const ManifestParam* ManifestEntry::FindParam(const std::string_view name) const {
+	const auto found = std::ranges::find(params, name, &ManifestParam::name);
+	return found != params.end() ? &*found : nullptr;
+}
+
+uint32_t ParamSize(const ParamType type) { return InfoOf(type).size; }
+
+std::optional<glm::vec4> ReadParamValue(const ManifestParam& param, const nlohmann::json& json) {
+	const ParamTypeInfo& info = InfoOf(param.type);
+	if (info.components == 1) {
+		if (!json.is_number()) return std::nullopt;
+		return glm::vec4(json.get<float>(), 0.0F, 0.0F, 0.0F);
+	}
+	if (!json.is_array() || std::cmp_not_equal(json.size(), info.components)) return std::nullopt;
+	glm::vec4 value{0.0F};
+	for (int i = 0; i < info.components; ++i) {
+		const auto& number = json[static_cast<std::size_t>(i)];
+		if (!number.is_number()) return std::nullopt;
+		value[i] = number.get<float>();
+	}
+	return param.type == ParamType::Color ? value / core::kRgbaChannelMax : value;
+}
 
 std::expected<ShaderManifest, std::string> ParseShaderManifest(const nlohmann::json& doc) {
 	if (!doc.is_object() || !doc.contains("shaders") || !doc["shaders"].is_array()) {
@@ -106,6 +233,27 @@ std::string VariantPrelude(const ManifestEntry& entry, const ShaderVariant& vari
 		declare(entry.flags[i], (variant.own_flags & (1U << i)) != 0U);
 	}
 	return prelude;
+}
+
+std::string MaterialDeclarations(const ManifestEntry& entry) {
+	std::string wgsl = "struct Material {\n"
+					   "\tcolor: vec4f,      // the material color, 0..1\n"
+					   "\talpha_cutoff: f32, // ALPHA_MASK drops a fragment whose SurfaceOut.coverage is below it\n";
+	for (const ManifestParam& param : entry.params) {
+		wgsl += std::format("\t{}: {},\n", param.name, InfoOf(param.type).wgsl);
+	}
+	wgsl += "}\n@group(2) @binding(0) var<uniform> material: Material;\n";
+	uint32_t binding = 1;
+	const auto declare = [&](const std::string_view name) {
+		wgsl += std::format("@group(2) @binding({}) var tex_{}: texture_2d<f32>;\n", binding, name);
+		wgsl += std::format("@group(2) @binding({}) var samp_{}: sampler;\n", binding + 1, name);
+		binding += 2;
+	};
+	if (entry.pbr_maps) {
+		std::ranges::for_each(kPbrMaps, declare);
+	}
+	std::ranges::for_each(entry.textures, declare);
+	return wgsl;
 }
 
 } // namespace engine::gfx

@@ -15,6 +15,9 @@ struct Rect {
 	}
 };
 
+// An Rgba channel at full, as a float: dividing a channel by it gives 0..1.
+inline constexpr float kRgbaChannelMax = 255.0F;
+
 struct Rgba {
 	uint8_t r = 0;
 	uint8_t g = 0;

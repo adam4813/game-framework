@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -54,7 +55,48 @@ uint32_t MaterialFlags(const Material& m) {
 	return flags;
 }
 
-// The roles of material source `source` (inherited ones included) with `fields` as its Material.
+// The surface shader interface of `material`'s shader, or null: the standard shader, or one its manifest doesn't list.
+const assets::SurfaceInterface* InterfaceOf(const flecs::world& world, const RenderMaterial& material) {
+	if (material.surface_shader == 0) return nullptr;
+	return world.entity(material.surface_shader).try_get<assets::SurfaceInterface>();
+}
+
+// What `source` sets on the surface shader of `material` (whose interface is `surface`): its flags as the entry's bits,
+// the Asset of each of the entry's own textures, and each of the entry's params (the SurfaceInputs value, else the
+// default) appended to the frame's surface_params.
+void ResolveSurfaceInputs(
+	const flecs::entity source,
+	const assets::SurfaceInterface& surface,
+	RenderMaterial& material,
+	RenderFrame& frame
+) {
+	for (std::size_t i = 0; i < surface.roles.size() && i < material.textures.size(); ++i) {
+		material.textures[i] = source.target(surface.roles[i]).id();
+	}
+	const auto* inputs = source.try_get<SurfaceInputs>();
+	const auto& entry = surface.entry;
+	material.own_flags = 0;
+	if (inputs != nullptr) {
+		for (const std::string& flag : inputs->flags) {
+			if (const auto found = std::ranges::find(entry.flags, flag); found != entry.flags.end()) {
+				material.own_flags |= 1U << static_cast<uint32_t>(found - entry.flags.begin());
+			}
+		}
+	}
+	material.first_param = static_cast<uint32_t>(frame.surface_params.size());
+	material.param_count = static_cast<uint32_t>(entry.params.size());
+	for (const gfx::ManifestParam& param : entry.params) {
+		glm::vec4 value = param.value;
+		if (inputs != nullptr) {
+			const auto set = std::ranges::find(inputs->params, param.name, &SurfaceParam::name);
+			if (set != inputs->params.end()) value = set->value;
+		}
+		frame.surface_params.push_back(value);
+	}
+}
+
+// The roles of material source `source` (inherited ones included) with `fields` as its Material. What it sets on its
+// surface shader is left to ResolveSurfaceInputs.
 RenderMaterial MaterialOf(const flecs::entity source, const Material& fields) {
 	return {
 		.fields = fields,
@@ -64,6 +106,15 @@ RenderMaterial MaterialOf(const flecs::entity source, const Material& fields) {
 		.emissive_map = source.target<EmissiveMap>().id(),
 		.surface_shader = source.target<UseShader>().id(),
 	};
+}
+
+// MaterialOf, with what `source` sets on its surface shader.
+RenderMaterial ResolvedMaterialOf(const flecs::entity source, const Material& fields, RenderFrame& frame) {
+	RenderMaterial material = MaterialOf(source, fields);
+	if (const auto* surface = InterfaceOf(source.world(), material)) {
+		ResolveSurfaceInputs(source, *surface, material, frame);
+	}
+	return material;
 }
 
 // What an item with no material source draws with: plain white, lit, as such a shape has always drawn.
@@ -80,6 +131,9 @@ uint32_t PushMaterial(RenderFrame& frame, const RenderMaterial& material) {
 struct TableMaterial {
 	const Material* column{nullptr}; // the inline Material column, or null for a shared source
 	RenderMaterial roles{};          // an inline material's roles, the same for the whole table
+	// An inline material's surface shader interface: its SurfaceInputs are a column, so each row resolves its own.
+	const assets::SurfaceInterface* surface{nullptr};
+	const flecs::iter* iter{nullptr};
 	uint32_t shared{0};              // the shared source's index
 	uint32_t shared_flags{0};
 	bool has_source{true}; // false when the table has neither an inline Material nor a material source
@@ -89,6 +143,8 @@ struct TableMaterial {
 		if (it.is_set(material_field)) {
 			column = &it.field<const Material>(material_field)[0];
 			roles = MaterialOf(first, {});
+			surface = InterfaceOf(it.world(), roles);
+			iter = &it;
 			return;
 		}
 		const flecs::entity source = MaterialSourceOf(first);
@@ -98,7 +154,8 @@ struct TableMaterial {
 		shared_flags = MaterialFlags(resolved);
 		const auto [entry, added] = cache.indices.try_emplace(source.is_valid() ? source.id() : 0);
 		if (added) {
-			entry->second = PushMaterial(frame, fields != nullptr ? MaterialOf(source, resolved) : kNoMaterial);
+			entry->second =
+				PushMaterial(frame, fields != nullptr ? ResolvedMaterialOf(source, resolved, frame) : kNoMaterial);
 		}
 		shared = entry->second;
 	}
@@ -113,6 +170,9 @@ struct TableMaterial {
 		if (column == nullptr) return {.index = shared, .flags = shared_flags};
 		RenderMaterial material = roles;
 		material.fields = column[i];
+		if (surface != nullptr) {
+			ResolveSurfaceInputs(iter->entity(i), *surface, material, frame);
+		}
 		return {.index = PushMaterial(frame, material), .flags = MaterialFlags(column[i])};
 	}
 };
@@ -223,7 +283,7 @@ void ResolvePartMaterials(
 		if (fields != nullptr) {
 			const auto [index, added] = cache.indices.try_emplace(asset.id());
 			if (added) {
-				index->second = PushMaterial(frame, MaterialOf(asset, *fields));
+				index->second = PushMaterial(frame, ResolvedMaterialOf(asset, *fields, frame));
 			}
 			entry.material = index->second;
 			entry.translucent = asset.has<Translucent>() ? draw_flags::kTranslucent : 0U;
@@ -416,6 +476,8 @@ void RegisterAssetExtraction(const flecs::world& world) {
 		.optional() // field 6
 		.with<const assets::MeshParts>()
 		.optional() // field 7
+		.with<const assets::SurfaceInterface>()
+		.optional() // field 8
 		.kind(flecs::OnStore)
 		.run([](flecs::iter& it) {
 			profiling::Zone _zone{"RenderExtract::Assets"};
@@ -439,6 +501,11 @@ void RegisterAssetExtraction(const flecs::world& world) {
 					}
 					else if (it.is_set(4)) {
 						asset.data = &it.field<const font::FontMetrics>(4)[i];
+					}
+					else if (it.is_set(8)) {
+						const assets::SurfaceInterface& surface = it.field<const assets::SurfaceInterface>(8)[i];
+						asset.version = surface.version;
+						asset.data = &surface;
 					}
 					if (it.is_set(5)) {
 						asset.path = &it.field<const assets::AssetPath>(5)[i].path;

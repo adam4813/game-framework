@@ -1,10 +1,11 @@
-// The engine's surface shaders on Dawn's Null device (the WebGPU build only): every shaders.json entry compiles in
-// every valid flag combination, and its pipeline builds on the fixed layouts, which a device with WebGPU's core limits
-// accepts. A broken shader fails with its file:line, and the magenta fallback always builds.
+// The surface shaders on Dawn's Null device (the WebGPU build only): every entry of every shaders.json (the engine's
+// and each game's) compiles in every valid flag combination, and its pipeline builds on the fixed layouts and its
+// generated material group, which a device with WebGPU's core limits accepts. A broken shader fails with its file:line, and the magenta fallback always builds.
 
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -18,6 +19,8 @@ using engine::gfx::Gpu;
 namespace {
 
 const std::filesystem::path kEngineShaders{ENGINE_WGSL_DIR};
+const std::filesystem::path kGamesDir{ENGINE_GAMES_DIR};
+const std::filesystem::path kTestShaders{ENGINE_TEST_SHADERS_DIR}; // the scene equivalence fixture's
 
 // Polls a build until it stops being Pending, or gives up.
 template<typename Build>
@@ -41,51 +44,121 @@ std::string Describe(const engine::gfx::ShaderVariant& variant) {
 
 } // namespace
 
-// Every entry, in every combination: its surface compiles alone (pure: nothing but the contract, its material and its
-// flags in scope), its pass source compiles, and a pipeline builds on the fixed layouts in every raster state.
+// Every shaders.json the build carries: the engine's, the scene equivalence fixture's, and each game's under its own
+// assets (a game out of the build, holding OUT_OF_BUILD.md, is skipped).
+std::vector<std::filesystem::path> EveryManifest() {
+	std::vector<std::filesystem::path> manifests{
+		kEngineShaders / engine::gfx::kManifestFile,
+		kTestShaders / engine::gfx::kManifestFile,
+	};
+	for (const auto& game : std::filesystem::directory_iterator(kGamesDir)) {
+		const auto assets = game.path() / "assets";
+		if (!std::filesystem::is_directory(assets) || std::filesystem::exists(game.path() / "OUT_OF_BUILD.md"))
+			continue;
+		for (const auto& file : std::filesystem::recursive_directory_iterator(assets)) {
+			if (file.path().filename() == engine::gfx::kManifestFile) manifests.push_back(file.path());
+		}
+	}
+	return manifests;
+}
+
+// Every entry of every manifest, in every combination: its surface compiles alone (pure: nothing but the contract, its
+// material group and its flags in scope), its pass source compiles, and a pipeline builds on the fixed layouts and the
+// material group generated from its entry, in every raster state.
 TEST(SurfaceShaders, EveryManifestEntryCompilesInEveryCombination) {
 	auto gpu = engine::test::NullGpu();
 	ASSERT_TRUE(gpu) << "no Null device";
-	const auto manifest = engine::gfx::LoadShaderManifest(kEngineShaders / engine::gfx::kManifestFile);
-	ASSERT_TRUE(manifest) << manifest.error();
-	ASSERT_FALSE(manifest->shaders.empty());
 	const auto layouts = engine::gfx::MakeSurfaceLayouts(gpu->device);
+	const auto manifests = EveryManifest();
+	ASSERT_GE(manifests.size(), 3U) << "the engine's, the scene equivalence fixture's and the Sandbox's";
 
-	for (const auto& entry : manifest->shaders) {
-		for (const auto& variant : engine::gfx::ValidVariants(entry)) {
-			SCOPED_TRACE(entry.path + " " + Describe(variant));
-			const auto alone = engine::gfx::ComposeSurfaceAlone(kEngineShaders, kEngineShaders, entry, variant);
-			ASSERT_TRUE(alone) << alone.error();
-			engine::gfx::ShaderBuild pure(*gpu, *alone, entry.path);
-			ASSERT_EQ(Finish(*gpu, pure), BuildState::Ready) << testing::PrintToString(pure.Errors());
+	for (const auto& manifest_path : manifests) {
+		const auto manifest = engine::gfx::LoadShaderManifest(manifest_path);
+		ASSERT_TRUE(manifest) << manifest.error();
+		ASSERT_FALSE(manifest->shaders.empty()) << manifest_path;
+		const auto shader_dir = manifest_path.parent_path();
+		for (const auto& entry : manifest->shaders) {
+			const auto material = engine::gfx::MakeMaterialLayout(gpu->device, layouts, entry);
+			for (const auto& variant : engine::gfx::ValidVariants(entry)) {
+				SCOPED_TRACE(manifest_path.generic_string() + " " + entry.path + " " + Describe(variant));
+				const auto alone = engine::gfx::ComposeSurfaceAlone(kEngineShaders, shader_dir, entry, variant);
+				ASSERT_TRUE(alone) << alone.error();
+				engine::gfx::ShaderBuild pure(*gpu, *alone, entry.path);
+				ASSERT_EQ(Finish(*gpu, pure), BuildState::Ready) << testing::PrintToString(pure.Errors());
 
-			const auto source = engine::gfx::ComposeSurfaceSource(kEngineShaders, kEngineShaders, entry, variant);
-			ASSERT_TRUE(source) << source.error();
-			engine::gfx::ShaderBuild shader(*gpu, *source, entry.path);
-			ASSERT_EQ(Finish(*gpu, shader), BuildState::Ready) << testing::PrintToString(shader.Errors());
+				const auto source = engine::gfx::ComposeSurfaceSource(kEngineShaders, shader_dir, entry, variant);
+				ASSERT_TRUE(source) << source.error();
+				engine::gfx::ShaderBuild shader(*gpu, *source, entry.path);
+				ASSERT_EQ(Finish(*gpu, shader), BuildState::Ready) << testing::PrintToString(shader.Errors());
 
-			for (const bool double_sided : {false, true}) {
-				for (const bool mirrored : {false, true}) {
-					for (const uint32_t samples : {1U, 4U}) {
-						const engine::gfx::SurfacePipelineKey key{
-							.variant = variant,
-							.raster = {.double_sided = double_sided, .mirrored = mirrored},
-							.samples = samples,
-						};
-						auto pipeline = engine::gfx::BuildSurfacePipeline(
-							*gpu,
-							layouts,
-							shader.Module(),
-							key,
-							entry.path,
-							engine::gfx::PipelineMode::Sync
-						);
-						EXPECT_EQ(Finish(*gpu, pipeline), BuildState::Ready) << samples;
+				for (const bool double_sided : {false, true}) {
+					for (const bool mirrored : {false, true}) {
+						for (const uint32_t samples : {1U, 4U}) {
+							const engine::gfx::SurfacePipelineKey key{
+								.variant = variant,
+								.raster = {.double_sided = double_sided, .mirrored = mirrored},
+								.samples = samples,
+							};
+							auto pipeline = engine::gfx::BuildSurfacePipeline(
+								*gpu,
+								material.pipeline,
+								shader.Module(),
+								key,
+								entry.path,
+								engine::gfx::PipelineMode::Sync
+							);
+							EXPECT_EQ(Finish(*gpu, pipeline), BuildState::Ready) << samples;
+						}
 					}
 				}
 			}
 		}
 	}
+}
+
+// The most a material group may hold: 7 own textures without the PBR maps, beside group 1's 9 engine textures, is
+// within the core limit of 16 sampled textures a stage.
+TEST(SurfaceShaders, AShaderWithSevenOwnTexturesBuildsWithinCoreLimits) {
+	auto gpu = engine::test::NullGpu();
+	ASSERT_TRUE(gpu) << "no Null device";
+	const test_support::TempDirectory dir("surface_shaders_seven");
+	dir.Write(
+		"seven.wgsl",
+		"fn surface(in: SurfaceIn) -> SurfaceOut {\n"
+		"\tvar out: SurfaceOut;\n"
+		"\tout.albedo = textureSample(tex_a, samp_a, in.uv0).rgb + textureSample(tex_b, samp_b, in.uv0).rgb\n"
+		"\t\t+ textureSample(tex_c, samp_c, in.uv0).rgb + textureSample(tex_d, samp_d, in.uv0).rgb\n"
+		"\t\t+ textureSample(tex_e, samp_e, in.uv0).rgb + textureSample(tex_f, samp_f, in.uv0).rgb\n"
+		"\t\t+ textureSample(tex_g, samp_g, in.uv0).rgb * material.gain;\n"
+		"\tout.alpha = 1.0;\n"
+		"\tout.coverage = 1.0;\n"
+		"\tout.normal = in.normal;\n"
+		"\tout.occlusion = 1.0;\n"
+		"\treturn out;\n"
+		"}\n"
+	);
+	const engine::gfx::ManifestEntry entry{
+		.path = "seven.wgsl",
+		.textures = {"a", "b", "c", "d", "e", "f", "g"},
+		.params = {{.name = "gain", .offset = 20}},
+		.pbr_maps = false,
+	};
+	const auto layouts = engine::gfx::MakeSurfaceLayouts(gpu->device);
+	const auto material = engine::gfx::MakeMaterialLayout(gpu->device, layouts, entry);
+	const auto source = engine::gfx::ComposeSurfaceSource(kEngineShaders, dir.Path(), entry, {});
+	ASSERT_TRUE(source) << source.error();
+
+	engine::gfx::ShaderBuild shader(*gpu, *source, entry.path);
+	ASSERT_EQ(Finish(*gpu, shader), BuildState::Ready) << testing::PrintToString(shader.Errors());
+	auto pipeline = engine::gfx::BuildSurfacePipeline(
+		*gpu,
+		material.pipeline,
+		shader.Module(),
+		{},
+		entry.path,
+		engine::gfx::PipelineMode::Sync
+	);
+	EXPECT_EQ(Finish(*gpu, pipeline), BuildState::Ready);
 }
 
 TEST(SurfaceShaders, ABrokenShaderFailsNamingItsFileAndLine) {
@@ -148,7 +221,7 @@ TEST(SurfaceShaders, TheFallbackBuilds) {
 	ASSERT_EQ(Finish(*gpu, shader), BuildState::Ready) << testing::PrintToString(shader.Errors());
 	auto pipeline = engine::gfx::BuildSurfacePipeline(
 		*gpu,
-		layouts,
+		layouts.pipeline,
 		shader.Module(),
 		{},
 		"fallback",
@@ -187,7 +260,7 @@ TEST(SurfaceShaders, AnAsyncPipelineIsUsableOnceReady) {
 
 	auto pipeline = engine::gfx::BuildSurfacePipeline(
 		*gpu,
-		layouts,
+		layouts.pipeline,
 		shader.Module(),
 		{.variant = {.pass = engine::gfx::PassKind::Translucent}, .samples = 4},
 		"fallback",
