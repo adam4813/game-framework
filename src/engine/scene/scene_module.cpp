@@ -69,9 +69,16 @@ void SceneManagementModule::RegisterSceneObservers(const flecs::world& world) {
 					// writable here: adding Active from a system queues, so this runs outside progress() or at a
 					// merge. Observers that read component data must therefore react to OnSet, not OnAdd, since an
 					// immediate set<T> fires OnAdd before the value lands.
+					//
+					// Load runs at the root scope. A Game activates its first scene in its module constructor, where
+					// the module is the scope, and a root made there would be filed under the module entity. Closing
+					// the world deletes the module's subtree, and the Unload that deactivation fires on the way
+					// destroys that root a second time, mid-delete, which crashed (#316).
 					flecs::world world = it.world();
 					world.set_pipeline(instance->GetPipeline());
+					const flecs::entity scope = world.set_scope(flecs::entity{});
 					instance->Load(world);
+					world.set_scope(scope);
 				}
 			}
 		});

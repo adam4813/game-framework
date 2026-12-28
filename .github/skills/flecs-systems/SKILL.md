@@ -166,9 +166,9 @@ world.observer<const KeyOverride>("KeyOverrideNameCheck")
 
 ## Scenes
 
-- **Register scenes in the module constructor; activate after `world.import<Module>()` returns.** The constructor
-  sets the module as scope, and `ActivateScene<T>()` runs `Load` at once, so activating inside it files the scene root
-  and its level under the module.
+- **Register scenes in the module constructor; activating the first one there is fine.** `ActivateScene<T>()` runs
+  `Load` at once, and the scene module runs it at the root scope, so the module constructor's scope doesn't file the
+  scene root under the module (#316: closing the world then destroyed the root twice).
 - **`Load()` gets the real world** (ADR 0007), so it can look up and `get_mut<>()` what it just made. `Tick()` and
   `Unload()` get the stage.
 - **`Load()` creates one root** (`sceneRoot_ = world.entity("Arena")`) and parents everything, systems included, to
