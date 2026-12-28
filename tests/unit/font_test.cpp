@@ -90,6 +90,69 @@ TEST(Font, TextIsUtf8AndUnmeasuredCodepointsMeasureAsAQuestionMark) {
 	EXPECT_FLOAT_EQ(MeasureText(metrics, "\xF0\x9F\x99\x82", 10.0F), 7.5F); // an emoji, four bytes
 }
 
+// --- Text layout: where each glyph draws, so drawn text equals measured text ---
+
+TEST(FontLayout, AKernedPairDrawsCloserAndMeasuresNarrower) {
+	FontMetrics metrics = Monospace(0.5F);
+	metrics.kerning[engine::font::KerningPair(U'A', U'V')] = -0.1F;
+	std::vector<engine::font::PlacedGlyph> glyphs;
+
+	engine::font::LayoutText(metrics, "AVA", 10.0F, glyphs);
+
+	// A at 0; V at 5 (A's advance) - 1 (the pair's kerning) + 0.2 (spacing); the second A at 4.2 + 5 + 0.2, unkerned.
+	ASSERT_EQ(glyphs.size(), 3U);
+	EXPECT_FLOAT_EQ(glyphs[0].x, 0.0F);
+	EXPECT_FLOAT_EQ(glyphs[1].x, 4.2F);
+	EXPECT_FLOAT_EQ(glyphs[2].x, 9.4F);
+	EXPECT_EQ(glyphs[1].codepoint, U'V');
+	EXPECT_FLOAT_EQ(MeasureText(metrics, "AVA", 10.0F), 14.4F);
+}
+
+TEST(FontLayout, EachLineStartsAtTheLeftEdgeOneLineHeightDown) {
+	const FontMetrics metrics = Monospace(0.5F);
+	std::vector<engine::font::PlacedGlyph> glyphs;
+
+	engine::font::LayoutText(metrics, "ab\n\nc", 20.0F, glyphs);
+
+	// A line is the size plus raylib's 2 pixels of line spacing tall; an empty line still takes its height.
+	ASSERT_EQ(glyphs.size(), 3U);
+	EXPECT_FLOAT_EQ(glyphs[1].y, 0.0F);
+	EXPECT_FLOAT_EQ(glyphs[2].x, 0.0F);
+	EXPECT_FLOAT_EQ(glyphs[2].y, 44.0F);
+}
+
+TEST(FontLayout, UnmeasuredCodepointsDrawAsAQuestionMark) {
+	const FontMetrics metrics = Monospace(0.5F);
+	std::vector<engine::font::PlacedGlyph> glyphs;
+
+	engine::font::LayoutText(metrics, "a\xE2\x82\xAC", 10.0F, glyphs); // a€
+
+	ASSERT_EQ(glyphs.size(), 2U);
+	EXPECT_EQ(glyphs[1].codepoint, U'?');
+}
+
+TEST(FontLayout, EveryLineEndsWhereMeasureTextSaysItDoes) {
+	const test_support::EngineWorld w;
+	const flecs::world& world = w.World();
+	const auto& metrics = engine::font::DefaultFontOf(world).get<FontMetrics>();
+	const std::vector<std::string> lines = {"AVATAR Wave, To Yo!", "Noise: Perlin \xC3\xA9t\xC3\xA9", "LT Ty"};
+	constexpr float kSize = 24.0F;
+	std::vector<engine::font::PlacedGlyph> glyphs;
+
+	engine::font::LayoutText(metrics, lines[0] + "\n" + lines[1] + "\n" + lines[2], kSize, glyphs);
+
+	for (size_t line = 0; line < lines.size(); ++line) {
+		const engine::font::PlacedGlyph* last = nullptr;
+		for (const auto& glyph : glyphs) {
+			if (glyph.y == static_cast<float>(line) * (kSize + 2.0F)) {
+				last = &glyph;
+			}
+		}
+		ASSERT_NE(last, nullptr);
+		EXPECT_NEAR(last->x + last->advance, MeasureText(metrics, lines[line], kSize), 1e-3F) << lines[line];
+	}
+}
+
 TEST(Font, EachFontMeasuresWithItsOwnMetrics) {
 	const test_support::EngineWorld w;
 	const flecs::world& world = w.World();

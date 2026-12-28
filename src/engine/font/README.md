@@ -6,11 +6,14 @@ function on the world, shared by UI layout and game code.
 
 ## Structure
 
-- **font_components.hpp** — `UseFont` (the Asset Role), `FontMetrics`, the `DefaultFont` and `EngineFont`
-  singletons, and the shared text constants (`kGlyphSpacing`, `kRasterSize`, the measured codepoints).
-- **font_module.hpp/cpp** — `FontModule`, `LoadFont`, `DefaultFontOf`, `SetDefaultFont`, `FontOf`, `MeasureText`,
-  the `"font"` level loader, the script global and the script role methods.
-- **font_metrics.cpp** — `ReadFontMetrics`, the module's one stb_truetype implementation.
+- **font_components.hpp** — `UseFont` (the Asset Role), `FontMetrics` (advances and kerning, `KerningPair`), the
+  `DefaultFont` and `EngineFont` singletons, and the shared text constants (`kGlyphSpacing`, `kLineSpacing`,
+  `kRasterSize`, the measured codepoints).
+- **font_module.hpp/cpp** — `FontModule`, `LoadFont`, `ReadFontFile`, `DefaultFontOf`, `SetDefaultFont`, `FontOf`,
+  `LayoutText`, `MeasureText`, the `"font"` level loader, the script global and the script role methods.
+- **font_atlas.hpp** — `SdfAtlas`, `SdfGlyph` and `BuildSdfAtlas`: a font's single-channel SDF atlas, what the WebGPU
+  Renderer draws text from.
+- **font_metrics.cpp** — `ReadFontMetrics` and `BuildSdfAtlas`, the module's one stb_truetype implementation.
 - **data/** — the engine's own font, Inter (Latin-1 subset, SIL Open Font License, `OFL.txt`). CMake builds it into
   the binary (`EngineFontFile`), so every world has it whatever its asset directory holds.
 - **font.hpp** — Public umbrella header.
@@ -34,17 +37,21 @@ engine::font::SetDefaultFont(world, {}); // back to the engine's own font
 Level JSON: `"font": {"path": "fonts/x.ttf"}` on an entity points its text at that font. Scripts:
 `MeasureText(e, text, size)`, `e.GetFont()`, `e.SetFont(path)`.
 
-- **Measuring.** A glyph advances by its font's advance width at `size` pixels (the height from ascent to descent),
-  rounded down to whole pixels at `kRasterSize` as the drawing side rasterizes it, plus `kGlyphSpacing` x `size`
-  between glyphs. Text is UTF-8; printable ASCII and Latin-1 are measured, any other codepoint as `'?'`. A `'\n'`
-  starts a line, and the widest line is the width. No kerning yet (render phase 2).
+- **Layout and measuring.** `LayoutText` places each glyph: it advances by its font's advance width at `size` pixels
+  (the height from ascent to descent), rounded down to whole pixels at `kRasterSize`, plus the font's kerning with the
+  next glyph (whole pixels at `kRasterSize` too) and `kGlyphSpacing` x `size`. Text is UTF-8; printable ASCII and
+  Latin-1 are measured, any other codepoint draws and measures as `'?'`. A `'\n'` starts a line `size` +
+  `kLineSpacing` lower. `MeasureText` is where those glyphs end on the widest line, so drawing by `LayoutText` equals
+  measuring. Kerning comes from the font's `kern` table or GPOS pair adjustments; the engine's Inter subset carries
+  none.
 - **The default font** is the target of the `(UseFont, font)` pair on the `DefaultFont` entity, so a path font set as
   the default stays alive. Until a game sets one it is the engine's own font, a runtime Asset (`EngineFont`).
 - **A missing file** still gets its Asset, with empty metrics (its text measures 0), and logs once.
-- **The drawing side** is the Renderer: it loads each font Asset that has a file and frees it when the Asset goes. The
-  2D list's text with no font names the default font (`UIExtractDrawList`). The engine's own font has no file, so the
-  RaylibRenderer draws its text in raylib's built-in font: those drawn widths only approximate the measured ones until the render swap. A game's
-  TTF is loaded by both, so they agree.
+- **The drawing side** is the Renderer: it loads each font Asset (`ReadFontFile`, or `EngineFontFile` for the
+  engine's own) and frees it when the Asset goes. The 2D list's text with no font names the default font
+  (`UIExtractDrawList`). The WebGPU Renderer draws every font from its SDF atlas (`BuildSdfAtlas`) where `LayoutText`
+  places its glyphs, so drawn text equals measured text. The RaylibRenderer draws the engine's own font in raylib's
+  built-in font, whose widths only approximate the measured ones, and a game's TTF with raylib, which doesn't kern.
 - **stb linkage.** raylib compiles its own stb_truetype with internal linkage; ours is `STBTT_STATIC` (and
   `STBRP_STATIC`), so the wasm link, where raylib's `stbrp_pack_rects` is global, has no duplicate symbols.
 

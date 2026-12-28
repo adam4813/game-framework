@@ -521,6 +521,7 @@ void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 		materialGroups_.clear();
 		canvas_.ForgetTextures();
 	}
+	canvas_.SyncFonts(frame.assets);
 	// A runtime mesh's new version is uploaded afresh; a model file's never changes while its Asset lives.
 	meshes_.Sync(
 		frame.assets,

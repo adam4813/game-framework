@@ -4,6 +4,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <vector>
 
 #include <flecs.h>
 
@@ -20,6 +21,10 @@ public:
 
 // The metrics of the TTF/OTF font in `file`, read with stb_truetype; nullopt when it isn't a font.
 [[nodiscard]] std::optional<FontMetrics> ReadFontMetrics(std::span<const uint8_t> file);
+
+// The bytes of the font file at `path`, as LoadFont reads it: what a Renderer builds the font's drawing from. Empty
+// when it can't be read.
+[[nodiscard]] std::vector<uint8_t> ReadFontFile(std::string_view path);
 
 // The font built into the engine binary (Inter, Latin-1 subset, SIL Open Font License): the TTF file's bytes.
 [[nodiscard]] std::span<const uint8_t> EngineFontFile();
@@ -40,8 +45,22 @@ void SetDefaultFont(const flecs::world& world, flecs::entity font);
 // The font `entity`'s text uses: its UseFont target (inherited from a prefab too), else the world's default font.
 [[nodiscard]] flecs::entity FontOf(flecs::entity entity);
 
-// The width in pixels of `text` (UTF-8) drawn at `size` pixels in the font `metrics` describe: each glyph's advance,
-// plus kGlyphSpacing x size between glyphs. A '\n' starts a new line; the widest line is the width.
+// One glyph of laid-out text: the codepoint it draws ('?' for one the font doesn't measure), its pen position (the
+// left end of its advance, at the top of its line) relative to the text's top left, and its advance, in pixels.
+struct PlacedGlyph {
+	char32_t codepoint{0};
+	float x{0.0F};
+	float y{0.0F};
+	float advance{0.0F};
+};
+
+// Where each glyph of `text` (UTF-8) draws at `size` pixels in the font `metrics` describe, replacing what `out`
+// held. A glyph's pen moves on by its advance, the kerning with the glyph after it and kGlyphSpacing x size. A '\n'
+// starts a line at the left edge, size + kLineSpacing lower; it places no glyph. Nothing for a font with no metrics.
+void LayoutText(const FontMetrics& metrics, std::string_view text, float size, std::vector<PlacedGlyph>& out);
+
+// The width in pixels of `text` (UTF-8) drawn at `size` pixels in the font `metrics` describe: where LayoutText's
+// glyphs end, on the widest line, so drawn text is as wide as measured text.
 [[nodiscard]] float MeasureText(const FontMetrics& metrics, std::string_view text, float size);
 
 // MeasureText with font Asset `font`, or the world's default font when `font` is invalid. 0 for a font with no

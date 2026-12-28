@@ -13,8 +13,8 @@ below); a skinned model is posed by the skinning pass ("Skinning on WebGPU" belo
 then the 3D lines, then the translucent items back to front; the MSAA resolve follows as its own step, then the output step copies
 the result into the Canvas's letterbox on the window's surface, the 2D list draws over it ("The Canvas on WebGPU" below),
 and the debug UI (`webgpu_imgui.hpp`) draws last, over the whole window. Its pipeline
-cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" below). Text in the 2D list comes in a
-later change. Its GPU, layouts and shaders come from the gfx layer (`src/engine/gfx/README.md`).
+cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" below). Its GPU, layouts and
+shaders come from the gfx layer (`src/engine/gfx/README.md`).
 
 ## Relationships and Material Entities
 
@@ -509,10 +509,17 @@ Renderer draws at the window's real pixels (the device pixel ratio on the web), 
   circles and triangles anti-aliased by their signed distance, and textured rects sampling their texels (wrapped
   as their sampler says) in the same stream. raylib's rules are kept: the corner radius is roundness times half the shorter
   side, a rect's outline is inside it and a rounded rect's outside it, and an outline wider than the rect is cut to
-  half its shorter side. A batch breaks only where the texture or the clip changes (a shape joins any batch); a clip
-  becomes a scissor rect in window pixels, cut to the clips around it and to the letterbox, which is also the scissor
-  with no clip open, so nothing 2D draws on the bars. It draws after the output step, straight onto the surface, and
-  blends on its 8-bit sRGB-encoded values, as raylib blends.
+  half its shorter side. A batch breaks only where the texture (an image or a font's atlas) or the clip changes (a
+  shape joins any batch); a clip becomes a scissor rect in window pixels, cut to the clips around it and to the
+  letterbox, which is also the scissor with no clip open, so nothing 2D draws on the bars. It draws after the output
+  step, straight onto the surface, and blends on its 8-bit sRGB-encoded values, as raylib blends.
+- **Text** (`font/font_atlas.hpp`, `WebGpuCanvas::SyncFonts`): each font Asset in the Frame gets a single-channel SDF
+  atlas of its printable ASCII and Latin-1 glyphs (`font::BuildSdfAtlas`, stb_truetype, 48 px with 6 texels of field),
+  built from its file when the Asset appears (the engine's own font from the binary) and freed when it leaves. No
+  glyph is added on demand. A `Text` command becomes one glyph instance per inked glyph, placed by `font::LayoutText`,
+  the same walk `MeasureText` measures with (advances, kerning, spacing, `'\n'`), so drawn text is exactly as wide as
+  measured text at any Canvas scale. The fragment turns the field into coverage over one window pixel, so the edge
+  stays sharp at every size. Text in a font with no atlas (its file isn't a font) draws nothing.
 
 ## Structure
 

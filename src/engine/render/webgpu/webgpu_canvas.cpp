@@ -6,6 +6,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include "engine/font/font.hpp"
 #include "engine/profiling/profiling.hpp"
 
 namespace engine::render {
@@ -22,6 +23,50 @@ wgpu::BindGroupLayoutEntry TextureEntry(const uint32_t binding) {
 	entry.visibility = wgpu::ShaderStage::Fragment;
 	entry.texture.sampleType = wgpu::TextureSampleType::Float;
 	return entry;
+}
+
+// How a font's atlas is sampled: linearly, so the field is smooth between texels, and clamped.
+constexpr assets::TextureSampler kAtlasSampler{
+	.filter = assets::TextureFilter::Linear,
+	.wrap = assets::TextureWrap::Clamp,
+};
+
+// Builds font Asset `asset`'s atlas from its file (the engine's own when it has no path) and uploads it.
+WebGpuCanvas::GpuFont UploadFont(const gfx::Gpu& gpu, const FrameAsset& asset) {
+	WebGpuCanvas::GpuFont out;
+	if (asset.data != nullptr) out.font.metrics = *static_cast<const font::FontMetrics*>(asset.data);
+	std::vector<uint8_t> file;
+	std::span<const uint8_t> bytes = font::EngineFontFile();
+	if (asset.path != nullptr) {
+		file = font::ReadFontFile(*asset.path);
+		bytes = file;
+	}
+	std::optional<font::SdfAtlas> atlas = font::BuildSdfAtlas(bytes);
+	if (!atlas || atlas->height <= 0) return out;
+	out.font.atlas = std::move(*atlas);
+	font::SdfAtlas& built = out.font.atlas;
+	const wgpu::Extent3D size{
+		.width = static_cast<uint32_t>(built.width),
+		.height = static_cast<uint32_t>(built.height)
+	};
+	const wgpu::TextureDescriptor descriptor{
+		.label = "font atlas",
+		.usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
+		.size = size,
+		.format = wgpu::TextureFormat::R8Unorm,
+	};
+	out.atlas = {
+		.texture = gpu.device.CreateTexture(&descriptor),
+		.width = built.width,
+		.height = built.height,
+		.sampler = kAtlasSampler,
+	};
+	out.atlas.view = out.atlas.texture.CreateView();
+	const wgpu::TexelCopyTextureInfo destination{.texture = out.atlas.texture};
+	const wgpu::TexelCopyBufferLayout layout{.bytesPerRow = size.width, .rowsPerImage = size.height};
+	gpu.queue.WriteTexture(&destination, built.pixels.data(), built.pixels.size(), &layout, &size);
+	built.pixels = {}; // on the GPU now; the glyphs are what the CPU reads
+	return out;
 }
 
 } // namespace
@@ -110,7 +155,10 @@ void WebGpuCanvas::Prepare(
 	const glm::uvec2 surface
 ) {
 	profiling::Zone _zone{"Renderer::Canvas"};
-	BuildCanvasDraws(commands, viewport, draws_);
+	BuildCanvasDraws(commands, viewport, draws_, [this](const uint64_t font) -> const CanvasFont* {
+		const GpuFont* gpu_font = fonts_.Find(font);
+		return gpu_font != nullptr ? &gpu_font->font : nullptr;
+	});
 	const glm::vec4 size{static_cast<float>(surface.x), static_cast<float>(surface.y), 0.0F, 0.0F};
 	gpu_.queue.WriteBuffer(surfaceBuffer_, 0, &size, sizeof(size));
 	if (draws_.instances.empty()) return;
@@ -126,13 +174,24 @@ void WebGpuCanvas::Prepare(
 	gpu_.queue.WriteBuffer(instanceBuffer_, 0, draws_.instances.data(), bytes);
 }
 
+void WebGpuCanvas::SyncFonts(const std::span<const FrameAsset> assets) {
+	fonts_.Sync(
+		assets,
+		assets::AssetType::Font,
+		[&](const FrameAsset& asset) { return UploadFont(gpu_, asset); },
+		[&](const FrameAsset&, GpuFont&) {},
+		[&](const GpuFont&) { textureGroups_.clear(); } // its group holds its atlas's view
+	);
+}
+
 const wgpu::BindGroup& WebGpuCanvas::TextureGroup(
 	const uint64_t texture,
 	const AssetCache<GpuTexture>& textures,
 	const TextureSamplers& samplers,
 	const wgpu::TextureView& white
 ) {
-	const GpuTexture* gpu_texture = textures.Find(texture);
+	const GpuFont* gpu_font = fonts_.Find(texture);
+	const GpuTexture* gpu_texture = gpu_font != nullptr ? &gpu_font->atlas : textures.Find(texture);
 	const bool loaded = gpu_texture != nullptr && gpu_texture->view;
 	auto [it, added] = textureGroups_.try_emplace(loaded ? texture : 0);
 	if (added) {

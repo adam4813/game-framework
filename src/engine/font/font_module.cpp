@@ -19,15 +19,6 @@ namespace engine::font {
 
 namespace {
 
-// The bytes of the file at `path`; empty when it can't be read.
-std::vector<uint8_t> ReadFile(const std::string_view path) {
-	std::ifstream file{std::string{path}, std::ios::binary};
-	if (!file) {
-		return {};
-	}
-	return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-}
-
 // What a malformed UTF-8 byte reads as: U+FFFD, the replacement character.
 constexpr char32_t kReplacement = 0xFFFD;
 
@@ -119,9 +110,17 @@ FontModule::FontModule(const flecs::world& world) {
 	);
 }
 
+std::vector<uint8_t> ReadFontFile(const std::string_view path) {
+	std::ifstream file{std::string{path}, std::ios::binary};
+	if (!file) {
+		return {};
+	}
+	return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
 flecs::entity LoadFont(const flecs::world& world, const std::string_view path) {
 	return assets::LoadPathAsset(world, assets::AssetType::Font, path, [&](const flecs::entity font) {
-		std::optional<FontMetrics> metrics = ReadFontMetrics(ReadFile(path));
+		std::optional<FontMetrics> metrics = ReadFontMetrics(ReadFontFile(path));
 		if (!metrics) {
 			ecs::Log(world).warn("[FontModule] Failed to load font '{}'", path);
 		}
@@ -153,31 +152,42 @@ flecs::entity FontOf(const flecs::entity entity) {
 	return DefaultFontOf(entity.world());
 }
 
-float MeasureText(const FontMetrics& metrics, const std::string_view text, const float size) {
+void LayoutText(
+	const FontMetrics& metrics,
+	const std::string_view text,
+	const float size,
+	std::vector<PlacedGlyph>& out
+) {
+	out.clear();
 	if (metrics.advances.empty()) {
-		return 0.0F;
+		return;
 	}
-	const float question = metrics.advances['?'];
-	float widest = 0.0F;
-	float line = 0.0F;
-	int glyphs = 0;
-	const auto end_line = [&] {
-		if (glyphs > 0) {
-			widest = std::max(widest, line * size + static_cast<float>(glyphs - 1) * size * kGlyphSpacing);
-		}
-		line = 0.0F;
-		glyphs = 0;
-	};
+	float y = 0.0F;
+	size_t line_start = 0; // the line's first glyph in `out`
 	for (size_t i = 0; i < text.size();) {
-		const char32_t c = NextCodepoint(text, i);
-		if (c == U'\n') {
-			end_line();
+		const char32_t read = NextCodepoint(text, i);
+		if (read == U'\n') {
+			y += size + kLineSpacing;
+			line_start = out.size();
 			continue;
 		}
-		line += IsMeasured(c) ? metrics.advances[c] : question;
-		++glyphs;
+		const char32_t c = IsMeasured(read) ? read : U'?';
+		float x = 0.0F;
+		if (out.size() > line_start) {
+			const PlacedGlyph& previous = out.back();
+			x = previous.x + previous.advance + (metrics.Kerning(previous.codepoint, c) + kGlyphSpacing) * size;
+		}
+		out.push_back({.codepoint = c, .x = x, .y = y, .advance = metrics.advances[c] * size});
 	}
-	end_line();
+}
+
+float MeasureText(const FontMetrics& metrics, const std::string_view text, const float size) {
+	thread_local std::vector<PlacedGlyph> glyphs;
+	LayoutText(metrics, text, size, glyphs);
+	float widest = 0.0F;
+	for (const PlacedGlyph& glyph : glyphs) {
+		widest = std::max(widest, glyph.x + glyph.advance);
+	}
 	return widest;
 }
 

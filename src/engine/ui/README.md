@@ -355,8 +355,9 @@ clears the per-frame flags)
 - `UIExtractDrawList` — sorts by `(layer, seq)`, names the default font on a `Text` command with none, and moves the
   list into `RenderFrame::canvas`, which empties it (a world with no Renderer doesn't grow it). The Renderer draws the
   commands after the 3D pass, keeping a clip stack for `ScrollRect` scissor regions. A `TexturedRect` draws the GPU
-  copy of its image Asset; a `Text` command draws in its font Asset's GPU font. The engine's own font has no file and
-  draws in raylib's built-in font until the render swap, so its drawn widths only approximate the measured ones.
+  copy of its image Asset; a `Text` command draws in its font Asset's GPU font. The WebGPU Renderer draws it where
+  `font::LayoutText` places its glyphs, so it is as wide as `MeasureText` said. The RaylibRenderer draws the engine's
+  own font in raylib's built-in font, so there its drawn widths only approximate the measured ones.
 
 Button state components (`hovered`/`pressed`/`clicked`) are written in `OnUpdate` and read by the `PreStore`
 build, so the draw list reflects the same-frame interaction with no lag.
