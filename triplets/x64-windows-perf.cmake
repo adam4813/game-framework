@@ -7,3 +7,8 @@ set(VCPKG_LIBRARY_LINKAGE dynamic)
 
 set(VCPKG_C_FLAGS   "${VCPKG_C_FLAGS}   -DFLECS_PERF_TRACE")
 set(VCPKG_CXX_FLAGS "${VCPKG_CXX_FLAGS} -DFLECS_PERF_TRACE")
+
+# Dawn Release only, as in x64-windows.cmake.
+if (PORT STREQUAL "dawn")
+    set(VCPKG_BUILD_TYPE release)
+endif ()

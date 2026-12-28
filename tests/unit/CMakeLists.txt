@@ -445,3 +445,10 @@ add_engine_test(world_transform_orientation_test
 add_engine_test(ui_child_order_test
     ui_child_order_test.cpp
 )
+
+# The WebGPU build only: Dawn creates an instance, and the exe runs from its build folder with no missing DLL
+if (ENGINE_RENDERER STREQUAL "webgpu")
+    add_engine_test(webgpu_instance_test WEBGPU_RUNTIME
+        webgpu_instance_test.cpp
+    )
+endif ()

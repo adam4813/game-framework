@@ -36,8 +36,10 @@ jobs:
         uses: $/.github/actions/changed-targets
 
   # Engine unit tests and the scene equivalence test: the `engine_tests` target and the `engine` CTest label.
+  # Each OS builds both renderers until the WebGPU swap (#149): raylib (desktop-test, the default) and WebGPU
+  # (desktop-test-webgpu). The raylib legs keep their old names, which branch protection may require.
   test:
-    name: Build on ${{ matrix.os }} (Desktop)
+    name: Build on ${{ matrix.os }} (Desktop${{ matrix.renderer == 'webgpu' && ', WebGPU' || '' }})
     needs: changes
     if: needs.changes.outputs.tests == 'true'
     runs-on: ${{ matrix.os }}
@@ -46,6 +48,12 @@ jobs:
       fail-fast: false
       matrix:
         os: [ windows-latest, ubuntu-latest ]
+        renderer: [ raylib, webgpu ]
+        include:
+          - renderer: raylib
+            preset: desktop-test
+          - renderer: webgpu
+            preset: desktop-test-webgpu
         # MacOS builds - disabled as the non-large is ARM based, and doesnt' compile at this time
         # os: macos-latest-large
 
@@ -60,14 +68,15 @@ jobs:
         with:
           em-version: ${{ env.EM-VERSION }}
           target: Desktop
+          renderer: ${{ matrix.renderer }}
 
       - name: Run CMake with Presets
         uses: lukka/run-cmake@v10
         with:
-          configurePreset: desktop-test
-          buildPreset: desktop-test-release
+          configurePreset: ${{ matrix.preset }}
+          buildPreset: ${{ matrix.preset }}-release
           buildPresetAdditionalArgs: "['--target', 'engine_tests']"
-          testPreset: desktop-test-release
+          testPreset: ${{ matrix.preset }}-release
           testPresetAdditionalArgs: "['--output-on-failure', '-L', '^engine$']"
 
       # Configure is where vcpkg builds ports, so save them even when a later build or test fails.
@@ -75,8 +84,10 @@ jobs:
         if: ${{ !cancelled() && env.VCPKG_ARCHIVES != '' }}
         uses: $/.github/actions/save-vcpkg-cache
 
-      # ctest ran it already; this run writes scene_test_output/ at the repo root for the summary and artifact.
+      # ctest ran it already; this run writes scene_test_output/ at the repo root for the summary and artifact. The
+      # renderer doesn't change authored components, so only the raylib leg checks and uploads it.
       - name: Run Scene Equivalence Test
+        if: matrix.renderer == 'raylib'
         shell: bash
         run: |
           TEST_EXE_PATH=$(find build/desktop-test/tests/scene_equivalence/Release -name "scene_equivalence_test*" -type f | head -1)
@@ -113,6 +124,7 @@ jobs:
       # The test only compares the three authoring paths with each other, so a new or changed authored component
       # passes it without the committed scene_test_output/ being regenerated. This fails on that drift.
       - name: Check Scene Equivalence Output Is Committed
+        if: matrix.renderer == 'raylib'
         shell: bash
         run: |
           if ! git diff --exit-code -- scene_test_output/; then
@@ -127,7 +139,7 @@ jobs:
           fi
 
       - name: Generate Scene Equivalence Status
-        if: always()
+        if: always() && matrix.renderer == 'raylib'
         shell: bash
         run: |
           echo "### 🔍 Scene Equivalence Test Results" >> $GITHUB_STEP_SUMMARY
@@ -140,7 +152,7 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
 
       - name: Upload Scene Equivalence Test Artifacts
-        if: always()
+        if: always() && matrix.renderer == 'raylib'
         uses: actions/upload-artifact@v7
         with:
           name: scene-equivalence-test-${{ matrix.os }}
@@ -148,12 +160,23 @@ jobs:
           if-no-files-found: warn
 
   # Full Emscripten link of the engine through tests/wasm_link (engine_wasm_link): the games' link flags and
-  # the whole engine_lib archive. Link-only; build-games.yml builds and packages each game for the web.
+  # the whole engine_lib archive. Link-only; build-games.yml builds and packages each game for the web. The WebGPU leg
+  # (wasm-webgpu) links emdawnwebgpu too.
   wasm-link:
-    name: Build on ubuntu-latest (WebAssembly)
+    name: Build on ubuntu-latest (WebAssembly${{ matrix.renderer == 'webgpu' && ', WebGPU' || '' }})
     needs: changes
     if: needs.changes.outputs.engine == 'true'
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        renderer: [ raylib, webgpu ]
+        include:
+          - renderer: raylib
+            preset: wasm
+          - renderer: webgpu
+            preset: wasm-webgpu
 
     steps:
       - name: Checkout repository
@@ -166,12 +189,13 @@ jobs:
         with:
           em-version: ${{ env.EM-VERSION }}
           target: WebAssembly
+          renderer: ${{ matrix.renderer }}
 
       - name: Run CMake with Presets
         uses: lukka/run-cmake@v10
         with:
-          configurePreset: wasm
-          buildPreset: wasm-release
+          configurePreset: ${{ matrix.preset }}
+          buildPreset: ${{ matrix.preset }}-release
           buildPresetAdditionalArgs: "['--target', 'engine_wasm_link']"
 
       - name: Save vcpkg binary cache

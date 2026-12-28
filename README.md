@@ -160,6 +160,32 @@ The web build needs **WebGL 2** (ADR 0009): the link flags in `cmake/GameTarget.
 WASM preset sets `VCPKG_OVERLAY_TRIPLETS` to the framework's `triplets/` folder too. In a browser without WebGL 2 the
 page (`tools/wasm_shell.html`) says so instead of starting the game.
 
+#### WebGPU renderer (in progress)
+
+The WebGPU renderer (render phase 2, #149) is being built beside raylib, which stays the default until the swap. The CMake
+option `ENGINE_RENDERER=raylib|webgpu` picks one; `webgpu` needs the vcpkg manifest feature of the same name, which
+brings in Dawn (D3D12 on Windows, Vulkan on Linux; emdawnwebgpu on the web), SDL3 and imgui's WebGPU and SDL3 bindings.
+Two presets set both:
+
+```bash
+cmake --preset desktop-test-webgpu              # configures build/desktop-test-webgpu
+cmake --build --preset desktop-test-webgpu-release
+ctest --preset desktop-test-webgpu-release
+
+cmake --preset wasm-webgpu                      # configures build/wasm-webgpu
+cmake --build --preset wasm-webgpu-release
+```
+
+- **Dawn builds Release only.** `triplets/x64-windows.cmake` and `triplets/x64-linux.cmake` shadow vcpkg's triplets of
+  those names (`vcpkg.json`'s `overlay-triplets` turns them on for every preset) and set `VCPKG_BUILD_TYPE release` for
+  the `dawn` port; `x64-windows-perf` does the same. A cold Dawn build takes a few minutes locally and about 16 on CI.
+- **DLLs on Windows**: `engine_copy_webgpu_runtime(<target>)` (`cmake/WebGpuRuntime.cmake`) copies `dxcompiler.dll` and
+  `dxil.dll` beside an exe, and Release Dawn's `webgpu_dawn.dll` and `abseil_dll.dll` into a Debug folder.
+  `setup_game_target` calls it; an engine test that starts Dawn passes `WEBGPU_RUNTIME` to `add_engine_test`.
+- **Engine code includes `webgpu/webgpu.h` and `webgpu/webgpu_cpp.h` only**, never `dawn/native/*`.
+- CI's engine workflow builds a WebGPU leg beside each raylib one (Windows and Linux tests, the wasm link); the games
+  stay on raylib until the swap.
+
 #### Adding a dependency
 
 1. Add the port to `vcpkg.json` `dependencies` (and bump `overrides` only if the baseline's version breaks the engine).
@@ -636,7 +662,8 @@ All dependencies are managed by VCPKG and specified in `vcpkg.json`:
 - **joltphysics** — Physics simulation (desktop; omitted for WASM due to size)
 - **glm** — Math library
 - **stb** — Image/font utilities, Ogg Vorbis decoding
-- **imgui** — Debug UI toolkit
+- **imgui** — Debug UI toolkit (from the overlay port `vcpkg-ports/imgui`, which keeps Dawn trimmed)
+- **dawn**, **sdl3** — WebGPU device and window, only with the `webgpu` manifest feature (see "WebGPU renderer")
 - **nlohmann_json** — JSON parsing & serialization
 - **spdlog** — Logging
 - **angelscript** — Scripting language
