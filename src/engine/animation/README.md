@@ -64,5 +64,4 @@ share a model play independently. Lit like everything else, point lights include
 - A clip lasts until its last keyframe, and is sampled at the player's exact time.
 - Poses are sampled on the CPU (`PoseSkeletons`) and vertices skinned on the GPU by one compute pass, with any joint
   count (`src/engine/render/README.md`, "Skinning").
-- The bone matrices are set immediately before each entity's draw, so entities sharing a model can be at different
-  frames in the same frame.
+- Each posed entity has its own skinned vertices, so entities sharing a model can be at different poses in one Frame.

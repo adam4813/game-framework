@@ -84,6 +84,17 @@ TEST(ImageFile, AJpegIsTakenByItsBytes) {
 	EXPECT_EQ(image->rgba[3], 255);
 }
 
+TEST(ImageFile, AGifIsRead) {
+	// The smallest GIF: one pixel in the first of two palette colors, {10, 20, 30} (stb_image_write writes no GIF).
+	const std::vector<uint8_t> file{'G', 'I',  'F', '8', '9', 'a', 1, 0, 1, 0, 0x80, 0, 0, 10,   20, 30, 0,   0,
+									0,   0x2C, 0,   0,   0,   0,   1, 0, 1, 0, 0,    2, 2, 0x44, 1,  0,  0x3B};
+
+	const auto image = DecodeImageBytes(file);
+
+	ASSERT_TRUE(image);
+	EXPECT_EQ(image->rgba, (std::vector<uint8_t>{10, 20, 30, 255}));
+}
+
 TEST(ImageFile, AFileIsReadFromDisk) {
 	const test_support::TempDirectory dir{"image_file_test"};
 	const std::vector<uint8_t> png = Png();

@@ -44,7 +44,6 @@ public:
 	};
 	AssetLog textures;
 	AssetLog meshes;
-	AssetLog animationSets;
 	AssetLog fonts;
 	std::vector<engine::assets::TextureSampler> uploadedSamplers;
 
@@ -139,7 +138,6 @@ private:
 			}
 		);
 		SyncKind(meshCache_, frame, AssetType::Mesh, meshes);
-		SyncKind(animationSetCache_, frame, AssetType::Animation, animationSets);
 		SyncKind(fontCache_, frame, AssetType::Font, fonts);
 	}
 
@@ -152,7 +150,6 @@ private:
 
 	engine::render::AssetCache<Gpu> textureCache_;
 	engine::render::AssetCache<Gpu> meshCache_;
-	engine::render::AssetCache<Gpu> animationSetCache_;
 	engine::render::AssetCache<Gpu> fontCache_;
 	engine::render::DrawPasses passes_;
 	engine::render::RenderStats stats_;

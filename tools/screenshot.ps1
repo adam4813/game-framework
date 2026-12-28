@@ -66,10 +66,11 @@ if ($Wasm) {
 	$log = [System.IO.Path]::ChangeExtension($Out, ".console.log")
 	$server = Start-Process python -ArgumentList "-m", "http.server", "$Port" -WorkingDirectory $Wasm -PassThru -WindowStyle Hidden
 	try {
-		Start-Sleep -Milliseconds 500
+		# Up to 10 s for the server to answer: Chrome doesn't retry a refused connection.
+		for ($i = 0; $i -lt 40 -and -not (Test-Connection localhost -TcpPort $Port -Quiet); ++$i) { Start-Sleep -Milliseconds 250 }
 		# --timeout (not --virtual-time-budget): the emscripten main loop never lets virtual time run out.
 		$chromeArgs = @(
-			"--headless=new", "--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--window-size=1280,800",
+			"--headless=new", "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--window-size=1280,800",
 			"--timeout=$WaitMs", "--enable-logging=stderr", "--screenshot=$Out",
 			"--user-data-dir=$env:TEMP\screenshot-chrome", "http://localhost:$Port/$Page"
 		)

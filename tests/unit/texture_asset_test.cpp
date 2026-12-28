@@ -26,8 +26,8 @@ void AppendLittleEndian(std::string& out, const uint16_t value) {
 	out.push_back(static_cast<char>(value >> 8U));
 }
 
-// Writes a `width` x `height` uncompressed TGA image of one opaque color, so the test commits no binary asset. Each test's
-// files carry its name: ctest runs tests as parallel processes that share the folder.
+// Writes a `width` x `height` uncompressed TGA image of one opaque color, so the test commits no binary asset.
+// Each test's files carry its name, since tests may run as parallel processes that share the folder.
 std::filesystem::path WriteTga(const std::string& name, const uint16_t width, const uint16_t height) {
 	static std::atomic<int> counter{0};
 	const auto dir = std::filesystem::temp_directory_path() / "texture_asset_test";

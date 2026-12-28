@@ -377,7 +377,6 @@ std::string FolderOf(const std::string& path) {
 
 ImportedImage ReadImage(const cgltf_image& image, const std::string& folder) {
 	ImportedImage out;
-	if (image.mime_type != nullptr) out.mime_type = image.mime_type;
 	if (image.buffer_view != nullptr) {
 		const auto* bytes = cgltf_buffer_view_data(image.buffer_view);
 		if (bytes != nullptr) out.bytes.assign(bytes, bytes + image.buffer_view->size);
@@ -388,7 +387,6 @@ ImportedImage ReadImage(const cgltf_image& image, const std::string& folder) {
 	if (uri.starts_with("data:")) {
 		const auto comma = uri.find(";base64,");
 		if (comma == std::string_view::npos) return out;
-		if (out.mime_type.empty()) out.mime_type = std::string{uri.substr(5, comma - 5)};
 		const std::string_view base64 = uri.substr(comma + 8);
 		const size_t padding = base64.ends_with("==") ? 2 : base64.ends_with('=') ? 1 : 0;
 		const size_t size = base64.size() / 4 * 3 - padding;

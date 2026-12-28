@@ -33,8 +33,9 @@ public:
 // (gltf_importer.hpp): its MeshAsset, MeshBounds and MeshParts. Each glTF material a part uses becomes a material Asset
 // at "<file>#material/<name>" (its index when unnamed) holding render::Material and its texture Asset Role pairs, and
 // the mesh holds it through a PartMaterial pair; each image those use is a texture Asset, at "<file>#image/<index>" when
-// embedded, at its own path (shared with LoadTexture) when not. A file that fails to load still gets its Asset, with empty bounds and no parts or MeshAsset,
-// and logs why once. An empty path returns an invalid entity. `user.add<render::UseMesh>(LoadMesh(world, path))`.
+// embedded, at its own path (shared with LoadTexture) when not. A file that fails to load still gets its Asset,
+// with empty bounds and no parts or MeshAsset, and logs why once. An empty path returns an invalid entity.
+// `user.add<render::UseMesh>(LoadMesh(world, path))`.
 [[nodiscard]] flecs::entity LoadMesh(const flecs::world& world, std::string_view path);
 
 // The animation-set Asset for the clips of the model file at `path`, made on first use like LoadTexture: its

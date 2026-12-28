@@ -74,7 +74,6 @@ TEST(ModelDraw, AModelWithAnAnimationSetDrawsSkinnedOnce) {
 
 	w.Frame();
 
-	EXPECT_EQ(w.renderer.animationSets.uploaded, std::vector{set.id()});
 	ASSERT_EQ(w.renderer.opaque.size(), 1U);
 	EXPECT_NE(w.renderer.opaque[0].item.extra, engine::render::kNoExtra);
 }

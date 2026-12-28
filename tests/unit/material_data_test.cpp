@@ -39,7 +39,7 @@ TEST(MaterialData, AnAlphaCutoffLoadsFromLevelJson) {
 	EXPECT_FLOAT_EQ(w.World().lookup("Stone").get<Material>().alpha_cutoff, 0.0F); // 0: no alpha test
 }
 
-TEST(MaterialData, FieldsOfRaylibsRendererStillLoad) {
+TEST(MaterialData, RetiredShadowAndWireframeFieldsStillLoad) {
 	// Levels keep the planar shadow fields until render phase 4 removes them, and may still say "wireframe".
 	const test_support::EngineWorld w;
 	engine::level::LoadLevelFromSource(w.World(), R"({"entities": [

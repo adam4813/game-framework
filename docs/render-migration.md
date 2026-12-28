@@ -266,7 +266,7 @@ New: `assets::LoadSurfaceShader(world, assets::ResolveAsset(world, "shaders/a.wg
 no shader at all for an engine look: set `Material.unlit` and `Material.alpha_cutoff` instead (see Shaders)
 Used by: Sandbox (`TranslucentScene`, migrated in #220).
 
-A Surface Shader is one file, and data only until the WebGPU renderer: drawing ignores it. `assets::ShaderSource`,
+A Surface Shader is one WGSL file. `assets::ShaderSource`,
 `platform::ShaderStage`, `Platform::LoadShader` / `UnloadShader` / `ShaderDirectory`, `DrawMaterial::shader` and the
 render module's `ShaderCache` are gone, so a game can no longer draw with GLSL of its own.
 
@@ -535,13 +535,15 @@ New: the same names in `assets::` (`engine/assets/assets.hpp`), and `render::Loa
 (`engine/render/shader_source.hpp`)
 Used by: Sandbox (`NoiseScene`, migrated in #229).
 
-### `render::LoadShaderSource` → `gfx::LoadShaderSource` (#287)
+### `render::LoadShaderSource` → `gfx::ShaderSource` (#287, #301)
 
-Old: `render::LoadShaderSource(path, header)` from `engine/render/shader_source.hpp`
-New: `gfx::LoadShaderSource(path, header)` from `engine/gfx/shaders/shader_source.hpp`, in both builds
+Old: `render::LoadShaderSource(path, header)` from `engine/render/shader_source.hpp`, which read a GLSL file (from #287 to
+#301 it was `gfx::LoadShaderSource`)
+New: `gfx::ShaderSource source; source.AppendFile(path);`, then `source.Text()`, from
+`engine/gfx/shaders/shader_source.hpp`, for WGSL
 Used by: none outside the engine.
 
-Same behavior. `gfx::ShaderSource` is new beside it: it splices generated text and files and names each line's file and
+It splices generated text and files and names each line's file and
 line, which is how a WGSL compile error reports `file:line`.
 
 ### `assets::LoadGltfGeometry` / `LoadGltfClips` → the mesh and animation-set Assets (#290)
@@ -553,7 +555,7 @@ New: `assets::LoadMesh(world, path).get<assets::MeshAsset>()` (`positions`, `ind
 Used by: none outside the engine.
 
 A skinned node's own transform is no longer baked into its vertices (glTF ignores it), and clip names are no longer cut
-to 31 characters. `assets::LoadGltfDoubleSidedMaterials` moved to the RaylibRenderer as `render::LoadGltfDoubleSidedMaterials`.
+to 31 characters. `assets::LoadGltfDoubleSidedMaterials` is gone: a part's `render::Material::double_sided` says it.
 
 ### raylib, GLFW and rlImGui → removed; the engine draws with WebGPU and opens its window with SDL3 (#301)
 
@@ -581,12 +583,6 @@ Used by: no game in this repository.
 
 A custom web shell (`SHELL_FILE`) drops its WebGL 2 check: `tools/wasm_webgpu.js`, now linked into every page, checks for
 WebGPU and reports through `Module.setStatus`. `Module.drawsWithWebGpu` is gone.
-
-### `gfx::LoadShaderSource` → `gfx::ShaderSource` (#301)
-
-Old: `gfx::LoadShaderSource(path, header)`, which read a GLSL file
-New: `gfx::ShaderSource source; source.AppendFile(path);`, then `source.Text()`, for WGSL
-Used by: no game.
 
 ### `assets::DecodeImageBytes(bytes, extension)` → `DecodeImageBytes(bytes)` (#301)
 
