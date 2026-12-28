@@ -8,6 +8,7 @@
 #include "engine/ecs/ecs.hpp"
 #include "engine/render/render.hpp"
 #include "engine/window/window.hpp"
+#include "gpu_timings_panel.hpp"
 #include "system_stats_panel.hpp"
 
 namespace engine::debug {
@@ -39,6 +40,9 @@ DebugUiModule::DebugUiModule(const flecs::world& world) {
 	});
 
 	RegisterSystemStatsPanel(world);
+#ifdef ENGINE_DEBUG_UI
+	RegisterGpuTimingsPanel(world); // a debug tool: a shipped build has no panel
+#endif
 }
 
 } // namespace engine::debug

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <format>
 #include <string>
 
 #include <spdlog/spdlog.h>
@@ -446,6 +447,12 @@ RenderModule::RenderModule(const flecs::world& world) {
 				// Draw calls and instance count.
 				stats.Plot("RenderModule", "render.draw_calls", static_cast<int64_t>(rs.draw_calls));
 				stats.Plot("RenderModule", "render.instances", static_cast<int64_t>(rs.instances));
+
+				// GPU time per pass, from the Frame whose timestamps came back during the last Render (up to 3 Frames
+				// late). A Frame with none plots nothing.
+				for (const auto& [pass, ms] : rs.gpu_passes) {
+					stats.Plot("RenderModule", std::format("gpu/{}", pass), ms);
+				}
 			}
 		).add<scene::GameScene>();
 

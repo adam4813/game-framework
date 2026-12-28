@@ -10,6 +10,7 @@ namespace engine::debug {
 //   - DebugUiFinish       (OnDebugUI) — ends the debug UI frame and hands its draw data to the RenderFrame
 //   - EngineDebugPanel    (OnUpdate)  — built-in "Engine" panel: FPS, frame time, entity count
 //   - SystemStatsPanel    (OnUpdate)  — built-in "System Stats" panel: world totals, per-system timing
+//   - GpuTimingsPanel     (OnUpdate)  — built-in "GPU Timings" panel: GPU time per pass (debug UI builds only)
 //
 // Game panels are plain systems that call GetDebugUi(world)'s widgets, usually in OnUpdate.
 class DebugUiModule {

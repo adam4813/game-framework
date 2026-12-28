@@ -425,7 +425,9 @@ GPU.
 - **shader_source.hpp/cpp** — turns a shader file into the target's GLSL: the prepended `#version`, and `#include`.
 - **render_batch.hpp/cpp** — groups the batch's commands into instanced draws.
 - **frustum.hpp/cpp** — the view frustum's cull test.
-- **render_stats.hpp** — `RenderStats`, what the last Render did.
+- **render_stats.hpp** — `RenderStats`, what the last Render did, including GPU time per pass (`gpu_timing`,
+  `gpu_passes`; the WebGPU Renderer only, `src/engine/gfx/README.md`), which `RenderStatsPlot` plots as `gpu/<pass>`
+  in ms.
 - **render_module.hpp/cpp** — reflection, scripting registration (`ScriptTraversal` tagging), observers, systems.
 - **render.hpp** — public umbrella header.
 

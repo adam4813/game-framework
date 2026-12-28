@@ -61,6 +61,13 @@ public:
 		std::string_view overlay,
 		float height
 	) override;
+	void PlotStacked(
+		std::string_view label,
+		std::span<const PlotSeries> series,
+		size_t offset,
+		std::string_view overlay,
+		float height
+	) override;
 
 	bool TreeNode(std::string_view label) override;
 	void TreePop() override;
