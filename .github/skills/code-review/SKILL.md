@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: Conduct a rigorous code review for this Flecs/Raylib C++23 game engine — analyzing correctness, architecture, patterns, duplication, generalization, and documentation sync. Use when asked to review code changes, refactor systems, audit subsystems, or evaluate new engine features.
+description: Conduct a rigorous code review for this Flecs/WebGPU C++23 game engine — analyzing correctness, architecture, patterns, duplication, generalization, and documentation sync. Use when asked to review code changes, refactor systems, audit subsystems, or evaluate new engine features.
 ---
 
 # Code Review Skill
@@ -21,7 +21,7 @@ build/pass tests" question (just run the build/tests).
 ## Review Scope & Mindset
 
 You are a **principal-level game engine architect** reviewing a small, data-driven **C++23 / Flecs 4.x /
-Raylib / Jolt / AngelScript / nlohmann_json** engine. Your job is to find issues that compromise:
+WebGPU (Dawn) / SDL3 / Jolt / AngelScript / nlohmann_json** engine. Your job is to find issues that compromise:
 
 - **Correctness & safety**: bugs, memory/lifetime errors, UB, broken invariants — the top priority.
 - **Architectural clarity**: confused responsibilities, tangled dependencies, wrong data flow.
