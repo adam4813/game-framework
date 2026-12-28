@@ -4,6 +4,54 @@ Framework releases, newest first. Each entry opens with the version's highlight,
 Releases up to 0.10.0 were back-filled from the git tags, so they hold highlights rather than every change. Game Targets carry their own `project()` version, and their
 releases are noted under the Framework release they shipped with.
 
+## 0.18.0 - 2026-12-28
+
+**Highlight: WebGPU is the only Renderer; raylib, GLFW, rlImGui and the GLSL shaders are gone.**
+
+Every Game Target now draws through WebGPU in an SDL3 window, with no build option to set. `docs/render-migration.md`
+has the old and new form of each removed call below.
+
+### Breaking changes
+
+- **Web builds need a browser with WebGPU** (#338): without it the page says so and the game doesn't start. A custom web
+  shell drops its WebGL 2 check.
+- **Planar shadows are no longer drawn** (#338): `shadow_ground_y` and `shadow_color` still load and do nothing. Shadows
+  come back as shadow maps in render phase 4, so keep `cast_shadow` and `casts_shadows` as they are.
+- **Default font** (#338): text with no game font is drawn in Inter, the font `MeasureText` measured it in, not in
+  raylib's pixel font.
+- **Image formats** (#338): PNG, JPEG, BMP, TGA and GIF (its first frame) load. QOI and DDS no longer do; convert them.
+- **Games in their own repository** (#338) drop `raylib` and `glfw3` from their `vcpkg.json` and copy our `dawn`,
+  `sdl3`, `dbus` and `imgui` entries.
+- **`assets::DecodeImageBytes`** (#338) takes only the bytes, and tells the image's type from them.
+- **`RenderFrame`** (#338): `SkinPose` loses `animation_set`, `clip` and `time`, and `RenderLight` its two shadow fields.
+  A model that isn't posed has no `skins` entry. `DrawPasses` has one `opaque` list in place of `direct` and `batched`.
+
+### Removed
+
+- **raylib, GLFW and rlImGui** (#338), with `RaylibRenderer`, `RaylibWindow` and the GLSL shaders. A game can't call
+  them through the engine.
+- **`ENGINE_RENDERER`** (#338), the `webgpu` vcpkg feature and the `*-webgpu` presets: `desktop`, `desktop-test` and
+  `wasm` build WebGPU.
+- **`Material::wireframe`** (#338), in code, scripts and level JSON, where an old key is ignored. Push debug wires onto
+  `LineQueue`.
+- **`gfx::LoadShaderSource` and `render::DrawProjection`** (#338): use `gfx::ShaderSource` and
+  `render::ReversedZProjection`.
+
+### Changed
+
+- **Skinned models are culled** (#338) by the bounds of their Pose, like any other item.
+- **Sandbox raycast** (#338): the swept sphere is see-through instead of a wireframe.
+
+### Documentation
+
+- ADR 0011 supersedes the GPU half of ADR 0009, and the render and window READMEs describe WebGPU and SDL3 only (#338).
+- CI builds one WebGPU leg per platform (#338).
+- `tools/screenshot.ps1` opens web builds with Chrome's software WebGPU (#338).
+
+### Pull requests
+
+- #338 feat(render)!: make WebGPU the only renderer and delete raylib (#301)
+
 ## 0.17.0 - 2026-12-27
 
 **Highlight: a WebGPU Renderer at parity with raylib, opt-in behind `ENGINE_RENDERER=webgpu`, a glTF importer that

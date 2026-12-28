@@ -924,10 +924,10 @@ void WebGpuRenderer::DrawSurfaces(const wgpu::RenderPassEncoder& pass, const siz
 				}
 				if (posed.vertex_count > 0) {
 					// The model's posed positions, then its posed normals, in place of the mesh's own.
-					const uint64_t first = uint64_t{posed.first_vertex} * kPosedVertexBytes;
-					const uint64_t run = uint64_t{posed.vertex_count} * sizeof(glm::vec3);
-					pass.SetVertexBuffer(0, posedBuffer_, first, run);
-					pass.SetVertexBuffer(1, posedBuffer_, first + run, run);
+					const uint64_t offset = uint64_t{posed.first_vertex} * kPosedVertexBytes;
+					const uint64_t size = uint64_t{posed.vertex_count} * sizeof(glm::vec3);
+					pass.SetVertexBuffer(0, posedBuffer_, offset, size);
+					pass.SetVertexBuffer(1, posedBuffer_, offset + size, size);
 				}
 				pass.SetIndexBuffer(*indices, wgpu::IndexFormat::Uint32);
 				bound_indices = indices;

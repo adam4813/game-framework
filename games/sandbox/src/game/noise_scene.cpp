@@ -51,7 +51,7 @@ void NoiseScene::Tick(const flecs::world& world, float) {
 	}
 }
 
-void NoiseScene::Unload(flecs::world& world) {
+void NoiseScene::Unload(flecs::world& /*world*/) {
 	if (uiRoot_) {
 		uiRoot_.destruct();
 		uiRoot_ = {};
