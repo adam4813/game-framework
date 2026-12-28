@@ -33,12 +33,18 @@
 				statusElement.style.display = text ? "flex" : "none";
 			},
 		};
-		// The engine draws with WebGL 2 only (docs/adr/0009). Without it, say so and don't start the game.
-		if (!document.createElement("canvas").getContext("webgl2")) {
+		// The raylib build draws with WebGL 2 only (docs/adr/0009). Without it, say so and don't start the game. Checked
+		// before main (noInitialRun is read after preRun) so that the WebGPU build, whose tools/wasm_webgpu.js sets
+		// drawsWithWebGpu as it loads, skips it and says why WebGPU failed instead. Goes at the swap.
+		Module.preRun = [function () {
+			if (Module.drawsWithWebGpu || document.createElement("canvas").getContext("webgl2")) {
+				return;
+			}
 			statusElement.textContent = "This game needs WebGL 2, which this browser or device doesn't support or has turned off.";
+			statusElement.style.display = "flex";
 			Module.setStatus = function () {};
 			Module.noInitialRun = true;
-		}
+		}];
 		// Keyboard input needs the canvas focused once itch's click-to-play iframe gets the click.
 		Module.canvas.addEventListener("pointerdown", function () { Module.canvas.focus(); });
 	</script>

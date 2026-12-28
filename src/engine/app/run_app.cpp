@@ -9,6 +9,7 @@
 #include "engine/app/app.hpp"
 #include "engine/audio/audio.hpp"
 #include "engine/audio/miniaudio/miniaudio_audio.hpp"
+#include "engine/core/core.hpp"
 #include "engine/debug/debug.hpp"
 #include "engine/debug/imgui/imgui_debug_ui.hpp"
 #include "engine/ecs/flecs_remote.hpp"
@@ -71,6 +72,24 @@ void InstallLogging(const std::string& log_file) {
 	profiling::InstallFlecsSystemZones();
 }
 
+#ifdef ENGINE_RENDERER_WEBGPU
+// A run nobody watches, which must never wait on a message box: CI sets CI.
+bool Unattended() { return core::ReadEnv("CI").has_value(); }
+
+// How the desktop picks its adapter. ENGINE_NO_HARDWARE_GPU leaves GPUs out, as on a PC without one, to try the
+// software path. Before a software adapter the player is asked every launch, unless the run is unattended, which runs on
+// it. The web ignores the options: the page picked the adapter.
+gfx::GpuStartOptions GpuOptions(const window::SdlWindow& window) {
+	gfx::GpuStartOptions options{.hardware = !core::ReadEnv("ENGINE_NO_HARDWARE_GPU").has_value()};
+	if (!Unattended()) {
+		options.run_on_software = [&window](const std::string_view reason) {
+			return window.Ask(gfx::NoHardwareAdapterMessage(reason), gfx::kRunAnywayButton, gfx::kQuitButton);
+		};
+	}
+	return options;
+}
+#endif
+
 } // namespace
 
 int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& setup) {
@@ -85,9 +104,15 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 	if (!window->IsOpen()) {
 		return 1;
 	}
-	auto gpu = gfx::StartGpu();
+	auto gpu = gfx::StartGpu(GpuOptions(*window));
 	if (!gpu) {
-		spdlog::critical("The game can't start its graphics: {}", gpu.error());
+		spdlog::critical("The game can't start its graphics: {}", gpu.error().reason);
+#if !defined(__EMSCRIPTEN__)
+		// A player who quit at the software prompt has already been told; anyone else hears why.
+		if (gpu.error().kind != gfx::GpuStartError::Kind::Declined && !Unattended()) {
+			window->ShowError(gfx::NoAdapterMessage(gpu.error().reason));
+		}
+#endif
 		return 1;
 	}
 	window->AttachGpu(*gpu);

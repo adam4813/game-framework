@@ -94,7 +94,9 @@ With `ENGINE_RENDERER=webgpu`, `RunApp` opens an `SdlWindow` instead of the `Ray
 It reads keys by their place on the keyboard (SDL scancodes), as raylib does, and keeps typed text to printable ASCII.
 It owns the window's graphics surface (`gfx::Surface`, made by `AttachGpu`): the WebGPU Renderer draws into it and
 `Present` shows it. VSync waits for the display; Capped and Uncapped show each Frame at once, and on desktop Capped
-sleeps until the next Frame is due. In a browser the page's animation frame paces every mode.
+sleeps until the next Frame is due. In a browser the page's animation frame paces every mode. On desktop `Ask` and
+`ShowError` put a message box over the window (`SDL_ShowMessageBox`): `RunApp` uses them when the PC has no usable GPU
+(`src/engine/gfx/README.md`, "Start-up").
 
 On the web, SDL reports the pointer lock it asked for rather than the one the browser holds, so the window asks the
 browser, and turns SDL's relative mode off when the browser drops the lock (SDL would otherwise drop every mouse

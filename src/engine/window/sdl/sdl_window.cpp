@@ -1,5 +1,6 @@
 #include "sdl_window.hpp"
 
+#include <iterator>
 #include <string>
 
 #include <SDL3/SDL.h>
@@ -116,6 +117,46 @@ void SdlWindow::Init(const int width, const int height, const std::string_view t
 void SdlWindow::AttachGpu(const gfx::Gpu& gpu) {
 	surface_ = gfx::Surface(CreateWgpuSurface(window_, gpu.instance), gpu);
 	SizeSurface();
+}
+
+bool SdlWindow::Ask(
+	const std::string_view message,
+	const std::string_view accept,
+	const std::string_view decline
+) const {
+	constexpr int kAccept = 1;
+	constexpr int kDecline = 0;
+	const std::string text{message};
+	const std::string accept_text{accept};
+	const std::string decline_text{decline};
+	const SDL_MessageBoxButtonData buttons[] = {
+		{.flags = 0, .buttonID = kAccept, .text = accept_text.c_str()},
+		{.flags = SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT | SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,
+		 .buttonID = kDecline,
+		 .text = decline_text.c_str()},
+	};
+	const SDL_MessageBoxData box{
+		.flags = SDL_MESSAGEBOX_WARNING,
+		.window = window_,
+		.title = SDL_GetWindowTitle(window_),
+		.message = text.c_str(),
+		.numbuttons = static_cast<int>(std::size(buttons)),
+		.buttons = buttons,
+		.colorScheme = nullptr,
+	};
+	int pressed = kDecline;
+	if (!SDL_ShowMessageBox(&box, &pressed)) {
+		spdlog::error("SDL could not show the message box: {}", SDL_GetError());
+		return false;
+	}
+	return pressed == kAccept;
+}
+
+void SdlWindow::ShowError(const std::string_view message) const {
+	const std::string text{message};
+	if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, SDL_GetWindowTitle(window_), text.c_str(), window_)) {
+		spdlog::error("SDL could not show the message box: {}", SDL_GetError());
+	}
 }
 
 void SdlWindow::SizeSurface() {

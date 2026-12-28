@@ -8,6 +8,7 @@ Flecs module registering foundational types, math types, and value types used th
 - **core_module.hpp** — `CoreModule` class declaration (Flecs module entry point).
 - **core_module.cpp** — Constructor: reflects core types and math types for the Flecs Explorer, registers value types
   and components with the scripting backend, and registers constructors and global constants.
+- **environment.hpp/.cpp** — `ReadEnv`: an environment variable's value, or nullopt when unset.
 - **json_util.hpp** — `LoadJsonFile`, `LoadJsonDirectory` and the `J*` field parsers (`JVec3`, `JRgba`, ...).
 - **json_file_ref.hpp/.cpp** — File References: `kFileRefSigil`, `IsFileRef`, `LoadFileRef`, `LoadJsonFileResolved`.
 - **core.hpp** — Umbrella header; included by `engine.hpp`.

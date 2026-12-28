@@ -10,25 +10,21 @@
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
-#elif defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-// windows.h first: dxgi1_4.h needs its types.
-#include <dxgi1_4.h>
-#include <wrl/client.h>
 #endif
+
+#include "engine/gfx/gfx.hpp"
 
 namespace render_images {
 
 namespace {
 
-// The IDs each software adapter reports (vendor, device). lavapipe's vendor is Mesa's Vulkan vendor ID and its device
-// ID 0. On the web Chrome gives strings only: SwiftShader is vendor "google", architecture "swiftshader".
-constexpr uint32_t kWarpVendor = 0x1414; // Microsoft
-constexpr uint32_t kWarpDevice = 0x008C; // Basic Render Driver
-constexpr uint32_t kMesaVendor = 0x10005;
-constexpr uint32_t kLavapipeDevice = 0;
+// The IDs each software adapter reports (vendor, device): WARP's and lavapipe's are the ones the game offers to run on
+// (engine/gfx/startup/adapter_choice.hpp); SwiftShader the tests' only. On the web Chrome gives strings only:
+// SwiftShader is vendor "google", architecture "swiftshader".
+using engine::gfx::kLavapipeDevice;
+using engine::gfx::kMesaVendor;
+using engine::gfx::kWarpDevice;
+using engine::gfx::kWarpVendor;
 constexpr uint32_t kSwiftShaderVendor = 0x1AE0; // Google
 constexpr uint32_t kSwiftShaderDevice = 0xC0DE;
 
@@ -52,7 +48,7 @@ std::expected<TestGpu, std::string> Start(const AdapterKind kind) {
 	// The page asked for the device before main (tools/wasm_webgpu.js); Chrome's flags pick the adapter.
 	auto gpu = engine::gfx::StartGpu();
 	if (!gpu) {
-		return std::unexpected(gpu.error());
+		return std::unexpected(gpu.error().reason);
 	}
 	TestGpu test{.gpu = *std::move(gpu), .kind = kind};
 	test.identity.vendor = TakeString(PageAdapterField(0));
@@ -71,29 +67,6 @@ std::string_view Text(const wgpu::StringView text) {
 	}
 	return text.length == wgpu::kStrlen ? std::string_view(text.data) : std::string_view(text.data, text.length);
 }
-
-// webgpu.h's request for the D3D adapter with a given LUID (WGPUSType_RequestAdapterOptionsLUID): a chained C struct,
-// laid out as Dawn reads it. The C API can't enumerate adapters, so this is how WARP is asked for.
-struct AdapterLuidOption : wgpu::ChainedStruct {
-#if defined(_WIN32)
-	LUID luid{};
-#endif
-};
-
-#if defined(_WIN32)
-std::optional<LUID> WarpLuid() {
-	Microsoft::WRL::ComPtr<IDXGIFactory4> factory;
-	Microsoft::WRL::ComPtr<IDXGIAdapter> warp;
-	DXGI_ADAPTER_DESC description{};
-	// The IIDs by name (dxguid), not IID_PPV_ARGS, whose __uuidof is a compiler extension.
-	if (FAILED(CreateDXGIFactory2(0, IID_IDXGIFactory4, reinterpret_cast<void**>(factory.GetAddressOf())))
-		|| FAILED(factory->EnumWarpAdapter(IID_IDXGIAdapter, reinterpret_cast<void**>(warp.GetAddressOf())))
-		|| FAILED(warp->GetDesc(&description))) {
-		return std::nullopt;
-	}
-	return description.AdapterLuid;
-}
-#endif
 
 // lavapipe is picked by making it the only Vulkan driver the loader sees, unless the caller already chose one.
 void OnlyLavapipe() {
@@ -115,24 +88,13 @@ std::expected<TestGpu, std::string> Start(const AdapterKind kind) {
 	TestGpu test{.kind = kind};
 	engine::gfx::Gpu& gpu = test.gpu;
 	wgpu::RequestAdapterOptions options{.powerPreference = wgpu::PowerPreference::HighPerformance};
-	AdapterLuidOption luid;
 	switch (kind) {
 	case AdapterKind::Warp:
-	{
-#if defined(_WIN32)
-		const auto warp = WarpLuid();
-		if (!warp) {
-			return std::unexpected("DXGI has no WARP adapter");
-		}
-		luid.sType = static_cast<wgpu::SType>(WGPUSType_RequestAdapterOptionsLUID);
-		luid.luid = *warp;
-		options.nextInChain = &luid;
-		options.backendType = wgpu::BackendType::D3D12;
-		break;
-#else
+#if !defined(_WIN32)
 		return std::unexpected("WARP is Windows only");
+#else
+		break;
 #endif
-	}
 	case AdapterKind::Lavapipe:
 		OnlyLavapipe();
 		options.backendType = wgpu::BackendType::Vulkan;
@@ -144,20 +106,31 @@ std::expected<TestGpu, std::string> Start(const AdapterKind kind) {
 	gpu.instance = wgpu::CreateInstance();
 	bool done = false;
 	std::string error;
-	gpu.instance.RequestAdapter(
-		&options,
-		wgpu::CallbackMode::AllowProcessEvents,
-		[&](const wgpu::RequestAdapterStatus status, wgpu::Adapter adapter, const wgpu::StringView message) {
-			done = true;
-			if (status == wgpu::RequestAdapterStatus::Success) {
-				gpu.adapter = std::move(adapter);
-			}
-			else {
-				error = Text(message);
-			}
+	if (kind == AdapterKind::Warp) {
+		// WARP by its LUID, as the game asks for it.
+		if (auto warp = engine::gfx::RequestSoftwareAdapter(gpu.instance)) {
+			gpu.adapter = *std::move(warp);
 		}
-	);
-	WaitFor(gpu, done);
+		else {
+			error = std::move(warp.error());
+		}
+	}
+	else {
+		gpu.instance.RequestAdapter(
+			&options,
+			wgpu::CallbackMode::AllowProcessEvents,
+			[&](const wgpu::RequestAdapterStatus status, wgpu::Adapter adapter, const wgpu::StringView message) {
+				done = true;
+				if (status == wgpu::RequestAdapterStatus::Success) {
+					gpu.adapter = std::move(adapter);
+				}
+				else {
+					error = Text(message);
+				}
+			}
+		);
+		WaitFor(gpu, done);
+	}
 	if (!gpu.adapter) {
 		return std::unexpected(std::format("no {} adapter: {}", AdapterName(kind), error));
 	}

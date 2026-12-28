@@ -145,6 +145,9 @@ void DrawRenderStats(IDebugUiBackend& ui, const flecs::world& world) {
 	}
 	const auto& stats = world.get<render::RenderStats>();
 	const int fps = world.get<window::FrameClock>().fps;
+	if (!stats.gpu_name.empty()) {
+		ui.Text(std::format("GPU: {}{}", stats.gpu_name, stats.gpu_software ? " (software, slow)" : ""));
+	}
 	ui.Text(
 		std::format(
 			"FPS {}   batched {}  culled {}   draws {}  inst {}",
