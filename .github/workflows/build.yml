@@ -54,8 +54,13 @@ jobs:
             preset: desktop-test
           - renderer: webgpu
             preset: desktop-test-webgpu
-        # MacOS builds - disabled as the non-large is ARM based, and doesnt' compile at this time
-        # os: macos-latest-large
+          # macOS builds WebGPU only: raylib goes at the swap. ARM, because the Intel images' virtual GPU hangs or
+          # draws wrong pixels with MSAA (actions/runner-images#14836). ctest lists the tests, not the build: macOS
+          # scans each new exe, which can pass CMake's 5 s discovery limit.
+          - os: macos-26
+            renderer: webgpu
+            preset: desktop-test-webgpu
+            configure-args: "['-DCMAKE_GTEST_DISCOVER_TESTS_DISCOVERY_MODE=PRE_TEST']"
 
     steps:
       - name: Checkout repository
@@ -74,6 +79,7 @@ jobs:
         uses: lukka/run-cmake@v10
         with:
           configurePreset: ${{ matrix.preset }}
+          configurePresetAdditionalArgs: ${{ matrix.configure-args || '[]' }}
           buildPreset: ${{ matrix.preset }}-release
           buildPresetAdditionalArgs: "['--target', 'engine_tests']"
           testPreset: ${{ matrix.preset }}-release
@@ -86,9 +92,9 @@ jobs:
 
       # The image tests (tests/render_images) ran under ctest on the leg's software adapter: WARP on Windows,
       # lavapipe on Linux. Every run uploads what it drew; a golden that failed adds a row to summary.md with its
-      # actual, golden and diff PNGs beside it.
+      # actual, golden and diff PNGs beside it. macOS runs no goldens, so it has nothing to summarize.
       - name: Image Test Summary
-        if: always() && matrix.renderer == 'webgpu'
+        if: always() && matrix.renderer == 'webgpu' && runner.os != 'macOS'
         shell: bash
         run: bash .github/scripts/image-test-summary.sh build/desktop-test-webgpu/render_image_output
 

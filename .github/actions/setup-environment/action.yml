@@ -59,8 +59,9 @@ runs:
       shell: bash
       run: sudo apt-get install -y mesa-vulkan-drivers libx11-xcb-dev wayland-protocols
 
+    # macOS builds with the image's default Xcode.
     - name: Setup Cpp
-      if: inputs.target != 'WebAssembly'
+      if: inputs.target != 'WebAssembly' && runner.os != 'macOS'
       uses: aminya/setup-cpp@v1
       with:
         vcvarsall: ${{ runner.os == 'Windows' }}
