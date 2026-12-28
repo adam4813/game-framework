@@ -22,6 +22,8 @@ inline constexpr auto kOutputShaderFile = "output.wgsl";
 inline constexpr auto kLinesShaderFile = "lines.wgsl";
 // The skinning pass, a compute shader that poses each skinned model's vertices once a Frame.
 inline constexpr auto kSkinningShaderFile = "skinning.wgsl";
+// The 2D list, drawn onto the window's surface after the output step: shapes by signed distance and textured rects.
+inline constexpr auto kCanvasShaderFile = "canvas.wgsl";
 
 // The WGSL source of one variant of a surface shader, in order: the variant's flags (VariantPrelude), the engine's
 // bindings, the surface contract and the standard material from `engine_dir`, then the shader's own file

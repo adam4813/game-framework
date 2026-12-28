@@ -18,6 +18,7 @@
 #include "engine/render/shape_mesh.hpp"
 #include "engine/render/skin_regions.hpp"
 #include "surface_pipelines.hpp"
+#include "webgpu_canvas.hpp"
 #include "webgpu_imgui.hpp"
 #include "webgpu_meshes.hpp"
 #include "webgpu_textures.hpp"
@@ -34,8 +35,10 @@ namespace engine::render {
 // mesh's own uv0 and color0. A paused model is not posed again, and a Frame with nothing to pose runs no compute pass.
 // One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth),
 // then the translucent items back to front (testing depth without writing it). The MSAA resolve follows as its own
-// step, then the output step copies the resolved color onto the window's surface and the debug UI draws on top. The 2D
-// list comes in a later change. It draws at the window's size: there is no Canvas texture yet. The surface pipelines a
+// step, then the output step copies the resolved color onto the window's surface. The Canvas is letterboxed into the
+// window's real pixels (window::FitCanvas): the color and depth targets are the letterbox's size, the output step
+// draws into it and leaves black bars around it, and the 2D list draws on top in window pixels, cut to the letterbox
+// (webgpu_canvas.hpp). The debug UI draws last, over the whole window. The surface pipelines a
 // Frame needs are warmed up ahead of their draws whenever the asset list or the sample count changes
 // (pipeline_warm_up.hpp). Construct it after the window's surface exists (window::SdlWindow::AttachGpu); the window
 // outlives it. `asset_dir` is the root of the game's assets, whose
@@ -131,6 +134,7 @@ private:
 #ifdef ENGINE_DEBUG_UI
 	WebGpuImGui debug_ui_;
 #endif
+	WebGpuCanvas canvas_;
 	gfx::GpuTimer timer_; // GPU time per pass, into stats_.gpu_passes
 	RenderStats stats_;
 
@@ -158,7 +162,8 @@ private:
 	wgpu::BindGroup drawGroup_;
 	std::map<flecs::entity_t, wgpu::BindGroup> materialGroups_; // by albedo texture (0 for none)
 
-	// The Frame's targets, at the surface's size: the scene pass draws into msaaView_ (samples_ > 1) or colorView_,
+	window::CanvasFit viewport_; // where the Canvas lands in the surface this Frame
+	// The Frame's targets, at the Canvas's letterboxed size: the scene pass draws into msaaView_ (samples_ > 1) or colorView_,
 	// and the resolve step leaves colorView_ holding one sample a pixel, which the output step reads.
 	wgpu::Texture color_;
 	wgpu::TextureView colorView_;

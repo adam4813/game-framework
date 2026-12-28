@@ -20,7 +20,7 @@ namespace KeyCode = engine::input::KeyCode;
 namespace {
 
 // A 1280 by 720 Canvas in a window of the same size: window and Canvas coordinates agree.
-const auto kSameSize = FitCanvas(Canvas{.width = 1280, .height = 720}, 1280.0F, 720.0F);
+const auto kSameSize = FitCanvas(Canvas{.width = 1280, .height = 720}, 1280, 720);
 
 SDL_Event Key(const SDL_EventType type, const SDL_Scancode scancode, const bool repeat = false) {
 	SDL_Event event{};
@@ -184,7 +184,7 @@ TEST(SdlInput, buttons_are_held_until_released) {
 
 TEST(SdlInput, the_position_is_in_canvas_pixels_when_the_window_is_larger) {
 	// 1280 by 720 in 1920 by 1080: the Canvas fills the window at 1.5 window pixels per Canvas pixel.
-	const auto fit = FitCanvas(Canvas{.width = 1280, .height = 720}, 1920.0F, 1080.0F);
+	const auto fit = FitCanvas(Canvas{.width = 1280, .height = 720}, 1920, 1080);
 	SdlInput input;
 	input.Handle(Motion(960.0F, 540.0F, 30.0F, -15.0F));
 
@@ -200,7 +200,7 @@ TEST(SdlInput, the_position_is_in_canvas_pixels_when_the_window_is_larger) {
 
 TEST(SdlInput, the_position_skips_the_bars_of_a_letterboxed_canvas) {
 	// 1280 by 720 in 1280 by 1024: a 152-pixel bar above and below.
-	const auto fit = FitCanvas(Canvas{.width = 1280, .height = 720}, 1280.0F, 1024.0F);
+	const auto fit = FitCanvas(Canvas{.width = 1280, .height = 720}, 1280, 1024);
 	SdlInput input;
 	input.Handle(Motion(0.0F, 152.0F, 0.0F, 0.0F));
 
@@ -208,6 +208,22 @@ TEST(SdlInput, the_position_skips_the_bars_of_a_letterboxed_canvas) {
 
 	EXPECT_FLOAT_EQ(sample.position.x, 0.0F);
 	EXPECT_FLOAT_EQ(sample.position.y, 0.0F);
+}
+
+TEST(SdlInput, on_a_high_density_display_the_position_maps_through_the_fit_in_pixels) {
+	// A 1280 by 720 window at a pixel density of 2: 2560 by 1440 pixels, which the Canvas fills at 2x.
+	const auto fit = FitCanvas(Canvas{.width = 1280, .height = 720}, 2560, 1440);
+	SdlInput input;
+	input.Handle(Motion(640.0F, 360.0F, 10.0F, 5.0F)); // window coordinates
+
+	const auto sample = input.Sample(fit, 2.0F);
+
+	EXPECT_FLOAT_EQ(sample.position.x, 640.0F);
+	EXPECT_FLOAT_EQ(sample.position.y, 360.0F);
+	EXPECT_FLOAT_EQ(sample.delta.x, 10.0F);
+	EXPECT_FLOAT_EQ(sample.delta.y, 5.0F);
+	EXPECT_FLOAT_EQ(sample.raw_delta.x, 20.0F); // window pixels
+	EXPECT_FLOAT_EQ(sample.raw_delta.y, 10.0F);
 }
 
 TEST(SdlInput, motion_and_wheel_add_up_over_a_frame_and_then_reset) {

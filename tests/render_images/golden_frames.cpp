@@ -33,7 +33,19 @@ public:
 		golden_->name = name;
 		golden_->width = kWidth;
 		golden_->height = kHeight;
+		Frame().settings.canvas = {kWidth, kHeight}; // the whole surface, unless Window says otherwise
 	}
+
+	// Draws the Frame into a `width` x `height` window instead, which the Canvas is letterboxed into.
+	void Window(const uint32_t width, const uint32_t height) {
+		golden_->width = width;
+		golden_->height = height;
+	}
+
+	void ClearColor(const core::Rgba color) { Frame().settings.clear_color = color; }
+
+	// The Frame's 2D list: `list`'s commands, in Canvas units.
+	void Canvas(const ui::UIDrawList& list) { Frame().canvas = list.commands; }
 
 	void Camera(const glm::vec3 eye, const glm::vec3 target) {
 		const float aspect = static_cast<float>(kWidth) / static_cast<float>(kHeight);
@@ -445,6 +457,36 @@ assets::MeshAsset TwoJointColumn() {
 	return mesh;
 }
 
+// The 2D list in a window wider than the Canvas: drawn at twice its units, with black bars left and right. Filled and
+// rounded rects, both kinds of outline, lines, circles (one translucent), a triangle, a tiled texture, and a clip that
+// cuts a circle. No 3D view: the Canvas shows its clear color.
+void Canvas2D(Builder& b) {
+	b.Window(360, 240); // the 160 x 120 Canvas at 2x, 20 pixels of bar either side
+	b.ClearColor(Color(30, 40, 60));
+	const flecs::entity_t checker = b.Checker(8, 2, assets::TextureFilter::Nearest);
+	ui::UIDrawList list;
+	list.PushRoundedRect({.x = 8, .y = 8, .w = 70, .h = 46}, 0.3F, Color(255, 255, 255, 110)); // a translucent panel
+	list.PushRoundedRectLines({.x = 8, .y = 8, .w = 70, .h = 46}, 0.3F, 2.0F, Color(240, 200, 80));
+	list.PushRect({.x = 90, .y = 8, .w = 30, .h = 20}, Color(200, 50, 50));
+	list.PushRectLines({.x = 126, .y = 8, .w = 28, .h = 20}, 3.0F, Color(60, 200, 90));
+	list.PushLine({12, 70}, {70, 100}, 3.0F, Color(250, 230, 60));
+	list.PushLine({12, 110}, {70, 66}, 1.0F, Color(255, 255, 255));
+	list.PushCircle({100, 60}, 14.0F, Color(70, 110, 230));
+	list.PushCircle({112, 70}, 10.0F, Color(255, 255, 255, 128));
+	list.PushTriangle({128, 36}, {154, 36}, {141, 60}, Color(250, 140, 40));
+	list.PushTexturedRect(
+		checker,
+		{.x = 20, .y = 20, .w = 24, .h = 24},
+		{.x = 0, .y = 0, .w = 16, .h = 16},
+		Color(255, 255, 255)
+	);
+	list.PushBeginClip({.x = 84, .y = 88, .w = 60, .h = 24});
+	list.PushCircle({114, 100}, 20.0F, Color(220, 60, 200)); // cut flat at the clip's top and bottom
+	list.PushEndClip();
+	list.PushRect({.x = 150, .y = 100, .w = 30, .h = 10}, Color(255, 255, 255)); // reaches past the Canvas: cut at it
+	b.Canvas(list);
+}
+
 void SkinnedBend(Builder& b) {
 	b.Camera({0.0F, 1.4F, 4.0F}, {0.0F, 1.0F, 0.0F});
 	b.Sun();
@@ -465,7 +507,7 @@ struct GoldenEntry {
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 8> kGoldens = {{
+constexpr std::array<GoldenEntry, 9> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -476,6 +518,7 @@ constexpr std::array<GoldenEntry, 8> kGoldens = {{
 	{"lines", Lines, true},
 	{"mesh_overrides", MeshOverrides},
 	{"skinned_bend", SkinnedBend},
+	{"canvas2d", Canvas2D},
 }};
 
 } // namespace

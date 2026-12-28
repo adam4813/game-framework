@@ -468,6 +468,7 @@ void RegisterRenderExtraction(const flecs::world& world) {
 		auto& frame = it.stage().get_mut<RenderFrame>();
 		frame.Clear();
 		frame.settings.msaa_samples = MsaaSamples(it.stage().get<RenderSettings>().msaa_samples);
+		frame.settings.canvas = it.stage().get<window::Canvas>();
 		it.stage().get_mut<MaterialIndexCache>().indices.clear();
 	});
 

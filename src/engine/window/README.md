@@ -14,7 +14,7 @@ poll, and showing the Canvas the Renderer drew. Games read and write data; only 
 | `raylib/raylib_window.hpp/.cpp` | `RaylibWindow`, the window for desktop and the web. |
 | `raylib/raylib_imgui_input.hpp/.cpp` | Feeds the poll's mouse, keys and text to ImGui (`engine/debug/README.md`). |
 | `raylib/raylib_canvas.hpp` | The Canvas texture the `RaylibWindow` and the `RaylibRenderer` share. |
-| `canvas_fit.hpp` | `FitCanvas`: where the Canvas lands in a window, and window points in Canvas pixels. |
+| `canvas_fit.hpp` | `FitCanvas`: where the Canvas lands in a window in whole pixels, the one scale and offset the WebGPU Renderer draws through and the mouse maps back through. |
 | `sdl/sdl_window.hpp/.cpp` | `SdlWindow`, the window of the WebGPU build (`ENGINE_RENDERER=webgpu`), on SDL3. |
 | `sdl/sdl_input.hpp/.cpp` | `SdlInput`: SDL's events as the `InputSample`. |
 
