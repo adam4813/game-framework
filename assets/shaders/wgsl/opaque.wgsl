@@ -1,0 +1,58 @@
+// The opaque pass: places each vertex by its draw's transform (and the shader's vertex_offset), then lights the
+// surface() of each fragment. The engine composes it after the variant's flags, the bindings, the contract and the
+// surface shader (gfx's ComposeSurfaceSource).
+#include "lighting.wgsl"
+
+// The one rigid vertex layout: each stream in its own buffer.
+struct VertexInput {
+	@location(0) position: vec3f,
+	@location(1) normal: vec3f,
+	@location(2) uv0: vec2f,
+	@location(3) color: vec4f,
+	@builtin(instance_index) instance: u32,
+}
+
+struct VertexOutput {
+	// Invariant, so a depth-only pass that runs the same vertex math lands on the same depth.
+	@invariant @builtin(position) clip: vec4f,
+	@location(0) world_position: vec3f,
+	@location(1) normal: vec3f,
+	@location(2) uv0: vec2f,
+	@location(3) color: vec4f,
+}
+
+@vertex
+fn vs_main(vertex: VertexInput) -> VertexOutput {
+	let item = draws[vertex.instance];
+	let normal = normalize((item.normal * vec4f(vertex.normal, 0.0)).xyz);
+	var world = (item.model * vec4f(vertex.position, 1.0)).xyz;
+	world += vertex_offset(VertexIn(world, normal, vertex.uv0, vec2f(0.0), vertex.color, frame.eye.w));
+
+	var out: VertexOutput;
+	out.clip = frame.view_proj * vec4f(world, 1.0);
+	out.world_position = world;
+	out.normal = normal;
+	out.uv0 = vertex.uv0;
+	out.color = vertex.color;
+	return out;
+}
+
+@fragment
+fn fs_main(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> @location(0) vec4f {
+	// A back face is drawn only for a double-sided material. It carries its front face's normal, so flip it to light
+	// the side the camera sees.
+	var normal = normalize(in.normal);
+	if (!front_facing) {
+		normal = -normal;
+	}
+	let s = surface(SurfaceIn(in.world_position, normal, in.uv0, vec2f(0.0), in.color, frame.eye.w));
+	if (ALPHA_MASK && s.coverage < material.alpha_cutoff) {
+		discard;
+	}
+	var color = s.albedo;
+	if (!UNLIT) {
+		color = s.albedo * scene_lighting(in.world_position, s.normal, in.clip.xy);
+	}
+	// Clamped, as raylib's 8-bit target clamps it, until HDR (phase 3).
+	return saturate(vec4f(color + s.emissive, s.alpha));
+}

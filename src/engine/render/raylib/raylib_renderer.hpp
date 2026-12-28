@@ -11,6 +11,7 @@
 #include "engine/assets/assets.hpp"
 #include "engine/core/core.hpp"
 #include "engine/render/asset_cache.hpp"
+#include "engine/render/light_clusters.hpp"
 #include "engine/render/render_batch.hpp"
 #include "engine/render/render_passes.hpp"
 #include "engine/render/renderer.hpp"
@@ -74,10 +75,7 @@ private:
 	int posedModel_{-1};
 	uint32_t posedSkin_{kNoExtra};
 	std::unordered_set<flecs::entity_t> reportedSkins_; // mesh Assets logged as drawing in bind pose
-	// Which light budgets have been logged as exceeded, so each is logged once; armed again when the Frame holds too
-	// few lights to exceed it.
-	bool warnedVisible_{false};
-	bool warnedCluster_{false};
+	LightBudgetWarnings warnedLights_;
 };
 
 } // namespace engine::render

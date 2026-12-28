@@ -4,9 +4,12 @@ Data-driven 3D rendering for Flecs ECS. An entity is drawn by combining an
 `ecs::WorldTransform` with a shape component and a `RenderWith` relationship pointing to a **material entity**. The
 render module draws nothing itself: each Frame its extraction systems fill the `RenderFrame` with plain data, and App
 hands that to the `Renderer` (`renderer.hpp`; `RaylibRenderer` in `raylib/`), the one call that draws (ADR 0010).
-The WebGPU build (`ENGINE_RENDERER=webgpu`, render phase 2) uses `WebGpuRenderer` in `webgpu/` instead: so far it
-clears the window to `FrameSettings::clear_color` and draws the debug UI (`webgpu_imgui.hpp`), straight onto the
-window's surface at its own size. Its GPU comes from the gfx layer (`src/engine/gfx/README.md`).
+The WebGPU build (`ENGINE_RENDERER=webgpu`, render phase 2) uses `WebGpuRenderer` in `webgpu/` instead. So far it
+draws the first view's opaque shapes (cube, sphere, quad, capsule) through the standard surface shader
+(`surface_pipelines.hpp`), lit by Phong over the clustered lights as the raylib build lights them, with their albedo
+textures (`webgpu_textures.hpp`), into an RGBA16F target with reversed-Z depth. The output step copies that onto the
+window's surface at its own size, and the debug UI (`webgpu_imgui.hpp`) draws on top. Meshes, lines, translucent items
+and the 2D list come in later changes. Its GPU, layouts and shaders come from the gfx layer (`src/engine/gfx/README.md`).
 
 ## Relationships and Material Entities
 
@@ -249,7 +252,7 @@ Sandbox example: `LightsScene` (`games/sandbox/src/game/lights_scene.cpp`,
 
 A shader file serves desktop (GLSL 330) and the web (GLSL 300 es) alike: the backend prepends the target's `#version`
 and precision lines, so the file has neither, and expands `#include "file"` lines, found next to the including file
-(`engine/render/shader_source.hpp`). Write what both dialects accept: `in`/`out`, `texture`, float literals with a
+(`engine/gfx/shaders/shader_source.hpp`). Write what both dialects accept: `in`/`out`, `texture`, float literals with a
 decimal point. `#ifdef GL_ES` separates them where it must. A file that starts with its own `#version` is compiled as it
 is.
 
@@ -422,7 +425,8 @@ GPU.
   split of the Frame's items into passes (culling, the translucent sort).
 - **asset_cache.hpp** — a Renderer's GPU copies of one kind of Asset, diffed against the Frame's list.
 - **light_clusters.hpp/cpp** — the light importance sort and the clustered-light build (ADR 0009).
-- **shader_source.hpp/cpp** — turns a shader file into the target's GLSL: the prepended `#version`, and `#include`.
+- **shape_mesh.hpp/cpp** — the unit shapes (cube, sphere, plane, cylinder) built on the CPU, and `ForEachUnitPart`,
+  which splits a shape item into them (a capsule is three). The WebGPU Renderer draws with them.
 - **render_batch.hpp/cpp** — groups the batch's commands into instanced draws.
 - **frustum.hpp/cpp** — the view frustum's cull test.
 - **render_stats.hpp** — `RenderStats`, what the last Render did, including GPU time per pass (`gpu_timing`,

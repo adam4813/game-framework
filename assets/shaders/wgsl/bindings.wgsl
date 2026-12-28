@@ -1,0 +1,51 @@
+// The engine's fixed bind groups, read by every pass of every surface shader. gfx's MakeSurfaceLayouts
+// (src/engine/gfx/surface_layouts.cpp) builds the same layout; change both together.
+
+// Group 0, frame/view: one view's uniforms, picked by dynamic offset.
+struct Frame {
+	view_proj: mat4x4f,
+	eye: vec4f,           // xyz: where the camera is; w: time in seconds
+	forward: vec4f,       // xyz: the way the camera looks (unit length)
+	viewport: vec4f,      // x, y, width, height in the target's pixels
+	sun_direction: vec4f, // xyz: the way the directional light travels (unit length)
+	sun_color: vec4f,     // rgb: its color; a: its intensity
+	sun_shading: vec4f,   // x: specular strength; y: shininess
+	ambient: vec4f,       // rgb: the ambient color; a: its intensity
+	cluster_grid: vec4u,  // tiles across, tiles up, depth slices, point lights kept
+	cluster_slice: vec4f, // a fragment's slice is floor(log(view depth) * x + y)
+}
+@group(0) @binding(0) var<uniform> frame: Frame;
+
+// Group 1, pass. The 9 engine textures belong to passes still to come (shadows, the environment, probes, AO): until
+// then they are 1x1 dummies, so the layout never changes.
+@group(1) @binding(0) var shadow_cascades: texture_depth_2d_array;
+@group(1) @binding(1) var shadow_atlas: texture_depth_2d;
+@group(1) @binding(2) var environment_specular: texture_cube<f32>;
+@group(1) @binding(3) var environment_irradiance: texture_cube<f32>;
+@group(1) @binding(4) var environment_brdf: texture_2d<f32>;
+@group(1) @binding(5) var probe_irradiance: texture_3d<f32>;
+@group(1) @binding(6) var probe_distance: texture_3d<f32>;
+@group(1) @binding(7) var probe_offsets: texture_3d<f32>;
+@group(1) @binding(8) var ambient_occlusion: texture_2d<f32>;
+@group(1) @binding(9) var engine_sampler: sampler;
+@group(1) @binding(10) var shadow_sampler: sampler_comparison;
+
+// The point lights the CPU's BuildLightClusters kept, most important first.
+struct PointLight {
+	position_range: vec4f, // xyz: position; w: range
+	color: vec4f,          // rgb: color; a: intensity
+	falloff: vec4f,        // constant, linear and quadratic attenuation
+	spare: vec4f,          // room for a spot light's direction and cone
+}
+@group(1) @binding(11) var<storage, read> point_lights: array<PointLight>;
+// Per cluster: its first entry in cluster_lights, and how many. x + tiles across * (y + tiles up * slice).
+@group(1) @binding(12) var<storage, read> clusters: array<vec2u>;
+@group(1) @binding(13) var<storage, read> cluster_lights: array<u32>; // indices into point_lights
+@group(1) @binding(14) var<storage, read> shadow_matrices: array<mat4x4f>;
+
+// Group 3, per draw: indexed by instance_index, so a single draw is instancing with a count of 1.
+struct Draw {
+	model: mat4x4f,
+	normal: mat4x4f, // the inverse transpose of model
+}
+@group(3) @binding(0) var<storage, read> draws: array<Draw>;

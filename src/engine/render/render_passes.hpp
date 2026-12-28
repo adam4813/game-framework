@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <span>
 #include <vector>
@@ -9,6 +10,7 @@
 
 #include "frustum.hpp"
 #include "render_frame.hpp"
+#include "render_stats.hpp"
 
 // The Renderer's CPU half: what to draw in which pass, worked out from a RenderFrame by pure functions, so it is tested
 // without a GPU (ADR 0010). The RaylibRenderer issues the draws.
@@ -18,12 +20,25 @@ namespace engine::render {
 // planes kClipNear and kClipFar.
 [[nodiscard]] glm::mat4 DrawProjection(const View& view);
 
+// DrawProjection with reversed depth for a [0, 1] depth range (WebGPU's): kClipNear lands on depth 1 and kClipFar on
+// 0, so float depth keeps its precision far from the camera. Draw with a depth buffer cleared to 0 and the `greater`
+// compare. x and y land where DrawProjection puts them.
+[[nodiscard]] glm::mat4 ReversedZProjection(const View& view);
+
 // Where a view's eye is and the way it looks, in world space.
 struct ViewEye {
 	glm::vec3 position{0.0F};
 	glm::vec3 forward{0.0F, 0.0F, -1.0F};
 };
 [[nodiscard]] ViewEye EyeOf(const View& view);
+
+// The RenderStats counter of batched draws of `shape` (batched_cubes and so on; batched_meshes for a Mesh).
+[[nodiscard]] int& BatchedCount(RenderStats& stats, DrawShape shape);
+
+// CPU milliseconds since `start`, for RenderStats' timings.
+[[nodiscard]] inline double MillisecondsSince(const std::chrono::steady_clock::time_point start) {
+	return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
 
 // The directional light the lit shaders take ("first DirectionalLight wins"): the first Directional entry of `lights`,
 // or one with a default DirectionalLight's fields when there is none.

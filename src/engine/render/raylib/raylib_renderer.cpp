@@ -15,6 +15,7 @@
 #include "engine/profiling/profiling.hpp"
 #include "engine/render/frustum.hpp"
 #include "engine/render/light_clusters.hpp"
+#include "engine/render/shape_mesh.hpp"
 #include "engine/window/raylib/raylib_canvas.hpp"
 #include "raylib_gpu.hpp"
 
@@ -29,55 +30,25 @@ const std::string& PathOf(const FrameAsset& asset) {
 	return asset.path != nullptr ? *asset.path : kNone;
 }
 
-glm::mat4 Scaled(const glm::mat4& transform, const glm::vec3 size) {
-	return transform * glm::scale(glm::mat4(1.0F), size);
-}
-
-// Calls `fn(UnitMesh, model matrix)` for each unit primitive `item`'s shape draws as: one, or three for a capsule (the
-// cylinder body, base at y = 0 so shifted down half its height, and two spheres). False, calling nothing, for a Mesh.
+// Calls `fn(UnitMesh, model matrix)` for each unit primitive `item`'s shape draws as (ForEachUnitPart). False, calling
+// nothing, for a Mesh.
 template<typename Fn>
 bool ForEachShapePart(const DrawItem& item, Fn&& fn) {
-	const glm::mat4& t = item.transform;
-	const glm::vec3 size = item.shape_size;
-	switch (item.shape) {
-	case DrawShape::Cube: fn(kCubeMesh, Scaled(t, size)); return true;
-	case DrawShape::Sphere: fn(kSphereMesh, Scaled(t, size)); return true;
-	case DrawShape::Quad: fn(kPlaneMesh, Scaled(t, {size.x, 1.0F, size.z})); return true;
-	case DrawShape::Capsule:
-	{
-		const float radius = size.x;
-		const float height = size.y;
-		const glm::mat4 up = glm::translate(t, {0.0F, height * 0.5F, 0.0F});
-		const glm::mat4 down = glm::translate(t, {0.0F, -height * 0.5F, 0.0F});
-		fn(kCylinderMesh, Scaled(down, {radius, height, radius}));
-		fn(kSphereMesh, Scaled(up, glm::vec3(radius)));
-		fn(kSphereMesh, Scaled(down, glm::vec3(radius)));
-		return true;
-	}
-	case DrawShape::Mesh: return false;
-	}
-	return false;
-}
-
-// The RenderStats counter of batched draws of `shape`.
-int& BatchedCount(RenderStats& stats, const DrawShape shape) {
-	switch (shape) {
-	case DrawShape::Cube: return stats.batched_cubes;
-	case DrawShape::Sphere: return stats.batched_spheres;
-	case DrawShape::Quad: return stats.batched_quads;
-	case DrawShape::Capsule: return stats.batched_capsules;
-	case DrawShape::Mesh: break;
-	}
-	return stats.batched_meshes;
+	static_assert(
+		static_cast<int>(UnitShape::Cube) == kCubeMesh
+			&& static_cast<int>(UnitShape::Sphere) == kSphereMesh
+			&& static_cast<int>(UnitShape::Plane) == kPlaneMesh
+			&& static_cast<int>(UnitShape::Cylinder) == kCylinderMesh,
+		"UnitMesh follows UnitShape's order"
+	);
+	return ForEachUnitPart(item, [&](const UnitShape shape, const glm::mat4& model) {
+		fn(static_cast<UnitMesh>(shape), model);
+	});
 }
 
 Color ToRay(const core::Rgba& c) { return Color{.r = c.r, .g = c.g, .b = c.b, .a = c.a}; }
 
 Vector3 ToRay(const glm::vec3& v) { return Vector3{.x = v.x, .y = v.y, .z = v.z}; }
-
-double MillisecondsSince(const std::chrono::steady_clock::time_point start) {
-	return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-}
 
 } // namespace
 
@@ -202,29 +173,7 @@ void RaylibRenderer::ApplyLighting(const RenderFrame& frame, const View& view) {
 		BuildLightClusters(frame.lights, MakeClusterView(view), clusters);
 		stats_.light_cluster_ms = MillisecondsSince(start);
 	}
-	stats_.lights = static_cast<int>(std::ranges::count(frame.lights, LightKind::Point, &RenderLight::kind));
-	stats_.lights_visible = static_cast<int>(clusters.lights.size());
-	stats_.lights_dropped = clusters.dropped;
-	stats_.lights_cluster_dropped = clusters.cluster_dropped;
-
-	// Each budget warns once when exceeded, and again only after the Frame has held few enough lights to fit it.
-	if (stats_.lights <= kMaxVisibleLights) warnedVisible_ = false;
-	if (stats_.lights <= kMaxLightsPerCluster) warnedCluster_ = false;
-	if (clusters.dropped > 0 && !warnedVisible_) {
-		warnedVisible_ = true;
-		spdlog::warn(
-			"[render] {} point lights in view; only the {} most important are used",
-			stats_.lights_visible + clusters.dropped,
-			kMaxVisibleLights
-		);
-	}
-	if (clusters.cluster_dropped > 0 && !warnedCluster_) {
-		warnedCluster_ = true;
-		spdlog::warn(
-			"[render] More than {} point lights reach one part of the view; only the most important are used there",
-			kMaxLightsPerCluster
-		);
-	}
+	ReportLightClusters(frame.lights, clusters, stats_, warnedLights_);
 
 	gpu_->UploadLighting(MainDirectionalLight(frame.lights), frame.environment);
 }

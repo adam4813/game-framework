@@ -1,0 +1,5 @@
+{
+  "shaders": [
+    { "path": "standard.wgsl", "flags": [] }
+  ]
+}

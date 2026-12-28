@@ -538,6 +538,15 @@ New: the same names in `assets::` (`engine/assets/assets.hpp`), and `render::Loa
 (`engine/render/shader_source.hpp`)
 Used by: Sandbox (`NoiseScene`, migrated in #229).
 
+### `render::LoadShaderSource` → `gfx::LoadShaderSource` (#287)
+
+Old: `render::LoadShaderSource(path, header)` from `engine/render/shader_source.hpp`
+New: `gfx::LoadShaderSource(path, header)` from `engine/gfx/shaders/shader_source.hpp`, in both builds
+Used by: none outside the engine.
+
+Same behavior. `gfx::ShaderSource` is new beside it: it splices generated text and files and names each line's file and
+line, which is how a WGSL compile error reports `file:line`.
+
 ## Components
 
 Components, singletons and tags a game adds, sets or queries.

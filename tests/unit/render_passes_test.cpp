@@ -76,6 +76,45 @@ TEST(DrawProjection, AnOrthographicViewKeepsItsSizeBetweenTheClipPlanes) {
 	}
 }
 
+// Where `projection` puts a point `depth` in front of the eye (on the view axis, and off it at (x, y)): NDC.
+glm::vec3 Ndc(const glm::mat4& projection, const float depth, const glm::vec2 xy = glm::vec2(0.0F)) {
+	const glm::vec4 clip = projection * glm::vec4(xy, -depth, 1.0F);
+	return glm::vec3(clip) / clip.w;
+}
+
+TEST(ReversedZProjection, NearIsDepthOneAndFarIsDepthZero) {
+	const View perspective{.view = kView, .proj = kProj};
+	const View orthographic{
+		.view = kView,
+		.proj = glm::ortho(-16.0F, 16.0F, -9.0F, 9.0F, 0.1F, 100.0F),
+		.projection = Projection::Orthographic,
+	};
+	for (const View& view : {perspective, orthographic}) {
+		const glm::mat4 projection = ReversedZProjection(view);
+
+		EXPECT_NEAR(Ndc(projection, kClipNear).z, 1.0F, 1e-5F);
+		EXPECT_NEAR(Ndc(projection, kClipFar).z, 0.0F, 1e-5F);
+		// Nearer is deeper all the way out.
+		float last = 1.0F;
+		for (const float depth : {0.5F, 1.0F, 10.0F, 100.0F, 999.0F}) {
+			const float z = Ndc(projection, depth).z;
+			EXPECT_LT(z, last) << depth;
+			last = z;
+		}
+	}
+}
+
+TEST(ReversedZProjection, PointsLandWhereTheDrawProjectionPutsThem) {
+	const View view{.view = kView, .proj = glm::perspective(glm::radians(60.0F), 16.0F / 9.0F, 0.1F, 100.0F)};
+	for (const glm::vec2 xy : {glm::vec2(0.0F), glm::vec2(1.0F, -2.0F), glm::vec2(-3.0F, 0.5F)}) {
+		const glm::vec3 reversed = Ndc(ReversedZProjection(view), 5.0F, xy);
+		const glm::vec3 drawn = Ndc(DrawProjection(view), 5.0F, xy);
+
+		EXPECT_NEAR(reversed.x, drawn.x, 1e-5F);
+		EXPECT_NEAR(reversed.y, drawn.y, 1e-5F);
+	}
+}
+
 TEST(EyeOf, TheEyeIsWhereTheViewLooksFrom) {
 	const View view{.view = glm::lookAt(glm::vec3{1.0F, 2.0F, 3.0F}, {1.0F, 2.0F, -7.0F}, {0.0F, 1.0F, 0.0F})};
 	const ViewEye eye = EyeOf(view);

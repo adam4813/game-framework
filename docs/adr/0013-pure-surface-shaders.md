@@ -1,8 +1,8 @@
 # Custom Materials Are Pure Surface Shaders, Declared in a Manifest
 
 A game's own material look is a **surface shader**: one WGSL file with `fn surface(in: SurfaceIn) -> SurfaceOut` and an
-optional `fn vertex_offset(in: VertexIn) -> vec3`. `surface()` returns albedo, alpha, emissive, a world shading normal,
-metallic, roughness and occlusion. It's pure: its inputs are world position, normals, UVs, vertex color, time and its own
+optional `fn vertex_offset(in: VertexIn) -> vec3`. `surface()` returns albedo, alpha, coverage (what the alpha mask
+tests), emissive, a world shading normal, metallic, roughness and occlusion. It's pure: its inputs are world position, normals, UVs, vertex color, time and its own
 textures and parameters, and it can't read the camera, the fragment coordinate, lights, shadows or the depth buffer. The
 engine wraps it in every pass (depth, shadow, opaque, translucent) on one vertex layout and does all
 the lighting, keeping direct and indirect light apart. A material without a surface shader uses `standard_surface()`, the
