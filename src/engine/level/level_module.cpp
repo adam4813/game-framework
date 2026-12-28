@@ -122,6 +122,26 @@ public:
 		}
 	}
 
+	// Applies the "assets" section: each entry's components onto the live Asset its path names.
+	void EditAssets(const json& section, const fs::path& cur_dir) const {
+		const auto& finder = world_.get<LevelRegistry>().assetFinder;
+		if (!finder) {
+			ecs::Log(world_).warn("[Level] No module edits Assets; the \"assets\" section is skipped");
+			return;
+		}
+		for (const auto& [path, components] : section.items()) {
+			const flecs::entity asset = finder(world_, path);
+			if (!asset) {
+				ecs::Log(world_).warn(
+					"[Level] \"assets\": no live Asset '{}' (is a model that holds it loaded?)",
+					path
+				);
+				continue;
+			}
+			ApplyComponentObject(asset, components, cur_dir);
+		}
+	}
+
 private:
 	struct PendingRef {
 		flecs::entity self;
@@ -154,8 +174,12 @@ private:
 		if (!def.contains("components")) {
 			return;
 		}
+		ApplyComponentObject(e, def.at("components"), cur_dir);
+	}
+
+	void ApplyComponentObject(const flecs::entity e, const json& components, const fs::path& cur_dir) const {
 		const auto& reg = world_.get<LevelRegistry>();
-		for (const auto& [key, value] : def.at("components").items()) {
+		for (const auto& [key, value] : components.items()) {
 			const auto it = reg.loaders.find(key);
 			if (it == reg.loaders.end()) {
 				ecs::Log(world_).warn("[Level] Unknown component '{}' on entity '{}'", key, e.name().c_str());
@@ -228,13 +252,17 @@ int LoadLevelDocument(
 	}
 
 	int count = 0;
+	EntityBuilder builder(world, root_file);
 	if (doc.contains("entities")) {
-		EntityBuilder builder(world, root_file);
 		for (const auto& def : doc.at("entities")) {
 			builder.Build(def, parent, base_dir);
 			++count;
 		}
 		builder.ResolveRefs();
+	}
+	// After the entities, so the Assets their components loaded are live.
+	if (doc.contains("assets")) {
+		builder.EditAssets(doc.at("assets"), base_dir);
 	}
 
 	return count;
@@ -282,6 +310,13 @@ void RegisterRef(const flecs::world& world, const std::string_view name, RefLoad
 		return;
 	}
 	world.get_mut<LevelRegistry>().refLoaders[std::string{name}] = std::move(loader);
+}
+
+void SetAssetFinder(const flecs::world& world, AssetFinder finder) {
+	if (!ecs::HasSingleton<LevelRegistry>(world)) {
+		return;
+	}
+	world.get_mut<LevelRegistry>().assetFinder = std::move(finder);
 }
 
 int LoadLevel(const flecs::world& world, const std::string_view path, const flecs::entity parent) {

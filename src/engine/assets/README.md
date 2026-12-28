@@ -123,7 +123,9 @@ material.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world,
   ignored, with a warning, until phase 3 gives it a role. Each image is a texture Asset: an embedded one at `<file>#image/<index>`, an external one
   at its own path, shared with anything else that loads that file. The mesh holds its materials through `PartMaterial`
   pairs and each `MeshPart` names its own, so destroying the mesh lets its materials go, and then their images. Level
-  JSON is unchanged. In a world with no render module there are no material Assets, and every part's material is 0.
+  JSON names models as before, and can edit a material Asset in its `"assets"` section (`engine/level/README.md`;
+  `FindPathAsset` finds the live one). In a world with no render module there are no material Assets, and every part's
+  material is 0.
 - **`MeshAsset`** — flat: one set of streams (position, normal, uv0, color0, joints, weights, tangent) shared by every
   part, the indices, and the skin (`MeshSkin`: joint names, parents, inverse binds, rest pose and joint radii) when the
   file has one. Static nodes' transforms are baked in; a skinned node keeps glTF's bind space. It lives as long as the

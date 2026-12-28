@@ -18,19 +18,23 @@
 #include "engine/render/shape_mesh.hpp"
 #include "surface_pipelines.hpp"
 #include "webgpu_imgui.hpp"
+#include "webgpu_meshes.hpp"
 #include "webgpu_textures.hpp"
 
 namespace engine::render {
 
 // The Renderer on WebGPU (render phase 2, #149), built with ENGINE_RENDERER=webgpu. Each Frame it draws the first
-// view's shapes (cube, sphere, quad, capsule) through the standard surface shader, lit by Phong as the raylib build
-// lights them, into RGBA16F color and reversed-Z depth targets of RenderSettings' MSAA sample count. One render pass
-// draws the opaque items, then the 3D lines (depth-tested and writing depth), then the translucent items back to front
-// (testing depth without writing it). The MSAA resolve follows as its own step, then the output step copies the
-// resolved color onto the window's surface and the debug UI draws on top. Meshes and the 2D list come in later
-// changes. It draws at the window's size: there is no Canvas texture yet. The surface pipelines a Frame needs are
-// warmed up ahead of their draws whenever the asset list or the sample count changes (pipeline_warm_up.hpp). Construct it after the window's surface exists
-// (window::SdlWindow::AttachGpu); the window outlives it. `asset_dir` is the root of the game's assets, whose
+// view's shapes (cube, sphere, quad, capsule) and mesh parts through the standard surface shader, lit by Phong as the
+// raylib build lights them, into RGBA16F color and reversed-Z depth targets of RenderSettings' MSAA sample count. A
+// model part draws with its glTF material Asset under its entity's material (part_material.hpp); a skinned one stands
+// in its bind pose until skinning comes. Meshes and textures are uploaded by Asset and version (webgpu_meshes.hpp,
+// webgpu_textures.hpp). One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth),
+// then the translucent items back to front (testing depth without writing it). The MSAA resolve follows as its own
+// step, then the output step copies the resolved color onto the window's surface and the debug UI draws on top. The 2D
+// list comes in a later change. It draws at the window's size: there is no Canvas texture yet. The surface pipelines a
+// Frame needs are warmed up ahead of their draws whenever the asset list or the sample count changes
+// (pipeline_warm_up.hpp). Construct it after the window's surface exists (window::SdlWindow::AttachGpu); the window
+// outlives it. `asset_dir` is the root of the game's assets, whose
 // shaders/wgsl/ holds the engine's WGSL.
 class WebGpuRenderer final : public Renderer {
 public:
@@ -54,12 +58,24 @@ private:
 		wgpu::Buffer indices;
 		uint32_t index_count{0};
 	};
-	// One draw of one unit shape, before runs of them are grouped into instanced draws.
+	// One draw of one unit shape or mesh part, before runs of them are grouped into instanced draws. `material` indexes
+	// drawMaterials_. A mesh part has its mesh Asset in `mesh` (0 for a unit shape, drawn as `shape`).
 	struct SurfaceDraw {
 		gfx::SurfacePipelineKey key{};
 		uint32_t material{0};
 		UnitShape shape{UnitShape::Cube};
+		flecs::entity_t mesh{0};
+		uint32_t part{0};
 		glm::mat4 model{1.0F};
+
+		// Whether `other` draws the same geometry with the same pipeline and material, so the two share a draw call.
+		[[nodiscard]] bool SharesDrawWith(const SurfaceDraw& other) const {
+			return key == other.key
+				   && material == other.material
+				   && shape == other.shape
+				   && mesh == other.mesh
+				   && part == other.part;
+		}
 	};
 
 	void SyncAssets(const RenderFrame& frame);
@@ -69,13 +85,16 @@ private:
 	void WarmUp(const RenderFrame& frame);
 	void WriteFrameUniforms(const RenderFrame& frame, const View& view, uint32_t width, uint32_t height);
 	void WriteLights();
-	void WriteMaterials(const RenderFrame& frame);
+	void WriteMaterials();
+	// The drawMaterials_ index of what `item` draws with: its entity's material, or for a model part with a material
+	// Asset, the two merged (MaterialForPart), added once per pair a Frame.
+	uint32_t DrawMaterialOf(const RenderFrame& frame, const DrawItem& item);
 	void CollectDraws(const RenderFrame& frame, const View& view);
 	void WriteLines(const RenderFrame& frame);
 	// Draws draws_[first, last): runs of one pipeline, material and shape as one instanced draw each.
-	void DrawSurfaces(const wgpu::RenderPassEncoder& pass, const RenderFrame& frame, size_t first, size_t last);
+	void DrawSurfaces(const wgpu::RenderPassEncoder& pass, size_t first, size_t last);
 	void DrawLines(const wgpu::RenderPassEncoder& pass);
-	[[nodiscard]] const wgpu::BindGroup& MaterialGroup(const RenderFrame& frame, uint32_t material);
+	[[nodiscard]] const wgpu::BindGroup& MaterialGroup(uint32_t material);
 	void BuildOutputPipeline(const std::filesystem::path& shader_dir);
 	void BuildLinesShader(const std::filesystem::path& shader_dir);
 	// The output step's pipeline, made once its shader compiled; null until then, or when output.wgsl failed.
@@ -95,6 +114,7 @@ private:
 	std::unique_ptr<SurfacePipelines> pipelines_;
 	TextureSamplers samplers_;
 	AssetCache<GpuTexture> textures_;
+	AssetCache<GpuMesh> meshes_;
 	std::array<ShapeBuffers, kUnitShapeCount> shapes_;
 
 	// Stand-ins: a white texture for a material map that's absent, and the pass group's engine textures.
@@ -141,6 +161,9 @@ private:
 	LightClusters clusters_;
 	LightBudgetWarnings warnedLights_;
 	DrawPasses passes_;
+	// scratch: the materials the Frame's draws use, the frame's own first, then each (entity, part) pair's merge
+	std::vector<RenderMaterial> drawMaterials_;
+	std::map<std::pair<uint32_t, uint32_t>, uint32_t> mergedMaterials_; // scratch: (material, part_material) -> index
 	std::vector<SurfaceDraw> draws_;   // scratch: the Frame's opaque draws, grouped, then its translucent ones in order
 	size_t opaqueDraws_{0};            // how many of draws_ are opaque
 	std::vector<glm::mat4> drawData_;  // scratch: group 3's contents, model and normal matrix per draw

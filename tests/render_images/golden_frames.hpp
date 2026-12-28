@@ -13,14 +13,16 @@
 
 namespace render_images {
 
-// One synthetic Frame and the images its textures point at. RenderFrame::assets points into `images`, so a
-// GoldenFrame stays where it was made (MakeGoldenFrame hands out a pointer).
+// One synthetic Frame and the images and meshes its Assets point at. RenderFrame::assets points into `images`,
+// `meshes` and `mesh_parts`, so a GoldenFrame stays where it was made (MakeGoldenFrame hands out a pointer).
 struct GoldenFrame {
 	std::string name;
 	uint32_t width{0};
 	uint32_t height{0};
 	engine::render::RenderFrame frame;
 	std::deque<engine::assets::ImageData> images;
+	std::deque<engine::assets::MeshAsset> meshes;
+	std::deque<engine::assets::MeshParts> mesh_parts;
 	// Whether each adapter has its own golden (`<name>.<adapter>.png`) rather than sharing `<name>.png`: only for a
 	// feature whose pixels the adapters are allowed to place differently.
 	bool per_adapter{false};
@@ -37,6 +39,8 @@ struct GoldenFrame {
 // - derivatives_normals: a mipmapped checker floor running into the distance, a lit sphere and capsule
 // - translucent_order: three overlapping translucent cubes in front of an opaque one, listed front to back
 // - lines: a floor grid, lines through a cube (hidden inside it) and a half-transparent line; a golden per adapter
+// - mesh_overrides: one three-part model with its own part materials, drawn six times: as authored, then with each
+//   entity override (color, albedo, double_sided, unlit, alpha_cutoff)
 [[nodiscard]] std::vector<std::string_view> GoldenNames();
 
 // The Frame `name` names, or null for an unknown name.

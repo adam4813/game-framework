@@ -29,6 +29,7 @@
 			"cacheVariables": {
 				"ENABLE_TRACY": "ON",
 				"ENABLE_PROFILE_LOGGING": "ON",
+				"VCPKG_MANIFEST_FEATURES": "profiling",
 				"VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/triplets",
 				"VCPKG_TARGET_TRIPLET": "x64-windows-perf"
 			}

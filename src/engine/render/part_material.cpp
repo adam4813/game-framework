@@ -1,0 +1,51 @@
+#include "part_material.hpp"
+
+namespace engine::render {
+
+namespace {
+
+constexpr unsigned kChannelMax = 255;
+
+// a * b / 255, rounded to nearest.
+uint8_t Multiply(const uint8_t a, const uint8_t b) {
+	return static_cast<uint8_t>((unsigned{a} * unsigned{b} + kChannelMax / 2) / kChannelMax);
+}
+
+flecs::entity_t Either(const flecs::entity_t entity, const flecs::entity_t part) { return entity != 0 ? entity : part; }
+
+} // namespace
+
+RenderMaterial MaterialForPart(const RenderMaterial& entity, const RenderMaterial& part) {
+	const Material& e = entity.fields;
+	const Material& p = part.fields;
+	return {
+		.fields =
+			{
+				.color =
+					{
+						.r = Multiply(e.color.r, p.color.r),
+						.g = Multiply(e.color.g, p.color.g),
+						.b = Multiply(e.color.b, p.color.b),
+						.a = Multiply(e.color.a, p.color.a),
+					},
+				.wireframe = e.wireframe,
+				.cast_shadow = e.cast_shadow && p.cast_shadow,
+				.unlit = e.unlit || p.unlit,
+				.double_sided = e.double_sided || p.double_sided,
+				.alpha_cutoff = e.alpha_cutoff > 0.0F ? e.alpha_cutoff : p.alpha_cutoff,
+			},
+		.albedo = Either(entity.albedo, part.albedo),
+		.normal_map = Either(entity.normal_map, part.normal_map),
+		.orm_map = Either(entity.orm_map, part.orm_map),
+		.emissive_map = Either(entity.emissive_map, part.emissive_map),
+		.surface_shader = Either(entity.surface_shader, part.surface_shader),
+	};
+}
+
+RenderMaterial DrawnMaterial(const RenderFrame& frame, const DrawItem& item) {
+	const RenderMaterial& entity = frame.materials[item.material];
+	if (item.part_material >= frame.materials.size()) return entity;
+	return MaterialForPart(entity, frame.materials[item.part_material]);
+}
+
+} // namespace engine::render

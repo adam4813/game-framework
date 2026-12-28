@@ -118,8 +118,11 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 	});
 	level::RegisterTag<Translucent>(world, "translucent");
 	level::RegisterTag<Hidden>(world, "hidden");
+	// On an Asset (a level's "assets" edit of a model's material Asset), fields left out keep the Asset's own values, the
+	// file's; on an entity they take Material's defaults.
 	level::RegisterComponentLoader(world, "material", [](const flecs::entity e, const json& j) {
-		Material m{};
+		const bool asset = ecs::IsRegistered<assets::AssetKind>(e.world()) && e.has<assets::AssetKind>();
+		Material m = asset && e.owns<Material>() ? e.get<Material>() : Material{};
 		m.color = JRgba(j, "color", m.color);
 		m.wireframe = j.value("wireframe", m.wireframe);
 		m.cast_shadow = j.value("cast_shadow", m.cast_shadow);
@@ -127,6 +130,10 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		m.double_sided = j.value("double_sided", m.double_sided);
 		m.alpha_cutoff = j.value("alpha_cutoff", m.alpha_cutoff);
 		e.set<Material>(m);
+	});
+	// A level's "assets" section edits a model's material Assets, named "<file>#material/<name>" (#149 section 5).
+	level::SetAssetFinder(world, [](const flecs::world& w, const std::string_view path) {
+		return assets::FindPathAsset(w, assets::AssetType::Material, assets::ResolveAsset(w, path));
 	});
 	level::RegisterComponentLoader(world, "albedo", [](const flecs::entity e, const json& j) {
 		assets::UsePath<Albedo>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));

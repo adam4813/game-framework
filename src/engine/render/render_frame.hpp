@@ -36,6 +36,9 @@ inline constexpr uint32_t kWireframe = 1U << 4U;
 
 // DrawItem::extra when the item has no skins entry.
 inline constexpr uint32_t kNoExtra = std::numeric_limits<uint32_t>::max();
+// DrawItem::part_material when the item has no material Asset of its own: a shape, a runtime mesh's part, or a model
+// part whose glTF primitive names no material.
+inline constexpr uint32_t kNoPartMaterial = std::numeric_limits<uint32_t>::max();
 
 // A world-space bounding sphere.
 struct DrawBounds {
@@ -50,13 +53,18 @@ struct DrawItem {
 	// Quad's width and depth as (x, 0, z); a Capsule's (radius, height, radius). Zero for a Mesh.
 	glm::vec3 shape_size{0.0F};
 	flecs::entity_t mesh{0};   // the UseMesh target (a mesh Asset, with generation) when shape is Mesh, else 0
-	uint32_t material{0};      // index into RenderFrame::materials
+	uint32_t material{0};      // index into RenderFrame::materials: the entity's material
 	glm::mat4 transform{1.0F}; // the entity's WorldTransform matrix; mirroring is read from it
 	DrawBounds bounds{};       // around the shape or the mesh part, in world space
-	uint32_t flags{0};         // draw_flags bits
+	// draw_flags bits: the entity's material's, plus kTranslucent for a model part whose glTF material blends.
+	uint32_t flags{0};
 	flecs::entity_t entity{0}; // the drawn entity, with generation
 	uint32_t part{0};          // the mesh part (sub-mesh) in raylib's mesh order; 0 for a shape
 	uint32_t extra{kNoExtra};  // index into RenderFrame::skins for a skinned model, else kNoExtra
+	// Index into RenderFrame::materials of a model part's own material Asset (`<file>#material/<name>`), else
+	// kNoPartMaterial. The part draws with MaterialForPart(materials[material], materials[part_material])
+	// (part_material.hpp). The RaylibRenderer reads the model's materials from its own copy of the file instead.
+	uint32_t part_material{kNoPartMaterial};
 };
 
 // A material as the Renderer reads it: the Material fields and the Asset ids of its roles (0 for none).
@@ -118,15 +126,18 @@ struct RenderEnvironment {
 };
 
 // One live Asset. `data` points at the kind's CPU data, valid only until the Frame's next extraction: ImageData for a
-// Texture, MeshData for a runtime Mesh (null for a model file, loaded by `path`), AnimationClips for an Animation,
-// FontMetrics for a Font, null for the rest. `path` is null for a runtime Asset. `version` is ImageData's or
-// MeshData's, else 0.
+// Texture, MeshData for a runtime Mesh (null for a model file), AnimationClips for an Animation, FontMetrics for a
+// Font, null for the rest. A Mesh's `parts` is its MeshParts, and a model file's `model` its MeshAsset (null for a
+// runtime mesh, or a model file that failed to load). `path` is null for a runtime Asset. `version` is ImageData's or
+// MeshData's, else 0: a model file's data never changes while its Asset lives.
 struct FrameAsset {
 	flecs::entity_t id{0};
 	assets::AssetType kind{assets::AssetType::Texture};
 	uint32_t version{0};
 	const void* data{nullptr};
 	const std::string* path{nullptr};
+	const assets::MeshAsset* model{nullptr};
+	const assets::MeshParts* parts{nullptr};
 };
 
 // What the Frame is drawn with beyond its items. Kept from Frame to Frame (Clear leaves it); the Renderer clears the

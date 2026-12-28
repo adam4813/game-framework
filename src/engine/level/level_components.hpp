@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 #include <flecs.h>
@@ -31,14 +32,19 @@ using LinkLoader = std::function<void(flecs::entity parent, flecs::entity child)
 // as a LinkLoader; the difference is that the target is an arbitrary named entity, not the parent.
 using RefLoader = std::function<void(flecs::entity self, flecs::entity target)>;
 
+// Finds the live Asset a level's "assets" section names by its path, as the level writes it (relative to the
+// AssetRoot), such as "models/robot.glb#material/Main". Returns an invalid entity when no such Asset is live.
+using AssetFinder = std::function<flecs::entity(const flecs::world& world, std::string_view path)>;
+
 // Registry singleton mapping component/singleton/link/ref names to their factories. Owned by
 // LevelModule and populated by each engine module (and the game layer) via RegisterComponentLoader /
-// RegisterSingletonLoader / RegisterLink / RegisterRef.
+// RegisterSingletonLoader / RegisterLink / RegisterRef / SetAssetFinder.
 struct LevelRegistry {
 	std::unordered_map<std::string, ComponentLoader> loaders;
 	std::unordered_map<std::string, SingletonLoader> singletonLoaders;
 	std::unordered_map<std::string, LinkLoader> linkLoaders;
 	std::unordered_map<std::string, RefLoader> refLoaders;
+	AssetFinder assetFinder; // empty until a module sets one; a level's "assets" section is then skipped
 };
 
 /// Directional "uses registry from" relationship.

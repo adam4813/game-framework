@@ -30,7 +30,7 @@ function(setup_tracy GAME_TARGET)
         message(WARNING
             "Tracy profiler GUI not found at ${TRACY_PROFILER_EXE}. "
             "The 'run-profiled' target will not launch it. "
-            "Ensure the tracy vcpkg package includes the 'ui' feature."
+            "Configure with the vcpkg manifest feature 'profiling' (-DVCPKG_MANIFEST_FEATURES=profiling)."
         )
     endif ()
 
