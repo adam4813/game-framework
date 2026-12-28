@@ -3,6 +3,7 @@
 #include <flecs.h>
 
 #include "engine/engine.hpp"
+#include "frame_timing.hpp"
 
 namespace game {
 
@@ -44,9 +45,7 @@ private:
 	flecs::entity lightsRoot_;
 	// The settings in effect, to notice a change from a key or the Remote API.
 	LightsDemo applied_;
-	// The frame-time window being averaged.
-	float windowSeconds_{0.0F};
-	int windowFrames_{0};
+	FrameTimeWindow frameTimes_;
 };
 
 } // namespace game

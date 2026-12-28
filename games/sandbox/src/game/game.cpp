@@ -49,6 +49,7 @@ GameModule::GameModule(flecs::world& world) {
 	}
 
 	{
+		RegisterCubeStress(world);
 		const auto cubeScene = std::make_shared<CubeScene>();
 		cubeScene->onQuitPressed = [](const flecs::world& w) { scene::ActivateScene<TitleSceneTag>(w); };
 		scene::RegisterScene<CubeSceneTag>(world, cubeScene);
