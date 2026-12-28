@@ -1,7 +1,8 @@
-# Many Point Lights Use Clustered Forward Shading, Built on the CPU, and the Web Build Is WebGL 2 Only
+# Many Point Lights Use Clustered Forward Shading, Built on the CPU
 
-**Superseded in part by ADR 0011, once its WebGPU renderer replaces raylib**: the cluster textures and the WebGL 2
-requirement go. Clustered forward shading, the light `range`, the budgets and the CPU cluster build stay.
+**Superseded in part by ADR 0011**: its WebGPU renderer replaced raylib, so everything below about cluster textures,
+`texelFetch`, GLSL and the WebGL 2 requirement no longer holds. The lists now reach the GPU as storage buffers and the
+web build needs WebGPU. Clustered forward shading, the light `range`, the budgets and the CPU cluster build stay.
 
 Point lights are drawn with clustered forward shading. Each Frame the view frustum is split into screen tiles and depth
 slices, the CPU lists the lights that reach each cluster, and each fragment evaluates only its own cluster's lights. A

@@ -3,27 +3,19 @@
 Data-driven 3D rendering for Flecs ECS. An entity is drawn by combining an
 `ecs::WorldTransform` with a shape component and a `RenderWith` relationship pointing to a **material entity**. The
 render module draws nothing itself: each Frame its extraction systems fill the `RenderFrame` with plain data, and App
-hands that to the `Renderer` (`renderer.hpp`; `RaylibRenderer` in `raylib/`), the one call that draws (ADR 0010).
-The WebGPU build (`ENGINE_RENDERER=webgpu`, render phase 2) uses `WebGpuRenderer` in `webgpu/` instead. So far it
-draws the first view's shapes (cube, sphere, quad, capsule) and mesh parts (model files and runtime meshes,
-`webgpu_meshes.hpp`) through the standard surface shader, lit by Phong over the clustered lights as the raylib build
-lights them, with their albedo textures (`webgpu_textures.hpp`), into RGBA16F color and reversed-Z depth targets of
-`RenderSettings.msaa_samples` samples. A model part draws with its glTF material ("glTF materials and overrides"
-below); a skinned model is posed by the skinning pass ("Skinning on WebGPU" below). One pass draws the opaque items,
-then the 3D lines, then the translucent items back to front; the MSAA resolve follows as its own step, then the output step copies
-the result into the Canvas's letterbox on the window's surface, the 2D list draws over it ("The Canvas on WebGPU" below),
-and the debug UI (`webgpu_imgui.hpp`) draws last, over the whole window. Its pipeline
-cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" below). Its GPU, layouts and
-shaders come from the gfx layer (`src/engine/gfx/README.md`). `RunApp` wraps it in a `RecoveringRenderer`
+hands that to the `Renderer` (`renderer.hpp`), the one call that draws (ADR 0010).
+
+The `Renderer` is `WebGpuRenderer` in `webgpu/` (ADR 0011), on desktop and the web alike: "The Renderer" below goes
+through its Frame. Its GPU, layouts and shaders come from the gfx layer (`src/engine/gfx/README.md`). `RunApp` wraps it in a `RecoveringRenderer`
 (`webgpu/recovering_renderer.hpp`), which makes a new one on a new device when the GPU device is lost; the
 `DeviceLossDrill` singleton (`renderer.hpp`) loses it on purpose to try that (gfx README, "Device loss").
 
 ## Relationships and Material Entities
 
 Each renderable entity links to a named **material entity** via the `(RenderWith, mat_entity)` relationship. The
-material entity carries all surface data: `Material` (colour, wireframe, cast-shadow, unlit and double-sided flags and
-the alpha cutoff; wireframe is desktop-only, since WebGL has no polygon wire mode), optionally an `Albedo` pair
-to a texture Asset (diffuse texture), and optionally a `UseShader` pair to its Surface Shader (data only for now). This mirrors AAA engine conventions where
+material entity carries all surface data: `Material` (color, cast-shadow, unlit and double-sided flags and
+the alpha cutoff), optionally an `Albedo` pair
+to a texture Asset (diffuse texture), and optionally a `UseShader` pair to its Surface Shader. This mirrors AAA engine conventions where
 materials own their texture references and multiple objects can share the same material entity.
 
 Materials can be authored declaratively in JSON levels as nested children with a `"link": "render_with"`:
@@ -139,8 +131,8 @@ space, so keep a following camera unparented. Aim still comes from `LookAt` or t
 
 ## Lighting, Shadows, and Textures
 
-Primitives are drawn as **lit meshes** through a Phong shader (`assets/shaders/lit.*`), the same source on desktop and
-the web (see "Shaders" below).
+Primitives are drawn as **lit meshes** through the standard surface shader (`assets/shaders/wgsl/standard.wgsl`), lit by
+Phong (`lighting.wgsl`), the same source on desktop and the web (see "Surface shaders" below).
 
 - **Phong shading** — ambient + one directional light + specular, configured from `AmbientLight` and `DirectionalLight`.
 - **Point lights** — a `point_light` entity (`PointLight { color, intensity, constant, linear, quadratic, range }`, all
@@ -148,20 +140,19 @@ the web (see "Shaders" below).
   `WorldTransform` position, on top of the ambient and directional terms. Any number; see "Many point lights" below.
   Point lights cast no shadows.
 - **Loaded models** — a `mesh` entity is one `DrawItem` per sub-mesh, and the Renderer draws all copies of a sub-mesh
-  that share a texture and material flags in one instanced draw (plus one for shadows). Tint is per instance, so
+  that share a texture and material flags in one instanced draw. Tint is per instance, so
   differently colored copies still batch. Sub-meshes keep their authored texture, color, vertex colors and double-sided
-  flag. Models with `wireframe` draw directly, one call per sub-mesh, before the batch.
+  flag.
 - **Culling** — the Renderer leaves out an item whose bounds (`DrawItem::bounds`, grown by `kCullMargin`) the view
-  can't see, and its shadow with it. A model sub-mesh's bounds are its part's (`assets::MeshParts`), read on the CPU.
-  A posed model's parts are bounded by its posed sphere instead (below). A skinned item raylib poses (its `skins` entry
-  names an animation set) is never culled.
+  can't see. A model sub-mesh's bounds are its part's (`assets::MeshParts`), read on the CPU.
+  A posed model's parts are bounded by its posed sphere instead (below).
 - **Models are Assets** — `"mesh": {"path": ...}` points the entity's `UseMesh` Asset Role at the mesh Asset for that
   file (`assets::LoadMesh`, ADR 0012), which holds the model's local bounds (`MeshBounds`) read on the CPU, so a
   headless world knows them. Every entity naming the path shares the Asset, which is destroyed with its last user, and
   a prefab's pair is inherited by its instances. The Renderer pulls Assets (ADR 0012): each Frame it diffs
-  `RenderFrame::assets` against its GPU cache (`AssetCache`, `asset_cache.hpp`), so it loads a mesh Asset's model by
-  its path once, and frees it when the Asset leaves the list. Animation sets and font files load the same way.
-- **glTF materials and overrides** (WebGPU) — each glTF material of a model file is a material Asset at
+  `RenderFrame::assets` against its GPU cache (`AssetCache`, `asset_cache.hpp`), so it uploads a mesh Asset
+  once, and frees it when the Asset leaves the list. Font files load the same way.
+- **glTF materials and overrides** — each glTF material of a model file is a material Asset at
   `<file>#material/<name>` (`engine/assets/README.md`), and each part draws with its own under the entity's material
   (`MaterialForPart`, `part_material.hpp`): the entity's `color` multiplies every part's base color; its `Albedo` (and
   other maps) replace every part's; `double_sided` and `unlit` are on when either sets them; `cast_shadow: false` turns
@@ -174,17 +165,15 @@ the web (see "Shaders" below).
   "assets": {"models/robot.glb#material/Main": {"material": {"color": [90, 160, 255, 255], "unlit": true}}}
   ```
 
-  The raylib build ignores the material Assets: it draws each sub-mesh with the material raylib loaded from the file,
-  tinted by the entity's color, as before.
-- **Skinned models** — a `mesh` entity that also has a `skeletal_animation_set` (`UseAnimationSet`) is drawn skinned,
-  item by item and never in the batch, at its `AnimationPlayer`'s clip and time (the item's `skins` entry; clip 0 at
-  time 0 without a player). See `src/engine/animation/README.md`.
+- **Skinned models** — a `mesh` entity whose file has a skin is drawn posed (the item's `skins` entry). With a
+  `skeletal_animation_set` (`UseAnimationSet`) and an `AnimationPlayer` it shows the player's clip and time, else its
+  rest pose. See `src/engine/animation/README.md`.
 - **Poses on the CPU** — every entity drawing a mesh Asset with a skin gets an `animation::SkeletonPose`
   (`AttachSkeletonPoses`), which `PoseSkeletons` (`OnUpdate`, after `AdvanceAnimation`, `GameScene`, not `Pausable`;
   `skeleton_posing.hpp`) samples only when the player's time, clip or animation set changed, or once at rest with no
-  bound player. Extraction copies it into the Frame (`SkinPose`, `joint_matrices`) for the WebGPU Renderer's skinning,
+  bound player. Extraction copies it into the Frame (`SkinPose`, `joint_matrices`) for the Renderer's skinning,
   and bounds every part of the model by the sphere around its posed joints. Unmatched clip joints are logged.
-- **Skinning on WebGPU** — before any view, one compute pass (`skinning.wgsl`) writes each posed model's vertices
+- **Skinning** — before any view, one compute pass (`skinning.wgsl`) writes each posed model's vertices
   (position and normal in model space, 24 bytes a vertex) into its region of one pooled buffer, keyed by the drawn
   entity with its generation and freed when the model leaves the Frame's `skins` (`skin_regions.hpp`). It runs only for
   a model whose `pose_version` moved or whose region is new, whether it's in view or not, so a paused animation costs
@@ -194,33 +183,30 @@ the web (see "Shaders" below).
   normals with the mesh's own uv0 and color0, in the rigid vertex layout. Any joint count. While `skinning.wgsl` still
   compiles (a browser's) the posed parts are left out (`draws_skipped`); if it fails they stand in their bind pose.
   An animated glTF file with no skin gets a generated rigid one at import (`src/engine/assets/README.md`).
-- **Shadows** — cheap **planar projected shadows** flattened onto `DirectionalLight.shadow_ground_y`. No render targets,
-  so it works on desktop and WebGL alike.
-- **Unlit** — `Material.unlit` draws the colour exactly as given, skipping the scene light (flat white art, markers,
-  tilemaps and sprite sheets). It is independent of `cast_shadow`, which only controls the projected shadow.
+- **Shadows** — none are drawn yet; shadow maps come in render phase 4 (#151). `DirectionalLight.casts_shadows` and
+  `Material.cast_shadow` already reach the `RenderFrame` for them. `DirectionalLight.shadow_ground_y` and `shadow_color`
+  belonged to raylib's planar shadows: they still load, do nothing, and go in phase 4.
+- **Unlit** — `Material.unlit` draws the color exactly as given, skipping the scene light (flat white art, markers,
+  tilemaps and sprite sheets). It is independent of `cast_shadow`.
 - **Alpha cutoff** — `Material.alpha_cutoff` (`"alpha_cutoff": 0.5` in a level's `material`) alpha-tests after glTF's
-  MASK mode: above 0, a texel whose texture alpha is below the cutoff isn't drawn, and its projected shadow keeps the
-  same holes. 0, the default, is off. Unlike glTF, only the texture's alpha is tested, so the color's and the vertex alpha stay
+  MASK mode: above 0, a texel whose texture alpha is below the cutoff isn't drawn. 0, the default, is off. Unlike glTF, only the texture's alpha is tested, so the color's and the vertex alpha stay
   plain opacity: a `Translucent` cutout fades without losing its silhouette. It combines with `unlit` (sprite sheets)
   or with lighting (leaves). Every draw path honors it, and the instanced batch splits by cutoff.
 - **Double-sided** — `Material.double_sided` (`"double_sided": true` in a level's `material`) turns back-face culling
   off for that draw, on every path (primitives, instanced batches, models, skinned models, runtime meshes). Use it for
   foliage cards, flags and banners, grates, ribbons, and open geometry whose inside shows; billboards and particles
-  always face the camera and don't need it. The lit shaders flip a back face's normal (`gl_FrontFacing`), so each side
-  is lit by the lights on its own side. The planar shadow pass stays culled. A model's glTF `materials[].doubleSided`
-  (Blender: material **Backface Culling** off) makes the meshes using that material double-sided, read with cgltf at
-  load since raylib's loader drops it. The flags combine: `true` on the entity's `Material` makes the whole model
+  always face the camera and don't need it. A back face's normal is flipped, so each side
+  is lit by the lights on its own side. A model's glTF `materials[].doubleSided`
+  (Blender: material **Backface Culling** off) makes the meshes using that material double-sided. The flags combine: `true` on the entity's `Material` makes the whole model
   double-sided, but `false` can't turn off an asset's flag; fix that in the asset. Alpha-cutout surfaces are fine;
-  **blended** double-sided surfaces draw their two faces in no fixed order and can show sorting artifacts. Desktop and
-  WebGL alike. Sandbox example: `DoubleSidedSign` beside a culled `SingleSidedSign` in `games/sandbox/assets/levels/demo.level.json`.
+  **blended** double-sided surfaces draw their two faces in no fixed order and can show sorting artifacts. Sandbox example: `DoubleSidedSign` beside a culled `SingleSidedSign` in `games/sandbox/assets/levels/demo.level.json`.
 - **Textures** — a material points at texture Assets (ADR 0012, `engine/assets/README.md`) through the Asset Roles
   `Albedo`, `NormalMap`, `OrmMap` and `EmissiveMap`: exclusive pairs, so `e.add<Albedo>(other)` swaps the texture.
   Each pair counts as one user of its texture, which is destroyed with its last user. A prefab's pairs are inherited by
   its instances, and a renderable reaches its material entity's through `RenderWith`. Only `Albedo` is drawn today.
   `UseShader` points a material at its Surface Shader (ADR 0013), a shader Asset for one file
-  (`assets::LoadSurfaceShader(world, path)`; level JSON `"shader": {"path": "shaders/x.wgsl"}`), drawn by the WebGPU
-  Renderer (see "Surface shaders"). The RaylibRenderer draws every material with its built-in lit shaders, picked by
-  the `Material` fields, so a level never names an engine GLSL file.
+  (`assets::LoadSurfaceShader(world, path)`; level JSON `"shader": {"path": "shaders/x.wgsl"}`), which draws it
+  (see "Surface shaders"); a material without one draws with the engine's standard shader.
 - **Texture upload** — the Renderer uploads an image Asset it hasn't seen with its `ImageData::sampler`, rewrites one
   whose `ImageData::version` moved (afresh when the size or sampler changed), and frees the GPU texture of an Asset that
   has left `RenderFrame::assets`. A file texture's sampler is mipmapped and bilinear, a runtime image's nearest unless its maker says otherwise.
@@ -229,7 +215,7 @@ the web (see "Shaders" below).
   game owns it: removing the pair frees nothing, so `destruct()` it yourself. Sandbox example: the
   `RuntimeAlbedoQuad` in `CubeScene` (`games/sandbox/src/game/cube_scene.cpp`).
 - **Runtime meshes** — `assets::CreateMesh(world, {positions, indices, colors, uvs})` makes a mesh Asset with no path;
-  `e.add<UseMesh>(mesh)` draws it (item by item, or in the translucent pass), lit, textured by the material's
+  `e.add<UseMesh>(mesh)` draws it, lit, textured by the material's
   albedo and tinted by its vertex colors. `assets::UpdateMeshUVs` / `UpdateMeshColors` / `UpdateMesh` change it; positions and indices
   are fixed. The Renderer uploads it once, rewrites its colors and UVs when its version moves, and frees it once the
   Asset has left the list. The maker destroys it. Examples: a tilemap's baked grid, `TranslucentScene`'s wall.
@@ -264,11 +250,11 @@ so a seam can show along a tile's edge: use smaller ranges there.
 **How it works.** Each Frame `ExtractLights` puts every `PointLight` in `RenderFrame::lights`. The Renderer calls
 `BuildLightClusters`, which culls the lights to the camera and lists them per cluster: 16 x 9 screen tiles by 24 depth
 slices, exponential in depth from 2 m to 250 m, with the first and last slices covering everything nearer and farther.
-The lights, the cluster ranges and the light indices go up as three RGBA32F textures, on texture units 12 to 14 (raylib
-binds material maps to 0 to 11), and `lighting.glsl` reads them with `texelFetch`.
+The lights, the cluster ranges and the light indices go up as storage buffers, which `lighting.wgsl` reads.
 
 **Cost.** `RenderStats` and the `render.lights.*` profiler plots hold the light counts, the dropped counts and the CPU
-time of the cluster build. Frame times of the sandbox's Many Lights scene at 1280x720, measured 2026-11-23:
+time of the cluster build. Frame times of the sandbox's Many Lights scene at 1280x720, measured 2026-11-23 on the raylib
+renderer, which this one replaced (its own, against raylib's, are on #149):
 
 | Lights in view | Desktop (RTX 3080 Ti, uncapped) | Web (SwiftShader, so all on the CPU) |
 |---|---|---|
@@ -286,28 +272,6 @@ for 512.
 Sandbox example: `LightsScene` (`games/sandbox/src/game/lights_scene.cpp`,
 `games/sandbox/assets/levels/lights_demo.level.json`).
 
-## Shaders
-
-A shader file serves desktop (GLSL 330) and the web (GLSL 300 es) alike: the backend prepends the target's `#version`
-and precision lines, so the file has neither, and expands `#include "file"` lines, found next to the including file
-(`engine/gfx/shaders/shader_source.hpp`). Write what both dialects accept: `in`/`out`, `texture`, float literals with a
-decimal point. `#ifdef GL_ES` separates them where it must. A file that starts with its own `#version` is compiled as it
-is.
-
-The built-in lit shaders get the scene lighting by including `lighting.glsl` and calling
-`SceneLighting(worldPosition, normal)`; the backend feeds its uniforms. `lit.vs` supplies `fragPosition` and
-`fragNormal`:
-
-```glsl
-#include "lighting.glsl"
-in vec3 fragPosition;
-in vec3 fragNormal;
-out vec4 finalColor;
-void main() {
-	finalColor = vec4(SceneLighting(fragPosition, normalize(fragNormal)), 1.0);
-}
-```
-
 ## 3D lines
 
 To draw a line between two world points (a link between buildings, a laser, a debug ray), push a `Line3D` onto the
@@ -323,10 +287,10 @@ world.get_mut<render::LineQueue>().lines.push_back(
 
 `ExtractLines` (`OnStore`, every scene) moves the queue into `RenderFrame::lines`, which empties it: a line shows for
 one frame, so push it every frame you want it seen. The Renderer draws them inside the first view's 3D pass,
-depth-tested against the scene, so geometry in front of a line hides it. They draw before the batch and write depth like
-opaque geometry, so a `Translucent` entity in front of a line blends over it. With no camera there's no 3D pass and the
+depth-tested against the scene, so geometry in front of a line hides it. They draw after the opaque items and write depth like
+them, so a `Translucent` entity in front of a line blends over it. With no camera there's no 3D pass and the
 lines go undrawn. Lines are
-one pixel wide and unlit on desktop and WebGL alike; there's no thickness. Sandbox example: `CubeScene` draws a line behind the falling cube and one that
+one pixel wide and unlit; there's no thickness. Sandbox example: `CubeScene` draws a line behind the falling cube and one that
 slopes through the floor (`games/sandbox/src/game/cube_scene.cpp`).
 
 ## Translucent pass
@@ -360,11 +324,9 @@ Limits:
   round (a long object beside a small one), can blend in the wrong order where they overlap. One concave model seen
   through itself can show its far faces over its near ones; a capsule's body and caps blend over each other at the
   seams.
-- **No instancing** on raylib: each translucent entity is its own draw call, so keep the count small (tens, not
-  thousands). The WebGPU Renderer instances neighbors in the sorted order that share a material and shape.
+- **Little instancing**: only neighbors in the sorted order that share a material and shape share a draw call, so keep
+  the count small (tens, not thousands).
 - **Culled like opaque items**, by their bounds.
-- **Shadows** still draw for a translucent object with `cast_shadow`, as solid as an opaque one's; turn `cast_shadow`
-  off for a ghostly preview.
 
 Sandbox example: `TranslucentScene` (`games/sandbox/src/game/translucent_scene.cpp`,
 `games/sandbox/assets/levels/translucent_demo.level.json`).
@@ -412,26 +374,25 @@ Renderer (a server, the tests) still fills it.
   draws, and `views` is empty.
 - **`DrawItem`** — `{shape, shape_size, mesh, material, transform, bounds, flags, entity, part, extra,
   part_material}`. A cube, sphere, quad or capsule is one item with its own size in `shape_size`, out of the transform.
-  A `UseMesh` model is one item per part (`assets::MeshParts`, raylib's mesh order), each bounded by its part (by the
+  A `UseMesh` model is one item per part (`assets::MeshParts`, in file order), each bounded by its part (by the
   posed sphere for a posed model), with `part_material` indexing `materials` for the part's material Asset
-  (`kNoPartMaterial` for none); a model with an animation set or a `SkeletonPose` has `extra` index its one `skins`
+  (`kNoPartMaterial` for none); a posed model (one with a `SkeletonPose`) has `extra` index its one `skins`
   entry, shared by all its parts; a runtime mesh is one item whose version is its
   `assets` entry's. `Translucent` is a flag (also set for a part whose glTF material blends), as are the Material's
-  `cast_shadow`, `double_sided`, `unlit` and `wireframe`. `bounds` is a world-space sphere.
+  `cast_shadow`, `double_sided` and `unlit`. `bounds` is a world-space sphere.
 - **Materials** are resolved once per Frame per material entity (a `RenderWith` target, or a parent's), shared by every
   item drawing with it, and once per entity for an inline `Material`; each model part's material Asset is resolved once
   per Frame too. A material entity's textures and Surface Shader
   are its Asset Role targets, inherited through `IsA`. A shape with no material source draws plain white, lit; a model
   with none isn't extracted, nor a skinned one whose animation set has no clips.
-- **Skins** — `SkinPose {entity, mesh, joint_offset, joint_count, pose_version, animation_set, clip, time}`, one per
-  model (`entity` is the drawn entity, with generation):
+- **Skins** — `SkinPose {entity, mesh, joint_offset, joint_count, pose_version}`, one per
+  posed model (`entity` is the drawn entity, with generation):
   `joint_count` matrices of `joint_matrices` from `joint_offset` are the `SkeletonPose`'s joints in model space, each a
   `JointMatrix` (3x4 affine as three rows, `ToJointMatrix`); `pose_version` changes only when they do. A model with no
-  skin (or not yet posed) has `joint_count` 0. `animation_set`, `clip` and `time` are what raylib poses from until the
-  swap; a skin with no animation set draws unposed there.
+  skin (or not yet posed) has no entry and draws in its bind pose.
 - **Views** — the first `Camera` only, as `View {id, view, proj, projection, viewport, target}`: `id` is the camera
   entity, the projection uses the Canvas aspect, and `target` 0 is the Canvas. The Renderer draws a view between the
-  fixed clip planes `kClipNear` and `kClipFar` (`DrawProjection`). With no camera, `ExtractView` logs once.
+  fixed clip planes `kClipNear` and `kClipFar` (`ReversedZProjection`). With no camera, `ExtractView` logs once.
 - **Lights** — every `DirectionalLight` and `PointLight` that isn't `Hidden`, unsorted and in authored units (a point
   light's `range` is `EffectiveRange`). `environment` is the `AmbientLight`.
 - **Assets** — `{id, kind, version, data, path, model, parts}` for every live Asset; `data` points at its CPU data
@@ -460,12 +421,11 @@ Set it three ways:
 
 - **Live**: the debug UI's System Stats panel has a `4x MSAA` checkbox.
 
-The WebGPU Renderer rebuilds its targets and re-derives its pipeline warm-up when the sample count changes. The raylib
-Renderer ignores the settings: its MSAA is the window's.
+The Renderer rebuilds its targets and re-derives its pipeline warm-up when the sample count changes.
 
 ## Surface shaders
 
-A material's own look on the WebGPU Renderer is a surface shader (ADR 0013): one WGSL file holding
+A material's own look is a surface shader (ADR 0013): one WGSL file holding
 `fn surface(in: SurfaceIn) -> SurfaceOut` (the contract is `assets/shaders/wgsl/surface.wgsl`), listed in the
 `shaders.json` beside it. The engine's are in the root assets' `shaders/wgsl/`; a game keeps its own in its own assets
 with its own `shaders.json` (the Sandbox's: `games/sandbox/assets/shaders/sandbox/`). An entry declares the shader's
@@ -501,7 +461,7 @@ engine's and each game's) in every flag combination on Dawn's Null device.
 
 ## Pipeline warm-up
 
-The WebGPU Renderer keys its surface pipelines by `gfx::SurfacePipelineKey` (shader, pass kind, flags, raster state,
+The Renderer keys its surface pipelines by `gfx::SurfacePipelineKey` (shader, pass kind, flags, raster state,
 sample count). Whenever the Frame's asset list changes version (`AssetListVersion`: an Asset added, removed or
 changed, a scene load) or the sample count changes, it derives the pipelines that Frame's draws use (`DeriveWarmUp`:
 each material times the pass kinds, flags and raster states of its draws, off-screen ones included) and starts them
@@ -518,39 +478,43 @@ misses the warm-up and takes that synchronous path.
 
 `Renderer` (`renderer.hpp`) has one call, `Render(const RenderFrame&)`, and `Stats()`, which App copies into the
 `RenderStats` singleton after each Render (zero in a world with no Renderer). `EngineContext::SetRenderer` installs it
-once the window is open, and the context destroys it before the window closes. The `RaylibRenderer` (`raylib/`) draws, in order:
+once the window is open, and the context destroys it before the window closes. The `WebGpuRenderer` (`webgpu/`) draws, in order:
 
-1. **Assets.** Each kind's `AssetCache` diffs `RenderFrame::assets` against the GPU copies: it uploads what is new,
-   rewrites what is newer, and frees what is gone.
-2. **The 3D pass** of `views[0]`, when there is one: lighting ("first `DirectionalLight` wins", `MainDirectionalLight`,
-   plus the clustered point lights), then the passes `SplitDrawPasses` sorts the items into: direct draws (wireframe
-   model parts, skinned parts, runtime meshes), the lines, the instanced batch (`GroupRenderCommands`), and the
-   translucent items, farthest first.
-3. **The Canvas list** (`canvas`), with a clip stack for ScrollRect regions.
-4. **The debug UI** (`debug_ui`) on top, after uploading the textures its draw data asks for (`raylib_imgui.hpp`).
+1. **Assets.** Each kind's `AssetCache` diffs `RenderFrame::assets` against the GPU copies (`webgpu_meshes.hpp`,
+   `webgpu_textures.hpp`): it uploads what is new, rewrites what is newer, and frees what is gone.
+2. **Skinning**: one compute pass poses the models whose pose moved ("Skinning" above).
+3. **The 3D pass** of `views[0]`, when there is one, into RGBA16F color and reversed-Z depth targets of
+   `RenderSettings.msaa_samples` samples: lighting ("first `DirectionalLight` wins", `MainDirectionalLight`, plus the
+   clustered point lights), then the opaque items `SplitDrawPasses` keeps, one instanced draw per run that shares a
+   pipeline, textures and mesh part; the lines; and the translucent items, farthest first.
+4. **The MSAA resolve**, then the **output step**, which copies the result into the Canvas's letterbox on the window's
+   surface.
+5. **The Canvas list** (`canvas`), over it ("The Canvas" below).
+6. **The debug UI** (`debug_ui`, `webgpu_imgui.hpp`) last, over the whole window.
 
-The pure CPU half (`render_passes.hpp`, `asset_cache.hpp`, `light_clusters.hpp`, `render_batch.hpp`) is tested without a
-GPU.
+Its pipeline cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" above). The pure CPU
+half (`render_passes.hpp`, `asset_cache.hpp`, `light_clusters.hpp`, `pipeline_warm_up.hpp`, `skin_regions.hpp`,
+`canvas_batch.hpp`) is tested without a GPU; `tests/render_images/` compares what it draws with goldens.
 
-## The Canvas on WebGPU
+## The Canvas
 
-Layout, the mouse and the 2D list stay in Canvas units (1280 x 720 in every game), so no layout moves; the WebGPU
-Renderer draws at the window's real pixels (the device pixel ratio on the web), so UI and 3D are sharp.
+Layout, the mouse and the 2D list stay in Canvas units (1280 x 720 in every game), so no layout moves; the Renderer
+draws at the window's real pixels (the device pixel ratio on the web), so UI and 3D are sharp.
 
 - **The letterbox** (`window/canvas_fit.hpp`): `window::FitCanvas` fits `settings.canvas` into the surface as large as
   it goes at its own aspect ratio, centered, in whole pixels. Its one `scale` and offset map Canvas units to window
   pixels (`ToWindow`) and back (`ToCanvas`). The color and depth targets are the letterbox's size; the output step draws
-  into it and leaves black bars, as the raylib window does. The SDL3 window maps the mouse back through the same fit,
+  into it and leaves black bars. The window maps the mouse back through the same fit,
   made in the surface's pixels, so a click lands on what was drawn under it; imgui takes its input in window units.
 - **The 2D list** (`canvas_batch.hpp`, `webgpu/webgpu_canvas.hpp`, `canvas.wgsl`): one instanced quad pipeline.
   `BuildCanvasDraws` turns each command into an instance in window pixels: rects, rounded rects, outlines, lines,
   circles and triangles anti-aliased by their signed distance, and textured rects sampling their texels (wrapped
-  as their sampler says) in the same stream. raylib's rules are kept: the corner radius is roundness times half the shorter
+  as their sampler says) in the same stream. The rules games were laid out with: the corner radius is roundness times half the shorter
   side, a rect's outline is inside it and a rounded rect's outside it, and an outline wider than the rect is cut to
   half its shorter side. A batch breaks only where the texture (an image or a font's atlas) or the clip changes (a
   shape joins any batch); a clip becomes a scissor rect in window pixels, cut to the clips around it and to the
   letterbox, which is also the scissor with no clip open, so nothing 2D draws on the bars. It draws after the output
-  step, straight onto the surface, and blends on its 8-bit sRGB-encoded values, as raylib blends.
+  step, straight onto the surface, and blends on its 8-bit sRGB-encoded values.
 - **Text** (`font/font_atlas.hpp`, `WebGpuCanvas::SyncFonts`): each font Asset in the Frame gets a single-channel SDF
   atlas of its printable ASCII and Latin-1 glyphs (`font::BuildSdfAtlas`, stb_truetype, 48 px with 6 texels of field),
   built from its file when the Asset appears (the engine's own font from the binary) and freed when it leaves. No
@@ -572,29 +536,28 @@ Renderer draws at the window's real pixels (the device pixel ratio on the web), 
   `Camera`, and the `Translucent` tag.
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
 - **line_queue.hpp** — `Line3D` and the `LineQueue` singleton.
-- **renderer.hpp** — the `Renderer` interface; **raylib/** — the `RaylibRenderer` (`raylib_renderer.cpp`: the Frame's
-  passes and batch) over its `RaylibGpu` (`raylib_gpu.cpp`: programs, light textures and the Asset tables;
-  `raylib_gpu_draw.cpp`: lit, instanced and 2D draws) and its `RaylibImGui`.
+- **renderer.hpp** — the `Renderer` interface; **webgpu/** — the `WebGpuRenderer` (`webgpu_renderer.hpp`: the Frame's
+  passes), its `SurfacePipelines`, `WebGpuCanvas`, `WebGpuImGui`, mesh and texture uploads, and the
+  `RecoveringRenderer` that replaces it after a device loss.
 - **render_passes.hpp/cpp** — the Renderer's pure CPU half: the draw projection, the main directional light, and the
   split of the Frame's items into passes (culling, the translucent sort).
 - **render_settings.hpp/cpp** — the `RenderSettings` singleton and its `config/render.json`.
 - **pipeline_warm_up.hpp/cpp** — the surface pipelines a Frame needs (`DeriveWarmUp`) and the asset list's version.
-- **skin_regions.hpp/cpp** — `SkinRegions`: each posed model's region of the WebGPU skinning pass's pool, and which
+- **skin_regions.hpp/cpp** — `SkinRegions`: each posed model's region of the skinning pass's pool, and which
   models it poses this Frame.
 - **part_material.hpp/cpp** — what a model part draws with: its material Asset under its entity's material (the glTF
   overrides).
 - **asset_cache.hpp** — a Renderer's GPU copies of one kind of Asset, diffed against the Frame's list.
 - **light_clusters.hpp/cpp** — the light importance sort and the clustered-light build (ADR 0009).
 - **shape_mesh.hpp/cpp** — the unit shapes (cube, sphere, plane, cylinder) built on the CPU, and `ForEachUnitPart`,
-  which splits a shape item into them (a capsule is three). The WebGPU Renderer draws with them.
-- **render_batch.hpp/cpp** — groups the batch's commands into instanced draws.
-- **canvas_batch.hpp/cpp** — `BuildCanvasDraws`: the 2D list as window-pixel SDF instances and batches, for the WebGPU
+  which splits a shape item into them (a capsule is three). The Renderer draws with them.
+- **canvas_batch.hpp/cpp** — `BuildCanvasDraws`: the 2D list as window-pixel SDF instances and batches, for the
   Renderer's `WebGpuCanvas` (`webgpu/webgpu_canvas.hpp`).
 - **frustum.hpp/cpp** — the view frustum's cull test.
 - **render_stats.hpp** — `RenderStats`, what the last Render did, readable over the Remote API
   (`engine.render.RenderModule.RenderStats`, all but `gpu_name` and `gpu_passes`), including GPU time per pass (`gpu_timing`,
-  `gpu_passes`; the WebGPU Renderer only, `src/engine/gfx/README.md`), which `RenderStatsPlot` plots as `gpu/<pass>`
-  in ms, the adapter for the debug panel's GPU line (`gpu_name`, `gpu_software`), `skins_posed` (models the WebGPU skinning pass posed), and `draws_skipped`: what the WebGPU Renderer left out because its shader was still compiling or failed (the
+  `gpu_passes`; `src/engine/gfx/README.md`), which `RenderStatsPlot` plots as `gpu/<pass>`
+  in ms, the adapter for the debug panel's GPU line (`gpu_name`, `gpu_software`), `skins_posed` (models the skinning pass posed), and `draws_skipped`: what the Renderer left out because its shader was still compiling or failed (the
   image tests, `tests/render_images/`, draw until a Frame has none).
 - **render_module.hpp/cpp** — reflection, scripting registration (`ScriptTraversal` tagging), observers, systems.
 - **render.hpp** — public umbrella header.
@@ -615,7 +578,7 @@ e.set<engine::render::CubePrimitive>({.size = {1.0F, 1.0F, 1.0F}});
 // Create a material entity (child of scene root for auto-cleanup)
 auto mat = world.entity("Material::MyObject")
     .child_of(sceneRoot)
-    .set<engine::render::Material>({.color = {200, 120, 60, 255}, .wireframe = false, .cast_shadow = true});
+    .set<engine::render::Material>({.color = {200, 120, 60, 255}, .cast_shadow = true});
 
 // Optional: diffuse texture and/or surface shader on the material entity
 engine::assets::UsePath<engine::render::Albedo>(mat, dataDir + "/textures/checker.png");

@@ -17,7 +17,7 @@ Engine and game code reach these through ECS data (`FrameClock`, `Canvas`, `Wind
 events (`WindowResized`, `FocusChanged`, `CursorLockChanged`, `CloseRequested`) and Module functions
 (`audio::PlaySound`, `save::Write`), never through a backend type. The one exception is the debug UI: a panel draws
 through the `IDebugUiBackend` that `debug::GetDebugUi(world)` returns, since a function per widget would only repeat that
-interface. raylib, SDL, Dawn, imgui's platform bindings and
+interface. SDL, Dawn, imgui's platform bindings and
 `#ifdef __EMSCRIPTEN__` appear only in adapters and in `engine::RunApp`, which picks the adapters for the build target.
 Each interface's base class is its null adapter, so a headless world (a server, a tool, the tests) needs no setup.
 This keeps the original aim, game code that never sees the library underneath, while letting each concern change its

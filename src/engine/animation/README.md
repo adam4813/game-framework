@@ -61,9 +61,8 @@ share a model play independently. Lit like everything else, point lights include
 
 ## Backend notes
 
-- A clip's length is `frameCount × 17 ms` (raylib resamples glTF clips to a fixed step), and the frame shown is
-  `floor(time · 1000/17) mod frameCount`. Both stay inside the backend.
-- Skinning is GPU only, through the skinned lit program (`lit_skinned.vs` + `lit.fs`). It supports **64 bones**
-  (`MAX_BONES`); a model with more joints logs one error and draws in its bind pose.
+- A clip lasts until its last keyframe, and is sampled at the player's exact time.
+- Poses are sampled on the CPU (`PoseSkeletons`) and vertices skinned on the GPU by one compute pass, with any joint
+  count (`src/engine/render/README.md`, "Skinning").
 - The bone matrices are set immediately before each entity's draw, so entities sharing a model can be at different
   frames in the same frame.

@@ -1,7 +1,7 @@
-# Game Framework — C++23 / Raylib / Flecs 4.x ECS
+# Game Framework — C++23 / WebGPU / Flecs 4.x ECS
 
-A small, data-driven game engine built on **Flecs 4.x** (ECS), **Raylib** (window, input and rendering), **miniaudio**
-(audio), **Jolt** (physics), **AngelScript** (scripting), and **nlohmann_json** (data). Everything is a module that
+A small, data-driven game engine built on **Flecs 4.x** (ECS), **WebGPU** through Dawn (rendering), **SDL3**
+(window and input), **miniaudio** (audio), **Jolt** (physics), **AngelScript** (scripting), and **nlohmann_json** (data). Everything is a module that
 registers into a single Flecs world; game behavior is expressed as **components + systems + data**, not hardcoded
 branches.
 
@@ -25,7 +25,7 @@ You need:
 
 #### 1. Set up VCPKG
 
-VCPKG manages C++ dependencies (Raylib, Flecs, Jolt, etc.).
+VCPKG manages C++ dependencies (Dawn, SDL3, Flecs, Jolt, etc.).
 
 ```bash
 # Clone VCPKG if you haven't already
@@ -108,7 +108,7 @@ the engine uses (`std::format`, `std::source_location`, `std::views::values`). T
   exec /opt/local/bin/clang++-mp-20 -D_LIBCPP_DISABLE_AVAILABILITY -nostdlib++ "$@" -L$L/libc++ -lc++ \
     -Wl,-rpath,$L/libc++ -Wl,-rpath,$L/libunwind -Wl,-rpath,$L/libc++abi
   ```
-- **Other tools:** `pkg-config` (glfw3 needs it; build it from source or install it), plus CMake and Ninja
+- **Other tools:** `pkg-config` (some ports need it; build it from source or install it), plus CMake and Ninja
   (`pip install --user cmake ninja`).
 - **Archiver:** link `ar` and `ranlib` in `~/.local/bin` to `llvm-ar-mp-20` and `llvm-ranlib-mp-20`, so CMake finds
   LLVM 20's archive tools.
@@ -159,28 +159,16 @@ cmake --build --preset wasm-release
 cmake --build --preset wasm-debug
 ```
 
-The web build needs **WebGL 2** (ADR 0009): the link flags in `cmake/GameTarget.cmake` ask for it, and the overlay triplet
-`triplets/wasm32-emscripten.cmake`, which the `wasm` preset turns on, builds raylib for OpenGL ES 3. A game with its own
-WASM preset sets `VCPKG_OVERLAY_TRIPLETS` to the framework's `triplets/` folder too. In a browser without WebGL 2 the
-page (`tools/wasm_shell.html`) says so instead of starting the game.
+The web build needs a browser with **WebGPU** (ADR 0011), such as a recent Chrome or Edge. `tools/wasm_webgpu.js`, linked
+into every game's page, asks for the GPU device before the game starts, and says why in one sentence when it can't get
+one.
 
-#### WebGPU renderer (in progress)
+#### WebGPU
 
-The WebGPU renderer (render phase 2, #149) is being built beside raylib, which stays the default until the swap. The CMake
-option `ENGINE_RENDERER=raylib|webgpu` picks one; `webgpu` needs the vcpkg manifest feature of the same name, which
-brings in Dawn (D3D12 on Windows, Vulkan on Linux, Metal on macOS; emdawnwebgpu on the web), SDL3 and imgui's WebGPU
-and SDL3 bindings. Two presets set both:
-
-```bash
-cmake --preset desktop-test-webgpu              # configures build/desktop-test-webgpu
-cmake --build --preset desktop-test-webgpu-release
-ctest --preset desktop-test-webgpu-release
-
-cmake --preset wasm-webgpu                      # configures build/wasm-webgpu
-cmake --build --preset wasm-webgpu-release
-```
-
-On an Intel Mac, use `macos-intel-test-webgpu` and `macos-intel-test-webgpu-release` in place of the desktop pair.
+The engine draws with WebGPU (ADR 0011): Dawn on desktop (D3D12 on Windows, Vulkan on Linux, Metal on macOS) and the
+browser's own on the web (emdawnwebgpu). SDL3 opens the window, and imgui uses its WebGPU and SDL3 bindings. A Linux
+build also needs `libx11-xcb-dev` and `wayland-protocols`, and a Vulkan driver to run (`mesa-vulkan-drivers` has a
+software one).
 
 - **Dawn builds Release only.** `triplets/x64-windows.cmake`, `x64-linux.cmake`, `x64-osx.cmake` and `arm64-osx.cmake`
   shadow vcpkg's triplets of those names (`vcpkg.json`'s `overlay-triplets` turns them on for every preset) and set
@@ -192,20 +180,16 @@ On an Intel Mac, use `macos-intel-test-webgpu` and `macos-intel-test-webgpu-rele
   `dxil.dll` beside an exe, and Release Dawn's `webgpu_dawn.dll` and `abseil_dll.dll` into a Debug folder.
   `setup_game_target` calls it; an engine test that starts Dawn passes `WEBGPU_RUNTIME` to `add_engine_test`.
 - **Engine code includes `webgpu/webgpu.h` and `webgpu/webgpu_cpp.h` only**, never `dawn/native/*`.
-- CI's engine workflow builds a WebGPU leg beside each raylib one (Windows and Linux tests, the wasm link); the games
-  stay on raylib until the swap. Its macOS leg is WebGPU only, on an ARM runner with the plain `desktop-test-webgpu`
-  preset and Xcode's compiler, and skips the goldens.
+- CI's macOS leg is an ARM runner with the plain `desktop-test` preset and Xcode's compiler, and skips the goldens.
 
 #### Adding a dependency
 
 1. Add the port to `vcpkg.json` `dependencies` (and bump `overrides` only if the baseline's version breaks the engine).
 2. Link it in `GAME_LINK_LIBS` in `CMakeLists.txt` when the port ships a CMake package (`find_package`).
 3. A header-only port with no CMake package (`cgltf`) is just `#include`d: vcpkg's include directory is already on the
-   path. Define its `*_IMPLEMENTATION` macro in exactly one engine `.cpp`. Raylib compiles its own copy of cgltf, and
-   the two clashed at link time in the **wasm** build only (desktop linked fine), so build the `wasm` preset before
-   calling a header-only dependency done. `src/engine/assets/cgltf_prefixed.hpp` holds the symbol-prefix workaround:
-   include it, not `<cgltf.h>`
-   (`gltf_importer.cpp` defines the implementation).
+   path. Define its `*_IMPLEMENTATION` macro in exactly one engine `.cpp`. A second copy inside another
+   library can clash at link time in the **wasm** build only, so build the `wasm` preset before calling a header-only
+   dependency done.
 
 ### Running
 
@@ -341,7 +325,7 @@ toggles pause by switching the active pipeline (one that includes `Pausable` sys
 ### Backends
 
 Library calls live in adapters behind the module they serve: `window::Window`, `render::Renderer`,
-`debug::IDebugUiBackend` and `audio::IAudioBackend`. Game code never calls Raylib or miniaudio: it reads and writes data such as
+`debug::IDebugUiBackend` and `audio::IAudioBackend`. Game code never calls SDL, WebGPU or miniaudio: it reads and writes data such as
 `window::Canvas` and `window::WindowSettings` (`src/engine/window/README.md`), and calls module functions such as
 `audio::PlaySound`.
 
@@ -667,14 +651,15 @@ Use the sidebar to select which systems are plotted; **Top 8** picks the 8 highe
 
 All dependencies are managed by VCPKG and specified in `vcpkg.json`:
 
-- **raylib** — Window, input, rendering (built without its audio, from the overlay port `vcpkg-ports/raylib`)
+- **dawn** — WebGPU: rendering (the browser's own on the web, through emdawnwebgpu)
+- **sdl3** — Window and input
 - **miniaudio** — Audio playback and mixing
 - **flecs** — Entity-Component-System framework
 - **joltphysics** — Physics simulation (desktop; omitted for WASM due to size)
 - **glm** — Math library
-- **stb** — Image/font utilities, Ogg Vorbis decoding
+- **cgltf** — glTF parsing
+- **stb** — Image decoding, font utilities, Ogg Vorbis decoding
 - **imgui** — Debug UI toolkit (from the overlay port `vcpkg-ports/imgui`, which keeps Dawn trimmed)
-- **dawn**, **sdl3** — WebGPU device and window, only with the `webgpu` manifest feature (see "WebGPU renderer")
 - **nlohmann_json** — JSON parsing & serialization
 - **spdlog** — Logging
 - **angelscript** — Scripting language

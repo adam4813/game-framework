@@ -187,10 +187,8 @@ Used by: Crabnado (`arena_scene.cpp`, `title_logo.cpp`, `title_scene.cpp`, `wind
 (`worldgen_preview_scene.cpp`), Signal Room (`radio_systems.cpp`), Sandbox (`noise_scene.cpp`, migrated in #218).
 
 Widths now come from the font's metrics on the CPU (stb_truetype), so a headless world measures real widths where it
-measured 0. With no game font the default is the engine's own font (Inter), which raylib still draws in its built-in
-pixel font until the render swap: text measured in it is placed by Inter's widths and drawn a little narrower or
-wider. A game font (Crabnado's) is loaded by both sides, so measure and draw agree. `title_logo.cpp` and `wind.cpp`
-take a `Platform&`; give them the world (or the font Asset) to measure with.
+measured 0. With no game font the default is the engine's own font (Inter). Text is drawn from the same metrics it is measured with. `title_logo.cpp`
+and `wind.cpp` take a `Platform&`; give them the world (or the font Asset) to measure with.
 
 ### `Platform::SetTextFont` → `font::SetDefaultFont` (#218)
 
@@ -199,7 +197,7 @@ New: `font::SetDefaultFont(world, font::LoadFont(world, assets::ResolveAsset(wor
 Used by: Crabnado (`ui_theme.cpp`).
 
 The font is an Asset (`font::FontMetrics`, `assets::AssetPath`) kept alive by the default-font pair; it returns no
-`bool`, and a file that fails to load measures 0 and draws in raylib's built-in font (both log). One text can use a
+`bool`, and a file that fails to load measures 0 and draws nothing (both log). One text can use a
 font of its own instead: `label.add<font::UseFont>(font)`, or `"font": {"path": ...}` in level JSON.
 
 ### `Platform::DrawText` → the 2D list, in a font (#218, #219)
@@ -224,7 +222,7 @@ The list is the Frame's only 2D list; the UI module draws it in the new `ecs::On
 system, in `(layer, seq)` order. Pick the layer for where the old draw landed: a draw that ran before the UI drew over
 3D and under the UI, so use `ui::kSceneOverlayLayer`; one that ran after it drew over the UI, so use
 `ui::kDebugOverlayLayer` or a `z_index` above the UI it must cover. `-1` (raylib's built-in font) has no counterpart:
-the default font is the engine's, drawn in raylib's built-in font until the render swap.
+the default font is the engine's.
 
 ### `SceneBase::DrawUI(world, input)` → `DrawUI(world, input, list)` (#219)
 
@@ -518,9 +516,8 @@ Sounds keep their levels, pitches and timing. Four things differ:
 - Only WAV and Ogg Vorbis files play. raylib also read MP3, QOA, XM and MOD; convert such a file.
 - A sound file that can't be read has the handle -1, like a track, so `audio::PlaySound` returns false for it.
 - On the web, the synth and sounds pause with the music while the page is hidden.
-- raylib is built without its audio module, so its own calls (`InitAudioDevice`, `::PlaySound`) don't link. A game in
-  its own repository, with its own `vcpkg.json`, adds `miniaudio` to it, takes raylib with `"default-features": false`,
-  and lists the framework's `vcpkg-ports/` under `overlay-ports`, as our `vcpkg.json` does.
+- raylib's own audio calls (`InitAudioDevice`, `::PlaySound`) don't link. A game in its own repository, with its own
+  `vcpkg.json`, adds `miniaudio` to it.
 
 ### `Platform`, `HeadlessPlatform`, `PlatformRef`, `EngineContext::GetPlatform` → removed (#229)
 
@@ -557,6 +554,53 @@ Used by: none outside the engine.
 
 A skinned node's own transform is no longer baked into its vertices (glTF ignores it), and clip names are no longer cut
 to 31 characters. `assets::LoadGltfDoubleSidedMaterials` moved to the RaylibRenderer as `render::LoadGltfDoubleSidedMaterials`.
+
+### raylib, GLFW and rlImGui → removed; the engine draws with WebGPU and opens its window with SDL3 (#301)
+
+Old: any direct `raylib.h`, `rlgl.h` or GLFW call; `render::RaylibRenderer`, `window::RaylibWindow`; linking `raylib` or
+`glfw` through the engine
+New: the engine's own calls (`RenderFrame` data, `window::WindowSettings`, `InputState`); `RunApp` installs
+`render::WebGpuRenderer` and `window::SdlWindow`
+Used by: no game. Crabnado's credits named the libraries.
+
+What a player or author sees change:
+
+- Text in the default font is drawn in Inter, exactly as wide as `font::MeasureText` says.
+- No planar shadows. Shadows come back as shadow maps in phase 4; keep `cast_shadow` and `casts_shadows` as they are.
+- The web build needs a browser with WebGPU. The page says so in one sentence when it can't run.
+- The 3D view and the UI draw at the window's real pixels, letterboxed, not in a scaled 1280 x 720 image.
+
+### Building a game in its own repository: `ENGINE_RENDERER`, the `*-webgpu` presets and the wasm triplet → removed (#301)
+
+Old: `-DENGINE_RENDERER=webgpu` with `VCPKG_MANIFEST_FEATURES=webgpu`; `raylib` and `glfw3` in the game's `vcpkg.json`;
+`VCPKG_OVERLAY_TRIPLETS` pointing at the framework's `triplets/` for its `wasm32-emscripten`
+New: no option and no feature: `desktop`, `desktop-test` and `wasm` build WebGPU. The game's `vcpkg.json` drops `raylib`
+and `glfw3` and copies our `dawn`, `sdl3`, `dbus` and `imgui` entries, with the framework's `vcpkg-ports/` under
+`overlay-ports` (imgui, which keeps Dawn trimmed) and its `triplets/` under `overlay-triplets` (Dawn, Release only)
+Used by: no game in this repository.
+
+A custom web shell (`SHELL_FILE`) drops its WebGL 2 check: `tools/wasm_webgpu.js`, now linked into every page, checks for
+WebGPU and reports through `Module.setStatus`. `Module.drawsWithWebGpu` is gone.
+
+### `gfx::LoadShaderSource` → `gfx::ShaderSource` (#301)
+
+Old: `gfx::LoadShaderSource(path, header)`, which read a GLSL file
+New: `gfx::ShaderSource source; source.AppendFile(path);`, then `source.Text()`, for WGSL
+Used by: no game.
+
+### `assets::DecodeImageBytes(bytes, extension)` → `DecodeImageBytes(bytes)` (#301)
+
+Old: `assets::DecodeImageBytes(bytes, ".png")`
+New: `assets::DecodeImageBytes(bytes)`: the type is told by the bytes
+Used by: no game.
+
+Images are PNG, JPEG, BMP, TGA or GIF (its first frame). raylib also read QOI and DDS; convert such a file.
+
+### `render::DrawProjection`, `render_batch.hpp`, `DrawPasses::direct` / `batched` → `ReversedZProjection`, `DrawPasses::opaque` (#301)
+
+Old: a `Renderer` of a game's or test's own reading `passes.direct` and `passes.batched`
+New: `passes.opaque`, every opaque item in Frame order. A posed model is culled by its bounds like any other item.
+Used by: the engine's own tests.
 
 ## Components
 
@@ -709,9 +753,35 @@ Rendering doesn't inherit `Disabled`: a disabled parent's children still draw. `
 `ChildOf` subtree, lights included, and touches no system, so keep `disable()` for the systems it should stop. Change
 the function's comment, which says a disabled entity is skipped by every render query.
 
+### `Material::wireframe` → removed; debug wires go on `LineQueue` (#301)
+
+Old: `render::Material{.wireframe = true}`, `material.wireframe` in a script
+New: push the edges as `render::Line3D` onto `render::LineQueue` (`DrawLine3D` in a script); for a shape that must not hide
+what is behind it, a `render::Translucent` tag and a color with some alpha
+Used by: Sandbox (`RaycastScene`'s swept sphere, now translucent).
+
+### `SkinPose::animation_set` / `clip` / `time`, `RenderLight::shadow_ground_y` / `shadow_color` → removed (#301)
+
+Old: reading them from the `RenderFrame`
+New: a posed model's joints are `joint_count` entries of `RenderFrame::joint_matrices`; a model that isn't posed has no
+`skins` entry. The `DirectionalLight` component keeps both shadow fields, which do nothing, until phase 4.
+Used by: no game.
+
 ## JSON fields
 
 Level, scene, prefab and config fields in a game's `assets/`.
+
+### `"material": {"wireframe": ...}` → removed (#301)
+
+Old: `"material": {"wireframe": true}`
+New: nothing. An old level that still has the key loads, and the key is ignored.
+Used by: no game's levels.
+
+### `"directional_light"`'s `shadow_ground_y` and `shadow_color` → still load, do nothing (#301)
+
+Old: the height and color of the planar shadows
+New: leave them; phase 4 removes them
+Used by: Sandbox, Signal Room.
 
 ### `"shader": {"stages": [...]}` → `"material"` fields, or `"shader": {"path": ...}` (#220)
 
@@ -771,6 +841,12 @@ New: `"material": {"color": [255, 255, 255, 255], "unlit": true, "cast_shadow": 
 Used by: Farm.
 
 The occluder mesh still fades: the vertex alpha is plain opacity under the cutoff, as `upright.fs` drew it.
+
+### `assets/shaders/lighting.glsl`, `lit.*`, `lit_inst.vs`, `lit_skinned.vs` → `assets/shaders/wgsl/` (#301)
+
+Old: `#include "lighting.glsl"` and `SceneLighting(position, normal)` in a GLSL shader
+New: a surface shader in WGSL, which the engine lights (`src/engine/render/README.md`, "Surface shaders")
+Used by: no game.
 
 ## Asset paths
 

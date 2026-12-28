@@ -11,11 +11,8 @@ poll, and showing the Canvas the Renderer drew. Games read and write data; only 
 | `window_backend.hpp` | `Window`, the interface. The base class is the null adapter a headless world runs on. |
 | `window_poll.hpp/.cpp` | `PollWindow`: applies the settings, polls, stores the result, raises the events. |
 | `window_module.hpp/.cpp` | Registration, reflection and script globals. |
-| `raylib/raylib_window.hpp/.cpp` | `RaylibWindow`, the window for desktop and the web. |
-| `raylib/raylib_imgui_input.hpp/.cpp` | Feeds the poll's mouse, keys and text to ImGui (`engine/debug/README.md`). |
-| `raylib/raylib_canvas.hpp` | The Canvas texture the `RaylibWindow` and the `RaylibRenderer` share. |
-| `canvas_fit.hpp` | `FitCanvas`: where the Canvas lands in a window in whole pixels, the one scale and offset the WebGPU Renderer draws through and the mouse maps back through. |
-| `sdl/sdl_window.hpp/.cpp` | `SdlWindow`, the window of the WebGPU build (`ENGINE_RENDERER=webgpu`), on SDL3. |
+| `canvas_fit.hpp` | `FitCanvas`: where the Canvas lands in a window in whole pixels, the one scale and offset the Renderer draws through and the mouse maps back through. |
+| `sdl/sdl_window.hpp/.cpp` | `SdlWindow`, the window for desktop and the web, on SDL3. It also feeds ImGui its input (`engine/debug/README.md`). |
 | `sdl/sdl_input.hpp/.cpp` | `SdlInput`: SDL's events as the `InputSample`. |
 
 ## Reading
@@ -55,7 +52,7 @@ world.observer<const window::WindowState>("PauseOnFocusLoss")
 
 Take the iterator by non-const reference: `param()` isn't const.
 
-A minimized desktop window runs no Frames (raylib waits for it to be restored), so what happens meanwhile is raised
+A minimized desktop window runs no Frames (the poll waits for it to be restored), so what happens meanwhile is raised
 afterward: a close from the taskbar waits for the restore, and focus lost and regained in between isn't reported.
 
 ## Quitting
@@ -88,11 +85,10 @@ engine::EngineContext server{std::move(window)};
 A headless loop passes its own measured dt to `fixed_step::RunFrame(world, dt)`. A test that needs the window to do
 something subclasses `Window` and overrides `Poll` (`tests/unit/window_test.cpp`).
 
-## The WebGPU build's window
+## The SDL3 window
 
-With `ENGINE_RENDERER=webgpu`, `RunApp` opens an `SdlWindow` instead of the `RaylibWindow`; game code doesn't change.
-It reads keys by their place on the keyboard (SDL scancodes), as raylib does, and keeps typed text to printable ASCII.
-It owns the window's graphics surface (`gfx::Surface`, made by `AttachGpu`): the WebGPU Renderer draws into it and
+`RunApp` opens an `SdlWindow`. It reads keys by their place on the keyboard (SDL scancodes) and keeps typed text to printable ASCII.
+It owns the window's graphics surface (`gfx::Surface`, made by `AttachGpu`): the Renderer draws into it and
 `Present` shows it. On macOS the surface is the layer of a Metal view the window makes once (`SDL_Metal_CreateView`) and
 keeps, so a new GPU after a device loss draws into the same view. VSync waits for the display; Capped and Uncapped show
 each Frame at once, and on desktop Capped sleeps until the next Frame is due. In a browser the page's animation frame paces every mode. On desktop `Ask` and

@@ -1,10 +1,8 @@
 # gfx
 
-The WebGPU build's thin layer over WebGPU (render phase 2, #149): GPU start-up, the window's surface, GPU timestamps, the
-surface shaders' fixed layout, and shader compiling. Built only with `ENGINE_RENDERER=webgpu` (the `*-webgpu` presets),
-except `shaders/` and `startup/`, which are CPU only and build in both (the raylib build's GLSL loads through
-`shaders/`; `startup/` builds there so its test runs in every build). Include gfx through `gfx.hpp`; code that must
-build without WebGPU includes `shaders/shaders.hpp` or `startup/startup.hpp`, the CPU halves' indexes. The engine includes `webgpu/webgpu_cpp.h` and `webgpu.h` only,
+The engine's thin layer over WebGPU (ADR 0011): GPU start-up, the window's surface, GPU timestamps, the
+surface shaders' fixed layout, and shader compiling. Include it through `gfx.hpp`. `shaders/` and `startup/` are CPU
+only; code that needs no GPU includes their indexes, `shaders/shaders.hpp` and `startup/startup.hpp`. The engine includes `webgpu/webgpu_cpp.h` and `webgpu.h` only,
 never `dawn/native/*`, so the same code builds on Dawn and on the browser's WebGPU (emdawnwebgpu).
 
 ## Structure
@@ -47,7 +45,7 @@ gives the `Gpu` and the window's `Surface` to the `render::WebGpuRenderer`, insi
   never call `StartGpu` on desktop: they pick their adapter (`tests/support/null_gpu.hpp`,
   `tests/render_images/test_gpu.cpp`). `ENGINE_NO_HARDWARE_GPU` set to anything leaves hardware GPUs out, to try the
   software path on a PC that has one.
-- **Web**: `tools/wasm_webgpu.js` (a `--pre-js` of the WebGPU build) asks for the device while the wasm downloads and
+- **Web**: `tools/wasm_webgpu.js` (a `--pre-js` of every web build) asks for the device while the wasm downloads and
   holds `main` back until it has one, so nothing waits inside a Frame and no Asyncify is needed. It checks a secure
   context, `navigator.gpu`, an adapter, the adapter's core limits and `requestDevice`; at the first that fails the page
   says why in one sentence (its `MESSAGES`, the web's copy of the strings table), one `console.error` names the step,
@@ -87,7 +85,7 @@ wants a feature asks the device (`HasFeature`) and works without it.
 
 `Surface::Configure` takes the window's size in pixels and whether to wait for the display: VSync waits (Fifo); Capped
 and Uncapped show each Frame at once (Immediate, else Mailbox, else Fifo). A browser always waits. Its format is the
-first 8-bit non-sRGB one the surface offers, so colors reach the screen as written, as raylib's do. `Acquire` returns
+first 8-bit non-sRGB one the surface offers, so colors reach the screen as written. `Acquire` returns
 null when there is nothing to draw into this Frame (a minimized window, a surface that needed configuring again), and
 `Present` then does nothing.
 
@@ -129,7 +127,7 @@ color0, each in its own buffer. Depth is reversed-Z `depth32float` (cleared to 0
 `BuildSurfacePipeline` makes the pipeline a `SurfacePipelineKey` names: the surface shader (0 for the standard one, else
 its shader Asset), its variant (pass kind and flags), the raster state (cull and winding) and the sample count. The
 pass kind stands for the blend and depth state: opaque writes depth with no blending; translucent blends by source
-alpha (raylib's) and tests depth without writing it. The vertex layout and the target formats have one value each this
+alpha and tests depth without writing it. The vertex layout and the target formats have one value each this
 phase, so they aren't in the key. The Renderer's pipeline cache and warm-up are in
 `src/engine/render/webgpu/surface_pipelines.hpp` and `src/engine/render/pipeline_warm_up.hpp`.
 
@@ -160,7 +158,7 @@ The game keeps running.
 combination on Dawn's Null device and builds its pipelines on the fixed layouts and its material group in every raster
 state, which checks them against the core limits. It also compiles each
 surface alone (`ComposeSurfaceAlone`: no bindings, no pass), so one that reads the camera, lights or per-draw data fails:
-that is the purity check. The alpha mask tests `SurfaceOut.coverage` (the texture's alpha), as the raylib build does,
+that is the purity check. The alpha mask tests `SurfaceOut.coverage` (the texture's alpha),
 so vertex and material alpha stay opacity.
 
 The test also compiles the Renderer's own steps, `lines.wgsl`, `output.wgsl` and the skinning pass's compute shader

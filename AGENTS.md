@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Prototype for a game using: C++23 / Raylib / imgui (debug/in-game editor) / nlohmann_json / Flecs 4.x ECS / CMake +
+Prototype for a game using: C++23 / WebGPU (Dawn) / SDL3 / imgui (debug/in-game editor) / nlohmann_json / Flecs 4.x ECS / CMake +
 VCPKG.
 
 Working examples of engine features (scenes, level JSON, particles, nav graphs, overlays, panels): `games/sandbox/src/game/README.md`.
@@ -31,12 +31,12 @@ Working examples of engine features (scenes, level JSON, particles, nav graphs, 
 - Configure the WASM build with:
   - `cmake --preset wasm`
   - `cmake --build --preset wasm-release`
-- On the Intel Mac, use the `macos-intel`, `macos-intel-test`, `macos-intel-test-webgpu` presets (and their
-  `-release`/`-debug` build and test presets) in place of `desktop`/`desktop-test`/`desktop-test-webgpu`. They carry
+- On the Intel Mac, use the `macos-intel` and `macos-intel-test` presets (and their `-release`/`-debug` build and test
+  presets) in place of `desktop`/`desktop-test`. They carry
   the toolchain environment (README, "macOS Intel"). Emscripten isn't installed there, so the `wasm` preset is checked
   by CI on the pull request.
 - CMake uses `GLOB_RECURSE` — new `.cpp` files in `src/` are auto-discovered.
-- VCPKG manages dependencies (Raylib, nlohmann-json, Flecs). `vcpkg-ports/` holds our overlay ports, which win over
+- VCPKG manages dependencies (Dawn, SDL3, nlohmann-json, Flecs). `vcpkg-ports/` holds our overlay ports, which win over
   the baseline's; each portfile says why it exists and when to drop it.
 
 - **Test executables live under `build/desktop-test/`**, built by `cmake --build --preset desktop-test-release`. The
@@ -97,7 +97,7 @@ Working examples of engine features (scenes, level JSON, particles, nav graphs, 
    its two changes: the header comment in `portfile.cmake`, which says why, and `"default-features": false` on the
    `webgpu-binding` feature's `dawn` dependency in `vcpkg.json`. Skip it if upstream now does the same; then
    delete the folder.
-5. Run the verify steps (Build), and configure and build the `desktop-test-webgpu` and `wasm-webgpu` presets too.
+5. Run the verify steps (Build).
 
 A bump can move other ports (flecs 4.1.0 → 4.2.0 dropped the world's deferred mode), so keep `overrides` in
 `vcpkg.json` for anything the engine isn't migrated to yet. Docs under `docs/research/` cite historical baselines on purpose; leave them.

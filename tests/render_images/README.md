@@ -1,8 +1,8 @@
 # Image tests
 
-`render_image_test` checks the WebGPU Renderer's pixels (render phase 2, #149 section 10). It is built only with
-`ENGINE_RENDERER=webgpu`: by the `desktop-test-webgpu` preset, where ctest runs it with the engine tests, and by
-`wasm-webgpu`, where CI runs it in headless Chrome.
+`render_image_test` checks the WebGPU Renderer's pixels (render phase 2, #149 section 10). The
+`desktop-test` preset builds it, and ctest runs it with the engine tests; the `wasm` preset builds it too, and CI runs
+that one in headless Chrome.
 
 - **Goldens**: small synthetic `RenderFrame`s (`golden_frames.cpp`), one feature each, drawn offscreen
   (`gfx::Surface::Offscreen`), read back and compared with the PNGs in `goldens/`. No world, game time or logic.
@@ -55,15 +55,15 @@ SwiftShader 0.75%, both vs WARP 9.4%), and no tolerance absorbs that without mak
 ## Running
 
 ```bash
-# Desktop, after cmake --build --preset desktop-test-webgpu-release
-ctest --preset desktop-test-webgpu-release -R 'Golden|SandboxSmoke|ImageCompare|AdapterCheck'
-build/desktop-test-webgpu/tests/render_images/Release/render_image_test.exe [--adapter=warp|gpu] [--gtest_filter=...]
+# Desktop, after cmake --build --preset desktop-test-release
+ctest --preset desktop-test-release -R 'Golden|SandboxSmoke|ImageCompare|AdapterCheck'
+build/desktop-test/tests/render_images/Release/render_image_test.exe [--adapter=warp|gpu] [--gtest_filter=...]
 
-# Web, after cmake --build --preset wasm-webgpu-release --target render_image_test
-node tools/render_image_web.mjs build/wasm-webgpu/tests/render_images/Release <out dir> [--filter <gtest filter>]
+# Web, after cmake --build --preset wasm-release --target render_image_test
+node tools/render_image_web.mjs build/wasm/tests/render_images/Release <out dir> [--filter <gtest filter>]
 ```
 
-Every run writes what it drew to `build/desktop-test-webgpu/render_image_output/<adapter>/<name>.actual.png` (on the
+Every run writes what it drew to `build/desktop-test/render_image_output/<adapter>/<name>.actual.png` (on the
 web, to the driver's out dir). A golden that fails adds `<name>.golden.png`, `<name>.diff.png` (red: over the
 tolerance; yellow: differs within it) and a row in `summary.md`. CI uploads the folder as `render-images-<os>` (or
 `render-images-web`) and puts the table in the step summary. ctest empties the folder first (the

@@ -2,14 +2,14 @@
 
 The renderer behind the seam of ADR 0010 is written once, against the `webgpu.h` C API and in WGSL. On desktop, Dawn
 runs it on D3D12 (Windows), Vulkan (Linux) and Metal (macOS); on the web, the browser's own WebGPU runs it. The web
-build becomes WebGPU only, as ADR 0009 made it WebGL 2 only. raylib stays the default until the new renderer reaches
-parity and is swapped in.
+build is WebGPU only, as ADR 0009 made it WebGL 2 only. The new renderer reached parity with raylib and replaced it
+(#301): there is one renderer, and no build option picks another.
 
 Dynamic shadows, HDR with MSAA, and later software-traced global illumination are the aim, on desktop and web. The last
 needs compute shaders and storage buffers on both, which OpenGL 3.3 and WebGL 2 don't have (ADR 0009), and WebGPU is the
 only API that gives them to a browser.
 
-This supersedes ADR 0009's GPU half at the swap: cluster lists as RGBA32F textures, the WebGL 2 requirement and the
+This supersedes ADR 0009's GPU half: cluster lists as RGBA32F textures, the WebGL 2 requirement and the
 raylib triplet. Its other half stays: clustered forward shading, the light `range`, the budgets and the CPU cluster
 build, which feeds storage buffers instead. Moving that build to compute is a later choice.
 
@@ -52,10 +52,8 @@ Rejected:
 Consequences:
 
 - **Reach shrinks.** Games in the browser lose Firefox on Linux, Android and Intel Macs, Safari on macOS 15 and older,
-  Chrome on Linux outside its allow-list (no AMD), and older or unlisted Android GPUs. The page shows a message, as it
-  does for WebGL 2 today.
-- **Best effort**: Safari, Firefox, phones and macOS Intel are supported where they work and don't hold the swap.
+  Chrome on Linux outside its allow-list (no AMD), and older or unlisted Android GPUs. The page shows a message instead.
+- **Best effort**: Safari, Firefox, phones and macOS Intel are supported where they work and didn't hold the swap.
 - **Cold CI is slower.** After a vcpkg bump or a new runner compiler, each leg builds Dawn itself, up to eight at once.
-- **Reopening.** Before the swap, the decision is reopened if the new renderer misses the parity bar (frame times
-  included) on Windows or in Chrome, or stops drawing in Linux CI. No fallback is named; the seam of ADR 0010 stays
-  either way.
+- **No fallback.** The parity bar (frame times included) on Windows and in Chrome was signed off before the swap (#300).
+  Going back means a second `Renderer` behind the seam of ADR 0010, which stays.
