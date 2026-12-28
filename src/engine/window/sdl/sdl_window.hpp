@@ -10,9 +10,9 @@ struct SDL_Window;
 
 namespace engine::window {
 
-// The Window on SDL3, for the WebGPU build on desktop and the web. Its poll fills the InputSample (SdlInput), applies
+// The Window on SDL3, on desktop and the web. Its poll fills the InputSample (SdlInput), applies
 // the cursor lock and WindowSettings, and feeds imgui through imgui_impl_sdl3; its graphics surface (AttachGpu) is
-// what the WebGPU Renderer draws into, and Present shows it. On the web the browser's own pointer-lock and fullscreen
+// what the Renderer draws into, and Present shows it. On the web the browser's own pointer-lock and fullscreen
 // state are asked directly, since SDL reports what was requested rather than what the browser granted. SDL headers stay
 // in the matching .cpp.
 class SdlWindow final : public Window {

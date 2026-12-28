@@ -63,9 +63,7 @@ TEST(TranslucentPass, TranslucentEntitiesSkipTheOpaquePasses) {
 	MixedScene scene;
 	scene.Frame();
 
-	// The cube, then the model, both through the instanced batch.
-	EXPECT_EQ(EntitiesOf(scene.renderer.batched), (std::vector{scene.Id("OpaqueCube"), scene.Id("OpaqueModel")}));
-	EXPECT_TRUE(scene.renderer.direct.empty());
+	EXPECT_EQ(EntitiesOf(scene.renderer.opaque), (std::vector{scene.Id("OpaqueCube"), scene.Id("OpaqueModel")}));
 }
 
 TEST(TranslucentPass, TranslucentEntitiesDrawFarthestFirst) {
@@ -95,7 +93,7 @@ TEST(TranslucentPass, RemovingTheTagReturnsTheEntityToTheOpaquePass) {
 	scene.World().lookup("GlassCube").remove<engine::render::Translucent>();
 	scene.Frame();
 
-	EXPECT_EQ(scene.renderer.batched.size(), 3U); // both cubes and the opaque model
+	EXPECT_EQ(scene.renderer.opaque.size(), 3U); // both cubes and the opaque model
 	EXPECT_EQ(EntitiesOf(scene.renderer.translucent), (std::vector{scene.Id("GlassFar"), scene.Id("GlassNear")}));
 }
 

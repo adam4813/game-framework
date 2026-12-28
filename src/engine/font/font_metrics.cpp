@@ -1,6 +1,5 @@
-// The font module's one stb_truetype implementation. raylib compiles its own copy with internal linkage; ours is
-// static too (STBTT_STATIC), and STBRP_STATIC keeps a rect packer from clashing with the global stbrp_pack_rects
-// raylib's wasm library exports.
+// The font module's one stb_truetype implementation, static (STBTT_STATIC, STBRP_STATIC) so it can't clash with a
+// library's own copy in the link.
 #define STB_TRUETYPE_IMPLEMENTATION
 #define STBTT_STATIC
 #define STBRP_STATIC

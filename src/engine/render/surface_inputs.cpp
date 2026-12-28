@@ -125,7 +125,7 @@ bool SetSurfaceTexture(const flecs::entity material, const std::string_view name
 void LoadShaderComponent(const flecs::entity material, const nlohmann::json& j) {
 	const flecs::world world = material.world();
 	if (j.contains("stages")) {
-		// The GLSL stage list of before #220: name the entity, since it now loads no shader.
+		// The "stages" list of before #220: name the entity, since it now loads no shader.
 		ecs::Log(world).warn(
 			"[Render] '{}': \"shader\": {{\"stages\"}} is gone; use \"material\" fields or \"shader\": "
 			"{{\"path\"}} (docs/render-migration.md)",

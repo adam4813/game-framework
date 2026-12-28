@@ -1,5 +1,5 @@
 // Material data (ADR 0013): alpha testing and the unlit look are Material fields, and a material's own look is a
-// surface shader file held through the UseShader Asset Role, so level JSON never names an engine GLSL shader.
+// surface shader file held through the UseShader Asset Role, so level JSON never names an engine shader.
 
 #include <algorithm>
 #include <memory>
@@ -37,6 +37,22 @@ TEST(MaterialData, AnAlphaCutoffLoadsFromLevelJson) {
 
 	EXPECT_FLOAT_EQ(w.World().lookup("Leaves").get<Material>().alpha_cutoff, 0.5F);
 	EXPECT_FLOAT_EQ(w.World().lookup("Stone").get<Material>().alpha_cutoff, 0.0F); // 0: no alpha test
+}
+
+TEST(MaterialData, FieldsOfRaylibsRendererStillLoad) {
+	// Levels keep the planar shadow fields until render phase 4 removes them, and may still say "wireframe".
+	const test_support::EngineWorld w;
+	engine::level::LoadLevelFromSource(w.World(), R"({"entities": [
+		{"name": "Sun", "components": {"directional_light": {
+			"intensity": 0.5, "shadow_ground_y": -2.0, "shadow_color": [8, 10, 14, 115]}}},
+		{"name": "Crate", "components": {"material": {"wireframe": true, "unlit": true}}}
+	]})");
+
+	const auto& sun = w.World().lookup("Sun").get<engine::render::DirectionalLight>();
+	EXPECT_FLOAT_EQ(sun.intensity, 0.5F);
+	EXPECT_FLOAT_EQ(sun.shadow_ground_y, -2.0F);
+	EXPECT_EQ(sun.shadow_color.a, 115);
+	EXPECT_TRUE(w.World().lookup("Crate").get<Material>().unlit);
 }
 
 TEST(MaterialData, ASurfaceShaderIsOneSharedAssetNamedByItsPath) {

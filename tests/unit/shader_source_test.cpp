@@ -1,4 +1,4 @@
-// gfx's shader source loader: the prepended GLSL header, #include splicing, and the line map that names the file and
+// gfx's shader source loader: #include splicing and the line map that names the file and
 // line of each line of the spliced source (a WGSL compile error's file:line).
 #include <gtest/gtest.h>
 
@@ -8,12 +8,9 @@
 
 #include "engine/gfx/shaders/shader_source.hpp"
 
-using engine::gfx::LoadShaderSource;
 using engine::gfx::ShaderSource;
 
 namespace {
-
-constexpr auto kHeader = "#version 330\n";
 
 // A directory of shader files, removed with the test.
 class ShaderSourceTest : public testing::Test {
@@ -34,43 +31,40 @@ protected:
 
 } // namespace
 
-TEST_F(ShaderSourceTest, TheHeaderGoesFirst) {
-	Write("a.fs", "void main() {}\n");
-	EXPECT_EQ(LoadShaderSource(dir / "a.fs", kHeader), "#version 330\nvoid main() {}\n");
-}
-
-TEST_F(ShaderSourceTest, AShaderWithItsOwnVersionKeepsIt) {
-	Write("a.fs", "#version 100\nvoid main() {}\n");
-	EXPECT_EQ(LoadShaderSource(dir / "a.fs", kHeader), "#version 100\nvoid main() {}\n");
-}
-
 TEST_F(ShaderSourceTest, AnIncludeIsReplacedByTheFileNextToIt) {
-	Write("lib/shared.glsl", "#include \"more.glsl\"\nfloat shared;\n");
-	Write("lib/more.glsl", "float more;\n");
-	Write("a.fs", "#include \"lib/shared.glsl\"\nvoid main() {}\n");
-	EXPECT_EQ(LoadShaderSource(dir / "a.fs", kHeader), "#version 330\nfloat more;\nfloat shared;\nvoid main() {}\n");
+	Write("lib/shared.wgsl", "#include \"more.wgsl\"\nconst shared = 1;\n");
+	Write("lib/more.wgsl", "const more = 1;\n");
+	Write("a.wgsl", "#include \"lib/shared.wgsl\"\nfn main() {}\n");
+	ShaderSource source;
+	ASSERT_TRUE(source.AppendFile(dir / "a.wgsl"));
+
+	EXPECT_EQ(source.Text(), "const more = 1;\nconst shared = 1;\nfn main() {}\n");
 }
 
 TEST_F(ShaderSourceTest, AFileIsIncludedOnce) {
-	Write("shared.glsl", "float shared;\n");
-	Write("a.fs", "#include \"shared.glsl\"\n#include \"shared.glsl\"\n#include \"a.fs\"\nvoid main() {}\n");
-	EXPECT_EQ(LoadShaderSource(dir / "a.fs", kHeader), "#version 330\nfloat shared;\nvoid main() {}\n");
+	Write("shared.wgsl", "const shared = 1;\n");
+	Write("a.wgsl", "#include \"shared.wgsl\"\n#include \"shared.wgsl\"\n#include \"a.wgsl\"\nfn main() {}\n");
+	ShaderSource source;
+	ASSERT_TRUE(source.AppendFile(dir / "a.wgsl"));
+
+	EXPECT_EQ(source.Text(), "const shared = 1;\nfn main() {}\n");
 }
 
 TEST_F(ShaderSourceTest, WindowsLineEndingsAreDropped) {
-	Write("a.fs", "float x;\r\nvoid main() {}\r\n");
-	EXPECT_EQ(LoadShaderSource(dir / "a.fs", kHeader), "#version 330\nfloat x;\nvoid main() {}\n");
+	Write("a.wgsl", "const x = 1;\r\nfn main() {}\r\n");
+	ShaderSource source;
+	ASSERT_TRUE(source.AppendFile(dir / "a.wgsl"));
+
+	EXPECT_EQ(source.Text(), "const x = 1;\nfn main() {}\n");
 }
 
-TEST_F(ShaderSourceTest, AMissingFileIsNamedInTheError) {
-	Write("a.fs", "#include \"nowhere.glsl\"\n");
-	const auto missing_include = LoadShaderSource(dir / "a.fs", kHeader);
-	ASSERT_FALSE(missing_include);
-	EXPECT_NE(missing_include.error().find("nowhere.glsl"), std::string::npos);
+TEST_F(ShaderSourceTest, AMissingIncludeIsNamedInTheError) {
+	Write("a.wgsl", "#include \"nowhere.wgsl\"\n");
+	ShaderSource source;
+	const auto result = source.AppendFile(dir / "a.wgsl");
 
-	const auto missing_shader = LoadShaderSource(dir / "b.fs", kHeader);
-	ASSERT_FALSE(missing_shader);
-	EXPECT_NE(missing_shader.error().find("b.fs"), std::string::npos);
+	ASSERT_FALSE(result);
+	EXPECT_NE(result.error().find("nowhere.wgsl"), std::string::npos);
 }
 
 TEST_F(ShaderSourceTest, EachLineIsLocatedInItsOwnFile) {

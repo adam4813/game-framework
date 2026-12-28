@@ -1,5 +1,5 @@
 # Runtime files a WebGPU (Dawn) executable needs beside it on Windows. Call it on a Game Target and on a test that
-# creates a device; it does nothing in the raylib build, on the web and on Linux (Dawn links statically there).
+# creates a device; it does nothing on the web and on Linux (Dawn links statically there).
 #
 #   engine_copy_webgpu_runtime(<target>)
 #
@@ -11,7 +11,7 @@
 include_guard(GLOBAL)
 
 function(engine_copy_webgpu_runtime target)
-    if (NOT ENGINE_RENDERER STREQUAL "webgpu" OR NOT WIN32)
+    if (NOT WIN32)
         return()
     endif ()
     set(bin "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin")

@@ -5,7 +5,7 @@
 #include "tree_species_catalog.hpp"
 #include "world_data.hpp"
 
-// Deterministic, pure-C++ world-generation pipeline. No ECS or Raylib dependency: the same
+// Deterministic, pure-C++ world-generation pipeline. No ECS or engine dependency: the same
 // WorldGenParams + seed always produces an identical WorldData, so bugs are reproducible and the
 // pipeline is unit-testable in isolation.
 //

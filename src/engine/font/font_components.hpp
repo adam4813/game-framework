@@ -47,7 +47,7 @@ struct UseFont {
 	static constexpr auto kLoad = &LoadFont;
 };
 
-// The pixels between one line of text and the next beyond the font size, as raylib draws a '\n'.
+// The pixels between one line of text and the next beyond the font size, for a '\n'.
 inline constexpr float kLineSpacing = 2.0F;
 
 // The key of the kerning between codepoint `left` and the `right` one after it (FontMetrics::kerning).
@@ -76,8 +76,7 @@ struct FontMetrics {
 struct DefaultFont {};
 
 // Singleton: the engine's own font, a runtime Asset made from the font built into the binary, so every world can
-// measure text whatever its asset directory holds. The WebGPU Renderer draws it from the same file; the RaylibRenderer
-// draws its text in raylib's built-in font, so there drawn widths of default-font text only approximate the measured.
+// measure text whatever its asset directory holds. The Renderer draws it from the same file.
 struct EngineFont {
 	flecs::entity_t font{0};
 };

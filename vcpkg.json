@@ -8,18 +8,52 @@
 				"addons"
 			]
 		},
-		{
-			"$comment": "No default features: they build raylib's audio, and its miniaudio would clash with the engine's.",
-			"name": "raylib",
-			"default-features": false
-		},
 		"cgltf",
 		"flecs",
 		"stb",
-		"glfw3",
+		{
+			"$comment": "Only the backend each platform uses. emscripten takes none: there the port is emdawnwebgpu.",
+			"name": "dawn",
+			"default-features": false,
+			"features": [
+				{
+					"name": "d3d12",
+					"platform": "windows"
+				},
+				{
+					"name": "vulkan",
+					"platform": "linux"
+				},
+				{
+					"name": "x11",
+					"platform": "linux"
+				},
+				{
+					"name": "wayland",
+					"platform": "linux"
+				},
+				{
+					"name": "metal",
+					"platform": "osx"
+				}
+			]
+		},
+		"sdl3",
+		{
+			"$comment": "SDL3's default ibus feature pulls dbus in on Linux. Its default systemd feature would add libsystemd and libmount, which nothing here uses; only this manifest can turn a dependency's defaults off.",
+			"name": "dbus",
+			"default-features": false,
+			"platform": "linux"
+		},
+		{
+			"name": "imgui",
+			"features": [
+				"webgpu-binding",
+				"sdl3-binding"
+			]
+		},
 		"glm",
 		"gtest",
-		"imgui",
 		"miniaudio",
 		"nlohmann-json",
 		"spdlog",
@@ -37,52 +71,6 @@
 		}
 	],
 	"features": {
-		"webgpu": {
-			"description": "The WebGPU renderer's dependencies (ENGINE_RENDERER=webgpu; the *-webgpu presets turn this on).",
-			"dependencies": [
-				{
-					"$comment": "Only the backend each platform uses. emscripten takes none: there the port is emdawnwebgpu.",
-					"name": "dawn",
-					"default-features": false,
-					"features": [
-						{
-							"name": "d3d12",
-							"platform": "windows"
-						},
-						{
-							"name": "vulkan",
-							"platform": "linux"
-						},
-						{
-							"name": "x11",
-							"platform": "linux"
-						},
-						{
-							"name": "wayland",
-							"platform": "linux"
-						},
-						{
-							"name": "metal",
-							"platform": "osx"
-						}
-					]
-				},
-				"sdl3",
-				{
-					"$comment": "SDL3's default ibus feature pulls dbus in on Linux. Its default systemd feature would add libsystemd and libmount, which nothing here uses; only this manifest can turn a dependency's defaults off.",
-					"name": "dbus",
-					"default-features": false,
-					"platform": "linux"
-				},
-				{
-					"name": "imgui",
-					"features": [
-						"webgpu-binding",
-						"sdl3-binding"
-					]
-				}
-			]
-		},
 		"profiling": {
 			"description": "The Tracy client and profiler GUI (ENABLE_TRACY=ON; the desktop-profile preset turns this on).",
 			"dependencies": [
@@ -111,7 +99,7 @@
 		}
 	],
 	"vcpkg-configuration": {
-		"$comment": "raylib 5.5 and imgui come from vcpkg-ports/, whose portfiles say why. triplets/ shadows vcpkg's x64-windows and x64-linux to build Dawn Release only.",
+		"$comment": "imgui comes from vcpkg-ports/, whose portfile says why. triplets/ shadows vcpkg's triplets to build Dawn Release only.",
 		"overlay-ports": [
 			"./vcpkg-ports"
 		],

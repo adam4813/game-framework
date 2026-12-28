@@ -136,7 +136,7 @@ const wgpu::RenderPipeline* WebGpuCanvas::Pipeline() {
 			.attributeCount = 5,
 			.attributes = attributes,
 		};
-		const wgpu::BlendState blend = gfx::AlphaBlend(); // raylib's 2D blend, on the surface's encoded values
+		const wgpu::BlendState blend = gfx::AlphaBlend(); // on the surface's encoded values
 		const wgpu::ColorTargetState target{.format = targetFormat_, .blend = &blend};
 		const wgpu::FragmentState fragment{
 			.module = shader_->Module(),

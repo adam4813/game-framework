@@ -213,7 +213,7 @@ TEST(GltfImporter, AFileWithNeitherSkinNorAnimationHasNoSkin) {
 	EXPECT_FALSE(model->mesh.skin.has_value());
 }
 
-// raylib skips strips and fans, so their parts come after every triangle list: the earlier parts keep raylib's order.
+// Strips and fans come after every triangle list, in the same order among themselves.
 TEST(GltfImporter, AMirroringNodeKeepsItsFacesPointingOut) {
 	GlbBuilder glb;
 	const int positions = glb.Floats(kQuad, "VEC3");

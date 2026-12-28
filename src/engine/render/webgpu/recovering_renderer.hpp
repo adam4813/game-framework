@@ -12,7 +12,7 @@
 
 namespace engine::render {
 
-// The Renderer the WebGPU build runs (#149, section 9): a WebGpuRenderer, made again on a new device when its GPU
+// The Renderer RunApp installs (#149, section 9): a WebGpuRenderer, made again on a new device when its GPU
 // device is lost, so a driver reset doesn't end the game. The new one starts with no GPU resources and uploads every
 // Asset again from the next RenderFrame's asset list (ADR 0012), re-skinning every model and rebuilding the font
 // atlases and surface pipelines. Nothing shows meanwhile: no Frame is drawn until the new one's own shaders compiled

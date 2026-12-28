@@ -2,7 +2,7 @@
 // rect, drawn onto the window's surface after the output step, in window pixels. Each instance (canvas_batch.hpp's
 // CanvasInstance) is a quad and a shape: a shape's edge is anti-aliased by its signed distance in pixels, a textured
 // rect samples its texels, tinted, and a glyph reads its distance from its font's SDF atlas. Blended on the surface's
-// 8-bit, sRGB-encoded values, as raylib blends.
+// 8-bit, sRGB-encoded values.
 // The Renderer's own pipeline layout: group 0 the window's size, group 1 the batch's texture and its sampler.
 
 struct Surface {
@@ -63,7 +63,7 @@ fn box_distance(p: vec2f, half: vec2f, radius: f32) -> f32 {
 	return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
 
-// A segment from `start` to `end` with flat ends (as raylib draws it), `half_width` either side.
+// A segment from `start` to `end` with flat ends, `half_width` either side.
 fn line_distance(p: vec2f, start: vec2f, end: vec2f, half_width: f32) -> f32 {
 	let along = end - start;
 	let span = length(along);

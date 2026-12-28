@@ -12,20 +12,20 @@
 #include "engine/ui/ui_draw_list.hpp"
 #include "engine/window/canvas_fit.hpp"
 
-// The 2D list as the WebGPU Renderer draws it (render phase 2, #149 section 8): one stream of quad instances for one
+// The 2D list as the Renderer draws it (render phase 2, #149 section 8): one stream of quad instances for one
 // instanced pipeline (canvas.wgsl), each a shape anti-aliased by its signed distance or a textured rect, in window
 // pixels. Text adds a glyph instance per glyph, sampling its font's SDF atlas where LayoutText places it, so drawn text
 // is where MeasureText measured it. The stream is cut into batches only where the texture (an image or a font's atlas)
-// or the clip changes. Worked out on the CPU, so the breaks are tested without a GPU. raylib's 2D rules are kept: its
-// rounded corner radius, its outlines (inside a rect, outside a rounded one) and its thickness clamp, so a layout looks
-// as it did.
+// or the clip changes. Worked out on the CPU, so the breaks are tested without a GPU. The rules
+// games' layouts rely on: a rounded corner's radius, outlines inside a rect but outside a rounded one, and an outline
+// no thicker than the rect takes.
 namespace engine::render {
 
 // What one instance draws: canvas.wgsl's shape kinds.
 enum class CanvasShape : uint32_t {
 	Box,        // a filled (rounded) box: a = center and half size, b.x = corner radius
 	BoxOutline, // a (rounded) box's outline, inside its edge: as Box, plus b.y = the outline's width
-	Line,       // a segment with flat ends, as raylib's: a = its ends, b.x = half its thickness
+	Line,       // a segment with flat ends: a = its ends, b.x = half its thickness
 	Circle,     // a = center and radius (x, y, z)
 	Triangle,   // a = two corners, b.xy = the third
 	Textured,   // the quad sampled from texels a.xy (its top left) to a.zw (its bottom right), wrapped by its sampler

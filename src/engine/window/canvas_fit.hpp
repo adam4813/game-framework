@@ -13,8 +13,7 @@ namespace engine::window {
 // Where the Canvas lands in a window: as large as fits at its own aspect ratio, centered, in whole window pixels, with
 // bars on the two sides it doesn't fill. Its one `scale` (window pixels per Canvas unit, from the rounded width) and
 // offset are what both the Renderer draws through and the mouse is mapped back through, so a click lands on what was
-// drawn under it. In whichever pixels the caller measures the window in: the surface's real pixels (the device pixel
-// ratio on the web) for the WebGPU build, raylib's screen units for raylib.
+// drawn under it. In the surface's real pixels (the device pixel ratio on the web).
 struct CanvasFit {
 	int x{0}; // left edge of the Canvas in the window
 	int y{0}; // top edge

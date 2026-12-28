@@ -7,8 +7,7 @@
 #include <string>
 #include <vector>
 
-// File-local copy: the static (WASM) raylib build ships its own stb_image_write, so exported
-// symbols would collide at link time.
+// File-local copy, so its symbols can't collide with a library's own copy at link time.
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>

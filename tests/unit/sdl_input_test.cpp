@@ -1,4 +1,4 @@
-// The WebGPU build's window (ENGINE_RENDERER=webgpu only): SDL's events as the InputSample a Frame reads. The events are
+// The SDL3 window's input: SDL's events as the InputSample a Frame reads. The events are
 // built by hand, so no SDL window is opened.
 
 #include <set>

@@ -30,7 +30,6 @@ RenderMaterial MaterialForPart(const RenderMaterial& entity, const RenderMateria
 						.b = Multiply(e.color.b, p.color.b),
 						.a = Multiply(e.color.a, p.color.a),
 					},
-				.wireframe = e.wireframe,
 				.cast_shadow = e.cast_shadow && p.cast_shadow,
 				.unlit = e.unlit || p.unlit,
 				.double_sided = e.double_sided || p.double_sided,

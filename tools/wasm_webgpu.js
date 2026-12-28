@@ -1,4 +1,4 @@
-// wasm_webgpu.js — injected before the WASM module via --pre-js, in the WebGPU build only (ENGINE_RENDERER=webgpu).
+// wasm_webgpu.js — injected before the WASM module via --pre-js, in every web build.
 //
 // 1. Asks for the GPU device (with timestamp-query where the browser offers it) while the wasm downloads. main waits for it (a run dependency), so the engine starts with a
 //    device and needs no Asyncify; gfx::StartGpu imports Module.webgpuDevice. It checks a secure context,
@@ -11,8 +11,6 @@
 // 3. Turns a refused pointer lock into a warning.
 
 (function () {
-	// Tells the shell (tools/wasm_shell.html) to skip its WebGL 2 check: this page's checks are the ones below.
-	Module["drawsWithWebGpu"] = true;
 	var canvas = Module["canvas"];
 	canvas.style.width = "100vw";
 	canvas.style.height = "100dvh";

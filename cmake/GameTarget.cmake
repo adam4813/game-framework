@@ -98,29 +98,22 @@ function(setup_game_target target)
     endif ()
     set_target_properties(${target} PROPERTIES SUFFIX ".html"
         LINK_DEPENDS "${SHELL_FILE};${FRAMEWORK_TOOLS_DIR}/wasm_abort.js;${FRAMEWORK_TOOLS_DIR}/wasm_audio_unlock.js;${FRAMEWORK_TOOLS_DIR}/wasm_webgpu.js")
-    if (ENGINE_RENDERER STREQUAL "webgpu")
-        # The page asks for the GPU device before main, and sizes the canvas for the SDL3 window.
-        target_link_options(${target} PRIVATE "SHELL:--pre-js ${FRAMEWORK_TOOLS_DIR}/wasm_webgpu.js")
-    endif ()
     target_link_options(${target} PRIVATE
         -sWASM=1
-        -sUSE_GLFW=3
         -sFORCE_FILESYSTEM=1
         -sINITIAL_MEMORY=${INITIAL_MEMORY_BYTES}
         -sMAXIMUM_MEMORY=${MAXIMUM_MEMORY_BYTES}
         -sALLOW_MEMORY_GROWTH=1
-        -sGL_ENABLE_GET_PROC_ADDRESS=1
-        # WebGL 2 only (ADR 0009); triplets/wasm32-emscripten.cmake builds raylib for it.
-        -sMIN_WEBGL_VERSION=2
-        -sMAX_WEBGL_VERSION=2
         --preload-file ${STAGED_ASSETS}@/assets
-        # Canvas-only page so raylib's window-sized canvas fits an itch.io iframe without clipping.
+        # Canvas-only page so the window-sized canvas fits an itch.io iframe without clipping.
         "SHELL:--shell-file ${SHELL_FILE}"
         -sSTACK_SIZE=512KB
         # SHELL: keeps each flag paired with its path; CMake would de-duplicate a bare repeated --pre-js.
         "SHELL:--pre-js ${FRAMEWORK_TOOLS_DIR}/wasm_abort.js"
+        # Asks for the GPU device before main, and sizes the canvas for the SDL3 window.
+        "SHELL:--pre-js ${FRAMEWORK_TOOLS_DIR}/wasm_webgpu.js"
         "SHELL:--pre-js ${FRAMEWORK_TOOLS_DIR}/wasm_audio_unlock.js"
-        "$<$<CONFIG:Debug>:-sASSERTIONS -sSTACK_OVERFLOW_CHECK=2;-sGL_DEBUG=1>"
+        "$<$<CONFIG:Debug>:-sASSERTIONS -sSTACK_OVERFLOW_CHECK=2>"
         "$<$<NOT:$<CONFIG:Debug>>:-O3;--closure 1>")
 
     message(STATUS "Emscripten configuration applied to ${target}")

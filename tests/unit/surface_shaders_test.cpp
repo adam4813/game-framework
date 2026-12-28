@@ -1,4 +1,4 @@
-// The surface shaders on Dawn's Null device (the WebGPU build only): every entry of every shaders.json (the engine's
+// The surface shaders on Dawn's Null device: every entry of every shaders.json (the engine's
 // and each game's) compiles in every valid flag combination, and its pipeline builds on the fixed layouts and its
 // generated material group, which a device with WebGPU's core limits accepts. A broken shader fails with its file:line, and the magenta fallback always builds.
 

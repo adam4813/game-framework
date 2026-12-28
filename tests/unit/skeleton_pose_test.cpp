@@ -133,8 +133,6 @@ TEST(SkeletonPose, ExtractionCopiesThePoseIntoOneSkinsEntryEveryPartShares) {
 	EXPECT_EQ(skin.mesh, draws[0].mesh);
 	EXPECT_EQ(skin.joint_count, 2U);
 	EXPECT_EQ(skin.pose_version, model.get<SkeletonPose>().version);
-	EXPECT_FLOAT_EQ(skin.time, 0.5F); // what raylib still poses from
-	EXPECT_NE(skin.animation_set, 0U);
 
 	// Tip, halfway up its lift, is at (0, 3, 0) in model space: row y of its matrix ends in 3.
 	ASSERT_EQ(frame.joint_matrices.size(), skin.joint_offset + 2U);

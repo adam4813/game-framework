@@ -1,4 +1,4 @@
-// When the WebGPU build tries to get a lost GPU device back, and when it gives up: up to 3 attempts about 1 s apart, and
+// When the engine tries to get a lost GPU device back, and when it gives up: up to 3 attempts about 1 s apart, and
 // more than 3 losses in 60 s count as a failure (#149, section 9, "Recovery failure").
 #include <gtest/gtest.h>
 

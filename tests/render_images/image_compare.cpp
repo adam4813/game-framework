@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 
-// Our own copies, static so they can't clash with another library's (raylib compiles stb too).
+// Our own copies, static so they can't clash with another library's (the engine decodes images with stb too).
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_ONLY_PNG

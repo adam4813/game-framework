@@ -88,7 +88,7 @@ void BuildSolidCells(
 ) {
 	const auto colour = OverlayColour(world, "overlay_solid", {.r = 230, .g = 60, .b = 50, .a = 255});
 	// A flat marker floating over each solid cell, above the furniture that would hide a floor mark
-	// (wireframe would read better, but WebGL has no wire mode). Each marker slides back along the
+	// (a wireframe would read better, but materials have no wire mode). Each marker slides back along the
 	// camera's view so it appears over its own cell rather than one further north.
 	const glm::vec3 view = ViewDirection(world, roomRoot);
 	const glm::vec3 lift = -view * (kSolidMarkerY / -view.y);

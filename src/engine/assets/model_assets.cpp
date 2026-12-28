@@ -19,9 +19,6 @@ namespace engine::assets {
 
 namespace {
 
-// The extension DecodeImageBytes needs for an embedded image's MIME type; PNG when the file doesn't say.
-std::string_view ExtensionOf(const std::string_view mime_type) { return mime_type == "image/jpeg" ? ".jpg" : ".png"; }
-
 // The texture Asset of the model's image `index`: an external image at its own path, shared with every other user of
 // that file; an embedded one at "<file>#image/<index>". Invalid for -1.
 flecs::entity
@@ -35,7 +32,7 @@ ImageAsset(const flecs::world& world, const std::string_view file, const Importe
 	}
 	const std::string path = std::string{file} + "#image/" + std::to_string(index);
 	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture) {
-		std::optional<DecodedImage> decoded = DecodeImageBytes(image.bytes, ExtensionOf(image.mime_type));
+		std::optional<DecodedImage> decoded = DecodeImageBytes(image.bytes);
 		if (!decoded) {
 			ecs::Log(world).warn("[AssetModule] Can't decode image '{}'", path);
 		}

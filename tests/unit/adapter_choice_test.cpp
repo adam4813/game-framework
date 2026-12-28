@@ -1,4 +1,4 @@
-// Which adapter the desktop WebGPU build starts on, from the adapters Dawn offered: a hardware GPU first, else WARP or
+// Which adapter the desktop starts on, from the adapters Dawn offered: a hardware GPU first, else WARP or
 // lavapipe (picked by backend and ID, offered to the player as a slow mode), else none.
 #include <gtest/gtest.h>
 

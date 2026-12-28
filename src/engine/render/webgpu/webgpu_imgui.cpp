@@ -38,7 +38,7 @@ void WebGpuImGui::Draw(const ImDrawData* draw_data, const wgpu::RenderPassEncode
 		debug::OnImGuiShutdown(ShutDownBinding);
 	}
 	ImGui_ImplWGPU_NewFrame(); // makes the pipeline the first time
-	// The binding marks the draw data's texture requests done as it uploads them, as the raylib drawer does; nothing
+	// The binding marks the draw data's texture requests done as it uploads them; nothing
 	// else in the draw data changes.
 	ImGui_ImplWGPU_RenderDrawData(const_cast<ImDrawData*>(draw_data), pass.Get());
 }

@@ -23,7 +23,7 @@ struct GpuPassTime {
 struct RenderStats {
 	GpuTiming gpu_timing{GpuTiming::NotSupported};
 	// The adapter the Renderer draws on, for the debug panel's GPU line, from storage the Renderer keeps. Empty when the
-	// Renderer doesn't say (raylib's, a browser that names no adapter).
+	// Renderer doesn't say (a browser that names no adapter).
 	std::string_view gpu_name;
 	bool gpu_software{false}; // the adapter is WARP or lavapipe, which the player chose to run on anyway
 	// The GPU time of each pass of the newest Frame whose timestamps came back during the last Render, up to 3 Frames
@@ -32,7 +32,7 @@ struct RenderStats {
 
 	int batched{0};       // unit meshes and model parts the opaque batch drew, after culling (a capsule counts three)
 	int culled{0};        // items outside the view
-	int draw_calls{0};    // draw calls for shapes, models and 3D lines (raylib's leaves out the lines)
+	int draw_calls{0};    // draw calls for shapes, models and 3D lines
 	int instances{0};     // shapes and model parts those draws drew
 	double group_ms{0.0}; // CPU time grouping/sorting the batch
 	double draw_ms{0.0};  // CPU time issuing the batch's draws

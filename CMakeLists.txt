@@ -25,19 +25,6 @@ option(ENABLE_PHYSICS_DEBUG_RENDERER "Build the engine's Jolt physics debug rend
 # The Flecs REST API (Explorer, tools/flecs-api.js, the flecs MCP tools). OFF defines ENGINE_NO_REST_API, which turns
 # engine::ecs::InitializeRemoteAPI into a no-op, so a shipped build opens no debug port. CI's game artifacts build OFF.
 option(ENABLE_REST_API "Serve the Flecs REST API from InitializeRemoteAPI" ON)
-# The GPU backend. raylib is the default until the WebGPU renderer reaches parity (render phase 2, #149). webgpu builds on
-# Dawn (browser WebGPU through emdawnwebgpu on the web) and needs the vcpkg manifest feature of the same name, which
-# the desktop-test-webgpu and wasm-webgpu presets turn on. The engine includes webgpu.h / webgpu_cpp.h only, never
-# dawn/native/*.
-set(ENGINE_RENDERER "raylib" CACHE STRING "GPU backend: raylib or webgpu")
-set_property(CACHE ENGINE_RENDERER PROPERTY STRINGS raylib webgpu)
-if (NOT ENGINE_RENDERER MATCHES "^(raylib|webgpu)$")
-    message(FATAL_ERROR "ENGINE_RENDERER is '${ENGINE_RENDERER}'; use raylib or webgpu")
-endif ()
-if (ENGINE_RENDERER STREQUAL "webgpu" AND PROJECT_IS_TOP_LEVEL AND NOT "webgpu" IN_LIST VCPKG_MANIFEST_FEATURES)
-    message(FATAL_ERROR "ENGINE_RENDERER=webgpu needs VCPKG_MANIFEST_FEATURES=webgpu: configure with a *-webgpu preset")
-endif ()
-
 include(cmake/Tracy.cmake)
 
 include(cmake/Testing.cmake)
@@ -45,8 +32,6 @@ include(cmake/Testing.cmake)
 include(cmake/GameTarget.cmake)
 
 find_package(Angelscript CONFIG REQUIRED)
-find_package(raylib CONFIG REQUIRED)
-find_package(glfw3 CONFIG REQUIRED)
 find_package(flecs CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 if (ENABLE_DEBUG_UI)
@@ -57,15 +42,11 @@ find_package(Stb REQUIRED)
 find_package(Jolt CONFIG REQUIRED)
 find_package(spdlog CONFIG REQUIRED)
 find_package(Threads REQUIRED)
-if (ENGINE_RENDERER STREQUAL "webgpu")
-    find_package(Dawn CONFIG REQUIRED)
-    find_package(SDL3 CONFIG REQUIRED)
-endif ()
+find_package(Dawn CONFIG REQUIRED)
+find_package(SDL3 CONFIG REQUIRED)
 
 # ── Shared dependency link list ──
 set(GAME_LINK_LIBS
-    raylib
-    glfw
     $<IF:$<TARGET_EXISTS:flecs::flecs>,flecs::flecs,flecs::flecs_static>
     glm::glm-header-only
     nlohmann_json::nlohmann_json
@@ -76,12 +57,13 @@ set(GAME_LINK_LIBS
     # miniaudio (header-only) streams on a thread and loads the system's audio library at run time
     Threads::Threads
     ${CMAKE_DL_LIBS}
-    # The WebGPU build's device (Dawn, or emdawnwebgpu on the web) and window (SDL3).
-    $<$<STREQUAL:${ENGINE_RENDERER},webgpu>:dawn::webgpu_dawn>
-    $<$<STREQUAL:${ENGINE_RENDERER},webgpu>:SDL3::SDL3>
+    # WebGPU (Dawn, or emdawnwebgpu on the web; ADR 0011) and the window. The engine includes webgpu.h / webgpu_cpp.h
+    # only, never dawn/native/*.
+    dawn::webgpu_dawn
+    SDL3::SDL3
     # gfx asks Dawn for WARP by the LUID DXGI gives it (the software mode on a PC with no GPU).
-    $<$<AND:$<STREQUAL:${ENGINE_RENDERER},webgpu>,$<BOOL:${WIN32}>>:dxgi>
-    $<$<AND:$<STREQUAL:${ENGINE_RENDERER},webgpu>,$<BOOL:${WIN32}>>:dxguid>
+    $<$<BOOL:${WIN32}>:dxgi>
+    $<$<BOOL:${WIN32}>:dxguid>
 )
 
 set(GAME_COMPILE_DEFS
@@ -98,7 +80,6 @@ set(GAME_COMPILE_DEFS
     $<$<BOOL:${ENABLE_DEBUG_UI}>:ENGINE_DEBUG_UI>
     $<$<NOT:$<BOOL:${ENABLE_PHYSICS_DEBUG_RENDERER}>>:ENGINE_NO_PHYSICS_DEBUG_RENDERER>
     $<$<NOT:$<BOOL:${ENABLE_REST_API}>>:ENGINE_NO_REST_API>
-    $<$<STREQUAL:${ENGINE_RENDERER},webgpu>:ENGINE_RENDERER_WEBGPU>
 )
 
 set(GAME_COMPILE_OPTS
@@ -110,13 +91,6 @@ set(GAME_COMPILE_OPTS
 
 # ── engine_lib: pure engine infrastructure (no game semantics) ────────────────
 file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS "src/engine/*.cpp")
-# The WebGPU build's adapters (the gfx layer, the SDL3 window, the WebGPU Renderer) need its dependencies, so the raylib
-# build leaves them out. The raylib adapters build in both until the swap. gfx/shaders/ and gfx/startup/ are CPU only
-# (shader source and the manifest; the adapter choice and its sentences), so they build in both: the raylib build's
-# GLSL loads through shaders/, and startup/'s test runs in every build.
-if (NOT ENGINE_RENDERER STREQUAL "webgpu")
-    list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/src/engine/(gfx/[^/]+|window/sdl/.+|render/webgpu/.+)$")
-endif ()
 # The engine's own font, built into the binary so every world measures text whatever its asset directory holds
 # (font::EngineFontFile). Regenerated when the font file changes.
 set(ENGINE_FONT_FILE "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/font/data/Inter-Latin1.ttf")
@@ -188,9 +162,9 @@ if (BUILD_TESTING AND CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
     add_subdirectory(tests/unit)
 endif ()
 
-# ── image tests (WebGPU build only): goldens and Sandbox smoke tests on a software adapter, desktop and web ──
-# Built for the web too, with no BUILD_TESTING there: CI's wasm WebGPU leg runs it in headless Chrome.
-if (ENGINE_RENDERER STREQUAL "webgpu" AND PROJECT_IS_TOP_LEVEL AND (BUILD_TESTING OR EMSCRIPTEN)
+# ── image tests: goldens and Sandbox smoke tests on a software adapter, desktop and web ──
+# Built for the web too, with no BUILD_TESTING there: CI's wasm leg runs it in headless Chrome.
+if (PROJECT_IS_TOP_LEVEL AND (BUILD_TESTING OR EMSCRIPTEN)
     AND NOT EXISTS "${CMAKE_SOURCE_DIR}/games/sandbox/OUT_OF_BUILD.md")
     add_subdirectory(tests/render_images)
 endif ()

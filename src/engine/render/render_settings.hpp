@@ -14,8 +14,7 @@ inline constexpr int32_t kMsaaSamples = 4;
 // Singleton, reflected: the game's render quality, one setting for the whole game (not per level). Set it in code
 // (`world.set<RenderSettings>(...)`), in the game's config/render.json (kRenderSettingsFile, read when the render
 // module starts), or live in the debug UI's System Stats panel. Extraction copies it into RenderFrame::settings each
-// Frame. The WebGPU Renderer rebuilds its targets and re-derives its pipeline warm-up when it changes; the raylib
-// Renderer ignores it.
+// Frame. The Renderer rebuilds its targets and re-derives its pipeline warm-up when it changes.
 struct RenderSettings {
 	// MSAA samples per pixel of the 3D targets: 1 (off) or 4. Any other value draws with 4.
 	int32_t msaa_samples{kMsaaSamples};

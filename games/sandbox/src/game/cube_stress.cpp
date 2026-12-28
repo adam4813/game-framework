@@ -79,8 +79,8 @@ void RegisterCubeStress(const flecs::world& world) {
 flecs::entity SpawnCubeStress(const flecs::world& world, const flecs::entity parent, const int items) {
 	const auto root = world.entity().child_of(parent).set<spatial::Transform>({});
 
-	// Six flag combinations, so the shared materials make six batch keys. None casts a shadow: raylib would draw planar
-	// shadows the WebGPU build has none of until phase 4, which would tilt the comparison. A cutoff discards nothing on
+	// Six flag combinations, so the shared materials make six batch keys. None casts a shadow, so numbers stay comparable
+	// when phase 4 adds shadows. A cutoff discards nothing on
 	// an untextured cube (it tests the texture's alpha), but it is part of the key.
 	std::array<flecs::entity, kMaterialColors.size()> materials;
 	for (size_t i = 0; i < materials.size(); ++i) {

@@ -49,8 +49,7 @@ public:
 	std::vector<engine::assets::TextureSampler> uploadedSamplers;
 
 	// The last Render's passes, in draw order, and what it drew besides.
-	std::vector<Drawn> direct;
-	std::vector<Drawn> batched;
+	std::vector<Drawn> opaque;
 	std::vector<Drawn> translucent;
 	std::vector<engine::render::Line3D> lines;
 	std::vector<engine::ui::UIDrawCommand> canvas;
@@ -60,8 +59,7 @@ public:
 	void Render(const engine::render::RenderFrame& frame) override {
 		++renders;
 		Sync(frame);
-		direct.clear();
-		batched.clear();
+		opaque.clear();
 		translucent.clear();
 		lines.clear();
 		drew3D = !frame.views.empty();
@@ -70,8 +68,7 @@ public:
 			engine::render::Frustum frustum;
 			frustum.FromViewProj(view.proj * view.view);
 			SplitDrawPasses(frame, frustum, engine::render::EyeOf(view).position, passes_);
-			Record(frame, passes_.direct, direct);
-			Record(frame, passes_.batched, batched);
+			Record(frame, passes_.opaque, opaque);
 			Record(frame, passes_.translucent, translucent);
 			lines = frame.lines;
 			stats_.culled = passes_.culled;
@@ -121,7 +118,7 @@ private:
 	}
 
 	void Sync(const engine::render::RenderFrame& frame) {
-		// As the RaylibRenderer does: a new size or sampler uploads the image afresh, new pixels rewrite it in place.
+		// As the WebGpuRenderer does: a new size or sampler uploads the image afresh, new pixels rewrite it in place.
 		textureCache_.Sync(
 			frame.assets,
 			AssetType::Texture,

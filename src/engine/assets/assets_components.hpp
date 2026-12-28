@@ -151,8 +151,8 @@ struct MeshPart {
 };
 
 // A mesh Asset's parts, in the order the drawing side makes them: for a model file, one per triangle-list primitive of
-// each node with a mesh, nodes in file order, then the node's primitives (raylib's mesh order), and after those one per
-// strip or fan in the same order (raylib skips them); for a runtime mesh, one covering every index. Empty when the model
+// each node with a mesh, nodes in file order, then the node's primitives, and after those one per
+// strip or fan in the same order; for a runtime mesh, one covering every index. Empty when the model
 // file failed to load.
 struct MeshParts {
 	std::vector<MeshPart> parts;

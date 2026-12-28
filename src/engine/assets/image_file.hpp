@@ -18,13 +18,13 @@ struct DecodedImage {
 	std::vector<uint8_t> rgba;
 };
 
-// Decodes the image file at `path` (PNG, BMP, GIF, QOI, ...) into RGBA8 pixels without a window or GPU, so a
-// headless world knows a texture's real size. Empty when the file is missing or can't be decoded.
+// Decodes the image file at `path` (PNG, JPEG, BMP, TGA, or a GIF's first frame) into RGBA8 pixels without a window or
+// GPU, so a headless world knows a texture's real size. Empty when the file is missing or can't be decoded.
 [[nodiscard]] std::optional<DecodedImage> DecodeImageFile(std::string_view path);
 
-// Decodes an image file held in memory (a glTF's embedded PNG or JPEG), whose type is named by `extension` (".png",
-// ".jpg"). Empty when it can't be decoded.
-[[nodiscard]] std::optional<DecodedImage> DecodeImageBytes(std::span<const uint8_t> bytes, std::string_view extension);
+// Decodes an image file held in memory (a glTF's embedded PNG or JPEG), its type told by its bytes. Empty when it can't
+// be decoded.
+[[nodiscard]] std::optional<DecodedImage> DecodeImageBytes(std::span<const uint8_t> bytes);
 
 // The ImageData of an image read from a file: its pixels, mipmapped and repeating. No pixels (0 x 0) when it couldn't be
 // decoded.

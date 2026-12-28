@@ -181,7 +181,6 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		const bool asset = ecs::IsRegistered<assets::AssetKind>(e.world()) && e.has<assets::AssetKind>();
 		Material m = asset && e.owns<Material>() ? e.get<Material>() : Material{};
 		m.color = JRgba(j, "color", m.color);
-		m.wireframe = j.value("wireframe", m.wireframe);
 		m.cast_shadow = j.value("cast_shadow", m.cast_shadow);
 		m.unlit = j.value("unlit", m.unlit);
 		m.double_sided = j.value("double_sided", m.double_sided);
@@ -363,7 +362,6 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member<float>("range");
 	world.component<Material>()
 		.member<core::Rgba>("color")
-		.member<bool>("wireframe")
 		.member<bool>("cast_shadow")
 		.member<bool>("unlit")
 		.member<bool>("double_sided")

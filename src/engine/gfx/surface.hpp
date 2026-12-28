@@ -10,7 +10,7 @@ namespace engine::gfx {
 
 // A window's graphics surface: the texture each Frame is drawn into, sized to the window and shown when the Frame ends.
 // The window that made it (window::SdlWindow) keeps it sized and paced; the Renderer acquires its texture and draws.
-// Its format is the first 8-bit non-sRGB one the surface offers, so colors reach the screen as written, as raylib's do.
+// Its format is the first 8-bit non-sRGB one the surface offers, so colors reach the screen as written.
 //
 // An offscreen surface (Offscreen) stands in for a window where nothing is shown: the image tests draw a Frame into it
 // and copy its texture back.

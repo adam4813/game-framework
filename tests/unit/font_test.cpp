@@ -114,7 +114,7 @@ TEST(FontLayout, EachLineStartsAtTheLeftEdgeOneLineHeightDown) {
 
 	engine::font::LayoutText(metrics, "ab\n\nc", 20.0F, glyphs);
 
-	// A line is the size plus raylib's 2 pixels of line spacing tall; an empty line still takes its height.
+	// A line is the size plus 2 pixels of line spacing tall; an empty line still takes its height.
 	ASSERT_EQ(glyphs.size(), 3U);
 	EXPECT_FLOAT_EQ(glyphs[1].y, 0.0F);
 	EXPECT_FLOAT_EQ(glyphs[2].x, 0.0F);

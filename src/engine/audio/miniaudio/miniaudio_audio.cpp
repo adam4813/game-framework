@@ -19,8 +19,8 @@ namespace {
 constexpr ma_uint32 kChannels = 2;
 constexpr ma_uint32 kSampleRate = static_cast<ma_uint32>(kSynthSampleRate); // the synth is never resampled
 
-// The level everything is mixed at. The games' volumes were set by ear on raylib's mixer, whose pan law
-// (x * (3 - x * x) / 2) puts a centered sound at this gain.
+// The level everything is mixed at. The games' volumes were set by ear with every centered sound at
+// this gain, so changing it changes every game's loudness.
 constexpr float kMasterGain = 0.6875F;
 
 // Positional audio is off: every sound plays centered, as recorded.

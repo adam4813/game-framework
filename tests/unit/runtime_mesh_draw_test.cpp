@@ -52,9 +52,7 @@ TEST(RuntimeMeshDraw, AMeshIsUploadedOnceAndDrawnForEachUser) {
 	w.Frame(2);
 
 	EXPECT_EQ(w.renderer.meshes.uploaded, std::vector{mesh.id()});
-	// A runtime mesh draws item by item, not through the instanced batch.
-	EXPECT_EQ(MeshesOf(w.renderer.direct), (std::vector{mesh.id(), mesh.id()}));
-	EXPECT_TRUE(w.renderer.batched.empty());
+	EXPECT_EQ(MeshesOf(w.renderer.opaque), (std::vector{mesh.id(), mesh.id()}));
 }
 
 TEST(RuntimeMeshDraw, ANewerVersionRewritesTheMeshInPlace) {
@@ -81,7 +79,7 @@ TEST(RuntimeMeshDraw, TheGpuMeshIsFreedWhenItsAssetGoes) {
 
 	EXPECT_EQ(w.renderer.meshes.unloaded, std::vector{id});
 	EXPECT_FALSE(user.has<UseMesh>(flecs::Wildcard));
-	EXPECT_TRUE(w.renderer.direct.empty());
+	EXPECT_TRUE(w.renderer.opaque.empty());
 }
 
 TEST(RuntimeMeshDraw, ATranslucentUserDrawsInTheTranslucentPass) {
@@ -92,7 +90,7 @@ TEST(RuntimeMeshDraw, ATranslucentUserDrawsInTheTranslucentPass) {
 	w.Frame();
 
 	EXPECT_EQ(MeshesOf(w.renderer.translucent), std::vector{mesh.id()});
-	EXPECT_TRUE(w.renderer.direct.empty());
+	EXPECT_TRUE(w.renderer.opaque.empty());
 }
 
 } // namespace

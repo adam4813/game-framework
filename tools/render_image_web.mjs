@@ -43,13 +43,12 @@ const server = createServer((request, response) => {
 }).listen(0, "127.0.0.1");
 await new Promise((resolve) => server.on("listening", resolve));
 
-// SwiftShader is Chrome's software WebGPU adapter; --enable-unsafe-swiftshader keeps WebGL 2 (which the page checks
-// for) on it too.
+// SwiftShader is Chrome's software WebGPU adapter.
 const profile = mkdtempSync(join(tmpdir(), "render-image-chrome-"));
 const chrome = spawn(process.env.CHROME ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", [
 	...(headed ? [] : ["--headless=new"]), "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0",
 	`--user-data-dir=${profile}`, "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader",
-	"--enable-unsafe-swiftshader", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+	"about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
 const finish = (code) => {
 	chrome.kill();
 	server.close();
