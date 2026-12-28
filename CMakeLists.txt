@@ -107,6 +107,11 @@ set(GAME_COMPILE_OPTS
 
 # ── engine_lib: pure engine infrastructure (no game semantics) ────────────────
 file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS "src/engine/*.cpp")
+# The WebGPU build's adapters (the gfx layer, the SDL3 window, the WebGPU Renderer) need its dependencies, so the raylib
+# build leaves them out. The raylib adapters build in both until the swap.
+if (NOT ENGINE_RENDERER STREQUAL "webgpu")
+    list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/src/engine/(gfx|window/sdl|render/webgpu)/")
+endif ()
 # The engine's own font, built into the binary so every world measures text whatever its asset directory holds
 # (font::EngineFontFile). Regenerated when the font file changes.
 set(ENGINE_FONT_FILE "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/font/data/Inter-Latin1.ttf")

@@ -1,10 +1,18 @@
 #pragma once
 
+#include <functional>
+
 #include <glm/glm.hpp>
 
 #include "engine/debug/debug_ui_backend.hpp"
 
 namespace engine::debug {
+
+// Runs `shutdown` when the debug UI closes ImGui's context, just before it does. An imgui binding that the window or
+// the Renderer starts (imgui_impl_sdl3, imgui_impl_wgpu) registers its Shutdown here, because the world, which owns
+// the debug UI, closes before them and ImGui must not close with a binding still attached. Each runs once, newest
+// first. Call it while an ImGuiDebugUi is alive. Compiled only with ENGINE_DEBUG_UI.
+void OnImGuiShutdown(std::function<void()> shutdown);
 
 // The debug UI on Dear ImGui: its context, frame and widgets. It knows nothing about the window or the GPU: the window
 // adapter queues input on ImGui's IO before App calls BeginFrame, and FinishFrame's draw data reaches the Renderer

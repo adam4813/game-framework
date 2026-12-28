@@ -31,8 +31,7 @@ void App::RunFrame() const {
 	// The world runs on the InputSample and fills the RenderFrame, the one call to the Renderer draws that onto the
 	// Canvas, then the window shows it.
 	const float dt = world.get<window::FrameClock>().dt;
-	const auto& canvas = world.get<window::Canvas>();
-	debug_ui.BeginFrame({static_cast<float>(canvas.width), static_cast<float>(canvas.height)}, dt);
+	debug_ui.BeginFrame(window.DebugUiSize(), dt);
 	fixed_step::RunFrame(world, dt);
 	if (auto* renderer = context_->GetRenderer()) {
 		renderer->Render(world.get<render::RenderFrame>());

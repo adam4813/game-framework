@@ -4,6 +4,9 @@ Data-driven 3D rendering for Flecs ECS. An entity is drawn by combining an
 `ecs::WorldTransform` with a shape component and a `RenderWith` relationship pointing to a **material entity**. The
 render module draws nothing itself: each Frame its extraction systems fill the `RenderFrame` with plain data, and App
 hands that to the `Renderer` (`renderer.hpp`; `RaylibRenderer` in `raylib/`), the one call that draws (ADR 0010).
+The WebGPU build (`ENGINE_RENDERER=webgpu`, render phase 2) uses `WebGpuRenderer` in `webgpu/` instead: so far it
+clears the window to `FrameSettings::clear_color` and draws the debug UI (`webgpu_imgui.hpp`), straight onto the
+window's surface at its own size. Its GPU comes from the gfx layer (`src/engine/gfx/README.md`).
 
 ## Relationships and Material Entities
 

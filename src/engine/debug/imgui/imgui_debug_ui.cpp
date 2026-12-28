@@ -4,6 +4,8 @@
 
 #include <cfloat>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -18,7 +20,15 @@ constexpr float kFallbackDeltaTime = 1.0f / 60.0f;
 // ImGui takes NUL-terminated labels; debug UI call rates make the copy irrelevant.
 std::string NulTerminated(const std::string_view s) { return std::string(s); }
 
+// What OnImGuiShutdown registered. Global like ImGui's context, which it belongs to.
+std::vector<std::function<void()>>& ShutdownHooks() {
+	static std::vector<std::function<void()>> hooks;
+	return hooks;
+}
+
 } // namespace
+
+void OnImGuiShutdown(std::function<void()> shutdown) { ShutdownHooks().push_back(std::move(shutdown)); }
 
 ImGuiDebugUi::ImGuiDebugUi() {
 	IMGUI_CHECKVERSION();
@@ -28,7 +38,15 @@ ImGuiDebugUi::ImGuiDebugUi() {
 	ImGui::GetIO().BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
 }
 
-ImGuiDebugUi::~ImGuiDebugUi() { ImGui::DestroyContext(); }
+ImGuiDebugUi::~ImGuiDebugUi() {
+	// Moved out first, so a hook that registers another can't grow the list under the loop.
+	auto hooks = std::move(ShutdownHooks());
+	ShutdownHooks().clear();
+	for (auto hook = hooks.rbegin(); hook != hooks.rend(); ++hook) {
+		(*hook)();
+	}
+	ImGui::DestroyContext();
+}
 
 void ImGuiDebugUi::BeginFrame(const glm::vec2 display_size, const float dt) {
 	capturesMouse_ = false;

@@ -14,9 +14,16 @@
 #include "engine/ecs/flecs_remote.hpp"
 #include "engine/engine_context.hpp"
 #include "engine/profiling/profiling_trace.hpp"
-#include "engine/render/raylib/raylib_renderer.hpp"
 #include "engine/save/save.hpp"
+
+#ifdef ENGINE_RENDERER_WEBGPU
+#include "engine/gfx/gfx.hpp"
+#include "engine/render/webgpu/webgpu_renderer.hpp"
+#include "engine/window/sdl/sdl_window.hpp"
+#else
+#include "engine/render/raylib/raylib_renderer.hpp"
 #include "engine/window/raylib/raylib_window.hpp"
+#endif
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
@@ -69,13 +76,31 @@ void InstallLogging(const std::string& log_file) {
 int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& setup) {
 	InstallLogging(config.log_file);
 
-	auto window = std::make_unique<window::RaylibWindow>();
-	window->Init(config.window_width, config.window_height, config.window_title);
-
 	// Static so the WASM main loop, which never returns here, still sees live objects.
 	static std::unique_ptr<EngineContext> context;
+#ifdef ENGINE_RENDERER_WEBGPU
+	// The window first: on the web, SDL resets the canvas it opens on, so the surface comes after it.
+	auto window = std::make_unique<window::SdlWindow>();
+	window->Init(config.window_width, config.window_height, config.window_title);
+	if (!window->IsOpen()) {
+		return 1;
+	}
+	auto gpu = gfx::StartGpu();
+	if (!gpu) {
+		spdlog::critical("The game can't start its graphics: {}", gpu.error());
+		return 1;
+	}
+	window->AttachGpu(*gpu);
+	auto& surface = window->Surface();
+	context = std::make_unique<EngineContext>(std::move(window));
+	// Before setup: physics asks whether one exists.
+	context->SetRenderer(std::make_unique<render::WebGpuRenderer>(*std::move(gpu), surface));
+#else
+	auto window = std::make_unique<window::RaylibWindow>();
+	window->Init(config.window_width, config.window_height, config.window_title);
 	context = std::make_unique<EngineContext>(std::move(window));
 	context->SetRenderer(std::make_unique<render::RaylibRenderer>()); // before setup: physics asks whether one exists
+#endif
 	auto& world = *context->GetWorld();
 	audio::SetBackend(world, std::make_unique<audio::MiniaudioAudio>()); // before setup loads a sound
 #ifdef ENGINE_DEBUG_UI

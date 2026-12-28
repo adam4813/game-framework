@@ -24,8 +24,14 @@ field. Two panels are built in:
 | `system_stats_panel.hpp/.cpp` | Built-in `SystemStatsPanel`, drawn from `profiling::SystemStats`. |
 
 ImGui's other two parts live with the module that has the library they need: the window feeds it input
-(`window/raylib/raylib_imgui_input.hpp/.cpp`), and the Renderer draws it and uploads its textures
-(`render/raylib/raylib_imgui.hpp/.cpp`), reading only the draw data.
+(`window/raylib/raylib_imgui_input.hpp/.cpp`; in the WebGPU build `window/sdl/sdl_window.cpp` through
+`imgui_impl_sdl3`), and the Renderer draws it and uploads its textures (`render/raylib/raylib_imgui.hpp/.cpp`; in the
+WebGPU build `render/webgpu/webgpu_imgui.hpp/.cpp` through `imgui_impl_wgpu`), reading only the draw data.
+
+An imgui binding (`imgui_impl_*`) attaches to ImGui's context, which the world owns and closes before the window and
+the Renderer. A window or Renderer that starts one registers its shutdown with `debug::OnImGuiShutdown`, which
+`ImGuiDebugUi` runs, newest first, just before it closes the context. The debug UI lays out over
+`Window::DebugUiSize()`: the Canvas for raylib, which draws it into the Canvas; the window's own size for SDL3.
 
 ## Backends
 

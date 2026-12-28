@@ -451,4 +451,8 @@ if (ENGINE_RENDERER STREQUAL "webgpu")
     add_engine_test(webgpu_instance_test WEBGPU_RUNTIME
         webgpu_instance_test.cpp
     )
+    # The SDL3 window's input: SDL events as the InputSample a Frame reads
+    add_engine_test(sdl_input_test
+        sdl_input_test.cpp
+    )
 endif ()
