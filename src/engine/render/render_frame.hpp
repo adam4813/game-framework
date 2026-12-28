@@ -151,9 +151,11 @@ struct RenderEnvironment {
 
 // One live Asset. `data` points at the kind's CPU data, valid only until the Frame's next extraction: ImageData for a
 // Texture, MeshData for a runtime Mesh (null for a model file), AnimationClips for an Animation, FontMetrics for a
-// Font, null for the rest. A Mesh's `parts` is its MeshParts, and a model file's `model` its MeshAsset (null for a
-// runtime mesh, or a model file that failed to load). `path` is null for a runtime Asset. `version` is ImageData's or
-// MeshData's, else 0: a model file's data never changes while its Asset lives.
+// Font, SurfaceInterface for a Shader, null for the rest. What an Asset points at is a Sparse component, so Assets
+// tagged, added or destroyed before the draw don't move the others' data. A Mesh's `parts` is its MeshParts, and a
+// model file's `model` its MeshAsset (null for a runtime mesh, or a model file that failed to load). `path` is null for
+// a runtime Asset. `version` is ImageData's, MeshData's or SurfaceInterface's, else 0: a model file's data never changes
+// while its Asset lives.
 struct FrameAsset {
 	flecs::entity_t id{0};
 	assets::AssetType kind{assets::AssetType::Texture};

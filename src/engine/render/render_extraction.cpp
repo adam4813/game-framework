@@ -471,39 +471,40 @@ void RegisterAssetExtraction(const flecs::world& world) {
 		.run([](flecs::iter& it) {
 			profiling::Zone _zone{"RenderExtract::Assets"};
 			auto& assets = it.stage().get_mut<RenderFrame>().assets;
+			// The data components are Sparse, so pointers to them outlast changes to the world until the draw.
 			while (it.next()) {
 				const auto kinds = it.field<const assets::AssetKind>(0);
 				for (const auto i : it) {
 					FrameAsset asset{.id = it.entity(i).id(), .kind = kinds[i].type};
 					if (it.is_set(1)) {
-						const assets::ImageData& image = it.field<const assets::ImageData>(1)[i];
+						const assets::ImageData& image = it.field_at<const assets::ImageData>(1, i);
 						asset.version = image.version;
 						asset.data = &image;
 					}
 					else if (it.is_set(2)) {
-						const assets::MeshData& mesh = it.field<const assets::MeshData>(2)[i];
+						const assets::MeshData& mesh = it.field_at<const assets::MeshData>(2, i);
 						asset.version = mesh.version;
 						asset.data = &mesh;
 					}
 					else if (it.is_set(3)) {
-						asset.data = &it.field<const assets::AnimationClips>(3)[i];
+						asset.data = &it.field_at<const assets::AnimationClips>(3, i);
 					}
 					else if (it.is_set(4)) {
-						asset.data = &it.field<const font::FontMetrics>(4)[i];
+						asset.data = &it.field_at<const font::FontMetrics>(4, i);
 					}
 					else if (it.is_set(8)) {
-						const assets::SurfaceInterface& surface = it.field<const assets::SurfaceInterface>(8)[i];
+						const assets::SurfaceInterface& surface = it.field_at<const assets::SurfaceInterface>(8, i);
 						asset.version = surface.version;
 						asset.data = &surface;
 					}
 					if (it.is_set(5)) {
-						asset.path = &it.field<const assets::AssetPath>(5)[i].path;
+						asset.path = &it.field_at<const assets::AssetPath>(5, i).path;
 					}
 					if (it.is_set(6)) {
-						asset.model = &it.field<const assets::MeshAsset>(6)[i];
+						asset.model = &it.field_at<const assets::MeshAsset>(6, i);
 					}
 					if (it.is_set(7)) {
-						asset.parts = &it.field<const assets::MeshParts>(7)[i];
+						asset.parts = &it.field_at<const assets::MeshParts>(7, i);
 					}
 					assets.push_back(asset);
 				}

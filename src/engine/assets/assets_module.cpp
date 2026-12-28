@@ -90,10 +90,12 @@ AssetModule::AssetModule(const flecs::world& world) {
 		.constant("Font", AssetType::Font)
 		.constant("Material", AssetType::Material);
 	world.component<AssetKind>().member<AssetType>("type");
-	world.component<AssetPath>().member<std::string>("path");
+	// What the RenderFrame points at is Sparse, so its address holds until the component goes. A scene switched between
+	// extraction and drawing (the Remote API's) tags and adds Assets, which moves everything stored in tables.
+	world.component<AssetPath>().member<std::string>("path").add(flecs::Sparse);
 	world.component<AssetUsers>().member<int>("count");
 	world.component<AssetUnused>();
-	world.component<SurfaceInterface>().member(&SurfaceInterface::version, "version");
+	world.component<SurfaceInterface>().member(&SurfaceInterface::version, "version").add(flecs::Sparse);
 	world.component<OwnedBy>().add(flecs::OnDeleteTarget, flecs::Delete);
 	world.component<TextureFilter>()
 		.constant("Nearest", TextureFilter::Nearest)
@@ -106,8 +108,9 @@ AssetModule::AssetModule(const flecs::world& world) {
 		.member(&ImageData::width, "width")
 		.member(&ImageData::height, "height")
 		.member(&ImageData::version, "version")
-		.member(&ImageData::sampler, "sampler");
-	world.component<MeshData>().member(&MeshData::version, "version");
+		.member(&ImageData::sampler, "sampler")
+		.add(flecs::Sparse);
+	world.component<MeshData>().member(&MeshData::version, "version").add(flecs::Sparse);
 	world.component<MeshBounds>().member<glm::vec3>("min").member<glm::vec3>("max");
 	world.component<MeshPart>()
 		.member(&MeshPart::first_index, "first_index")
@@ -115,12 +118,12 @@ AssetModule::AssetModule(const flecs::world& world) {
 		.member(flecs::Entity, "material", 0, offsetof(MeshPart, material))
 		.member(&MeshPart::bounds, "bounds");
 	ecs::RegisterVector<MeshPart>(world);
-	world.component<MeshParts>().member<std::vector<MeshPart>>("parts");
+	world.component<MeshParts>().member<std::vector<MeshPart>>("parts").add(flecs::Sparse);
 	// The streams and the skin stay out of reflection, like the pixels; the parts and bounds say what the mesh is.
-	world.component<MeshAsset>();
+	world.component<MeshAsset>().add(flecs::Sparse);
 	world.component<AnimationClip>().member(&AnimationClip::name, "name").member(&AnimationClip::duration, "duration");
 	ecs::RegisterVector<AnimationClip>(world);
-	world.component<AnimationClips>().member<std::vector<AnimationClip>>("clips");
+	world.component<AnimationClips>().member<std::vector<AnimationClip>>("clips").add(flecs::Sparse);
 
 	// The root sits outside the module's scope, and outside every scene, so no scene's Unload destroys an Asset.
 	const flecs::entity previous = world.set_scope(0);
