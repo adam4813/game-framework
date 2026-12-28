@@ -182,18 +182,19 @@ cmake --build --preset wasm-webgpu-release
 
 On an Intel Mac, use `macos-intel-test-webgpu` and `macos-intel-test-webgpu-release` in place of the desktop pair.
 
-- **Dawn builds Release only.** `triplets/x64-windows.cmake`, `x64-linux.cmake` and `x64-osx.cmake` shadow vcpkg's
-  triplets of those names (`vcpkg.json`'s `overlay-triplets` turns them on for every preset) and set
+- **Dawn builds Release only.** `triplets/x64-windows.cmake`, `x64-linux.cmake`, `x64-osx.cmake` and `arm64-osx.cmake`
+  shadow vcpkg's triplets of those names (`vcpkg.json`'s `overlay-triplets` turns them on for every preset) and set
   `VCPKG_BUILD_TYPE release` for the `dawn` port; `x64-windows-perf` does the same. A cold Dawn build takes a few
   minutes locally and about 16 on CI.
-- **macOS is supported on Intel**, checked by hand (CI has no macOS leg): macOS 13.2, the 13.3 SDK and an AMD Radeon Pro
+- **macOS is supported on Intel**, checked by hand (CI's macOS leg is ARM): macOS 13.2, the 13.3 SDK and an AMD Radeon Pro
   5300M. The 13.3 SDK lacks three names Dawn uses, so `triplets/dawn_macos_sdk13.h` defines them for the `dawn` port.
 - **DLLs on Windows**: `engine_copy_webgpu_runtime(<target>)` (`cmake/WebGpuRuntime.cmake`) copies `dxcompiler.dll` and
   `dxil.dll` beside an exe, and Release Dawn's `webgpu_dawn.dll` and `abseil_dll.dll` into a Debug folder.
   `setup_game_target` calls it; an engine test that starts Dawn passes `WEBGPU_RUNTIME` to `add_engine_test`.
 - **Engine code includes `webgpu/webgpu.h` and `webgpu/webgpu_cpp.h` only**, never `dawn/native/*`.
 - CI's engine workflow builds a WebGPU leg beside each raylib one (Windows and Linux tests, the wasm link); the games
-  stay on raylib until the swap.
+  stay on raylib until the swap. Its macOS leg is WebGPU only, on an ARM runner with the plain `desktop-test-webgpu`
+  preset and Xcode's compiler, and skips the goldens.
 
 #### Adding a dependency
 
