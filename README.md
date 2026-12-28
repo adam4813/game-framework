@@ -195,7 +195,7 @@ cmake --build --preset wasm-webgpu-release
    the two clashed at link time in the **wasm** build only (desktop linked fine), so build the `wasm` preset before
    calling a header-only dependency done. `src/engine/assets/cgltf_prefixed.hpp` holds the symbol-prefix workaround:
    include it, not `<cgltf.h>`
-   (`gltf_geometry.cpp` defines the implementation).
+   (`gltf_importer.cpp` defines the implementation).
 
 ### Running
 

@@ -12,8 +12,6 @@
 
 #include <spdlog/spdlog.h>
 
-#include "engine/assets/assets.hpp"
-
 // Jolt Physics includes. Order matters!
 // clang-format off
 #include <Jolt/Jolt.h>
@@ -525,8 +523,8 @@ static ShapeConfig MakeShapeConfig(const CollisionShape& shape) {
 	return cfg;
 }
 
-// Builds (or reuses) the static mesh shape for a model file, unplaced (see PlaceShape). Logs one error and
-// returns null when the body can't be a mesh: not static, file unreadable, or no triangles.
+// The static mesh shape CacheMeshShape built for a model file, unplaced (see PlaceShape). Logs one error and returns
+// null when the body can't be a mesh: not static, or no shape cached for the file (unreadable, or no triangles).
 static JPH::ShapeRefC BuildMeshShape(
 	MeshShapeCache& cache,
 	const std::string_view entity_name,
@@ -542,34 +540,16 @@ static JPH::ShapeRefC BuildMeshShape(
 		return nullptr;
 	}
 
-	JPH::ShapeRefC mesh;
-	if (const auto cached = cache.shapes.find(shape.mesh_path); cached != cache.shapes.end()) {
-		mesh = cached->second;
+	const auto cached = cache.shapes.find(shape.mesh_path);
+	if (cached == cache.shapes.end()) {
+		spdlog::error(
+			"[Physics] Entity '{}': mesh collider '{}' is missing, unreadable, or has no triangles.",
+			entity_name,
+			shape.mesh_path
+		);
+		return nullptr;
 	}
-	else {
-		ShapeConfig cfg;
-		cfg.type = ShapeType::Mesh;
-		assets::GltfGeometry geometry =
-			shape.mesh_path.empty() ? assets::GltfGeometry{} : assets::LoadGltfGeometry(shape.mesh_path);
-		if (geometry.Empty()) {
-			spdlog::error(
-				"[Physics] Entity '{}': mesh collider '{}' is missing, unreadable, or has no triangles.",
-				entity_name,
-				shape.mesh_path
-			);
-			return nullptr;
-		}
-		cfg.vertices = std::move(geometry.positions);
-		cfg.indices = std::move(geometry.indices);
-		mesh = CreateShape(cfg);
-		if (!mesh) {
-			spdlog::error("[Physics] Entity '{}': Jolt rejected the mesh collider '{}'.", entity_name, shape.mesh_path);
-			return nullptr;
-		}
-		cache.shapes.emplace(shape.mesh_path, mesh);
-	}
-
-	return mesh;
+	return cached->second;
 }
 
 // Places a rigid body's shape at its authored offset and rotation from the entity origin, so the body's position stays
@@ -699,6 +679,27 @@ static JPH::BodyID CreateJoltBody(
 	}
 	ApplyRigidBody(body_interface, locks, bid, body);
 	return bid;
+}
+
+bool JoltBackend::HasMeshShape(const std::string& path) const { return mesh_shape_cache_->shapes.contains(path); }
+
+bool JoltBackend::CacheMeshShape(
+	const std::string& path,
+	const std::vector<glm::vec3>& positions,
+	const std::vector<uint32_t>& indices
+) {
+	if (indices.empty()) return false;
+	ShapeConfig cfg;
+	cfg.type = ShapeType::Mesh;
+	cfg.vertices = positions;
+	cfg.indices = indices;
+	JPH::ShapeRefC mesh = CreateShape(cfg);
+	if (!mesh) {
+		spdlog::error("[Physics] Jolt rejected the mesh collider '{}'.", path);
+		return false;
+	}
+	mesh_shape_cache_->shapes.emplace(path, std::move(mesh));
+	return true;
 }
 
 void JoltBackend::SyncBodyToBackend(

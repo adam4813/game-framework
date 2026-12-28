@@ -1,14 +1,15 @@
 #pragma once
 
 // The engine's own copy of cgltf, with every public function renamed. Include this instead of <cgltf.h>; exactly one
-// translation unit (assets/gltf_geometry.cpp) defines CGLTF_IMPLEMENTATION before including it.
+// translation unit (assets/gltf_importer.cpp) defines CGLTF_IMPLEMENTATION before including it.
 //
 // cgltf is header-only and has no way to give its functions internal linkage. Raylib compiles its own copy, and in the
 // web build its symbols are external too (wasm-ld: duplicate symbol cgltf_parse). Prefixing every public function this
 // copy defines keeps the two apart. If a cgltf upgrade adds a public function, the link names it as a duplicate: add
 // it here.
 //
-// It also holds ParseGltf / LoadGltf, the one way the engine's CPU glTF readers open a file.
+// It also holds ParseGltf, the way the engine's CPU glTF readers (the importer, and the RaylibRenderer's
+// doubleSided read until the swap) open a file.
 #define cgltf_accessor_read_float engine_cgltf_accessor_read_float
 #define cgltf_accessor_read_index engine_cgltf_accessor_read_index
 #define cgltf_accessor_read_uint engine_cgltf_accessor_read_uint
@@ -67,15 +68,6 @@ using GltfData = std::unique_ptr<cgltf_data, CgltfDeleter>;
 	cgltf_data* raw_data = nullptr;
 	if (cgltf_parse_file(&options, path.c_str(), &raw_data) != cgltf_result_success) return nullptr;
 	return GltfData{raw_data};
-}
-
-/// ParseGltf, then loads the buffers its accessors read (vertices, indices, keyframes). Null when either step fails.
-[[nodiscard]] inline GltfData LoadGltf(const std::string& path) {
-	GltfData data = ParseGltf(path);
-	constexpr cgltf_options options{};
-	if (data == nullptr || cgltf_load_buffers(&options, data.get(), path.c_str()) != cgltf_result_success)
-		return nullptr;
-	return data;
 }
 
 } // namespace engine::assets

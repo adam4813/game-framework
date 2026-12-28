@@ -7,6 +7,7 @@
 
 #include "../physics_components.hpp"
 #include "character_step.hpp"
+#include "engine/assets/assets.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/input/input.hpp"
 #include "engine/render/render.hpp"
@@ -39,12 +40,26 @@ void CreateCharacter(JoltBackend& sys, const flecs::entity e) {
 	sys.AddCharacter(e.id(), EntityLabel(e), local ? local->position : glm::vec3{0.0F}, *body, *shape);
 }
 
+// Builds the mesh collider for the model file at `path` from its mesh Asset, the one import its drawing and bounds read
+// too. Called from observers, whose entity is on a stage: a mesh Asset this first load made there would not be readable
+// until the merge, so it is loaded on the real world, which an observer may write.
+void CacheMeshShape(JoltBackend& sys, const flecs::entity e, const std::string& path) {
+	const flecs::world world{const_cast<flecs::world_t*>(ecs_get_world(e.world().c_ptr()))};
+	const flecs::entity mesh = assets::LoadMesh(world, path);
+	if (const auto* data = mesh ? mesh.try_get<assets::MeshAsset>() : nullptr) {
+		sys.CacheMeshShape(path, data->positions, data->indices);
+	}
+}
+
 // Creates the entity's body, or brings it up to date with `rb` and `cs` (SyncBodyToBackend says what changes in place
 // and what recreates). Called from the observers for either component, since level JSON applies them alphabetically.
 void SyncRigidBody(JoltBackend& sys, const flecs::entity e, const RigidBody& rb, const CollisionShape& cs) {
 	const auto* wt = e.try_get<const spatial::WorldTransform>();
 	// A body created before its transform starts at the identity; PhysicsSetBodyTransform moves it.
 	const PhysicsTransform phys_transform = wt ? PhysicsTransform::FromMatrix(wt->matrix) : PhysicsTransform{};
+	if (cs.type == ShapeType::Mesh && !cs.mesh_path.empty() && !sys.HasMeshShape(cs.mesh_path)) {
+		CacheMeshShape(sys, e, cs.mesh_path);
+	}
 	sys.SyncBodyToBackend(e.id(), EntityLabel(e), phys_transform, rb, cs);
 
 	if (rb.motion_type == MotionType::Dynamic && !e.has<PhysicsVelocity>()) {

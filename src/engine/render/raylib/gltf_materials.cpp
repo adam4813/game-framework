@@ -1,11 +1,11 @@
 #include "gltf_materials.hpp"
 
-#include "cgltf_prefixed.hpp"
+#include "engine/assets/cgltf_prefixed.hpp"
 
-namespace engine::assets {
+namespace engine::render {
 
 std::vector<bool> LoadGltfDoubleSidedMaterials(const std::string& path) {
-	const GltfData data = ParseGltf(path);
+	const assets::GltfData data = assets::ParseGltf(path);
 	if (data == nullptr) return {};
 
 	std::vector<bool> flags(data->materials_count);
@@ -15,4 +15,4 @@ std::vector<bool> LoadGltfDoubleSidedMaterials(const std::string& path) {
 	return flags;
 }
 
-} // namespace engine::assets
+} // namespace engine::render

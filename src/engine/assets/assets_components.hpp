@@ -2,12 +2,16 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include <flecs.h>
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/gtc/type_precision.hpp>
 
 // Central asset ownership data (ADR 0012). Textures, meshes, animation sets, shaders, sounds and music are Asset
 // entities: unnamed entities under the `assets` root, holding their CPU data, found by path through AssetRegistry, and
@@ -22,7 +26,8 @@ enum class AssetType : int {
 	Music,
 	Animation, // the skeletal animation clips of a model file
 	Shader,
-	Font, // a font file's metrics (the font module)
+	Font,     // a font file's metrics (the font module)
+	Material, // one glTF material of a model file, at "<file>#material/<name>"
 };
 
 // What kind of Asset an entity is. Every Asset has one, path or runtime, so the drawing side can list them all.
@@ -99,33 +104,128 @@ struct MeshData {
 	uint32_t version{0};
 };
 
-// A mesh Asset's local bounds: the box around every triangle of its model file, with the file's node transforms
-// applied, in the model's own frame (before the entity's WorldTransform). Read on the CPU with cgltf, so a headless
-// world knows them; a runtime mesh's are the box around its positions. Empty (min == max == 0) when the file failed to
-// load or holds no triangles.
+// A mesh Asset's local bounds: the box around every triangle of its MeshAsset (static node transforms baked, skinned
+// parts in their bind pose), in the model's own frame (before the entity's WorldTransform). Read on the CPU, so a
+// headless world knows them; a runtime mesh's are the box around its positions. Empty (min == max == 0) when the file
+// failed to load or holds no triangles.
 struct MeshBounds {
 	glm::vec3 min{0.0F};
 	glm::vec3 max{0.0F};
 
 	[[nodiscard]] bool Empty() const { return min == max; }
+
+	// The box around `positions`; empty when there are none.
+	[[nodiscard]] static MeshBounds Around(const std::span<const glm::vec3> positions) {
+		if (positions.empty()) return {};
+		MeshBounds bounds{.min = positions.front(), .max = positions.front()};
+		for (const glm::vec3& p : positions) {
+			bounds.min = glm::min(bounds.min, p);
+			bounds.max = glm::max(bounds.max, p);
+		}
+		return bounds;
+	}
 };
 
-// A mesh Asset's parts (sub-meshes), each with its local bounds like MeshBounds, in the order the drawing side makes
-// them: for a model file, one per triangle primitive, nodes in file order (raylib's mesh order); for a runtime mesh,
-// one. Empty when the model file failed to load.
+// One part (sub-mesh) of a mesh Asset: `index_count` indices from `first_index` of its index list, drawn with one
+// material, and the box around its vertices.
+struct MeshPart {
+	uint32_t first_index{0};
+	uint32_t index_count{0};
+	// The material Asset (`<file>#material/<name>`) of a model file's part, which the mesh Asset holds through a
+	// PartMaterial pair. 0 for a primitive with no glTF material, a runtime mesh's part, and in a world with no render
+	// module.
+	flecs::entity_t material{0};
+	MeshBounds bounds{};
+};
+
+// A mesh Asset's parts, in the order the drawing side makes them: for a model file, one per triangle-list primitive of
+// each node with a mesh, nodes in file order, then the node's primitives (raylib's mesh order), and after those one per
+// strip or fan in the same order (raylib skips them); for a runtime mesh, one covering every index. Empty when the model
+// file failed to load.
 struct MeshParts {
-	std::vector<MeshBounds> parts;
+	std::vector<MeshPart> parts;
 };
 
-// One clip of an animation set: its name and length in seconds.
+// A joint's local transform relative to its parent joint, as glTF animates it.
+struct JointTransform {
+	glm::vec3 translation{0.0F};
+	glm::quat rotation{1.0F, 0.0F, 0.0F, 0.0F};
+	glm::vec3 scale{1.0F};
+};
+
+// A model's skeleton, read from the file's first skin. Every vector has one entry per joint, in the skin's joint order,
+// which is the order JOINTS_0 indexes.
+struct MeshSkin {
+	std::vector<std::string> joint_names; // the joint node's name; empty when the node has none
+	std::vector<int> parents;             // the parent joint's index, -1 for a root joint
+	std::vector<glm::mat4> inverse_binds; // model space to the joint's space in the bind pose
+	// The joint node's own transform. A root joint's non-joint ancestors are taken as the identity (the importer warns
+	// when one isn't).
+	std::vector<JointTransform> rest_pose;
+	// The farthest vertex weighted on the joint, measured in the joint's bind space (0 for a joint no vertex follows):
+	// the sphere a posed joint's vertices stay inside.
+	std::vector<float> joint_radii;
+};
+
+// A model file's mesh on the CPU (ADR 0012), kept while the mesh Asset lives. One set of streams is shared by every part
+// (MeshParts): position is always there; each other stream is either empty (no primitive has it) or one entry per
+// position, a primitive lacking it filled with the default below. `indices` index the streams directly.
+// - Static nodes' transforms are baked into their parts' positions, normals and tangents; nodes never become entities.
+//   A skinned node's transform is ignored, as glTF specifies: its vertices stay in bind space.
+// - normals: the file's, else the average of each vertex's triangle normals.
+// - uv0 (TEXCOORD_0) defaults to (0, 0), colors (COLOR_0, RGBA 0..1) to opaque white.
+// - joints and weights (JOINTS_0, WEIGHTS_0) default to joint 0 at weight 0, a vertex no joint moves.
+// - tangents (TANGENT, w the bitangent's sign) default to w = 0, meaning "derive it in the shader".
+struct MeshAsset {
+	std::vector<glm::vec3> positions;
+	std::vector<glm::vec3> normals;
+	std::vector<glm::vec2> uv0;
+	std::vector<glm::vec4> colors;
+	std::vector<glm::u16vec4> joints;
+	std::vector<glm::vec4> weights;
+	std::vector<glm::vec4> tangents;
+	std::vector<uint32_t> indices;
+	std::optional<MeshSkin> skin;
+};
+
+// Asset Role on a mesh Asset: `(PartMaterial, material)` for each material Asset its parts draw with, so the materials
+// (and through them their images) live as long as the mesh. Not exclusive: a mesh has one pair per material.
+struct PartMaterial {};
+
+// Which joint property an animation channel drives.
+enum class ChannelPath {
+	Translation,
+	Rotation,
+	Scale,
+};
+
+// How a channel's value moves between keyframes, after glTF's sampler interpolation.
+enum class Interpolation {
+	Linear, // linear for translation and scale, spherical linear for rotation
+	Step,   // holds each keyframe's value until the next
+	CubicSpline,
+};
+
+// One animated property of one joint: keyframe `times` (seconds, increasing) and their `values`. Translation and scale
+// use xyz; rotation is a quaternion in xyzw. A CubicSpline channel has three values per keyframe: in-tangent, value,
+// out-tangent.
+struct AnimationChannel {
+	std::string joint; // the target node's name: a clip binds to any rig by joint name
+	ChannelPath path{ChannelPath::Translation};
+	Interpolation interpolation{Interpolation::Linear};
+	std::vector<float> times;
+	std::vector<glm::vec4> values;
+};
+
+// One clip of an animation set: its name, length in seconds (its last keyframe on any channel) and channels.
 struct AnimationClip {
 	std::string name;
 	float duration{0.0F};
+	std::vector<AnimationChannel> channels;
 };
 
-// An animation-set Asset's clips, in file order, read from the model file on the CPU with cgltf. A duration may differ
-// by under a Frame from the drawing side's, which counts whole frames. Empty when the file failed to load or holds no
-// animations.
+// An animation-set Asset's clips, in file order, read from the model file on the CPU. Empty when the file failed to load
+// or holds no animations.
 struct AnimationClips {
 	std::vector<AnimationClip> clips;
 };

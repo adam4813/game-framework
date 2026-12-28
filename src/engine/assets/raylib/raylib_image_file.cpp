@@ -7,13 +7,10 @@
 
 namespace engine::assets {
 
-// raylib's LoadImage decodes on the CPU only (stb_image and friends), so it works in a headless world too.
-std::optional<DecodedImage> DecodeImageFile(const std::string_view path) {
-	const std::string file{path};
-	if (file.empty() || !::FileExists(file.c_str())) {
-		return std::nullopt;
-	}
-	::Image image = ::LoadImage(file.c_str());
+namespace {
+
+// Copies a decoded raylib image into RGBA8 pixels and frees it; empty when raylib couldn't decode it.
+std::optional<DecodedImage> TakeImage(::Image image) {
 	if (image.data == nullptr || image.width <= 0 || image.height <= 0) {
 		::UnloadImage(image);
 		return std::nullopt;
@@ -25,6 +22,25 @@ std::optional<DecodedImage> DecodeImageFile(const std::string_view path) {
 	std::memcpy(decoded.rgba.data(), image.data, decoded.rgba.size());
 	::UnloadImage(image);
 	return decoded;
+}
+
+} // namespace
+
+// raylib's LoadImage decodes on the CPU only (stb_image and friends), so it works in a headless world too.
+std::optional<DecodedImage> DecodeImageFile(const std::string_view path) {
+	const std::string file{path};
+	if (file.empty() || !::FileExists(file.c_str())) {
+		return std::nullopt;
+	}
+	return TakeImage(::LoadImage(file.c_str()));
+}
+
+std::optional<DecodedImage> DecodeImageBytes(const std::span<const uint8_t> bytes, const std::string_view extension) {
+	if (bytes.empty()) {
+		return std::nullopt;
+	}
+	const std::string type{extension};
+	return TakeImage(::LoadImageFromMemory(type.c_str(), bytes.data(), static_cast<int>(bytes.size())));
 }
 
 } // namespace engine::assets

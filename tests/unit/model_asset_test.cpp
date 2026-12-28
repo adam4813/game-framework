@@ -2,6 +2,10 @@
 // an animation-set Asset holding their names and durations.
 // Each is shared through its Asset Role pair and destroyed when the last pair goes, like a texture.
 
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -10,13 +14,21 @@
 #include "engine/engine.hpp"
 #include "engine_world.hpp"
 #include "gltf_writer.hpp"
+#include "png_bytes.hpp"
 
 using engine::animation::UseAnimationSet;
 using engine::assets::AnimationClips;
 using engine::assets::AssetPath;
+using engine::assets::ImageData;
 using engine::assets::LoadAnimationSet;
 using engine::assets::LoadMesh;
+using engine::assets::MeshAsset;
 using engine::assets::MeshBounds;
+using engine::assets::MeshParts;
+using engine::assets::PartMaterial;
+using engine::render::Albedo;
+using engine::render::Material;
+using engine::render::NormalMap;
 using engine::render::UseMesh;
 
 namespace {
@@ -89,6 +101,121 @@ TEST(MeshAsset, APrefabKeepsItsMeshWhenAnotherUserGoes) {
 	prefab.destruct();
 	w.Step();
 	EXPECT_FALSE(mesh.is_alive());
+}
+
+// A model whose two primitives use materials "Bark" (an external image as albedo, an embedded one as normal map) and an
+// unnamed one, and an external image file beside it.
+struct MaterialModelWorld : test_support::EngineWorld {
+	std::filesystem::path file;
+	std::string path;
+	std::string external;
+
+	MaterialModelWorld() {
+		// Its own name, so test processes running at once don't write one file.
+		const std::string image = "bark_" + std::to_string(std::random_device{}()) + ".png";
+		test_support::GlbBuilder glb;
+		const int positions = glb.Floats({0, 0, 0, 1, 0, 0, 1, 1, 0}, "VEC3");
+		const int embedded = glb.View(test_support::PngBytes(2, 1, std::vector<uint8_t>(8, 255)));
+		file = glb.Write(
+			"materials.glb",
+			R"("nodes":[{"mesh":0}],"meshes":[{"primitives":[)"
+			R"({"attributes":{"POSITION":)"
+				+ std::to_string(positions)
+				+ R"(},"material":0},)"
+				  R"({"attributes":{"POSITION":)"
+				+ std::to_string(positions)
+				+ R"(},"material":1}]}],)"
+				  R"("images":[{"uri":")"
+				+ image
+				+ R"("},{"bufferView":)"
+				+ std::to_string(embedded)
+				+ R"(,"mimeType":"image/png"}],)"
+				  R"("textures":[{"source":0},{"source":1}],)"
+				  R"("materials":[{"name":"Bark","pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1],)"
+				  R"("baseColorTexture":{"index":0}},"normalTexture":{"index":1},"doubleSided":true},{}])"
+		);
+		path = file.string();
+		external = (file.parent_path() / image).string();
+		std::ofstream(external, std::ios::binary) << test_support::PngBytes(1, 1, {0, 255, 0, 255});
+	}
+};
+
+TEST(MeshAsset, EachMaterialIsAnAssetAtTheFilesMaterialPathHeldByTheMesh) {
+	const MaterialModelWorld w;
+	const flecs::entity mesh = LoadMesh(w.World(), w.path);
+
+	const auto& parts = mesh.get<MeshParts>().parts;
+	ASSERT_EQ(parts.size(), 2U);
+	const flecs::entity bark = w.World().entity(parts[0].material);
+	const flecs::entity unnamed = w.World().entity(parts[1].material);
+	EXPECT_EQ(bark.get<AssetPath>().path, w.path + "#material/Bark");
+	EXPECT_EQ(unnamed.get<AssetPath>().path, w.path + "#material/1");
+	EXPECT_TRUE(mesh.has<PartMaterial>(bark));
+	EXPECT_TRUE(mesh.has<PartMaterial>(unnamed));
+
+	// The glTF factors become the material's fields.
+	EXPECT_EQ(bark.get<Material>().color.r, 255);
+	EXPECT_EQ(bark.get<Material>().color.g, 0);
+	EXPECT_TRUE(bark.get<Material>().double_sided);
+	EXPECT_FALSE(unnamed.get<Material>().double_sided);
+}
+
+TEST(MeshAsset, AnEmbeddedImageIsATextureAtTheFilesImagePath) {
+	const MaterialModelWorld w;
+	const flecs::entity bark = w.World().entity(LoadMesh(w.World(), w.path).get<MeshParts>().parts[0].material);
+
+	const flecs::entity normal = bark.target<NormalMap>();
+	EXPECT_EQ(normal.get<AssetPath>().path, w.path + "#image/1");
+	EXPECT_EQ(normal.get<ImageData>().width, 2);
+	EXPECT_EQ(normal.get<ImageData>().height, 1);
+}
+
+TEST(MeshAsset, AnExternalImageIsTheSameTextureAsLoadingItsFile) {
+	const MaterialModelWorld w;
+	const flecs::entity bark = w.World().entity(LoadMesh(w.World(), w.path).get<MeshParts>().parts[0].material);
+
+	const flecs::entity albedo = bark.target<Albedo>();
+	EXPECT_EQ(albedo, engine::assets::LoadTexture(w.World(), w.external));
+	EXPECT_EQ(albedo.get<ImageData>().rgba, (std::vector<uint8_t>{0, 255, 0, 255}));
+}
+
+TEST(MeshAsset, AMeshsMaterialsAndImagesGoWhenItsLastUserDoes) {
+	MaterialModelWorld w;
+	const auto user = w.World().entity().add<UseMesh>(LoadMesh(w.World(), w.path));
+	const flecs::entity mesh = user.target<UseMesh>();
+	const flecs::entity bark = w.World().entity(mesh.get<MeshParts>().parts[0].material);
+	const flecs::entity normal = bark.target<NormalMap>();
+
+	user.destruct();
+	w.Step(4); // the mesh, then its materials, then their images, a Frame apart
+	EXPECT_FALSE(mesh.is_alive());
+	EXPECT_FALSE(bark.is_alive());
+	EXPECT_FALSE(normal.is_alive());
+}
+
+TEST(MeshAsset, AnUnreadableModelLogsWhyAndHasNoMeshData) {
+	const ModelWorld w;
+	const flecs::entity mesh = LoadMesh(w.World(), "missing/nothing.glb");
+
+	EXPECT_FALSE(mesh.has<MeshAsset>());
+	EXPECT_TRUE(mesh.get<MeshParts>().parts.empty());
+}
+
+TEST(MeshAsset, SandboxsRobotIsOneMeshAssetWithThreeMaterialAssets) {
+	const ModelWorld w;
+	const std::string robot = std::string{SANDBOX_MODELS_DIR} + "/robot.glb";
+	const flecs::entity mesh = LoadMesh(w.World(), robot);
+
+	EXPECT_EQ(mesh.get<MeshParts>().parts.size(), 19U);
+	EXPECT_EQ(mesh.get<MeshAsset>().skin->joint_names.size(), 43U);
+	std::vector<std::string> materials;
+	mesh.each<PartMaterial>([&](const flecs::entity material) { materials.push_back(material.get<AssetPath>().path); });
+	std::ranges::sort(materials);
+	EXPECT_EQ(
+		materials,
+		(std::vector<std::string>{robot + "#material/Black", robot + "#material/Grey", robot + "#material/Main"})
+	);
+	EXPECT_EQ(LoadAnimationSet(w.World(), robot).get<AnimationClips>().clips.size(), 14U);
 }
 
 TEST(AnimationSetAsset, AHeadlessWorldKnowsEachClipsNameAndDuration) {

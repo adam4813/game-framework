@@ -547,6 +547,17 @@ Used by: none outside the engine.
 Same behavior. `gfx::ShaderSource` is new beside it: it splices generated text and files and names each line's file and
 line, which is how a WGSL compile error reports `file:line`.
 
+### `assets::LoadGltfGeometry` / `LoadGltfClips` → the mesh and animation-set Assets (#290)
+
+Old: `assets::LoadGltfGeometry(path)` (`positions`, `indices`), `assets::LoadGltfClips(path)`
+New: `assets::LoadMesh(world, path).get<assets::MeshAsset>()` (`positions`, `indices` and the other streams),
+`assets::LoadAnimationSet(world, path).get<assets::AnimationClips>()`; or, with no world, `assets::ImportGltfModel(path)` /
+`ImportGltfClips(path)` from `engine/assets/gltf_importer.hpp`
+Used by: none outside the engine.
+
+A skinned node's own transform is no longer baked into its vertices (glTF ignores it), and clip names are no longer cut
+to 31 characters. `assets::LoadGltfDoubleSidedMaterials` moved to the RaylibRenderer as `render::LoadGltfDoubleSidedMaterials`.
+
 ## Components
 
 Components, singletons and tags a game adds, sets or queries.
@@ -649,6 +660,12 @@ still gets an Asset, with no pixels, and the element draws as if it had none: wh
 `-1`, check `texture.get<assets::ImageData>().width > 0`. Scripts use `GetPanelTexture` / `SetPanelTexture`,
 `GetImageTexture` / `SetImageTexture`, `GetButtonTexture` / `SetButtonTexture` and `GetButtonIcon` / `SetButtonIcon`;
 `Image.texture` is no longer a script field. The level JSON `"texture"` fields are unchanged.
+
+### `assets::MeshParts::parts` holds `MeshPart`s, not `MeshBounds` (#290)
+
+Old: `mesh.get<assets::MeshParts>().parts[i]` is the part's `MeshBounds`
+New: `.parts[i].bounds`; the part also has `first_index`, `index_count` and `material` (its material Asset)
+Used by: none outside the engine.
 
 ### `FrustumCullRadius` → removed (#222)
 
