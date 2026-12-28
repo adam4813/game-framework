@@ -4,6 +4,104 @@ Framework releases, newest first. Each entry opens with the version's highlight,
 Releases up to 0.10.0 were back-filled from the git tags, so they hold highlights rather than every change. Game Targets carry their own `project()` version, and their
 releases are noted under the Framework release they shipped with.
 
+## 0.17.0 - 2026-12-27
+
+**Highlight: a WebGPU Renderer at parity with raylib, opt-in behind `ENGINE_RENDERER=webgpu`, a glTF importer that
+feeds collision, bounds and animation from one read, and skeletons posed on the CPU.**
+
+raylib is still the default, and no Game Target has to change its build. `docs/render-migration.md` has the old and new
+form of each renamed or removed call below.
+
+### Breaking changes
+
+- **Unused Assets live one Frame longer** (#309): a path Asset whose last pair goes is destroyed at the start of the
+  next Frame, not at the end of this one. A test that expects a released Asset to be gone steps once more.
+- **`assets::MeshParts::parts`** (#317) holds `MeshPart`s, not `MeshBounds`. Read `.parts[i].bounds`; a part also has
+  its index range and its material Asset.
+- **Skinned nodes in model files** (#317): a skinned node's own transform no longer moves its vertices, as glTF
+  specifies, so bounds and mesh colliders of such a model can shift. Clip names are no longer cut to 31 characters, so a
+  game that names a longer clip uses its full name.
+- **`render::LoadShaderSource`** (#307) is `gfx::LoadShaderSource`, in `engine/gfx/shaders/shader_source.hpp`.
+
+### Removed
+
+- **`assets::LoadGltfGeometry` and `assets::LoadGltfClips`** (#317): read `MeshAsset` from `assets::LoadMesh` and
+  `AnimationClips` from `assets::LoadAnimationSet`, or call `assets::ImportGltfModel` and `ImportGltfClips` with no
+  world.
+
+### Added
+
+- **WebGPU Renderer** (opt-in): build with the `desktop-test-webgpu` or `wasm-webgpu` preset, or set
+  `ENGINE_RENDERER=webgpu` with the `webgpu` vcpkg feature (#302). It draws through Dawn on desktop and the browser's
+  WebGPU on the web, in an SDL3 window (#304).
+  - **What it draws** (#307, #308, #318, #320): shapes, 3D lines, translucency, runtime and glTF meshes with their
+    materials, and skinned models posed in a compute pass. Draws batch across materials (#331).
+  - **Canvas and text** (#321, #323): 2D draws at the window's real pixels in a letterboxed viewport, and text from an
+    SDF atlas is exactly as wide as `MeasureText` says.
+  - **`RenderSettings`** (#308): `msaa_samples` is 1 or 4 (default 4), set in code, in `config/render.json` or in System
+    Stats.
+  - **Surface Shaders** (#324): a WGSL shader names its flags, textures and params in the `shaders.json` beside it. A
+    material sets them in level JSON's `"shader"` object, or from a script with `SetSurfaceFlag`, `SetSurfaceParam` and
+    `SetSurfaceTexture`. `SurfaceIn.time` is still 0.
+  - **GPU Timings panel** (#306): time per pass, with a history graph. The raylib build shows "Not supported".
+  - **Unsupported devices** (#326): a player with no usable GPU gets a plain message, or on desktop the offer of a slow
+    software mode.
+  - **Device loss** (#327): a lost GPU device is replaced and every Asset uploaded again. After repeated failures the
+    game stops with a message. `render::DeviceLossDrill` forces a loss.
+  - **macOS** (#334): Intel Macs build with the `macos-intel-test-webgpu` presets and draw on Metal.
+- **glTF importer** (#317): `assets::MeshAsset` holds a model's vertices, indices and skin on the CPU, and each glTF
+  material is an Asset at `<file>#material/<name>`. A file that needs Draco, meshopt or KTX2 fails to load, with an
+  error naming the extension.
+- **`SkeletonPose`** (#319): each skinned model's Pose is taken on the CPU, only when its clip or time changes, so a
+  paused model costs nothing.
+- **Level JSON `"assets"`** (#318): edits a model's material by its Asset path. Only the WebGPU Renderer shows the edit.
+- **`font::LayoutText`** (#323): places each glyph of a text. `FontMetrics` now carries kerning.
+- **Sandbox draw stress** (#330): keys 7 to 9 in the Cube scene set 0, 5,200 or 20,000 items, and U uncaps the Frame
+  rate.
+
+### Changed
+
+- **Web memory** (#332): a web game can grow to 512 MB, up from 128 MB. It still starts at 64 MB.
+- **Translucent order** (#308): translucent items sort by the distance to the center of their bounds, not to their
+  origin, on raylib too. A model whose mesh sits far from its pivot can change places with its neighbors.
+- **`MeasureText`** (#323) counts kerning, so text in a game font that has it measures a pixel or so differently. The
+  engine font has none.
+- **Mesh colliders** (#317) are built from the mesh Asset, so the model file isn't parsed a second time.
+- **Render stats** (#331): raylib's `draw_calls` and `instances` count the skinned, runtime, wireframe and translucent
+  draws they left out, so they read higher. `RenderStats` can be read over the Remote API.
+
+### Fixed
+
+- **Scene switches** (#309): the Renderer no longer reads images that the same Frame had just destroyed.
+
+### Documentation
+
+- `render_image_test` compares WebGPU images with committed goldens and smoke-tests the Sandbox scenes (#309).
+- CI builds and tests the WebGPU Renderer on Windows, Linux and the web (#302), and on ARM macOS (#335).
+
+### Pull requests
+
+- #302 build(render): WebGPU build behind ENGINE_RENDERER, with Dawn and CI legs
+- #304 feat(render): SDL3 window and gfx start-up: the WebGPU build opens a window
+- #306 feat(render): GPU timestamps per pass and the GPU timings panel
+- #307 feat(render): WebGPU Renderer skeleton: opaque shapes through the surface shader contract
+- #308 feat(render): WebGPU passes: lines, translucency, 4x MSAA, RenderSettings and pipeline warm-up
+- #309 feat(render): image tests: goldens, tolerance measurement and Sandbox smoke tests
+- #317 feat(assets): glTF importer and MeshAsset on the CPU
+- #318 feat(render): meshes drawn on WebGPU with glTF materials and overrides (#291)
+- #319 feat(animation): pose skeletons on the CPU and hand SkinPose to the frame (#292)
+- #320 feat(render): compute skinning pass on WebGPU (#293)
+- #321 feat(render): the letterboxed Canvas and Canvas2D shapes on WebGPU (#294)
+- #323 feat(render): SDF text on WebGPU, drawn text equals MeasureText (#295)
+- #324 feat(render): Surface Shaders with their own textures and params from shaders.json (#296)
+- #326 feat(render): unsupported devices: web shell checks and the desktop software prompt (#297)
+- #327 feat(render): device-loss recovery on WebGPU (#298)
+- #330 feat(sandbox): Cube draw stress and parity evidence (#299)
+- #331 perf(render): batch WebGPU draws across materials (#299)
+- #332 fix(build): raise the web build's memory cap to 512 MB (#300)
+- #334 feat(window): run the WebGPU build on Intel macOS (#300)
+- #335 ci(render): build and test the WebGPU engine on macOS (#300)
+
 ## 0.16.0 - 2026-12-14
 
 **Highlight: the engine runs on flecs 4.2.0 and its stage model, UI siblings keep their creation order, and an Image
