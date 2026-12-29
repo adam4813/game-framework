@@ -350,8 +350,9 @@ void CountAssetUser(const flecs::world& world, const flecs::entity_t asset) {
 }
 
 void ReleaseAssetUser(const flecs::world& world, const flecs::entity_t asset) {
-	// World teardown deletes everything anyway; an Asset may already be gone.
-	if (ecs_is_fini(ecs_get_world(world.c_ptr())) || !world.is_alive(asset)) {
+	// World teardown deletes everything anyway; an Asset may already be gone. Flecs gives a pair whose target is gone as
+	// 0, which is_alive asserts on in Debug.
+	if (asset == 0 || ecs_is_fini(ecs_get_world(world.c_ptr())) || !world.is_alive(asset)) {
 		return;
 	}
 	const flecs::entity entity = world.entity(asset);
