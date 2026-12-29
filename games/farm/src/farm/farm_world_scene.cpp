@@ -93,6 +93,7 @@ std::string_view PhaseName(const DayPhase p) {
 void FarmWorldScene::Load(flecs::world& world) {
 	sceneRoot_ = world.entity("FarmWorldSceneRoot");
 	world.set<render::Environment>(render::Environment::Constant({.r = 180, .g = 180, .b = 200, .a = 255}, 0.5F));
+	world.set<render::PostProcess>({.bloom = 0.0F}); // it would lift the black in the sprites to gray
 
 	// Clean up any stale farm tile entities left from a previous session.
 	{

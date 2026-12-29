@@ -18,6 +18,7 @@ namespace {
 
 constexpr const char* kArenaLevel = "levels/crabnado/arena.level.json";
 constexpr core::Rgba kRockColor{.r = 0x6f, .g = 0x7c, .b = 0x80, .a = 255};
+constexpr float kRockRoughness = 0.45F; // wet: a soft highlight
 // A rock is a sphere flattened to this fraction of its radius, sunk so its top sits at kRockHeight radii.
 constexpr float kRockFlatten = 0.7F;
 constexpr float kRockLift = 0.3F;
@@ -68,7 +69,7 @@ void DressRock(const flecs::world& world, const flecs::entity rock, const float 
 					  .child_of(rock)
 					  .set<spatial::Transform>({.scale = {1.0F, kRockFlatten, 1.0F}})
 					  .set<render::SpherePrimitive>({.radius = radius})
-					  .set<render::Material>({.color = kRockColor});
+					  .set<render::Material>({.color = kRockColor, .roughness = kRockRoughness});
 }
 
 RockBand ParseBand(const nlohmann::json& j) {
