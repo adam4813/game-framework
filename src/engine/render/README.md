@@ -279,7 +279,7 @@ doesn't reach aren't black. In a level's `"singletons"`:
 An `image` takes the gradient's place:
 
 ```json
-"environment": {"image": "textures/environment/test_sky.hdr", "intensity": 1.0, "rotation": 1.5, "draw_background": true}
+"environment": {"image": "textures/environment/evening.hdr", "intensity": 1.0, "rotation": 1.5, "draw_background": true}
 ```
 
 - It's an equirectangular Radiance `.hdr`: its middle is ahead (-z) and its right half to the right (+x). `rotation` turns
