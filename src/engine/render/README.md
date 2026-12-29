@@ -257,7 +257,7 @@ Primitives are drawn as **lit meshes** through the standard surface shader (`ass
 ```
 
 - `exposure` brightens the scene's light by that many stops (EV): 1 doubles it, -1 halves it. 0 by default, and clamped
-  to 10 either way. There is no auto exposure.
+  to 8 either way. There is no auto exposure.
 - `tone_desaturation` moves light too bright for the screen toward white. 0 by default; Khronos' own curve uses 0.15.
 
 A scene that sets none gets the defaults: leaving a scene removes `PostProcess` and `AmbientLight` (`ResetLevelLook`), so
