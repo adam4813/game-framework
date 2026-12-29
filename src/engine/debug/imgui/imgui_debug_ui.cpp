@@ -163,6 +163,12 @@ void ImGuiDebugUi::Tooltip(const std::string_view text) {
 	}
 }
 
+void ImGuiDebugUi::Image(const DebugImage image, const glm::vec2 size) {
+	if (frameActive_) {
+		ImGui::Image(static_cast<ImTextureID>(image), {size.x, size.y});
+	}
+}
+
 void ImGuiDebugUi::PlotLines(
 	const std::string_view label,
 	const std::span<const float> values,

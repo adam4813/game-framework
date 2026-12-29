@@ -20,6 +20,8 @@ constexpr float kLogSplit = 0.7F;
 
 // Texels the shadow filter reaches from its center (shadows.wgsl's kFilterReach).
 constexpr uint32_t kFilterReach = 3;
+// Texels a lookup can land outside a light's cone: the filter's reach, and the normal offset's rounded up.
+constexpr uint32_t kTileBorder = kFilterReach + 2;
 
 // A run of the camera's view depth, in meters from the eye.
 struct Slice {
@@ -46,12 +48,15 @@ DrawBounds SliceBounds(const View& camera, const Slice slice) {
 	};
 }
 
+// An up vector for a view along `direction` (unit length).
+glm::vec3 UpFor(const glm::vec3 direction) {
+	return std::abs(direction.y) > kSteepLight ? glm::vec3{0.0F, 0.0F, 1.0F} : glm::vec3{0.0F, 1.0F, 0.0F};
+}
+
 // World to light space, about the world's origin: the light shines along -z, so a greater z is nearer the light.
 glm::mat4 LightSpace(const glm::vec3 light_direction) {
 	const glm::vec3 direction = glm::normalize(light_direction);
-	const glm::vec3 up =
-		std::abs(direction.y) > kSteepLight ? glm::vec3{0.0F, 0.0F, 1.0F} : glm::vec3{0.0F, 1.0F, 0.0F};
-	return glm::lookAt(glm::vec3(0.0F), direction, up);
+	return glm::lookAt(glm::vec3(0.0F), direction, UpFor(direction));
 }
 
 // A square map of `size` texels a side over `covered`, seen from the light.
@@ -127,28 +132,45 @@ std::vector<ShadowView> SunShadowViews(const RenderFrame& frame, const View& cam
 	return views;
 }
 
+ShadowView SpotShadowView(const RenderLight& light, const uint32_t size) {
+	const auto texels = static_cast<float>(size);
+	// The tile's half width at 1 m: the cone's fills all but the border.
+	const float half = std::tan(glm::radians(light.cone.outer)) * texels / (texels - 2.0F * kTileBorder);
+	const float near_plane = std::min(kLightNear, light.range * 0.5F);
+	const float fov = 2.0F * std::atan(half);
+	const glm::mat4 view = glm::lookAt(light.position, light.position + light.direction, UpFor(light.direction));
+	ShadowView shadow{.texel = 2.0F * half / texels};
+	// The planes swapped reverse the depth.
+	shadow.view_proj = glm::perspectiveRH_ZO(fov, 1.0F, light.range, near_plane) * view;
+	shadow.frustum.FromViewProj(glm::perspectiveRH_NO(fov, 1.0F, near_plane, light.range) * view);
+	return shadow;
+}
+
 void CollectCasters(
 	const RenderFrame& frame,
 	const std::span<const ShadowView> views,
 	std::vector<std::vector<uint32_t>>& casters
 ) {
 	casters.resize(views.size());
-	size_t here = views.size(); // the views culled on this thread
+	size_t jobs = 1;
+	// Every jobs-th view from `first` on.
+	const auto collect = [&](const size_t first) {
+		for (size_t i = first; i < views.size(); i += jobs) {
+			CollectCastersOf(frame, views[i], casters[i]);
+		}
+	};
 #if !defined(__EMSCRIPTEN__)
 	constexpr size_t kThreadedDraws = 4096; // with fewer, starting threads costs what they save
-	std::vector<std::future<void>> jobs;    // each waits for its thread as it goes
+	constexpr size_t kMaxJobs = 8;
+	std::vector<std::future<void>> threads; // each waits for its thread as it goes
 	if (frame.draws.size() >= kThreadedDraws) {
-		here = std::min<size_t>(here, 1);
-		for (size_t i = here; i < views.size(); ++i) {
-			jobs.push_back(std::async(std::launch::async, [&frame, &view = views[i], &out = casters[i]] {
-				CollectCastersOf(frame, view, out);
-			}));
+		jobs = std::clamp<size_t>(views.size(), 1, kMaxJobs);
+		for (size_t first = 1; first < jobs; ++first) {
+			threads.push_back(std::async(std::launch::async, collect, first));
 		}
 	}
 #endif
-	for (size_t i = 0; i < here; ++i) {
-		CollectCastersOf(frame, views[i], casters[i]);
-	}
+	collect(0);
 }
 
 } // namespace engine::render

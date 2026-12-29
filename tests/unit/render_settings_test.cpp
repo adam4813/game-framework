@@ -63,11 +63,14 @@ TEST(RenderSettings, ASampleCountOtherThanOneOrFourDrawsWithFour) {
 
 TEST(RenderSettings, ShadowSettingsComeFromTheGamesConfigAndReachTheFrame) {
 	const test_support::TempDirectory assets("render_settings_shadows");
-	assets.Write("config/render.json", R"({"shadow_cascades": 2, "shadow_map_size": 512})");
+	assets.Write("config/render.json", R"({"shadow_cascades": 2, "shadow_map_size": 512, "shadow_atlas_size": 1024,
+			"max_shadowed_lights": 0})");
 	test_support::EngineWorld w(assets.Path().string());
 	w.Step();
 	EXPECT_EQ(w.World().get<RenderFrame>().settings.shadow_cascades, 2U);
 	EXPECT_EQ(w.World().get<RenderFrame>().settings.shadow_map_size, 512U);
+	EXPECT_EQ(w.World().get<RenderFrame>().settings.shadow_atlas_size, 1024U);
+	EXPECT_EQ(w.World().get<RenderFrame>().settings.max_shadowed_lights, 0U);
 }
 
 TEST(RenderSettings, TheDepthPrepassComesFromTheGamesConfigAndReachesTheFrame) {
@@ -82,15 +85,23 @@ TEST(RenderSettings, TheDepthPrepassComesFromTheGamesConfigAndReachesTheFrame) {
 TEST(RenderSettings, AShadowSettingOutOfRangeIsReplacedInAFileAndClampedInCode) {
 	const RenderSettings defaults;
 	EXPECT_EQ(defaults.shadow_cascades, 4);
-	const RenderSettings parsed = ParseRenderSettings({{"shadow_cascades", 5}, {"shadow_map_size", 100000}});
+	const RenderSettings parsed = ParseRenderSettings(
+		{{"shadow_cascades", 5}, {"shadow_map_size", 100000}, {"shadow_atlas_size", 16384}, {"max_shadowed_lights", 17}}
+	);
 	EXPECT_EQ(parsed.shadow_cascades, defaults.shadow_cascades);
 	EXPECT_EQ(parsed.shadow_map_size, defaults.shadow_map_size);
+	EXPECT_EQ(parsed.shadow_atlas_size, defaults.shadow_atlas_size);
+	EXPECT_EQ(parsed.max_shadowed_lights, 8);
 
 	test_support::EngineWorld w;
-	w.World().set<RenderSettings>({.shadow_cascades = 0, .shadow_map_size = 1});
+	w.World().set<RenderSettings>(
+		{.shadow_cascades = 0, .shadow_map_size = 1, .shadow_atlas_size = 100000, .max_shadowed_lights = -1}
+	);
 	w.Step();
 	EXPECT_EQ(w.World().get<RenderFrame>().settings.shadow_cascades, 1U);
 	EXPECT_EQ(w.World().get<RenderFrame>().settings.shadow_map_size, 256U);
+	EXPECT_EQ(w.World().get<RenderFrame>().settings.shadow_atlas_size, 8192U);
+	EXPECT_EQ(w.World().get<RenderFrame>().settings.max_shadowed_lights, 0U);
 }
 
 } // namespace

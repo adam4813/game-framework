@@ -64,8 +64,9 @@ struct PointLightData {
 	glm::vec4 color;
 	glm::vec4 falloff;
 	glm::vec4 cone;
+	glm::uvec4 shadow{0U};
 };
-static_assert(sizeof(PointLightData) == 64);
+static_assert(sizeof(PointLightData) == 80);
 
 // One shadow map, laid out as bindings.wgsl's ShadowMap.
 struct ShadowMapData {
@@ -73,8 +74,9 @@ struct ShadowMapData {
 	float texel;
 	float depth;
 	glm::vec2 padding{0.0F};
+	glm::vec4 tile{0.0F};
 };
-static_assert(sizeof(ShadowMapData) == 80);
+static_assert(sizeof(ShadowMapData) == 96);
 
 constexpr uint32_t kNoGroup = UINT32_MAX; // a material DrawGroupOf hasn't looked up this Frame
 constexpr uint32_t kNoInstance = UINT32_MAX; // a DrawItem no view has drawn yet this Frame
@@ -227,7 +229,12 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 		layouts_(gfx::MakeSurfaceLayouts(gpu_.device)), samplers_(gpu_.device),
 		environment_(gpu_, asset_dir / gfx::kEngineShaderDir),
 		sky_(gpu_, asset_dir / gfx::kEngineShaderDir, environment_.Cube()),
-		bloom_(gpu_, asset_dir / gfx::kEngineShaderDir) {
+		bloom_(gpu_, asset_dir / gfx::kEngineShaderDir)
+#ifdef ENGINE_DEBUG_UI
+		,
+		atlasView_(gpu_, asset_dir / gfx::kEngineShaderDir)
+#endif
+{
 	if (timer_.Supported()) {
 		stats_.gpu_timing = gfx::GpuTimer::Coarse() ? GpuTiming::Coarse : GpuTiming::Precise;
 	}
@@ -713,7 +720,8 @@ void WebGpuRenderer::ResizeTargets(
 	);
 }
 
-void WebGpuRenderer::WarmUp(const RenderFrame& frame, const bool shadows) {
+void WebGpuRenderer::WarmUp(const RenderFrame& frame) {
+	const bool shadows = AnyLightCasts(frame);
 	const uint64_t assets = AssetListVersion(frame.assets);
 	const bool prepass = frame.settings.depth_prepass;
 	if (assets == warmedAssets_ && samples_ == warmedSamples_ && shadows == warmedShadows_ && prepass == warmedPrepass_)
@@ -746,7 +754,7 @@ void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, cons
 		.cluster_grid =
 			{kClusterTilesX, kClusterTilesY, kClusterSlices, static_cast<uint32_t>(clusters_.lights.size())},
 		.cluster_slice = {slice_scale, slice_bias, 0.0F, 0.0F},
-		.shadow = {static_cast<uint32_t>(shadowViews_.size()), frame.settings.color_cascades ? 1U : 0U, 0U, 0U},
+		.shadow = {cascades_, frame.settings.color_cascades ? 1U : 0U, 0U, 0U},
 		.exposure = {ExposureScale(frame.post_process.exposure), 0.0F, 0.0F, 0.0F},
 	};
 	std::ranges::transform(environment_.Diffuse(), uniforms.environment_diffuse.begin(), [](const glm::vec3 c) {
@@ -761,11 +769,21 @@ void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, cons
 	gpu_.queue.WriteBuffer(frameBuffer_, 0, uniformData_.data(), bytes);
 }
 
-void WebGpuRenderer::PrepareShadowMaps(const uint32_t size) {
+void WebGpuRenderer::PrepareShadowMaps(const RenderFrame& frame, const View& view, const RenderLight& sun) {
+	shadowViews_ = SunShadowViews(frame, view, sun);
+	cascades_ = static_cast<uint32_t>(shadowViews_.size());
+	localShadows_ = LocalShadows(frame, view, atlas_);
+	for (const LocalShadow& shadow : localShadows_) {
+		shadowViews_.push_back(shadow.view);
+	}
 	if (shadowViews_.empty()) return; // the shaders skip the lookup
-	if (shadowLayers_.size() != shadowViews_.size() || shadowMapSize_ != size) {
+
+	bool rebind = false;
+	if (const uint32_t size = frame.settings.shadow_map_size;
+		cascades_ > 0 && (shadowLayers_.size() != cascades_ || shadowMapSize_ != size)) {
+		rebind = true;
 		shadowMapSize_ = size;
-		const auto layers = static_cast<uint32_t>(shadowViews_.size());
+		const uint32_t layers = cascades_;
 		const wgpu::TextureDescriptor descriptor{
 			.label = "shadow cascades",
 			.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding,
@@ -782,25 +800,43 @@ void WebGpuRenderer::PrepareShadowMaps(const uint32_t size) {
 			};
 			shadowLayers_.push_back(cascades.CreateView(&one));
 		}
-		shadowBuffer_ = MakeBuffer(gpu_.device, layers * sizeof(ShadowMapData), wgpu::BufferUsage::Storage);
 		passEntries_[gfx::pass_binding::kShadowCascades] = ViewEntry(
 			gfx::pass_binding::kShadowCascades,
 			EngineTextureView(cascades, gfx::EngineTextureKind::DepthArray)
 		);
-		passEntries_[gfx::pass_binding::kShadowMaps] =
-			BufferEntry(gfx::pass_binding::kShadowMaps, shadowBuffer_, shadowBuffer_.GetSize());
-		passGroup_ = MakeGroup(gpu_.device, layouts_.pass, passEntries_);
+	}
+	if (const uint32_t size = frame.settings.shadow_atlas_size; !localShadows_.empty() && shadowAtlasSize_ != size) {
+		rebind = true;
+		shadowAtlasSize_ = size;
+		const wgpu::TextureDescriptor descriptor{
+			.label = "shadow atlas",
+			.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding,
+			.size = {.width = size, .height = size},
+			.format = gfx::kDepthFormat,
+		};
+		shadowAtlas_ = gpu_.device.CreateTexture(&descriptor).CreateView();
+		passEntries_[gfx::pass_binding::kShadowAtlas] = ViewEntry(gfx::pass_binding::kShadowAtlas, shadowAtlas_);
 	}
 	std::vector<ShadowMapData> maps;
-	for (const ShadowView& view : shadowViews_) {
-		maps.push_back({.view_proj = view.view_proj, .texel = view.texel, .depth = view.depth});
+	for (const ShadowView& map : shadowViews_) {
+		maps.push_back({.view_proj = map.view_proj, .texel = map.texel, .depth = map.depth});
 	}
+	for (size_t i = 0; i < localShadows_.size(); ++i) {
+		const AtlasTile& tile = localShadows_[i].tile;
+		maps[cascades_ + i].tile = {tile.x, tile.y, tile.size, 0.0F};
+	}
+	if (const uint64_t bytes = maps.size() * sizeof(ShadowMapData); shadowBuffer_.GetSize() < bytes) {
+		rebind = true;
+		shadowBuffer_ = MakeBuffer(gpu_.device, GrownSize(bytes, 0), wgpu::BufferUsage::Storage);
+		passEntries_[gfx::pass_binding::kShadowMaps] =
+			BufferEntry(gfx::pass_binding::kShadowMaps, shadowBuffer_, shadowBuffer_.GetSize());
+	}
+	if (rebind) passGroup_ = MakeGroup(gpu_.device, layouts_.pass, passEntries_);
 	gpu_.queue.WriteBuffer(shadowBuffer_, 0, maps.data(), maps.size() * sizeof(ShadowMapData));
 }
 
 void WebGpuRenderer::EncodeShadowMaps(const wgpu::CommandEncoder& encoder) {
-	const auto count = static_cast<uint32_t>(shadowViews_.size());
-	for (uint32_t i = 0; i < count; ++i) {
+	for (uint32_t i = 0; i < cascades_; ++i) {
 		const wgpu::RenderPassDepthStencilAttachment depth{
 			.view = shadowLayers_[i],
 			.depthLoadOp = wgpu::LoadOp::Clear,
@@ -810,13 +846,38 @@ void WebGpuRenderer::EncodeShadowMaps(const wgpu::CommandEncoder& encoder) {
 		const wgpu::RenderPassDescriptor descriptor{
 			.label = "sun shadows",
 			.depthStencilAttachment = &depth,
-			.timestampWrites = timer_.TimePass("sun shadows", i, count),
+			.timestampWrites = timer_.TimePass("sun shadows", i, cascades_),
 		};
 		const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
 		DrawSurfaces(pass, shadowRuns_[i], shadowRuns_[i + 1], i + 1, depthPassGroup_);
 		pass.End();
 	}
-	stats_.shadow_views = static_cast<int>(count);
+	stats_.shadow_views = static_cast<int>(shadowViews_.size());
+}
+
+void WebGpuRenderer::EncodeShadowAtlas(const wgpu::CommandEncoder& encoder) {
+	if (localShadows_.empty()) return;
+	const wgpu::RenderPassDepthStencilAttachment depth{
+		.view = shadowAtlas_,
+		.depthLoadOp = wgpu::LoadOp::Clear,
+		.depthStoreOp = wgpu::StoreOp::Store,
+		.depthClearValue = gfx::kDepthClear,
+	};
+	const wgpu::RenderPassDescriptor descriptor{
+		.label = "shadow atlas",
+		.depthStencilAttachment = &depth,
+		.timestampWrites = timer_.TimePass("shadow atlas"),
+	};
+	const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
+	for (uint32_t i = 0; i < localShadows_.size(); ++i) {
+		const auto [x, y, size] = localShadows_[i].tile;
+		const auto side = static_cast<float>(size);
+		pass.SetViewport(static_cast<float>(x), static_cast<float>(y), side, side, 0.0F, 1.0F);
+		pass.SetScissorRect(x, y, size, size);
+		const uint32_t map = cascades_ + i;
+		DrawSurfaces(pass, shadowRuns_[map], shadowRuns_[map + 1], map + 1, depthPassGroup_);
+	}
+	pass.End();
 }
 
 void WebGpuRenderer::EncodeDepthPrepass(const wgpu::CommandEncoder& encoder) {
@@ -842,11 +903,14 @@ void WebGpuRenderer::WriteLights() {
 	lights.reserve(clusters_.lights.size());
 	for (const RenderLight& light : clusters_.lights) {
 		const ConeFade fade = light.kind == LightKind::Spot ? ConeFadeOf(light.cone) : ConeFade{};
+		const auto tile = std::ranges::find(localShadows_, light.id, &LocalShadow::light);
+		const auto tiles = static_cast<uint32_t>(std::ranges::count(localShadows_, light.id, &LocalShadow::light));
 		lights.push_back({
 			.position_range = glm::vec4(light.position, light.range),
 			.color = glm::vec4(core::ToLinear(light.color), light.intensity),
 			.falloff = glm::vec4(light.attenuation, fade.offset),
 			.cone = glm::vec4(light.direction, fade.scale),
+			.shadow = {cascades_ + static_cast<uint32_t>(tile - localShadows_.begin()), tiles, 0U, 0U},
 		});
 	}
 	gpu_.queue.WriteBuffer(lightBuffer_, 0, lights.data(), lights.size() * sizeof(PointLightData));
@@ -1212,7 +1276,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		frame.settings.depth_prepass
 	);
 	const RenderLight sun = MainDirectionalLight(frame.lights); // picked once: it shades and it casts
-	WarmUp(frame, sun.casts_shadows);
+	WarmUp(frame);
 	PrepareSkins(frame); // before CollectDraws, which binds the posed regions
 
 	const View* view = frame.views.empty() ? nullptr : &frame.views.front();
@@ -1220,6 +1284,8 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	runs_.clear();
 	opaqueRuns_ = 0;
 	shadowViews_.clear();
+	localShadows_.clear();
+	cascades_ = 0;
 	shadowRuns_.assign(1, 0);
 	lineVertices_ = 0;
 	if (view != nullptr) {
@@ -1228,9 +1294,8 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		BuildLightClusters(frame.lights, MakeClusterView(*view), clusters_);
 		stats_.light_cluster_ms = MillisecondsSince(start);
 		ReportLightClusters(frame.lights, clusters_, stats_, warnedLights_);
+		PrepareShadowMaps(frame, *view, sun);
 		WriteLights();
-		shadowViews_ = SunShadowViews(frame, *view, sun);
-		PrepareShadowMaps(frame.settings.shadow_map_size);
 		WriteViews(frame, *view, sun);
 		CollectDraws(frame, *view); // merges each model part's material into drawMaterials_
 		WriteMaterials(frame);
@@ -1260,6 +1325,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		if (!environment_.Holds(frame.environment)) ++stats_.draws_skipped;
 	}
 	EncodeShadowMaps(encoder);
+	EncodeShadowAtlas(encoder);
 	const bool prepassed = frame.settings.depth_prepass && opaqueRuns_ > 0;
 	if (prepassed) EncodeDepthPrepass(encoder);
 	{
@@ -1295,6 +1361,11 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		pass.End();
 	}
 	if (blooms) bloom_.Encode(encoder, timer_, exposure);
+#ifdef ENGINE_DEBUG_UI
+	if (WebGpuImGui::Shows(frame.debug_ui, debug::DebugImage::ShadowAtlas)) {
+		atlasView_.Draw(encoder, localShadows_.empty() ? nullptr : shadowAtlas_);
+	}
+#endif
 	{
 		// The output step, the 2D list and the debug UI, onto the surface. Black bars where the Canvas doesn't reach.
 		const wgpu::RenderPassColorAttachment color{
@@ -1340,7 +1411,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		}
 		pass.SetScissorRect(0, 0, surface_size.x, surface_size.y);
 #ifdef ENGINE_DEBUG_UI
-		debug_ui_.Draw(frame.debug_ui, pass);
+		debug_ui_.Draw(frame.debug_ui, pass, atlasView_.Picture());
 #endif
 		pass.End();
 	}

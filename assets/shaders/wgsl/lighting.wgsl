@@ -108,7 +108,12 @@ fn clustered_lights(p: LitPoint, pixel: vec2f) -> vec3f {
 	for (var i = 0u; i < entries.y; i++) {
 		let light = point_lights[cluster_lights[entries.x + i]];
 		if (distance(light.position_range.xyz, p.position) < light.position_range.w) {
-			total += direct_light(p, point_light(light, p.position));
+			var arriving = point_light(light, p.position);
+			// Black outside the cone, which is all its map holds.
+			if (light.shadow.y > 0u && any(arriving.color > vec3f(0.0))) {
+				arriving.color *= local_shadow(light.shadow.x, p.position, p.geometric).lit;
+			}
+			total += direct_light(p, arriving);
 		}
 	}
 	return total;

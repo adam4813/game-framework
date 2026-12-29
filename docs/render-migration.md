@@ -600,6 +600,15 @@ Used by: Sandbox (`shadow_cascades`).
 Nothing to change: the defaults are 4 cascades of 2048 texels a side, 1024 on the web. Lower either one if shadows cost
 a game too much.
 
+### `RenderSettings::shadow_atlas_size` and `max_shadowed_lights` → new (#357)
+
+Old: none
+New: `{"shadow_atlas_size": 4096, "max_shadowed_lights": 8}` in the game's `config/render.json`, both optional
+Used by: no game.
+
+Nothing to change: they cost nothing until a `SpotLight` has `casts_shadows` on. Then the atlas takes 64 MB, or 16 MB on
+the web, where the default is 2048.
+
 ### `RenderSettings::depth_prepass` → new (#354)
 
 Old: none

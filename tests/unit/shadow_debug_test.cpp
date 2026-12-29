@@ -44,4 +44,32 @@ TEST(ShadowDebug, TheFrustumOutlinesAreTheBoxesTheMapsHold) {
 	}
 }
 
+TEST(ShadowDebug, AShadowedSpotLightsFrustumIsOutlinedInItsColor) {
+	test_support::EngineWorld w;
+	w.World()
+		.entity("Camera")
+		.set<engine::spatial::Transform>({.position = {0.0F, 2.0F, 8.0F}})
+		.set<engine::render::Camera>({});
+	const auto spot = w.World()
+						  .entity("Spot")
+						  .set<engine::spatial::Transform>({.position = {0.0F, 2.0F, 0.0F}})
+						  .set<engine::render::SpotLight>(
+							  {.color = {.r = 10, .g = 200, .b = 30, .a = 255}, .range = 6.0F, .casts_shadows = true}
+						  );
+	w.World().set<ShadowDebug>({.draw_frustums = true});
+	w.Step();
+	const auto& frame = w.World().get<RenderFrame>();
+	ASSERT_EQ(frame.lines.size(), kBoxEdges);
+	for (const Line3D& line : frame.lines) {
+		EXPECT_EQ(line.color.g, 200);
+		// From the light's near plane to its range, the way it shines: -Z.
+		EXPECT_LE(line.from.z, 0.0F);
+		EXPECT_GE(line.from.z, -6.001F);
+	}
+
+	spot.get_mut<engine::render::SpotLight>().casts_shadows = false;
+	w.Step();
+	EXPECT_TRUE(w.World().get<RenderFrame>().lines.empty());
+}
+
 } // namespace

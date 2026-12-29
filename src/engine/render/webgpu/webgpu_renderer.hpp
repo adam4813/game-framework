@@ -20,10 +20,12 @@
 #include "engine/render/pipeline_warm_up.hpp"
 #include "engine/render/render_passes.hpp"
 #include "engine/render/renderer.hpp"
+#include "engine/render/shadow_atlas.hpp"
 #include "engine/render/shadow_views.hpp"
 #include "engine/render/shape_mesh.hpp"
 #include "engine/render/skin_regions.hpp"
 #include "environment_filter.hpp"
+#include "shadow_atlas_view.hpp"
 #include "sky.hpp"
 #include "surface_pipelines.hpp"
 #include "webgpu_canvas.hpp"
@@ -43,7 +45,7 @@ namespace engine::render {
 // mesh's own uv0 and color0. A paused model is not posed again, and a Frame with nothing to pose runs no compute pass.
 // The environment surfaces reflect is filtered ahead of the views too, only when it changed (environment_filter.hpp).
 // The main directional light's shadow views (shadow_views.hpp) each draw their casters, depth only, into a layer of the
-// cascade array. With RenderSettings' depth prepass, the opaque items' depth is drawn next, on its own, and shading
+// cascade array, and the spot lights' (shadow_atlas.hpp) into tiles of the shadow atlas. With RenderSettings' depth prepass, the opaque items' depth is drawn next, on its own, and shading
 // then keeps only what is at that depth.
 // One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth),
 // then the translucent items back to front (testing depth without writing it). Color is linear light. Bloom
@@ -54,7 +56,7 @@ namespace engine::render {
 // draws into it and leaves black bars around it, and the 2D list draws on top in window pixels, cut to the letterbox
 // (webgpu_canvas.hpp). The debug UI draws last, over the whole window. The surface pipelines a
 // Frame needs are warmed up ahead of their draws whenever the asset list, the sample count, the depth prepass or
-// whether the sun casts changes (pipeline_warm_up.hpp).
+// whether any light casts changes (pipeline_warm_up.hpp).
 // Construct it after the window's surface exists (window::SdlWindow::AttachGpu); the
 // window outlives it. `asset_dir` is the root of the game's assets, whose shaders/wgsl/ holds the engine's WGSL.
 class WebGpuRenderer final : public Renderer {
@@ -120,16 +122,18 @@ private:
 	// Remakes the color and depth targets when the surface's size, the sample count or `prepass` changed: with a
 	// prepass, shaders can read the depth.
 	void ResizeTargets(uint32_t width, uint32_t height, uint32_t samples, bool prepass);
-	// Starts the Frame's surface pipelines when its asset list, the sample count, whether the sun casts or the depth
+	// Starts the Frame's surface pipelines when its asset list, the sample count, whether any light casts or the depth
 	// prepass moved since the last warm-up.
-	void WarmUp(const RenderFrame& frame, bool shadows);
+	void WarmUp(const RenderFrame& frame);
 	// Writes group 0's blocks: `view`'s in slot 0, then each of shadowViews_, the same but for its matrix, so
 	// vertex_offset moves a caster in its shadow map as it does on screen.
 	void WriteViews(const RenderFrame& frame, const View& view, const RenderLight& sun);
-	// Makes the cascade array fit shadowViews_, `size` texels a side, and writes their lookup matrices. Nothing without
-	// any.
-	void PrepareShadowMaps(uint32_t size);
+	// Works out the Frame's shadowViews_, makes the cascade array and the atlas fit them, and writes their lookup
+	// matrices. Neither texture is made before a light needs it.
+	void PrepareShadowMaps(const RenderFrame& frame, const View& view, const RenderLight& sun);
 	void EncodeShadowMaps(const wgpu::CommandEncoder& encoder);
+	// Draws every tile of localShadows_ in one pass over the atlas.
+	void EncodeShadowAtlas(const wgpu::CommandEncoder& encoder);
 	// Draws the opaque runs' depth into the scene's depth target, which the scene's pass then only tests.
 	void EncodeDepthPrepass(const wgpu::CommandEncoder& encoder);
 	void WriteLights();
@@ -204,7 +208,7 @@ private:
 	wgpu::Buffer lightBuffer_;    // the point and spot lights, kMaxVisibleLights of them at most
 	wgpu::Buffer clusterBuffer_;  // the cluster ranges, kClusterCount
 	wgpu::Buffer indexBuffer_;    // the cluster light indices, kMaxLightsPerCluster a cluster at most
-	wgpu::Buffer shadowBuffer_;   // the shadow matrices, one per layer of the cascade array
+	wgpu::Buffer shadowBuffer_;   // the shadow matrices, one for each of shadowViews_, grown as needed
 	wgpu::Buffer lineBuffer_;     // the Frame's line vertices, grown as needed
 	wgpu::BindGroup frameGroup_;
 	std::vector<wgpu::BindGroupEntry> passEntries_; // passGroup_'s, by binding
@@ -212,6 +216,11 @@ private:
 	wgpu::BindGroup depthPassGroup_; // all stand-ins, for a pass that draws the shadow maps passGroup_ reads
 	std::vector<wgpu::TextureView> shadowLayers_; // the cascade array's layers, to draw into
 	uint32_t shadowMapSize_{0};
+	wgpu::TextureView shadowAtlas_; // null until a spot light casts
+	uint32_t shadowAtlasSize_{0};
+#ifdef ENGINE_DEBUG_UI
+	ShadowAtlasView atlasView_;
+#endif
 	wgpu::BindGroup drawGroup_;
 	// A material group by what it binds: [0] its shader (0 for one on the standard layout), then each texture it binds
 	// in binding order (0 for a stand-in).
@@ -230,7 +239,7 @@ private:
 	uint32_t height_{0};
 	uint32_t samples_{0};
 	bool depthReadable_{false}; // the depth target was made for a prepass
-	// What the last warm-up was derived from: the asset list's version, the sample count, whether the sun casts and the
+	// What the last warm-up was derived from: the asset list's version, the sample count, whether any light casts and the
 	// depth prepass.
 	uint64_t warmedAssets_{0};
 	uint32_t warmedSamples_{0};
@@ -269,7 +278,10 @@ private:
 	std::map<MaterialGroupKey, uint32_t> firstOfGroup_; // scratch: what a material binds -> DrawGroupOf's index
 	std::vector<uint32_t> drawGroups_;        // scratch: DrawGroupOf per drawMaterials_ entry, kNoGroup until asked for
 	std::map<flecs::entity_t, uint32_t> casterGroups_; // scratch: a material group with each shader's layout
-	std::vector<ShadowView> shadowViews_;              // the Frame's sun shadow maps
+	ShadowAtlas atlas_;                                // which light has which tile, from Frame to Frame
+	std::vector<LocalShadow> localShadows_;            // the Frame's tiles
+	std::vector<ShadowView> shadowViews_;              // the Frame's shadow maps: the sun's, then localShadows_'
+	uint32_t cascades_{0};                             // how many of them are the sun's
 	std::vector<std::vector<uint32_t>> casters_;       // scratch: each shadow view's draws
 	std::vector<SurfaceDraw> draws_;      // scratch: the Frame's opaque draws, its translucent ones, each shadow view's
 	std::vector<uint32_t> drawInstances_; // scratch: each of draws_'s index in instances_

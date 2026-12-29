@@ -1,11 +1,13 @@
 #include "shadow_debug.hpp"
 
+#include <algorithm>
 #include <array>
 
 #include <glm/glm.hpp>
 
 #include "render_frame.hpp"
 #include "render_passes.hpp"
+#include "shadow_atlas.hpp"
 
 namespace engine::render {
 
@@ -41,7 +43,10 @@ void AppendFrustum(const ShadowView& view, const core::Rgba color, std::vector<L
 }
 
 void RegisterShadowDebug(const flecs::world& world) {
-	world.component<ShadowDebug>().member<bool>("color_cascades").member<bool>("draw_frustums");
+	world.component<ShadowDebug>()
+		.member<bool>("color_cascades")
+		.member<bool>("draw_frustums")
+		.member<bool>("show_atlas");
 	world.set<ShadowDebug>({});
 
 	world.system("ShadowFrustumLines").kind(flecs::OnStore).run([](const flecs::iter& it) {
@@ -50,6 +55,14 @@ void RegisterShadowDebug(const flecs::world& world) {
 		const auto views = SunShadowViews(frame, frame.views.front(), MainDirectionalLight(frame.lights));
 		for (uint32_t layer = 0; layer < views.size(); ++layer) {
 			AppendFrustum(views[layer], CascadeColor(layer), frame.lines);
+		}
+		ShadowAtlas atlas; // where a tile lies doesn't change its view
+		for (const LocalShadow& shadow : LocalShadows(frame, frame.views.front(), atlas)) {
+			AppendFrustum(
+				shadow.view,
+				std::ranges::find(frame.lights, shadow.light, &RenderLight::id)->color,
+				frame.lines
+			);
 		}
 	});
 }

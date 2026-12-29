@@ -4,6 +4,7 @@
 
 #include "part_material.hpp"
 #include "render_passes.hpp"
+#include "shadow_atlas.hpp"
 #include "shadow_views.hpp"
 #include "shape_mesh.hpp"
 
@@ -71,7 +72,7 @@ gfx::SurfacePipelineKey DepthOnlyKeyOf(
 }
 
 std::vector<gfx::SurfacePipelineKey> DeriveWarmUp(const RenderFrame& frame, const uint32_t samples) {
-	const bool shadows = MainDirectionalLight(frame.lights).casts_shadows;
+	const bool shadows = AnyLightCasts(frame);
 	std::vector<gfx::SurfacePipelineKey> keys;
 	for (const DrawItem& item : frame.draws) {
 		if (item.material >= frame.materials.size()) continue;

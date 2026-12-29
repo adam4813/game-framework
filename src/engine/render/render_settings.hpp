@@ -18,9 +18,16 @@ inline constexpr int32_t kMinShadowMapSize = 256;
 inline constexpr int32_t kMaxShadowMapSize = 4096;
 #if defined(__EMSCRIPTEN__)
 inline constexpr int32_t kDefaultShadowMapSize = 1024;
+inline constexpr int32_t kDefaultShadowAtlasSize = 2048;
 #else
 inline constexpr int32_t kDefaultShadowMapSize = 2048;
+inline constexpr int32_t kDefaultShadowAtlasSize = 4096;
 #endif
+// Texels along each side of the shadow atlas. The most is the largest texture every WebGPU device takes.
+inline constexpr int32_t kMinShadowAtlasSize = 1024;
+inline constexpr int32_t kMaxShadowAtlasSize = 8192;
+// The most local lights with shadows at once: as many as fit the atlas with 6 tiles each (shadow_atlas.hpp).
+inline constexpr int32_t kMaxShadowedLights = 16;
 
 // Singleton, reflected: the game's render quality, one setting for the whole game (not per level). Set it in code
 // (`world.set<RenderSettings>(...)`), in the game's config/render.json (kRenderSettingsFile, read when the render
@@ -34,6 +41,12 @@ struct RenderSettings {
 	int32_t shadow_cascades{kMaxShadowCascades};
 	// Texels along each side of one, kMinShadowMapSize to kMaxShadowMapSize; a value outside is clamped.
 	int32_t shadow_map_size{kDefaultShadowMapSize};
+	// Texels along each side of the texture the spot lights' shadow maps share, kMinShadowAtlasSize to
+	// kMaxShadowAtlasSize; a value outside is clamped. It is made when the first one casts.
+	int32_t shadow_atlas_size{kDefaultShadowAtlasSize};
+	// How many spot lights cast shadows at once, the most important in view: 0 (none) to kMaxShadowedLights; a value
+	// outside is clamped.
+	int32_t max_shadowed_lights{8};
 	// Draw every opaque surface's depth first, then shade only what shows. Off: measured, it costs more than the hidden
 	// shading it saves (render README, "Render settings").
 	bool depth_prepass{false};
@@ -45,9 +58,11 @@ inline constexpr auto kRenderSettingsFile = "config/render.json";
 // The sample count `requested` draws with: 1 or 4, the counts every WebGPU device supports.
 [[nodiscard]] uint32_t MsaaSamples(int32_t requested);
 
-// The cascade count and shadow map size `requested` draws with: clamped to their ranges.
+// What a shadow setting of `requested` draws with: clamped to its range.
 [[nodiscard]] uint32_t ShadowCascades(int32_t requested);
 [[nodiscard]] uint32_t ShadowMapSize(int32_t requested);
+[[nodiscard]] uint32_t ShadowAtlasSize(int32_t requested);
+[[nodiscard]] uint32_t ShadowedLights(int32_t requested);
 
 // RenderSettings from a config document, defaults for the fields it leaves out. A value outside its field's range is
 // logged and replaced by the default; an unknown field is logged.
