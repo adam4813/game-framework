@@ -175,6 +175,7 @@ struct FrameSettings {
 	uint32_t msaa_samples{kMsaaSamples}; // 1 or 4
 	uint32_t shadow_cascades{kMaxShadowCascades};
 	uint32_t shadow_map_size{kDefaultShadowMapSize};
+	bool color_cascades{false}; // the ShadowDebug singleton's
 	// The Canvas size in its own units (the window::Canvas singleton's), which views' viewports and the 2D list are in.
 	// The Renderer fits it into the window's pixels (window::FitCanvas).
 	window::Canvas canvas{};

@@ -153,6 +153,11 @@ add_engine_test(shadow_views_test
     shadow_views_test.cpp
 )
 
+# The shadow debug views: the cascades' outlines among the Frame's lines
+add_engine_test(shadow_debug_test
+    shadow_debug_test.cpp
+)
+
 # The glTF overrides: what a model part draws with, from its entity's material and its own material Asset
 add_engine_test(part_material_test
     part_material_test.cpp

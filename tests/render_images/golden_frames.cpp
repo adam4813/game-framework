@@ -39,6 +39,8 @@ public:
 		Frame().settings.shadow_map_size = 1024;
 	}
 
+	[[nodiscard]] RenderFrame& Frame() const { return golden_->frame; }
+
 	// Draws the Frame into a `width` x `height` window instead, which the Canvas is letterboxed into.
 	void Window(const uint32_t width, const uint32_t height) {
 		golden_->width = width;
@@ -60,13 +62,17 @@ public:
 		});
 	}
 
-	void Sun(const glm::vec3 direction = {-0.5F, -1.0F, -0.35F}, const bool casts_shadows = false) {
+	void
+	Sun(const glm::vec3 direction = {-0.5F, -1.0F, -0.35F},
+		const bool casts_shadows = false,
+		const float shadow_distance = 80.0F) {
 		Frame().lights.push_back({
 			.kind = render::LightKind::Directional,
 			.id = 2,
 			.direction = glm::normalize(direction),
 			.color = Color(255, 244, 214),
 			.casts_shadows = casts_shadows,
+			.shadow_distance = shadow_distance,
 			.specular_strength = 0.4F,
 			.shininess = 24.0F,
 		});
@@ -263,8 +269,6 @@ private:
 	static constexpr flecs::entity_t kFirstAsset = 500;
 	static constexpr flecs::entity_t kFirstFont = 900;
 	static constexpr flecs::entity_t kFirstEntity = 1000;
-
-	[[nodiscard]] RenderFrame& Frame() const { return golden_->frame; }
 
 	std::unique_ptr<GoldenFrame> golden_;
 };
@@ -628,13 +632,51 @@ void SunShadows(Builder& b) {
 	);
 }
 
+// The filter up close: maps of few, large texels, so the soft edge is many pixels wide.
+void ShadowPcfEdge(Builder& b) {
+	b.Frame().settings.shadow_cascades = 1;
+	b.Frame().settings.shadow_map_size = 256;
+	b.Camera({0.0F, 2.6F, 2.2F}, {0.0F, 0.0F, 0.0F});
+	b.Sun({-0.3F, -1.0F, 0.45F}, true, 8.0F);
+	b.Floor({9.0F, 9.0F}, b.Material(Color(190, 190, 195)));
+	b.Shape(
+		DrawShape::Cube,
+		glm::vec3(0.7F),
+		glm::rotate(Place({0.3F, 0.35F, -0.3F}), glm::radians(25.0F), {0.0F, 1.0F, 0.0F}),
+		b.Material(Color(200, 90, 60)),
+		0.7F,
+		render::draw_flags::kCastsShadow
+	);
+}
+
+// A row of posts running away across the cascades' boundaries, each cascade in its color: the dithered bands between
+// them, and shadows that run through unbroken.
+void ShadowCascadeBand(Builder& b) {
+	b.Frame().settings.color_cascades = true;
+	b.Camera({0.0F, 2.5F, 6.0F}, {0.0F, 0.0F, -4.0F});
+	b.Sun({-0.9F, -1.0F, -0.1F}, true, 40.0F);
+	b.Floor({60.0F, 80.0F}, b.Material(Color(190, 190, 195)));
+	const uint32_t post = b.Material(Color(220, 220, 220));
+	for (int i = 0; i < 4; ++i) {
+		const float z = 3.0F - 6.0F * static_cast<float>(i);
+		b.Shape(
+			DrawShape::Cube,
+			{0.3F, 1.6F, 0.3F},
+			Place({0.6F, 0.8F, z}),
+			post,
+			0.9F,
+			render::draw_flags::kCastsShadow
+		);
+	}
+}
+
 // Each golden's builder, by name.
 struct GoldenEntry {
 	std::string_view name;
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 11> kGoldens = {{
+constexpr std::array<GoldenEntry, 13> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -646,6 +688,8 @@ constexpr std::array<GoldenEntry, 11> kGoldens = {{
 	{"mesh_overrides", MeshOverrides},
 	{"skinned_bend", SkinnedBend},
 	{"sun_shadows", SunShadows},
+	{"shadow_pcf_edge", ShadowPcfEdge},
+	{"shadow_cascade_band", ShadowCascadeBand},
 	{"canvas2d", Canvas2D},
 	{"text", Text},
 }};

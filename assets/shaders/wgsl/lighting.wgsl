@@ -46,15 +46,24 @@ fn point_lighting(position: vec3f, normal: vec3f, view_dir: vec3f, pixel: vec2f)
 	return total;
 }
 
-// The light arriving at a world-space point from the ambient, directional and point lights. `normal` is unit length
-// and faces the camera's side of the surface.
-fn scene_lighting(position: vec3f, normal: vec3f, pixel: vec2f) -> vec3f {
+// Interleaved gradient noise (Jimenez): from 0 up to 1, spread evenly over any few neighboring pixels.
+fn pixel_dither(pixel: vec2f) -> f32 {
+	return fract(52.9829189 * fract(dot(pixel, vec2f(0.06711056, 0.00583715))));
+}
+
+// The light arriving at a world-space point from the ambient, directional and point lights. `normal` is the shading
+// normal and `geometric` the surface's own, both unit length and facing the camera's side of the surface.
+fn scene_lighting(position: vec3f, normal: vec3f, geometric: vec3f, pixel: vec2f) -> vec3f {
 	let view_dir = normalize(frame.eye.xyz - position);
+	let shadow = sun_shadow(position, geometric, pixel_dither(pixel));
 	var lighting = frame.ambient.rgb * frame.ambient.a;
 	lighting += phong_term(normal, view_dir, -frame.sun_direction.xyz) * frame.sun_color.rgb * frame.sun_color.a
-		* sun_shadow(position).lit;
+		* shadow.lit;
 	if (frame.cluster_grid.w > 0u) {
 		lighting += point_lighting(position, normal, view_dir, pixel);
+	}
+	if (frame.shadow.y == 1u) {
+		lighting *= cascade_tint(shadow);
 	}
 	return lighting;
 }

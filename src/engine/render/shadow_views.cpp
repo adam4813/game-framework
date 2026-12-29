@@ -18,6 +18,9 @@ constexpr float kSteepLight = 0.99F;
 // How much of a cascade's far end comes from the logarithmic split, the rest from the even one.
 constexpr float kLogSplit = 0.7F;
 
+// Texels the shadow filter reaches from its center (shadows.wgsl's kFilterReach).
+constexpr uint32_t kFilterReach = 3;
+
 // A run of the camera's view depth, in meters from the eye.
 struct Slice {
 	float begin{0.0F};
@@ -54,8 +57,8 @@ glm::mat4 LightSpace(const glm::vec3 light_direction) {
 // A square map of `size` texels a side over `covered`, seen from the light.
 ShadowView FitView(const RenderFrame& frame, const glm::mat4& light, const DrawBounds& covered, const uint32_t size) {
 	// The map's center moves by whole texels, so a still caster always lands on the same ones. A texel to spare holds
-	// the sphere wherever in its texel its own center is.
-	const float texel = 2.0F * covered.radius / static_cast<float>(size - 1);
+	// the sphere wherever in its texel its own center is, and the filter's reach on each side keeps its taps inside.
+	const float texel = 2.0F * covered.radius / static_cast<float>(size - 1 - 2 * kFilterReach);
 	const float half = texel * static_cast<float>(size) * 0.5F;
 	glm::vec3 center = light * glm::vec4(covered.center, 1.0F);
 	center.x = std::round(center.x / texel) * texel;
@@ -76,7 +79,7 @@ ShadowView FitView(const RenderFrame& frame, const glm::mat4& light, const DrawB
 	const float far_plane = -(center.z - covered.radius);
 	// The offset is a matrix of its own, so rounding never changes the scale from one place to the next.
 	const glm::mat4 centered = glm::translate(glm::mat4(1.0F), {-center.x, -center.y, 0.0F}) * light;
-	ShadowView view;
+	ShadowView view{.texel = texel, .depth = (far_plane - near_plane) / half};
 	// The planes swapped reverse the depth.
 	view.view_proj = glm::orthoRH_ZO(-half, half, -half, half, far_plane, near_plane) * centered;
 	view.frustum.FromViewProj(glm::orthoRH_NO(-half, half, -half, half, near_plane, far_plane) * centered);

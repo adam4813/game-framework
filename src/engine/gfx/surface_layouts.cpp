@@ -8,6 +8,8 @@ namespace engine::gfx {
 namespace {
 
 constexpr auto kVertexAndFragment = wgpu::ShaderStage::Vertex | wgpu::ShaderStage::Fragment;
+// What a shadow lookup reads, which a compute pass can do too.
+constexpr auto kFragmentAndCompute = wgpu::ShaderStage::Fragment | wgpu::ShaderStage::Compute;
 
 wgpu::BindGroupLayoutEntry Buffer(
 	const uint32_t binding,
@@ -99,7 +101,10 @@ fn fs_main() -> @location(0) vec4f {
 
 SurfaceLayouts MakeSurfaceLayouts(const wgpu::Device& device) {
 	SurfaceLayouts layouts;
-	layouts.frame = MakeLayout(device, {Buffer(0, kVertexAndFragment, wgpu::BufferBindingType::Uniform, true)});
+	layouts.frame = MakeLayout(
+		device,
+		{Buffer(0, kVertexAndFragment | wgpu::ShaderStage::Compute, wgpu::BufferBindingType::Uniform, true)}
+	);
 
 	std::vector<wgpu::BindGroupLayoutEntry> pass;
 	for (uint32_t i = 0; i < pass_binding::kTextureCount; ++i) {
@@ -111,8 +116,15 @@ SurfaceLayouts MakeSurfaceLayouts(const wgpu::Device& device) {
 		 {pass_binding::kPointLights,
 		  pass_binding::kClusters,
 		  pass_binding::kClusterLights,
-		  pass_binding::kShadowMatrices}) {
+		  pass_binding::kShadowMaps}) {
 		pass.push_back(Buffer(binding, wgpu::ShaderStage::Fragment, wgpu::BufferBindingType::ReadOnlyStorage, false));
+	}
+	for (auto& entry : pass) {
+		if (entry.binding == pass_binding::kShadowCascades
+			|| entry.binding == pass_binding::kShadowAtlas
+			|| entry.binding == pass_binding::kShadowSampler
+			|| entry.binding == pass_binding::kShadowMaps)
+			entry.visibility = kFragmentAndCompute;
 	}
 	layouts.pass = MakeLayout(device, pass);
 

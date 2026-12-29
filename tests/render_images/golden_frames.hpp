@@ -47,6 +47,8 @@ struct GoldenFrame {
 //   upper joint bent 60 degrees
 // - sun_shadows: the sun's shadow map: a cutout's shadow with its holes, a posed column's bent shadow, a cube's on the
 //   box under it, and one of a sphere out of view
+// - shadow_pcf_edge: a cube's shadow from a map of few texels, so its filtered edge is wide
+// - shadow_cascade_band: posts running away over a floor tinted by cascade, with the dithered bands between cascades
 // - canvas2d: the 2D list's shapes, a tiled texture and a clip, the Canvas letterboxed at 2x into a wider window
 // - text: the engine's font from its SDF atlas at four sizes, a label centered on a button by its measured width,
 //   translucent text and clipped text, the Canvas letterboxed at 2x

@@ -31,6 +31,7 @@
 #include "render_settings.hpp"
 #include "render_stats.hpp"
 #include "renderer.hpp"
+#include "shadow_debug.hpp"
 #include "skeleton_posing.hpp"
 #include "surface_inputs.hpp"
 
@@ -499,6 +500,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 
 	// The RenderFrame and its extraction (ADR 0010): the frame's clear is the first OnStore system.
 	RegisterRenderExtraction(world);
+	RegisterShadowDebug(world);
 
 	// === SYSTEM: the device-loss drill ===
 	// Not Pausable and in every scene: recovery is tried in whatever the game shows. OnStore, so the loss lands before

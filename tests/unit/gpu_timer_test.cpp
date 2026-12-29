@@ -3,6 +3,7 @@
 // timed and nothing fails. The Null device keeps no real clock, so the times themselves aren't checked.
 
 #include <optional>
+#include <set>
 #include <string_view>
 #include <vector>
 
@@ -57,6 +58,40 @@ TEST(GpuTimer, TimesComeBackLaterNamedByPass) {
 	EXPECT_EQ(times[0].pass, "opaque");
 	EXPECT_EQ(times[1].pass, "ui");
 	EXPECT_GE(times[0].ms, 0.0);
+}
+
+TEST(GpuTimer, AGroupOfPassesIsTimedAsOne) {
+	auto gpu = NullGpu(true);
+	if (!gpu || !gpu->device.HasFeature(wgpu::FeatureName::TimestampQuery)) {
+		GTEST_SKIP() << "no Null device with timestamp-query";
+	}
+	GpuTimer timer(*gpu);
+	timer.BeginFrame();
+
+	const auto* only = timer.TimePass("opaque");
+	ASSERT_NE(only, nullptr);
+	const auto* first = timer.TimePass("shadows", 0, 3);
+	ASSERT_NE(first, nullptr);
+	const wgpu::PassTimestampWrites begins = *first; // the next call replaces it
+	EXPECT_EQ(timer.TimePass("shadows", 1, 3), nullptr);
+	const auto* last = timer.TimePass("shadows", 2, 3);
+	ASSERT_NE(last, nullptr);
+	// Browsers reject a pass that leaves one of the two out, and drop the Frame.
+	const std::set<uint32_t> indices{
+		begins.beginningOfPassWriteIndex,
+		begins.endOfPassWriteIndex,
+		last->beginningOfPassWriteIndex,
+		last->endOfPassWriteIndex,
+	};
+	EXPECT_EQ(indices.size(), 4U);
+	EXPECT_FALSE(indices.contains(wgpu::kQuerySetIndexUndefined));
+
+	// Past the most a Frame times, a whole group goes untimed: its end must not land on another row.
+	for (uint32_t row = 2; row < GpuTimer::kMaxPasses; ++row) {
+		EXPECT_NE(timer.TimePass("more"), nullptr);
+	}
+	EXPECT_EQ(timer.TimePass("bloom", 0, 2), nullptr);
+	EXPECT_EQ(timer.TimePass("bloom", 1, 2), nullptr);
 }
 
 TEST(GpuTimer, AFourthFrameInFlightGoesUntimedRatherThanWait) {

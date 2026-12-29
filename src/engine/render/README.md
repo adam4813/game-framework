@@ -184,15 +184,16 @@ Phong (`lighting.wgsl`), the same source on desktop and the web (see "Surface sh
   normals with the mesh's own uv0 and color0, in the rigid vertex layout. Any joint count. While `skinning.wgsl` still
   compiles (a browser's) the posed parts are left out (`draws_skipped`); if it fails they stand in their bind pose.
   An animated glTF file with no skin gets a generated rigid one at import (`src/engine/assets/README.md`).
-- **Shadows** — the directional light casts hard-edged shadows onto every lit surface up to
+- **Shadows** — the directional light casts soft-edged shadows onto every lit surface up to
   `DirectionalLight.shadow_distance` (80 m by default) from the camera; a shorter one is sharper. They are split by
   distance over `RenderSettings.shadow_cascades` shadow maps, sharpest near the camera, which move by whole texels so
   edges don't shimmer as the camera moves or turns (`shadow_views.hpp`, ADR 0014). Whatever has `Material.cast_shadow`
   on casts, seen by the camera or not: a cutout with its holes, a posed model in its pose, a `vertex_offset` where it
-  moves the surface, and a `Translucent` item as solidly as an opaque one. A single-sided surface facing away from the
-  light casts nothing, as it would draw nothing seen from there. `DirectionalLight.casts_shadows` turns them off, and
-  the default light of a world with none casts none. A shadow dims that light's diffuse and specular only, never the
-  ambient or the point lights.
+  moves the surface, and a `Translucent` item as solidly as an opaque one. Edges blur over about 5 texels of the map,
+  the same on every target, so they are softer far away, and neighboring cascades dither into each other in a short
+  band. A single-sided surface facing away from the light casts nothing, as it would draw nothing seen from there.
+  `DirectionalLight.casts_shadows` turns them off, and the default light of a world with none casts none. A shadow dims
+  that light's diffuse and specular only, never the ambient or the point lights.
 - **Unlit** — `Material.unlit` draws the color exactly as given, skipping the scene light (flat white art, markers,
   tilemaps and sprite sheets). It is independent of `cast_shadow`.
 - **Alpha cutoff** — `Material.alpha_cutoff` (`"alpha_cutoff": 0.5` in a level's `material`) alpha-tests after glTF's
@@ -435,6 +436,18 @@ Set it three ways:
 The Renderer rebuilds its targets and re-derives its pipeline warm-up when the sample count changes, and remakes the
 shadow maps when their count or size does. A shadow setting out of range set from code is clamped.
 
+## Shadow debug views
+
+`ShadowDebug` is a reflected world singleton, off by default. The debug UI's System Stats panel has a checkbox for each
+field:
+
+- `color_cascades` tints every lit surface by the cascade its shadow is read from: red is the nearest, then green, blue
+  and yellow. A uniform switches it, so it compiles no pipelines.
+- `draw_frustums` outlines the box each cascade holds, in the same colors. The camera is inside the nearest ones, so
+  look for their far edges.
+
+The GPU Timings panel lists what drawing the maps costs as one row, `sun shadows`.
+
 ## Surface shaders
 
 A material's own look is a surface shader (ADR 0013): one WGSL file holding
@@ -559,6 +572,7 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
   split of the Frame's items into passes (culling, the translucent sort).
 - **shadow_views.hpp/cpp** — the views shadow maps are drawn from (the sun's cascades), worked out from the camera and
   the light, and the items that cast into each.
+- **shadow_debug.hpp/cpp** — the `ShadowDebug` singleton and the outlines of the cascades ("Shadow debug views").
 - **draw_batches.hpp/cpp** — `DrawBatcher`: groups one view's draws into instanced draw calls.
 - **render_settings.hpp/cpp** — the `RenderSettings` singleton and its `config/render.json`.
 - **pipeline_warm_up.hpp/cpp** — the surface pipelines a Frame needs (`DeriveWarmUp`) and the asset list's version.

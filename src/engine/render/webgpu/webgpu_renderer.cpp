@@ -73,6 +73,15 @@ struct PointLightData {
 };
 static_assert(sizeof(PointLightData) == 64);
 
+// One shadow map, laid out as bindings.wgsl's ShadowMap.
+struct ShadowMapData {
+	glm::mat4 view_proj;
+	float texel;
+	float depth;
+	glm::vec2 padding{0.0F};
+};
+static_assert(sizeof(ShadowMapData) == 80);
+
 constexpr uint32_t kNoGroup = UINT32_MAX; // a material DrawGroupOf hasn't looked up this Frame
 constexpr uint32_t kNoInstance = UINT32_MAX; // a DrawItem no view has drawn yet this Frame
 
@@ -147,13 +156,6 @@ wgpu::BindGroup MakeGroup(
 // The smallest power of two at least `needed` (and at least `floor`), so a growing buffer is remade rarely.
 uint64_t GrownSize(const uint64_t needed, const uint64_t floor) { return std::bit_ceil(std::max(needed, floor)); }
 
-// The name cascade `layer`'s pass is timed under.
-const char* CascadeName(const uint32_t layer) {
-	constexpr std::array<const char*, kMaxShadowCascades>
-		kNames{"sun shadows 0", "sun shadows 1", "sun shadows 2", "sun shadows 3"};
-	return layer < kNames.size() ? kNames[layer] : "sun shadows";
-}
-
 constexpr uint32_t kOutputVertices = 3; // the output step's one triangle
 
 // The skinning pass's per-model block, laid out as skinning.wgsl's Skin.
@@ -219,7 +221,7 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 	lightBuffer_ = MakeBuffer(gpu_.device, sizeof(PointLightData) * kMaxVisibleLights, kStorage);
 	clusterBuffer_ = MakeBuffer(gpu_.device, sizeof(glm::uvec2) * kClusterCount, kStorage);
 	indexBuffer_ = MakeBuffer(gpu_.device, sizeof(uint32_t) * kClusterCount * kMaxLightsPerCluster, kStorage);
-	shadowBuffer_ = MakeBuffer(gpu_.device, sizeof(glm::mat4), kStorage);
+	shadowBuffer_ = MakeBuffer(gpu_.device, sizeof(ShadowMapData), kStorage);
 
 	std::vector<wgpu::BindGroupEntry>& pass = passEntries_;
 	for (uint32_t i = 0; i < gfx::pass_binding::kTextureCount; ++i) {
@@ -230,11 +232,13 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 	pass.push_back(SamplerEntry(gfx::pass_binding::kSampler, samplers_.For({.filter = assets::TextureFilter::Linear})));
 	wgpu::SamplerDescriptor shadow;
 	shadow.compare = wgpu::CompareFunction::Greater; // reversed-Z
+	shadow.magFilter = wgpu::FilterMode::Linear;     // blends the comparisons of 4 texels
+	shadow.minFilter = wgpu::FilterMode::Linear;
 	pass.push_back(SamplerEntry(gfx::pass_binding::kShadowSampler, gpu_.device.CreateSampler(&shadow)));
 	pass.push_back(BufferEntry(gfx::pass_binding::kPointLights, lightBuffer_, lightBuffer_.GetSize()));
 	pass.push_back(BufferEntry(gfx::pass_binding::kClusters, clusterBuffer_, clusterBuffer_.GetSize()));
 	pass.push_back(BufferEntry(gfx::pass_binding::kClusterLights, indexBuffer_, indexBuffer_.GetSize()));
-	pass.push_back(BufferEntry(gfx::pass_binding::kShadowMatrices, shadowBuffer_, shadowBuffer_.GetSize()));
+	pass.push_back(BufferEntry(gfx::pass_binding::kShadowMaps, shadowBuffer_, shadowBuffer_.GetSize()));
 	passGroup_ = MakeGroup(gpu_.device, layouts_.pass, pass);
 	depthPassGroup_ = passGroup_;
 
@@ -631,7 +635,7 @@ void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, cons
 		.cluster_grid =
 			{kClusterTilesX, kClusterTilesY, kClusterSlices, static_cast<uint32_t>(clusters_.lights.size())},
 		.cluster_slice = {slice_scale, slice_bias, 0.0F, 0.0F},
-		.shadow = {static_cast<uint32_t>(shadowViews_.size()), 0U, 0U, 0U},
+		.shadow = {static_cast<uint32_t>(shadowViews_.size()), frame.settings.color_cascades ? 1U : 0U, 0U, 0U},
 	};
 	uniformData_.assign(bytes, 0);
 	std::memcpy(uniformData_.data(), &uniforms, sizeof(uniforms));
@@ -663,24 +667,25 @@ void WebGpuRenderer::PrepareShadowMaps(const uint32_t size) {
 			};
 			shadowLayers_.push_back(cascades.CreateView(&one));
 		}
-		shadowBuffer_ = MakeBuffer(gpu_.device, layers * sizeof(glm::mat4), wgpu::BufferUsage::Storage);
+		shadowBuffer_ = MakeBuffer(gpu_.device, layers * sizeof(ShadowMapData), wgpu::BufferUsage::Storage);
 		passEntries_[gfx::pass_binding::kShadowCascades] = ViewEntry(
 			gfx::pass_binding::kShadowCascades,
 			EngineTextureView(cascades, gfx::EngineTextureKind::DepthArray)
 		);
-		passEntries_[gfx::pass_binding::kShadowMatrices] =
-			BufferEntry(gfx::pass_binding::kShadowMatrices, shadowBuffer_, shadowBuffer_.GetSize());
+		passEntries_[gfx::pass_binding::kShadowMaps] =
+			BufferEntry(gfx::pass_binding::kShadowMaps, shadowBuffer_, shadowBuffer_.GetSize());
 		passGroup_ = MakeGroup(gpu_.device, layouts_.pass, passEntries_);
 	}
-	std::vector<glm::mat4> matrices;
+	std::vector<ShadowMapData> maps;
 	for (const ShadowView& view : shadowViews_) {
-		matrices.push_back(view.view_proj);
+		maps.push_back({.view_proj = view.view_proj, .texel = view.texel, .depth = view.depth});
 	}
-	gpu_.queue.WriteBuffer(shadowBuffer_, 0, matrices.data(), matrices.size() * sizeof(glm::mat4));
+	gpu_.queue.WriteBuffer(shadowBuffer_, 0, maps.data(), maps.size() * sizeof(ShadowMapData));
 }
 
 void WebGpuRenderer::EncodeShadowMaps(const wgpu::CommandEncoder& encoder) {
-	for (uint32_t i = 0; i < shadowViews_.size(); ++i) {
+	const auto count = static_cast<uint32_t>(shadowViews_.size());
+	for (uint32_t i = 0; i < count; ++i) {
 		const wgpu::RenderPassDepthStencilAttachment depth{
 			.view = shadowLayers_[i],
 			.depthLoadOp = wgpu::LoadOp::Clear,
@@ -688,15 +693,15 @@ void WebGpuRenderer::EncodeShadowMaps(const wgpu::CommandEncoder& encoder) {
 			.depthClearValue = gfx::kDepthClear,
 		};
 		const wgpu::RenderPassDescriptor descriptor{
-			.label = CascadeName(i),
+			.label = "sun shadows",
 			.depthStencilAttachment = &depth,
-			.timestampWrites = timer_.TimePass(CascadeName(i)),
+			.timestampWrites = timer_.TimePass("sun shadows", i, count),
 		};
 		const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
 		DrawSurfaces(pass, shadowRuns_[i], shadowRuns_[i + 1], i + 1, depthPassGroup_);
 		pass.End();
 	}
-	stats_.shadow_views = static_cast<int>(shadowViews_.size());
+	stats_.shadow_views = static_cast<int>(count);
 }
 
 void WebGpuRenderer::WriteLights() {

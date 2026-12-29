@@ -31,10 +31,10 @@ namespace engine::gfx {
 // in Instance::ProcessEvents, which the Renderer calls each Frame.
 class GpuTimer {
 public:
-	static constexpr uint32_t kMaxPasses = 16;   // passes timed per Frame; more go untimed
+	static constexpr uint32_t kMaxPasses = 16;   // passes and groups timed per Frame; more go untimed
 	static constexpr size_t kFramesInFlight = 3; // readback buffers
 
-	// One pass's GPU time in a Frame.
+	// The GPU time of one pass, or of a group from its first pass's begin to its last one's end, in a Frame.
 	struct PassTime {
 		std::string_view pass;
 		double ms{0.0};
@@ -62,8 +62,11 @@ public:
 	// Starts timing a Frame, in the first free readback buffer; with none free, the Frame goes untimed.
 	void BeginFrame();
 	// The timestampWrites for a pass named `pass` (static storage: a string literal), valid until the next call; null
-	// when this Frame isn't timed or already has kMaxPasses passes.
-	[[nodiscard]] const wgpu::PassTimestampWrites* TimePass(std::string_view pass);
+	// when this Frame isn't timed or already has kMaxPasses, which is logged once. A group of `count` passes that run
+	// one after another is timed as one: call this for each with its `index`, and time nothing else in between. Null
+	// for the passes between its first and last.
+	[[nodiscard]] const wgpu::PassTimestampWrites*
+	TimePass(std::string_view pass, uint32_t index = 0, uint32_t count = 1);
 	// Copies the Frame's timestamps into its readback buffer. Call after the last timed pass ends.
 	void Resolve(const wgpu::CommandEncoder& encoder);
 	// Starts reading the Frame back. Call after the queue took the Frame's commands.
@@ -83,11 +86,13 @@ private:
 		State state{State::Free};
 	};
 
-	wgpu::QuerySet querySet_; // two timestamps per pass; null without timestamp-query
+	wgpu::QuerySet querySet_; // null without timestamp-query
 	wgpu::Buffer resolve_;    // where the Frame's timestamps resolve, before the copy to its readback buffer
 	std::array<std::shared_ptr<Readback>, kFramesInFlight> ring_;
-	std::array<wgpu::PassTimestampWrites, kMaxPasses> writes_{};
+	wgpu::PassTimestampWrites writes_{};
 	Readback* current_{nullptr}; // the Frame being recorded, or null when it isn't timed
+	bool groupTimed_{false};     // whether the group being recorded got its begin
+	bool overflowLogged_{false};
 	uint64_t frames_{0};
 	std::vector<PassTime> latest_;
 };

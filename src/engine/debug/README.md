@@ -10,7 +10,8 @@ field. Three panels are built in:
 - **Engine**: FPS, frame time and the live entity count.
 - **System Stats**: the world's per-frame totals (frame, system, merge, emit ms and observer runs) with a graph of
   each over the last samples; the render stats, led by the GPU line (the adapter, marked `software, slow` on WARP
-  or lavapipe), with a **4x MSAA** checkbox that edits `render::RenderSettings`; and a
+  or lavapipe), with a **4x MSAA** checkbox and shadow map sliders that edit
+  `render::RenderSettings`, and checkboxes that color by cascade and outline the cascades (`render::ShadowDebug`); and a
   sortable table of systems (ms, matched entities, a sparkline)
   under collapsible module rollups, colored by severity. The **Record telemetry** checkbox writes
   `stats-telemetry.jsonl` for `tools/stats-viewer.html`. It only draws: `profiling::SystemStats` holds the data,
