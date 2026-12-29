@@ -11,7 +11,7 @@
 #include <glm/vec4.hpp>
 #include <spdlog/spdlog.h>
 
-#include "engine/core/srgb.hpp"
+#include "engine/core/core.hpp"
 
 namespace engine::render {
 

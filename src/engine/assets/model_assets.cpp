@@ -10,7 +10,7 @@
 #include <utility>
 
 #include "assets_module.hpp"
-#include "engine/core/srgb.hpp"
+#include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/render/render.hpp"
 #include "gltf_importer.hpp"
