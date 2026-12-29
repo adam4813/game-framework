@@ -289,7 +289,11 @@ struct TrackedWorld : test_support::EngineWorld, Tracked {
 		return {changes.added.size(), changes.moved.size(), changes.removed.size()};
 	}
 	[[nodiscard]] flecs::entity Cube(const glm::vec3 position) const {
-		return World().entity().set<Transform>({.position = position}).set<CubePrimitive>({}).set<Material>({});
+		return World()
+			.entity()
+			.set<Transform>({.position = position})
+			.set<CubePrimitive>({})
+			.set<engine::assets::Material>({});
 	}
 };
 
@@ -327,7 +331,7 @@ TEST(TrackedExtraction, HidingAndShowingSwappingAMeshAndInsertingAnEntity) {
 			{.positions = {{0, 0, 0}, {size, 0, 0}, {0, size, 0}}, .indices = {0, 1, 2}}
 		);
 	};
-	const auto model = w.World().entity().set<Transform>({}).set<Material>({}).add<UseMesh>(mesh(1.0F));
+	const auto model = w.World().entity().set<Transform>({}).set<engine::assets::Material>({}).add<UseMesh>(mesh(1.0F));
 	w.Next();
 	EXPECT_EQ(w.Next(), kStill);
 

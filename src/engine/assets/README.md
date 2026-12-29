@@ -18,6 +18,9 @@ Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes
   `PathOf`), the runtime Asset API (`CreateImage`, `UpdateImage`, `CreateMesh`, `UpdateMeshUVs`,
   `UpdateMeshColors`, `UpdateMesh`, the `OwnedBy` relationship) and the helpers a module that owns an Asset kind builds on (`LoadPathAsset`,
   `NewRuntimeAsset`).
+- **material.hpp/cpp** — what a surface looks like: `Material`, `Translucent`, the texture Asset Roles (`Albedo`,
+  `NormalMap`, `OrmMap`, `EmissiveMap`), and `UseShader` with its `SurfaceInputs`. `render::RenderWith` is how a drawable
+  finds the entity that holds them.
 - **runtime_asset_scripts.hpp/cpp** — the runtime Asset API for scripts (`self.CreateImage(...)`).
 - **gltf_importer.hpp/cpp** — the engine's one glTF importer: `ImportGltfModel` (mesh, materials, images) and
   `ImportGltfClips`, pure functions over a file with no world, window or GPU. It parses files with cgltf, whose
@@ -34,10 +37,10 @@ Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes
 ```cpp
 // The texture Asset for a path: made on first use (the file decoded on the CPU), the same entity after that.
 const flecs::entity texture = engine::assets::LoadTexture(world, "textures/x.png");
-material.add<engine::render::Albedo>(texture);
+material.add<engine::assets::Albedo>(texture);
 
 // Or in one call; an empty path removes the role.
-engine::assets::UsePath<engine::render::Albedo>(material, path);
+engine::assets::UsePath<engine::assets::Albedo>(material, path);
 
 // A headless world knows the real size.
 const auto& image = texture.get<engine::assets::ImageData>(); // width, height, version, rgba, sampler, light
@@ -46,9 +49,9 @@ const auto& image = texture.get<engine::assets::ImageData>(); // width, height, 
 - **One entity per path.** Asset entities are unnamed children of the `assets` root, outside every scene.
   `AssetRegistry::entities` maps `"<type>:<path>"` to the entity, so a mesh and an animation set may share a path.
 - **Asset Roles** are relationships tagged `AssetRole`, registered with `RegisterAssetRole<Role>(world)`, exclusive
-  unless registered with `RoleTargets::Many` (`PartMaterial`):
-  the render module's `Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap`, `EnvironmentImage`, `UseMesh` and `UseShader`, and the animation
-  module's `UseAnimationSet`. A role can also be made at runtime from an entity (`RegisterAssetRole(world, role)`):
+  unless registered with `RoleTargets::Many` (`PartMaterial`): this module's `Albedo`, `NormalMap`, `OrmMap`,
+  `EmissiveMap` and `UseShader`, the render module's `EnvironmentImage` and `UseMesh`, and the animation module's
+  `UseAnimationSet`. A role can also be made at runtime from an entity (`RegisterAssetRole(world, role)`):
   `SurfaceTextureRole(world, name)` makes `SurfaceRole::<name>`, one per texture a surface shader declares of its own.
   Prefab instances inherit them, and a renderable reaches its material entity's through
   `RenderWith`. `Use<Role>(user, asset)` adds the pair, or removes the role for an invalid asset.
@@ -81,7 +84,7 @@ data and bumping its `version`, never by calling the renderer.
 ```cpp
 // An image, read through a sampler (default: nearest, repeat).
 const flecs::entity image = engine::assets::CreateImage(world, 8, 8, std::move(rgba), {.wrap = TextureWrap::Clamp});
-material.add<engine::render::Albedo>(image);
+material.add<engine::assets::Albedo>(image);
 engine::assets::UpdateImage(image, std::move(newPixels)); // same size; bumps ImageData::version
 
 // A mesh: positions and indices fixed for its life; colors and UVs change. Its MeshBounds are the box around the
@@ -119,13 +122,13 @@ entity.add<engine::animation::UseAnimationSet>(engine::assets::LoadAnimationSet(
 
 // A material's Surface Shader (ADR 0013): one Asset per file, holding its AssetPath and its SurfaceInterface (its entry
 // in the shaders.json beside the file; ReadSurfaceInterface reads it again, as each level load does).
-material.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world, path));
+material.add<engine::assets::UseShader>(engine::assets::LoadSurfaceShader(world, path));
 ```
 
 - **How a model file splits** — a mesh Asset and an animation-set Asset, both at the file's path (the registry keys by
   type). Each glTF material a part uses is a material Asset at `<file>#material/<name>` (its index when unnamed),
-  holding `render::Material` (base color, metallic, roughness and emissive factors, normal scale, occlusion strength, `doubleSided`,
-  MASK's cutoff), `render::Translucent` for BLEND, and its maps as
+  holding `assets::Material` (base color, metallic, roughness and emissive factors, normal scale, occlusion strength, `doubleSided`,
+  MASK's cutoff), `assets::Translucent` for BLEND, and its maps as
   texture Asset Role pairs: base color as `Albedo`, normal as `NormalMap`, metallic-roughness as `OrmMap`,
   emissive as `EmissiveMap`. An occlusion map apart from the metallic-roughness map is
   ignored, with a warning, and the `OrmMap` is then a copy of the metallic-roughness image with a white red channel (no

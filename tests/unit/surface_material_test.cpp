@@ -91,7 +91,7 @@ TEST(SurfaceMaterial, ExtractionResolvesTheFlagsToTheShadersBitsAndTheTexturesTo
 
 	const flecs::entity meadow = w.World().lookup("Meadow");
 	const RenderMaterial& material = w.MaterialOf(meadow);
-	EXPECT_EQ(material.surface_shader, meadow.target<engine::render::UseShader>().id());
+	EXPECT_EQ(material.surface_shader, meadow.target<engine::assets::UseShader>().id());
 	EXPECT_EQ(material.own_flags, 0b10U) << "SWAY is the manifest's second flag";
 	EXPECT_EQ(material.textures[0], 0U) << "noise: none set";
 	EXPECT_EQ(material.textures[1], w.Texture("textures/mask.png").id());
@@ -133,7 +133,7 @@ TEST(SurfaceMaterial, TheShaderAssetsManifestEntryIsInTheFramesAssetList) {
 	engine::level::LoadLevelFromSource(w.World(), kMeadowLevel);
 	w.Step();
 
-	const flecs::entity shader = w.World().lookup("Meadow").target<engine::render::UseShader>();
+	const flecs::entity shader = w.World().lookup("Meadow").target<engine::assets::UseShader>();
 	const auto found = std::ranges::find(w.Frame().assets, shader.id(), &engine::render::FrameAsset::id);
 	ASSERT_NE(found, w.Frame().assets.end());
 	ASSERT_NE(found->data, nullptr);
@@ -150,7 +150,7 @@ TEST(SurfaceMaterial, TheFramesAssetsStayReadableWhenTheSceneChangesBeforeTheDra
 	engine::level::LoadLevelFromSource(w.World(), kMeadowLevel);
 	w.Step();
 	const flecs::entity meadow = w.World().lookup("Meadow");
-	const flecs::entity shader = meadow.target<engine::render::UseShader>();
+	const flecs::entity shader = meadow.target<engine::assets::UseShader>();
 	const flecs::entity mask = w.Texture("textures/mask.png");
 
 	meadow.destruct();
@@ -173,7 +173,7 @@ TEST(SurfaceMaterial, TheBlockPacksTheMaterialAndEachParamOrItsDefaultAtItsOffse
 	GrassWorld w("surface_material_block");
 	engine::level::LoadLevelFromSource(w.World(), kMeadowLevel);
 	w.Step();
-	const flecs::entity shader = w.World().lookup("Meadow").target<engine::render::UseShader>();
+	const flecs::entity shader = w.World().lookup("Meadow").target<engine::assets::UseShader>();
 	const auto& entry = shader.get<engine::assets::SurfaceInterface>().entry;
 	RenderMaterial material = w.MaterialOf(w.World().lookup("Meadow"));
 	material.fields.color = {.r = 255, .g = 0, .b = 51, .a = 255};

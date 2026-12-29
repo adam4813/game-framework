@@ -1,9 +1,7 @@
 // A model file's Assets (ADR 0012): the mesh Asset, its material Assets and their images, and the animation set, built
 // from the glTF importer's CPU data.
 //
-// A material Asset is what a level's material entity is (render::Material and the texture Asset Roles), so this file
-// reaches into the render module's components, as the scripting bindings reach into this module. LoadMesh makes
-// material Assets only in a world that registered them.
+// A material Asset is what a level's material entity is: a Material and the texture Asset Roles (material.hpp).
 
 #include <optional>
 #include <string>
@@ -12,9 +10,9 @@
 #include "assets_module.hpp"
 #include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
-#include "engine/render/render.hpp"
 #include "gltf_importer.hpp"
 #include "image_file.hpp"
+#include "material.hpp"
 
 namespace engine::assets {
 
@@ -86,7 +84,7 @@ core::Rgba FactorColor(const glm::vec4& factor) {
 	};
 }
 
-// The material Asset at "<file>#material/<name>": render::Material from the glTF factors, Translucent for BLEND, and a
+// The material Asset at "<file>#material/<name>": Material from the glTF factors, Translucent for BLEND, and a
 // texture Asset Role pair per map.
 flecs::entity MaterialAsset(
 	const flecs::world& world,
@@ -96,7 +94,7 @@ flecs::entity MaterialAsset(
 ) {
 	const std::string path = std::string{file} + "#material/" + material.name;
 	return LoadPathAsset(world, AssetType::Material, path, [&](const flecs::entity asset, const std::string&) {
-		asset.set<render::Material>({
+		asset.set<Material>({
 			.color = FactorColor(material.base_color),
 			.double_sided = material.double_sided,
 			.alpha_cutoff = material.alpha_mode == AlphaMode::Mask ? material.alpha_cutoff : 0.0F,
@@ -108,11 +106,11 @@ flecs::entity MaterialAsset(
 			.emissive_strength = material.emissive_strength,
 		});
 		if (material.alpha_mode == AlphaMode::Blend) {
-			asset.add<render::Translucent>();
+			asset.add<Translucent>();
 		}
-		Use<render::Albedo>(asset, ImageAsset(world, file, model, material.base_color_image));
-		Use<render::NormalMap>(asset, ImageAsset(world, file, model, material.normal_image));
-		Use<render::EmissiveMap>(asset, ImageAsset(world, file, model, material.emissive_image));
+		Use<Albedo>(asset, ImageAsset(world, file, model, material.base_color_image));
+		Use<NormalMap>(asset, ImageAsset(world, file, model, material.normal_image));
+		Use<EmissiveMap>(asset, ImageAsset(world, file, model, material.emissive_image));
 		// The engine packs occlusion, roughness and metalness in one map, as glTF exporters usually do, so an occlusion map
 		// of its own has no role.
 		if (material.occlusion_image >= 0 && material.occlusion_image != material.metallic_roughness_image) {
@@ -121,7 +119,7 @@ flecs::entity MaterialAsset(
 				path
 			);
 		}
-		Use<render::OrmMap>(asset, OrmAsset(world, file, model, material));
+		Use<OrmMap>(asset, OrmAsset(world, file, model, material));
 	});
 }
 
@@ -147,18 +145,16 @@ flecs::entity LoadMesh(const flecs::world& world, const std::string_view path) {
 			ecs::Log(world).warn("[AssetModule] No triangles read from model '{}'", file);
 		}
 
-		if (ecs::IsRegistered<render::Material>(world)) {
-			std::vector<flecs::entity> materials(model.materials.size());
-			for (size_t i = 0; i < model.parts.parts.size(); ++i) {
-				const int index = model.part_materials[i];
-				if (index < 0) continue;
-				flecs::entity& material = materials[static_cast<size_t>(index)];
-				if (!material) {
-					material = MaterialAsset(world, file, model, model.materials[static_cast<size_t>(index)]);
-					mesh.add<PartMaterial>(material);
-				}
-				model.parts.parts[i].material = material.id();
+		std::vector<flecs::entity> materials(model.materials.size());
+		for (size_t i = 0; i < model.parts.parts.size(); ++i) {
+			const int index = model.part_materials[i];
+			if (index < 0) continue;
+			flecs::entity& material = materials[static_cast<size_t>(index)];
+			if (!material) {
+				material = MaterialAsset(world, file, model, model.materials[static_cast<size_t>(index)]);
+				mesh.add<PartMaterial>(material);
 			}
+			model.parts.parts[i].material = material.id();
 		}
 		mesh.set<MeshBounds>(MeshBounds::Around(model.mesh.positions))
 			.set<MeshParts>(std::move(model.parts))

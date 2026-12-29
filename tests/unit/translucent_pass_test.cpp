@@ -27,9 +27,9 @@ struct MixedScene : test_support::RenderedWorld {
 		mesh = engine::assets::LoadMesh(World(), test_support::WriteQuadGlb("glass.glb").string());
 		Cube("OpaqueCube", -10.0F, kOpaque);
 		Model("OpaqueModel", -10.0F, kOpaque);
-		Model("GlassNear", 0.0F, kGlass).add<engine::render::Translucent>();
-		Model("GlassFar", -5.0F, kGlass).add<engine::render::Translucent>();
-		Cube("GlassCube", -2.0F, kGlass).add<engine::render::Translucent>();
+		Model("GlassNear", 0.0F, kGlass).add<engine::assets::Translucent>();
+		Model("GlassFar", -5.0F, kGlass).add<engine::assets::Translucent>();
+		Cube("GlassCube", -2.0F, kGlass).add<engine::assets::Translucent>();
 	}
 
 	flecs::entity Cube(const char* name, const float z, const engine::core::Rgba color) const {
@@ -37,7 +37,7 @@ struct MixedScene : test_support::RenderedWorld {
 			.entity(name)
 			.set<engine::spatial::Transform>({.position = {0, 0, z}})
 			.set<engine::render::CubePrimitive>({})
-			.set<engine::render::Material>({.color = color});
+			.set<engine::assets::Material>({.color = color});
 	}
 
 	flecs::entity Model(const char* name, const float z, const engine::core::Rgba color) const {
@@ -45,7 +45,7 @@ struct MixedScene : test_support::RenderedWorld {
 			.entity(name)
 			.set<engine::spatial::Transform>({.position = {0, 0, z}})
 			.add<engine::render::UseMesh>(mesh)
-			.set<engine::render::Material>({.color = color});
+			.set<engine::assets::Material>({.color = color});
 	}
 
 	[[nodiscard]] flecs::entity_t Id(const char* name) const { return World().lookup(name).id(); }
@@ -90,7 +90,7 @@ TEST(TranslucentPass, TranslucentDrawsKeepTheirAlpha) {
 
 TEST(TranslucentPass, RemovingTheTagReturnsTheEntityToTheOpaquePass) {
 	MixedScene scene;
-	scene.World().lookup("GlassCube").remove<engine::render::Translucent>();
+	scene.World().lookup("GlassCube").remove<engine::assets::Translucent>();
 	scene.Frame();
 
 	EXPECT_EQ(scene.renderer.opaque.size(), 3U); // both cubes and the opaque model
@@ -99,7 +99,7 @@ TEST(TranslucentPass, RemovingTheTagReturnsTheEntityToTheOpaquePass) {
 
 TEST(TranslucentPass, AnOffScreenTranslucentEntityIsCulled) {
 	MixedScene scene;
-	scene.Cube("Behind", 50.0F, kGlass).add<engine::render::Translucent>(); // behind the camera
+	scene.Cube("Behind", 50.0F, kGlass).add<engine::assets::Translucent>(); // behind the camera
 	scene.Frame();
 
 	EXPECT_EQ(scene.renderer.translucent.size(), 3U);

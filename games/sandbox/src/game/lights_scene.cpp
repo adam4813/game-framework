@@ -98,7 +98,7 @@ void LightsScene::SpawnLights(const flecs::world& world, const LightsDemo& demo)
 							  .set<spatial::Transform>({.position = center + SpiralPosition(i, count)})
 							  .set<render::PointLight>({.color = color, .intensity = intensity, .range = kLightRange})
 							  .set<render::SpherePrimitive>({.radius = kMarkerRadius})
-							  .set<render::Material>({.color = color, .cast_shadow = false, .unlit = true});
+							  .set<assets::Material>({.color = color, .cast_shadow = false, .unlit = true});
 		}
 	};
 	spawn(demo.lights, glm::vec3{0.0F});

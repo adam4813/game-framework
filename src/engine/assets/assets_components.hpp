@@ -54,7 +54,7 @@ struct SurfaceInterface {
 	uint32_t version{0};
 };
 
-// Tag on a relationship that is an Asset Role, such as render::Albedo. `user.add<Role>(asset)` points at an Asset;
+// Tag on a relationship that is an Asset Role, such as assets::Albedo. `user.add<Role>(asset)` points at an Asset;
 // each pair counts as one user of a path Asset (AssetUsers).
 struct AssetRole {};
 

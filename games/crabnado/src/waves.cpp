@@ -220,13 +220,13 @@ void RegisterWaves(const flecs::world& world) {
 		.add<ecs::GameScene>();
 
 	// Height and tint of every water tile from the one wave field.
-	world.system<const WaterTile, spatial::Transform, render::Material>("WaterTiles")
+	world.system<const WaterTile, spatial::Transform, assets::Material>("WaterTiles")
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it,
 				 size_t,
 				 const WaterTile& tile,
 				 spatial::Transform& transform,
-				 render::Material& material) {
+				 assets::Material& material) {
 			const auto& field = it.stage().get<WaveField>();
 			const auto& pools = it.stage().get<TidePools>().pools;
 			const float height = SampleWaves(field, pools, {transform.position.x, transform.position.z}).height;
@@ -413,7 +413,7 @@ void SpawnWaterTiles(const flecs::world& world, const flecs::entity parent) {
 						  .set<WaterTile>({.base = base})
 						  .set<spatial::Transform>({.position = {center.x, 0.0F, center.y}})
 						  .set<render::CubePrimitive>({.size = {size, constants::kWaterTileThickness, size}})
-						  .set<render::Material>({.color = base, .cast_shadow = false});
+						  .set<assets::Material>({.color = base, .cast_shadow = false});
 	};
 
 	const int top = 1 << (kOceanLevels - 1);

@@ -327,7 +327,7 @@ void TilemapScene::SetupPathfindingAgent() {
 
 	const flecs::entity mat = world.entity()
 								  .child_of(castle_hopper_entity_)
-								  .set<render::Material>({
+								  .set<assets::Material>({
 									  .color = {.r = 240, .g = 80, .b = 60, .a = 255},
 									  .cast_shadow = false,
 								  });
@@ -462,7 +462,7 @@ void TilemapScene::SetupPathfindingStressTest(const flecs::world& world) {
 
 		e.set<spatial::Transform>({.position = start})
 			.set<render::QuadPrimitive>({.size = {quad_size, quad_size}})
-			.set<render::Material>({.color = color, .cast_shadow = false})
+			.set<assets::Material>({.color = color, .cast_shadow = false})
 			.set<pathfinding::PathFollow>({.mode = pathfinding::PathFollowMode::Direct, .speed = speed})
 			.set<pathfinding::PathAgent>({}) // pre-added so PathRequestSystem writes it as a direct field
 			.set<WaypointCycler>(std::move(cycler))

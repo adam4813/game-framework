@@ -17,18 +17,18 @@
 #include "png_bytes.hpp"
 
 using engine::animation::UseAnimationSet;
+using engine::assets::Albedo;
 using engine::assets::AnimationClips;
 using engine::assets::AssetPath;
 using engine::assets::ImageData;
 using engine::assets::LoadAnimationSet;
 using engine::assets::LoadMesh;
+using engine::assets::Material;
 using engine::assets::MeshAsset;
 using engine::assets::MeshBounds;
 using engine::assets::MeshParts;
+using engine::assets::NormalMap;
 using engine::assets::PartMaterial;
-using engine::render::Albedo;
-using engine::render::Material;
-using engine::render::NormalMap;
 using engine::render::UseMesh;
 
 namespace {
@@ -142,6 +142,20 @@ struct MaterialModelWorld : test_support::EngineWorld {
 	}
 };
 
+// A server or a tool loads the same model data as the game: a model's materials don't need the render module.
+TEST(MeshAsset, AWorldWithOnlyTheAssetModuleGetsTheMaterials) {
+	const MaterialModelWorld files;
+	flecs::world world;
+	world.import<engine::assets::AssetModule>();
+
+	const auto& parts = LoadMesh(world, files.path).get<MeshParts>().parts;
+	ASSERT_EQ(parts.size(), 2U);
+	const flecs::entity bark = world.entity(parts[0].material);
+	ASSERT_TRUE(bark.is_valid());
+	EXPECT_FLOAT_EQ(bark.get<Material>().metallic, 0.25F);
+	EXPECT_EQ(bark.target<Albedo>().get<AssetPath>().path, files.external);
+}
+
 TEST(MeshAsset, EachMaterialIsAnAssetAtTheFilesMaterialPathHeldByTheMesh) {
 	const MaterialModelWorld w;
 	const flecs::entity mesh = LoadMesh(w.World(), w.path);
@@ -220,7 +234,7 @@ TEST(MeshAsset, AnOrmMapHoldsOcclusionOnlyWhenItIsTheFilesOcclusionMap) {
 	const test_support::EngineWorld w;
 	const auto& parts = LoadMesh(w.World(), file.string()).get<MeshParts>().parts;
 	const auto texel_of = [&](const size_t part) {
-		return w.World().entity(parts.at(part).material).target<engine::render::OrmMap>().get<ImageData>().rgba;
+		return w.World().entity(parts.at(part).material).target<engine::assets::OrmMap>().get<ImageData>().rgba;
 	};
 
 	EXPECT_EQ(texel_of(0), (std::vector<uint8_t>{10, 20, 30, 255}));

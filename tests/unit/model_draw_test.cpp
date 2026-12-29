@@ -11,7 +11,7 @@
 #include "recording_renderer.hpp"
 
 using engine::animation::UseAnimationSet;
-using engine::render::Material;
+using engine::assets::Material;
 using engine::render::RenderWith;
 using engine::render::UseMesh;
 

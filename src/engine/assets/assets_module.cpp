@@ -13,6 +13,7 @@
 #include "engine/ecs/ecs.hpp"
 #include "engine/ecs/opaque_containers.hpp"
 #include "image_file.hpp"
+#include "material.hpp"
 #include "runtime_asset_scripts.hpp"
 
 namespace engine::assets {
@@ -169,6 +170,8 @@ AssetModule::AssetModule(flecs::world& world) {
 
 	// A mesh Asset holds the material Assets its parts draw with; one pair per material, so not exclusive.
 	RegisterAssetRole<PartMaterial>(world, RoleTargets::Many);
+
+	RegisterMaterialComponents(world);
 
 	RegisterRuntimeAssetScripts(world);
 

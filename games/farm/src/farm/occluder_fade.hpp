@@ -10,7 +10,7 @@
 // Occluder fade: an upright object (tree, building) standing between the camera and the player is
 // drawn see-through as a whole, so the player stays visible behind it. The scene finds the
 // occluders here each frame and moves them from the opaque object mesh into one mesh drawn by the
-// engine's translucent pass (render::Translucent).
+// engine's translucent pass (assets::Translucent).
 namespace game::farm {
 
 // Objects up to this height (in tiles) never fade: a bush or fence in front of the player hides

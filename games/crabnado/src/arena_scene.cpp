@@ -209,7 +209,7 @@ void ArenaScene::BuildStage(const flecs::world& world) {
 					  .child_of(sceneRoot_)
 					  .set<spatial::Transform>({.position = {0.0F, constants::kSeabedY, 0.0F}})
 					  .set<render::QuadPrimitive>({.size = glm::vec2{2.0F * constants::kSeabedReach}})
-					  .set<render::Material>({.color = kSeabedColor, .cast_shadow = false, .unlit = true});
+					  .set<assets::Material>({.color = kSeabedColor, .cast_shadow = false, .unlit = true});
 }
 
 void ArenaScene::BuildUI(const flecs::world& world) {

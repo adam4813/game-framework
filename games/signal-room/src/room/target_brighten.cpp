@@ -33,8 +33,8 @@ core::Rgba Mix(const core::Rgba from, const core::Rgba to, const float t) {
 template<typename Paint>
 void PaintParts(const flecs::entity owner, const Paint& paint) {
 	owner.children([&](const flecs::entity part) {
-		if (part.has<PartColour>() && part.has<render::Material>()) {
-			paint(part.get_mut<render::Material>(), part.get<PartColour>().colour);
+		if (part.has<PartColour>() && part.has<assets::Material>()) {
+			paint(part.get_mut<assets::Material>(), part.get<PartColour>().colour);
 		}
 		PaintParts(part, paint);
 	});
@@ -53,7 +53,7 @@ void RegisterTargetBrighten(const flecs::world& world, const flecs::entity roomR
 			if (placement.world().count(placement.world().pair<Targets>(placement)) > 0) {
 				return;
 			}
-			PaintParts(placement, [](render::Material& material, const core::Rgba base) { material.color = base; });
+			PaintParts(placement, [](assets::Material& material, const core::Rgba base) { material.color = base; });
 			placement.remove<Brightened>();
 		})
 		.child_of(roomRoot);
@@ -74,7 +74,7 @@ void RegisterTargetBrighten(const flecs::world& world, const flecs::entity roomR
 			const float blend = tuning.brightenStrength * (1.0F - kPulseDepth * wave);
 			const auto tint = Mix(*identity, kWhite, tuning.brightenLift);
 
-			PaintParts(target, [&](render::Material& material, const core::Rgba base) {
+			PaintParts(target, [&](assets::Material& material, const core::Rgba base) {
 				material.color = Mix(base, tint, blend);
 			});
 			if (!target.has<Brightened>()) {

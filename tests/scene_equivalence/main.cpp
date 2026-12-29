@@ -644,7 +644,7 @@ json BuildCppWorld() {
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestMaterial")
-		.set<engine::render::Material>({
+		.set<engine::assets::Material>({
 			.color = {.r = 200, .g = 100, .b = 50, .a = 255},
 			.cast_shadow = true,
 			.double_sided = true,
@@ -740,23 +740,23 @@ json BuildCppWorld() {
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestAlbedo")
-		.add<engine::render::Albedo>(engine::assets::LoadTexture(test_world.World(), "textures/checker.png"))
-		.add<engine::render::NormalMap>(engine::assets::LoadTexture(test_world.World(), "textures/normal.png"))
-		.add<engine::render::OrmMap>(engine::assets::LoadTexture(test_world.World(), "textures/orm.png"))
-		.add<engine::render::EmissiveMap>(engine::assets::LoadTexture(test_world.World(), "textures/emissive.png"));
+		.add<engine::assets::Albedo>(engine::assets::LoadTexture(test_world.World(), "textures/checker.png"))
+		.add<engine::assets::NormalMap>(engine::assets::LoadTexture(test_world.World(), "textures/normal.png"))
+		.add<engine::assets::OrmMap>(engine::assets::LoadTexture(test_world.World(), "textures/orm.png"))
+		.add<engine::assets::EmissiveMap>(engine::assets::LoadTexture(test_world.World(), "textures/emissive.png"));
 
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestSurfaceShader")
-		.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(test_world.World(), "shaders/water.wgsl"));
+		.add<engine::assets::UseShader>(engine::assets::LoadSurfaceShader(test_world.World(), "shaders/water.wgsl"));
 
 	const flecs::entity surface_inputs =
 		test_world.World()
 			.entity()
 			.child_of(scene_root)
 			.set_name("TestSurfaceInputs")
-			.add<engine::render::UseShader>(
+			.add<engine::assets::UseShader>(
 				engine::assets::LoadSurfaceShader(test_world.World(), "tests/scene_equivalence/shaders/fixture.wgsl")
 			);
 	engine::render::SetSurfaceFlag(surface_inputs, "WIND", true);
@@ -794,7 +794,7 @@ json BuildCppWorld() {
 											.image_width_px = 128,
 											.image_height_px = 128,
 										})
-										.set<engine::render::Material>({
+										.set<engine::assets::Material>({
 											.color = {.r = 255, .g = 255, .b = 255, .a = 255},
 											.cast_shadow = true,
 										});

@@ -376,7 +376,7 @@ void FarmWorldScene::SetupTilemap(flecs::world& world) {
 		// the opaque layer above and drives this entity's mesh too.
 		occluderEntity_ = world.entity("FarmWorldOccluders").child_of(sceneRoot_);
 		occluderEntity_.add<render::UseSpriteAtlas>(objectSheet);
-		occluderEntity_.add<render::Translucent>();
+		occluderEntity_.add<assets::Translucent>();
 		occluderEntity_.set<spatial::Transform>(
 			{.position = {0.0F, 0.0F, 0.0F}, .rotation = {0.0F, 0.0F, 0.0F}, .scale = {1.0F, 1.0F, 1.0F}}
 		);

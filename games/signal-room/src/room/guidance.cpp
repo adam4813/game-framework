@@ -125,8 +125,8 @@ void RegisterChevrons(const flecs::world& world, const flecs::entity roomRoot) {
 // Draw `root`'s parts at their exact palette colour: a Bubble should read white, not lit grey.
 void SetUnlit(const flecs::entity root) {
 	root.children([](const flecs::entity part) {
-		if (part.has<render::Material>()) {
-			part.get_mut<render::Material>().unlit = true;
+		if (part.has<assets::Material>()) {
+			part.get_mut<assets::Material>().unlit = true;
 		}
 	});
 }

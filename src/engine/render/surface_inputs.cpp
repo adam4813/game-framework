@@ -23,7 +23,7 @@ std::string NameOf(const flecs::entity material) {
 
 // The interface of `material`'s surface shader, or null.
 const assets::SurfaceInterface* FindInterface(const flecs::entity material) {
-	const flecs::entity shader = material.target<UseShader>();
+	const flecs::entity shader = material.target<assets::UseShader>();
 	return shader.is_valid() ? shader.try_get<assets::SurfaceInterface>() : nullptr;
 }
 
@@ -33,7 +33,7 @@ const assets::SurfaceInterface* RequireInterface(const flecs::entity material, c
 	if (surface == nullptr) {
 		ecs::Log(material.world())
 			.warn(
-				"[Render] Material '{}' has no surface shader with a shaders.json entry; '{}' ignored",
+				"[Render] assets::Material '{}' has no surface shader with a shaders.json entry; '{}' ignored",
 				NameOf(material),
 				key
 			);
@@ -49,7 +49,7 @@ void LogUnknown(
 ) {
 	ecs::Log(material.world())
 		.warn(
-			"[Render] Material '{}', shader '{}': unknown {} '{}', ignored",
+			"[Render] assets::Material '{}', shader '{}': unknown {} '{}', ignored",
 			NameOf(material),
 			surface.entry.path,
 			what,
@@ -58,9 +58,9 @@ void LogUnknown(
 }
 
 // The material's SurfaceInputs to change: a copy, set back whole, so a stage queues it as one write.
-SurfaceInputs InputsOf(const flecs::entity material) {
-	const auto* inputs = material.try_get<SurfaceInputs>();
-	return inputs != nullptr ? *inputs : SurfaceInputs{};
+assets::SurfaceInputs InputsOf(const flecs::entity material) {
+	const auto* inputs = material.try_get<assets::SurfaceInputs>();
+	return inputs != nullptr ? *inputs : assets::SurfaceInputs{};
 }
 
 } // namespace
@@ -72,7 +72,7 @@ bool SetSurfaceFlag(const flecs::entity material, const std::string_view flag, c
 		LogUnknown(material, *surface, "flag", flag);
 		return false;
 	}
-	SurfaceInputs inputs = InputsOf(material);
+	assets::SurfaceInputs inputs = InputsOf(material);
 	const auto found = std::ranges::find(inputs.flags, flag);
 	if (on && found == inputs.flags.end()) {
 		inputs.flags.emplace_back(flag);
@@ -80,7 +80,7 @@ bool SetSurfaceFlag(const flecs::entity material, const std::string_view flag, c
 	else if (!on && found != inputs.flags.end()) {
 		inputs.flags.erase(found);
 	}
-	material.set<SurfaceInputs>(std::move(inputs));
+	material.set<assets::SurfaceInputs>(std::move(inputs));
 	return true;
 }
 
@@ -91,15 +91,15 @@ bool SetSurfaceParam(const flecs::entity material, const std::string_view name, 
 		LogUnknown(material, *surface, "param", name);
 		return false;
 	}
-	SurfaceInputs inputs = InputsOf(material);
-	const auto found = std::ranges::find(inputs.params, name, &SurfaceParam::name);
+	assets::SurfaceInputs inputs = InputsOf(material);
+	const auto found = std::ranges::find(inputs.params, name, &assets::SurfaceParam::name);
 	if (found != inputs.params.end()) {
 		found->value = value;
 	}
 	else {
 		inputs.params.push_back({.name = std::string{name}, .value = value});
 	}
-	material.set<SurfaceInputs>(std::move(inputs));
+	material.set<assets::SurfaceInputs>(std::move(inputs));
 	return true;
 }
 
@@ -136,8 +136,8 @@ void LoadShaderComponent(const flecs::entity material, const nlohmann::json& j) 
 	const std::string path = j.value("path", std::string{});
 	// A new Asset reads its interface as it's made; one loaded before reads it again, the manifest may have changed.
 	const bool loaded_before = assets::FindPathAsset(world, assets::AssetType::Shader, path).is_valid();
-	assets::UsePath<UseShader>(material, path);
-	const flecs::entity shader = material.target<UseShader>();
+	assets::UsePath<assets::UseShader>(material, path);
+	const flecs::entity shader = material.target<assets::UseShader>();
 	if (!shader.is_valid()) return;
 	if (loaded_before) {
 		assets::ReadSurfaceInterface(shader);
@@ -182,7 +182,7 @@ void LoadShaderComponent(const flecs::entity material, const nlohmann::json& j) 
 			const auto read = param != nullptr ? gfx::ReadParamValue(*param, value) : std::nullopt;
 			if (param != nullptr && !read) {
 				ecs::Log(world).warn(
-					"[Render] Material '{}', shader '{}': param '{}' can't take {}, ignored",
+					"[Render] assets::Material '{}', shader '{}': param '{}' can't take {}, ignored",
 					NameOf(material),
 					surface->entry.path,
 					name,

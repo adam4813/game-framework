@@ -75,12 +75,13 @@ void RegisterShells(const flecs::world& world) {
 }
 
 void DropShell(const flecs::world& world, const flecs::entity parent, const glm::vec2 position, const int xp) {
-	std::ignore = world.entity()
-					  .child_of(parent)
-					  .set<Shell>({.xp = xp})
-					  .set<spatial::Transform>({.position = {position.x, kShellHeight, position.y}, .scale = kShellScale})
-					  .set<render::SpherePrimitive>({.radius = kShellRadius})
-					  .set<render::Material>({.color = kShellColor, .cast_shadow = false, .unlit = true});
+	std::ignore =
+		world.entity()
+			.child_of(parent)
+			.set<Shell>({.xp = xp})
+			.set<spatial::Transform>({.position = {position.x, kShellHeight, position.y}, .scale = kShellScale})
+			.set<render::SpherePrimitive>({.radius = kShellRadius})
+			.set<assets::Material>({.color = kShellColor, .cast_shadow = false, .unlit = true});
 }
 
 } // namespace crabnado

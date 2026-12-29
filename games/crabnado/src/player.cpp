@@ -28,7 +28,7 @@ void AddPart(const flecs::world& world, const flecs::entity crab, const glm::vec
 					  .child_of(crab)
 					  .set<spatial::Transform>({.position = position, .scale = scale})
 					  .set<render::SpherePrimitive>({.radius = radius})
-					  .set<render::Material>({.color = color});
+					  .set<assets::Material>({.color = color});
 }
 
 } // namespace

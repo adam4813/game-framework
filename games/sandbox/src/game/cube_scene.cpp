@@ -113,7 +113,7 @@ void CubeScene::SetupRuntimeAlbedo(const flecs::world& world) {
 	runtimeTextureStep_ = 0;
 	runtimeTextureTimer_ = 0.0F;
 	runtimeTexture_ = assets::CreateImage(world, kRuntimeTextureSize, kRuntimeTextureSize, FillRuntimeTexture(0));
-	quad.add<render::Albedo>(runtimeTexture_);
+	quad.add<assets::Albedo>(runtimeTexture_);
 }
 
 // Refills the runtime albedo once a second by writing the image's pixels and bumping its version; the drawing side

@@ -78,10 +78,12 @@ void RegisterBubbles(const flecs::world& world) {
 				std::ignore = world.entity()
 								  .child_of(horde)
 								  .set<spatial::Transform>({.position = {position.x, kBubbleHeight, position.y}})
-								  .set<Bubble>({.velocity = {std::sin(angle) * bubbles.speed, std::cos(angle) * bubbles.speed},
-									  .life = constants::kBubbleLife})
+								  .set<Bubble>(
+									  {.velocity = {std::sin(angle) * bubbles.speed, std::cos(angle) * bubbles.speed},
+									   .life = constants::kBubbleLife}
+								  )
 								  .set<render::SpherePrimitive>({.radius = constants::kBubbleRadius})
-								  .set<render::Material>({.color = kBubbleColor, .cast_shadow = false, .unlit = true});
+								  .set<assets::Material>({.color = kBubbleColor, .cast_shadow = false, .unlit = true});
 			}
 		})
 		.add<ecs::Pausable>()

@@ -10,7 +10,7 @@
 #include "engine/engine.hpp"
 #include "recording_renderer.hpp"
 
-using engine::render::Material;
+using engine::assets::Material;
 using engine::render::UseMesh;
 
 namespace {
@@ -85,7 +85,7 @@ TEST(RuntimeMeshDraw, TheGpuMeshIsFreedWhenItsAssetGoes) {
 TEST(RuntimeMeshDraw, ATranslucentUserDrawsInTheTranslucentPass) {
 	MeshDrawWorld w;
 	const auto mesh = w.Mesh();
-	w.User(mesh).add<engine::render::Translucent>();
+	w.User(mesh).add<engine::assets::Translucent>();
 
 	w.Frame();
 

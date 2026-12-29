@@ -6,7 +6,7 @@
 
 // Particle/VFX components. Particles are ordinary ECS entities that reuse the existing render
 // pipeline: each spawned particle carries a spatial::Transform + render::SpherePrimitive +
-// render::Material, so the render systems draw them with no new draw code. This module only spawns,
+// assets::Material, so the render systems draw them with no new draw code. This module only spawns,
 // simulates, fades and culls them.
 namespace engine::particles {
 

@@ -93,7 +93,7 @@ float BlinkRate(const ReadState state, const float fill, const ReadTuning& tunin
 void Paint(const flecs::entity station, const flecs::entity part, const core::Rgba colour) {
 	part.get_mut<PartColour>().colour = colour;
 	if (!station.has<Brightened>()) {
-		part.get_mut<render::Material>().color = colour;
+		part.get_mut<assets::Material>().color = colour;
 	}
 }
 

@@ -214,11 +214,12 @@ void SpawnWindStreaks(const flecs::world& world, const flecs::entity parent) {
 						  .set<WindStreak>({.pace = rng.NextFloatRange(0.7F, 1.3F)})
 						  .set<spatial::Transform>(
 							  {.position =
-								   {rng.NextFloatRange(-kStreakSpread, kStreakSpread), rng.NextFloatRange(0.6F, 5.0F),
+								   {rng.NextFloatRange(-kStreakSpread, kStreakSpread),
+									rng.NextFloatRange(0.6F, 5.0F),
 									rng.NextFloatRange(-kStreakSpread, kStreakSpread)}}
 						  )
 						  .set<render::CubePrimitive>({.size = {kStreakThickness, kStreakThickness, 1.0F}})
-						  .set<render::Material>({.color = kStreakColor, .cast_shadow = false, .unlit = true});
+						  .set<assets::Material>({.color = kStreakColor, .cast_shadow = false, .unlit = true});
 	}
 }
 

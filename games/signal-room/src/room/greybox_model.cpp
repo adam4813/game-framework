@@ -41,7 +41,7 @@ void BuildGreyboxModel(
 			break;
 		}
 		const auto colour = part.identity ? identity : part.colour;
-		e.set<spatial::Transform>(transform).set<render::Material>({.color = colour}).set<PartColour>({colour});
+		e.set<spatial::Transform>(transform).set<assets::Material>({.color = colour}).set<PartColour>({colour});
 		if (!part.name.empty()) {
 			e.set<PartHome>({part.offset * fit});
 		}
