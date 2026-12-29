@@ -41,6 +41,7 @@ public:
 		Frame().post_process.bloom = 0.0F; // its own goldens turn it on, so the others show their one feature
 		Frame().settings.shadow_cascades = 4;
 		Frame().settings.shadow_map_size = 1024;
+		Frame().settings.shadow_atlas_size = 2048;
 	}
 
 	[[nodiscard]] RenderFrame& Frame() const { return golden_->frame; }
@@ -804,6 +805,24 @@ void SpotCones(Builder& b) {
 	b.SpotLight({2.4F, 1.6F, 0.9F}, {0.75F, 0.2F, 0.0F}, Color(110, 170, 255), 6.0F, {.inner = 17.0F, .outer = 18.0F});
 }
 
+// A spot light from the front left, as a lamp on a stand would shine: shadows that grow away from it over the floor and
+// up a wall, in the cone's soft edge.
+void SpotShadow(Builder& b) {
+	constexpr uint32_t kCasts = render::draw_flags::kCastsShadow;
+	b.Camera({0.0F, 3.0F, 4.6F}, {0.0F, 0.5F, -0.4F});
+	b.Sun();
+	b.Frame().lights.back().intensity = 0.15F;
+	const uint32_t gray = b.Material(Color(200, 200, 200));
+	b.Floor({8.0F, 8.0F}, gray);
+	b.Shape(DrawShape::Cube, {6.0F, 2.4F, 0.2F}, Place({0.0F, 1.2F, -1.9F}), gray, 3.3F, kCasts);
+	const uint32_t red = b.Material(Color(200, 90, 60));
+	b.Shape(DrawShape::Cube, {0.3F, 1.3F, 0.3F}, Place({-0.7F, 0.65F, 0.0F}), red, 0.7F, kCasts);
+	b.Shape(DrawShape::Sphere, glm::vec3(0.35F), Place({0.4F, 0.35F, 0.3F}), red, 0.35F, kCasts);
+	b.Shape(DrawShape::Cube, glm::vec3(0.35F), Place({0.7F, 1.4F, -0.7F}), red, 0.35F, kCasts); // in the air
+	b.SpotLight({-1.8F, 2.4F, 2.4F}, {0.1F, 0.4F, -0.4F}, Color(255, 225, 180), 9.0F, {.inner = 18.0F, .outer = 28.0F});
+	b.Frame().lights.back().casts_shadows = true;
+}
+
 // Spheres of `color`, rougher from left to right and more metallic from bottom to top.
 void SphereGrid(Builder& b, const core::Rgba color) {
 	constexpr int kColumns = 5;
@@ -1018,7 +1037,7 @@ struct GoldenEntry {
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 26> kGoldens = {{
+constexpr std::array<GoldenEntry, 27> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -1030,6 +1049,7 @@ constexpr std::array<GoldenEntry, 26> kGoldens = {{
 	{"mesh_overrides", MeshOverrides},
 	{"skinned_bend", SkinnedBend},
 	{"sun_shadows", SunShadows},
+	{"spot_shadow", SpotShadow},
 	{"shadow_pcf_edge", ShadowPcfEdge},
 	{"shadow_cascade_band", ShadowCascadeBand},
 	{"bright_edge", BrightEdge},

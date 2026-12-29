@@ -29,6 +29,7 @@ using profiling::SystemTiming;
 constexpr core::Rect kPanelRect{.x = 20.0f, .y = 130.0f, .w = 560.0f, .h = 560.0f};
 constexpr float kWorldGraphHeight = 28.0f;
 constexpr float kSparklineHeight = 14.0f;
+constexpr float kAtlasPictureSize = 384.0f;
 constexpr float kValueColumnWidth = 70.0f;
 constexpr float kGraphColumnWidth = 160.0f;
 
@@ -214,14 +215,30 @@ void DrawRenderStats(IDebugUiBackend& ui, const flecs::world& world) {
 			settings.shadow_map_size = 1 << size_power;
 		}
 		ui.Tooltip("RenderSettings.shadow_map_size: texels along each side of a shadow map");
+		int atlas_power = std::bit_width(render::ShadowAtlasSize(settings.shadow_atlas_size)) - 1;
+		if (ui.SliderInt(
+				"Shadow atlas size (2^n)",
+				atlas_power,
+				std::bit_width(static_cast<uint32_t>(render::kMinShadowAtlasSize)) - 1,
+				std::bit_width(static_cast<uint32_t>(render::kMaxShadowAtlasSize)) - 1
+			)) {
+			settings.shadow_atlas_size = 1 << atlas_power;
+		}
+		ui.Tooltip("RenderSettings.shadow_atlas_size: texels along each side of the spot lights' shadow atlas");
+		ui.SliderInt("Shadowed lights", settings.max_shadowed_lights, 0, render::kMaxShadowedLights);
+		ui.Tooltip("RenderSettings.max_shadowed_lights: how many spot lights cast shadows, the most important in view");
 	}
 	if (ecs::HasSingleton<render::ShadowDebug>(world)) {
 		auto& shadows = world.get_mut<render::ShadowDebug>();
 		ui.Checkbox("Color by cascade", shadows.color_cascades);
 		ui.Tooltip("Tints lit surfaces by the shadow map they read: red is the nearest, then green, blue and yellow");
 		ui.SameLine();
-		ui.Checkbox("Cascade frustums", shadows.draw_frustums);
-		ui.Tooltip("Outlines the box each shadow map holds. GPU Timings has their cost as 'sun shadows'");
+		ui.Checkbox("Shadow frustums", shadows.draw_frustums);
+		ui.Tooltip("Outlines what each shadow map holds. GPU Timings has 'sun shadows' and 'shadow atlas'");
+		ui.SameLine();
+		ui.Checkbox("Shadow atlas", shadows.show_atlas);
+		ui.Tooltip("Shows the spot lights' shadow maps: bright is near the light, blue is empty");
+		if (shadows.show_atlas) ui.Image(DebugImage::ShadowAtlas, glm::vec2{kAtlasPictureSize});
 	}
 	if (stats.lights > 0) {
 		ui.Text(

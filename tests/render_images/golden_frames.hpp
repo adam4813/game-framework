@@ -47,6 +47,7 @@ struct GoldenFrame {
 //   upper joint bent 60 degrees
 // - sun_shadows: the sun's shadow map: a cutout's shadow with its holes, a posed column's bent shadow, a cube's on the
 //   box under it, and one of a sphere out of view
+// - spot_shadow: a spot light's shadows of a post, a sphere and a cube in the air, over a floor and up a wall
 // - shadow_pcf_edge: a cube's shadow from a map of few texels, so its filtered edge is wide
 // - shadow_cascade_band: posts running away over a floor tinted by cascade, with the dithered bands between cascades
 // - bright_edge: thin and small shapes lit far past white on a dark wall, 4x MSAA

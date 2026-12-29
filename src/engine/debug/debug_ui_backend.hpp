@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
@@ -14,6 +15,11 @@
 struct ImDrawData; // Dear ImGui's draw lists for one frame; the Renderer draws them (RenderFrame::debug_ui)
 
 namespace engine::debug {
+
+// The pictures the Renderer makes for the debug UI, each only while a panel shows it.
+enum class DebugImage : uint8_t {
+	ShadowAtlas = 1, // the spot lights' shadow maps: bright is near the light, blue is empty
+};
 
 // Immediate-mode debug UI (tuning panels, debug buttons, editors). Game code draws through this
 // interface so it never includes ImGui; reach it with GetDebugUi(world).
@@ -92,6 +98,7 @@ public:
 	// `height` pixels (0 = default), with `overlay` drawn on top. The vertical scale starts at 0 and fits the data.
 	// A label starting with "##" is an id only.
 	virtual void PlotLines(std::string_view, std::span<const float>, size_t /*offset*/, std::string_view, float) {}
+	virtual void Image(DebugImage, glm::vec2 /*size*/) {} // `size` in pixels
 	// One series of PlotStacked: its values (a ring, as PlotLines reads them) and its color.
 	struct PlotSeries {
 		std::span<const float> values;

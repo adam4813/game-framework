@@ -4,6 +4,9 @@
 // How far a lookup moves off the surface along its normal, in texels, at a grazing light: with the maps' slope bias,
 // about as far as the filter reaches, so a slope doesn't shadow itself.
 const kNormalOffset = 2.5;
+// The same for a tile of the atlas, whose texels are far larger in a wide cone: the least that, with the slope bias,
+// spans the filter's reach, so shadows start near their caster's foot.
+const kTileNormalOffset = 1.75;
 // Texels the filter reaches from its center. A map keeps as many to spare around what it covers (shadow_views.cpp).
 const kFilterReach = 3.0;
 // The band along a map's edge that is dithered into the next map, as a share of the map's half width.
@@ -82,6 +85,41 @@ fn sun_shadow(position: vec3f, normal: vec3f, dither: f32) -> ShadowLookup {
 		found.lit = cascade_lit(found.layer, at.xy, at.z);
 	}
 	return found;
+}
+
+// How much of the light reaches `depth` at `uv` of one tile of the atlas. No tap reads past the tile's edge, where the
+// next light's depth begins.
+fn tile_lit(tile: vec4f, uv: vec2f, depth: f32) -> f32 {
+	let size = vec2f(textureDimensions(shadow_atlas));
+	let taps = pcf_taps(tile.xy + uv * tile.z);
+	let first = tile.xy + 0.5;
+	let last = tile.xy + tile.z - 0.5;
+	var lit = 0.0;
+	for (var y = 0; y < 3; y++) {
+		for (var x = 0; x < 3; x++) {
+			let at = clamp(vec2f(taps.x[x], taps.y[y]), first, last) / size;
+			lit += taps.weight_x[x] * taps.weight_y[y]
+				* textureSampleCompareLevel(shadow_atlas, shadow_sampler, at, depth);
+		}
+	}
+	return lit;
+}
+
+// A spot light's shadow at a world-space point of a surface facing `normal` (as sun_shadow's), from its map
+// shadow_maps[index].
+fn local_shadow(index: u32, position: vec3f, normal: vec3f) -> ShadowLookup {
+	let map = shadow_maps[index];
+	let m = map.view_proj;
+	// The matrix's last row: the way the map looks, and how far along it a point is. Texels grow with that distance.
+	let ahead = vec4f(m[0].w, m[1].w, m[2].w, m[3].w);
+	let texel = map.texel * max(dot(ahead, vec4f(position, 1.0)), 0.0);
+	let grazing = length(cross(normal, ahead.xyz));
+	let clip = m * vec4f(position + normal * (kTileNormalOffset * grazing * texel), 1.0);
+	if (clip.w <= 0.0 || max(abs(clip.x), abs(clip.y)) > clip.w) {
+		return ShadowLookup(false, 1.0, index);
+	}
+	let at = clip.xyz / clip.w;
+	return ShadowLookup(true, tile_lit(map.tile, at.xy * vec2f(0.5, -0.5) + 0.5, at.z), index);
 }
 
 // The tint that shows which cascade a lookup read (render::CascadeColor).

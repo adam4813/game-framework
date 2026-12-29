@@ -19,6 +19,7 @@ void OnInit(Entity self) {
     light.range = 7.0f;
     light.inner_angle = 9.0f;
     light.outer_angle = 16.0f;
+    light.casts_shadows = true;
 }
 
 void Tick(Entity self, float dt) {

@@ -26,6 +26,8 @@ inline constexpr auto kEnvironmentShaderFile = "environment.wgsl";
 inline constexpr auto kBloomShaderFile = "bloom.wgsl";
 // The sky step, which draws the environment behind the scene.
 inline constexpr auto kSkyShaderFile = "sky.wgsl";
+// The debug UI's picture of the shadow atlas.
+inline constexpr auto kShadowAtlasViewShaderFile = "shadow_atlas_view.wgsl";
 // The 2D list, drawn onto the window's surface after the output step: shapes by signed distance and textured rects.
 inline constexpr auto kCanvasShaderFile = "canvas.wgsl";
 

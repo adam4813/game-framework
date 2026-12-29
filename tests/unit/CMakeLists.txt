@@ -154,6 +154,11 @@ add_engine_test(shadow_views_test
     shadow_views_test.cpp
 )
 
+# The local lights' shadow maps: which lights get one, where in the atlas, and what each map sees
+add_engine_test(shadow_atlas_test
+    shadow_atlas_test.cpp
+)
+
 # The shadow debug views: the cascades' outlines among the Frame's lines
 add_engine_test(shadow_debug_test
     shadow_debug_test.cpp

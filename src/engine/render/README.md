@@ -155,7 +155,7 @@ Primitives are drawn as **lit meshes** through the standard surface shader (`ass
 - **Point lights** — a `point_light` entity (`PointLight { color, intensity, constant, linear, quadratic, range }`, all
   optional in level JSON) lights primitives, models (skinned ones too), instanced batches and translucent draws from its
   `WorldTransform` position, on top of the environment and directional terms. Any number; see "Many point lights" below.
-  Point lights cast no shadows.
+  Point lights cast no shadows; spot lights can ("Spot lights").
 - **Spot lights** — a `spot_light` entity (`SpotLight`): a point light that shines only in a cone. See "Spot lights" below.
 - **Loaded models** — a `mesh` entity is one `DrawItem` per sub-mesh, and the Renderer draws all copies of a sub-mesh
   that share a texture and material flags in one instanced draw. Tint is per instance, so
@@ -400,8 +400,8 @@ the default terms, and never more than 1000 m (`EffectiveRange`, `point_light_ra
 
 ### Spot lights
 
-A `SpotLight` has a `PointLight`'s fields plus `inner_angle` (20), `outer_angle` (30) and `casts_shadows` (false, and
-without effect yet). It shines along its `WorldTransform` forward, -Z, so its rotation and its parents' aim it, or
+A `SpotLight` has a `PointLight`'s fields plus `inner_angle` (20), `outer_angle` (30) and `casts_shadows` (false;
+"Spot light shadows" below). It shines along its `WorldTransform` forward, -Z, so its rotation and its parents' aim it, or
 toward its `look_at` target. A parent's scale doesn't change the cone.
 
 ```json
@@ -422,6 +422,30 @@ angles give a hard edge.
 
 Spot lights share the point lights' clusters and budgets, listed by the sphere of their `range`: a narrow cone costs
 what a point light of that range does.
+
+### Spot light shadows
+
+With `casts_shadows` on, whatever has `Material.cast_shadow` on dims that light behind it, as with the sun's shadows.
+Each casting light has a map in one texture, the shadow atlas (`shadow_atlas.hpp`, ADR 0014):
+
+- At most `RenderSettings.max_shadowed_lights` (8) lights in view cast at once, picked in the order the budgets below
+  keep lights (`PickShadowedLights`). The others shine without shadows.
+- The first 6 get a map a quarter of the atlas wide, the others an eighth: 1024 and 512 texels on desktop, half that on
+  the web. A light keeps its place until it moves to the other size, when its edges turn sharper or softer.
+- A map covers the cone, so **a wide cone's shadows are blurry**: at an `outer_angle` of 30 a texel of a 1024 map is
+  1 mm wide for each meter from the light, at 80 it is 11 mm. Things only a few texels high lose their shadows, so keep
+  a shadowed light's `outer_angle` under 60.
+- A caster within 5 cm of the light (`kLightNear`) casts nothing. One around the light, such as a closed lamp, blocks it:
+  turn its `cast_shadow` off.
+- Every map is drawn again each Frame. With no shadowed light in view there is no pass, and no atlas until the first.
+
+**Cost.** The Cube scene (desktop, RTX 3080 Ti, 1280x720, uncapped, 2026-12-29), whose GPU row is `shadow atlas`:
+
+| Shadowed spot lights | Whole Frame | Whole Frame, 20,000 more draws | Grouping and culling on the CPU, 20,000 more | Atlas on the GPU, 20,000 more |
+|---|---|---|---|---|
+| 0 | 0.78 ms | 5.48 ms | 1.60 ms | none |
+| 1 | 0.80 ms | 5.53 ms | 1.61 ms | below 0.01 ms |
+| 8 | 0.85 ms | 5.91 ms | 1.70 ms | 0.02 ms |
 
 ### Budgets and cost
 
@@ -582,7 +606,8 @@ Renderer (a server, the tests) still fills it.
 - **Assets** — `{id, kind, version, data, path, model, parts}` for every live Asset; `data` points at its CPU data
   until the next extraction, and a mesh's `parts` (and a model file's `model`, its `MeshAsset`) likewise.
 - **Settings** — `clear_color`, which the Renderer clears the Canvas to, the `RenderSettings` in range
-  (`msaa_samples`, `shadow_cascades`, `shadow_map_size`, `depth_prepass`), and `canvas`, the Canvas size
+  (`msaa_samples`, `shadow_cascades`, `shadow_map_size`, `shadow_atlas_size`, `max_shadowed_lights`,
+  `depth_prepass`), and `canvas`, the Canvas size
   (the `window::Canvas` singleton's) that views' viewports and the 2D list are in; kept from Frame to Frame.
 
 ## Render settings
@@ -595,6 +620,8 @@ for the whole game, not per level. Extraction copies it into `RenderFrame::setti
 | `msaa_samples` | MSAA samples per pixel of the 3D targets: 1 (off) or 4 (the default). Any other value draws with 4. |
 | `shadow_cascades` | Shadow maps the directional light's shadows are split over by distance, 1 to 4 (the default). Each draws its casters again. |
 | `shadow_map_size` | Texels along each side of one, 256 to 4096. 2048 by default, 1024 on the web. Memory is 4 bytes a texel: 64 MB for four of 2048. |
+| `shadow_atlas_size` | Texels along each side of the texture the spot lights' shadow maps share, 1024 to 8192 (the most every WebGPU device takes). 4096 by default, 2048 on the web: 64 MB and 16 MB, taken when the first spot light casts. |
+| `max_shadowed_lights` | Spot lights that cast shadows at once, 0 to 16. 8 by default. |
 | `depth_prepass` | Draws every opaque surface's depth first, so each pixel is shaded once, for what shows. The picture is the same. Off by default: Sandbox's light table and Cube stress ran slower with it. It can pay off where costly surfaces hide each other. |
 
 Set it three ways:
@@ -602,16 +629,16 @@ Set it three ways:
 - **Code**: `world.set<render::RenderSettings>({.msaa_samples = 1});`
 - **Game JSON**: the game's `config/render.json`, read when the render module starts, each field optional; an unknown
   field or a bad value is logged and its default kept. The file is the same on desktop and web, so leave
-  `shadow_map_size` out to keep each one's default. Sandbox's is `games/sandbox/assets/config/render.json`:
+  `shadow_map_size` and `shadow_atlas_size` out to keep each one's default. Sandbox's is `games/sandbox/assets/config/render.json`:
 
   ```json
   {"msaa_samples": 4, "shadow_cascades": 4}
   ```
 
-- **Live**: the debug UI's System Stats panel has `4x MSAA` and `Depth prepass` checkboxes and sliders for the cascades and their size.
+- **Live**: the debug UI's System Stats panel has `4x MSAA` and `Depth prepass` checkboxes and sliders for the shadow settings.
 
 The Renderer rebuilds its targets and re-derives its pipeline warm-up when the sample count or the depth prepass changes, and remakes the
-shadow maps when their count or size does. A shadow setting out of range set from code is clamped.
+shadow maps and the atlas when their count or size does. A shadow setting out of range set from code is clamped.
 
 ## Shadow debug views
 
@@ -620,10 +647,12 @@ field:
 
 - `color_cascades` tints every lit surface by the cascade its shadow is read from: red is the nearest, then green, blue
   and yellow. A uniform switches it, so it compiles no pipelines.
-- `draw_frustums` outlines the box each cascade holds, in the same colors. The camera is inside the nearest ones, so
-  look for their far edges.
+- `draw_frustums` outlines the box each cascade holds, in the same colors, and the pyramid each spot light's map holds,
+  in the light's color. The camera is inside the nearest cascades, so look for their far edges.
+- `show_atlas` shows the spot lights' shadow atlas in the panel: brighter is nearer the light, blue is where nothing
+  casts. The picture is made only while the panel shows it.
 
-The GPU Timings panel lists what drawing the maps costs as one row, `sun shadows`.
+The GPU Timings panel lists what drawing the maps costs as two rows, `sun shadows` and `shadow atlas`.
 
 ## Surface shaders
 
@@ -669,7 +698,7 @@ engine's and each game's) in every flag combination on Dawn's Null device.
 
 The Renderer keys its surface pipelines by `gfx::SurfacePipelineKey` (shader, pass kind, flags, raster state,
 sample count, depth bias, whether it follows a depth prepass). Whenever the Frame's asset list changes version (`AssetListVersion`: an Asset added, removed or
-changed, a scene load), the sample count or the depth prepass changes, or the directional light starts or stops casting, it derives the
+changed, a scene load), the sample count or the depth prepass changes, or the first light starts or the last one stops casting, it derives the
 pipelines that Frame's draws use (`DeriveWarmUp`: each material times the pass kinds, flags and raster states of its
 draws, off-screen ones included, and the depth-only ones of its shadow casters and of the depth prepass) and starts them
 with `CreateRenderPipelineAsync`, so they compile in parallel off the Frame's path. Nobody writes the list by hand. A
@@ -692,8 +721,9 @@ once the window is open, and the context destroys it before the window closes. T
 2. **Skinning**: one compute pass poses the models whose pose moved ("Skinning" above).
 3. **The environment filter**, only when the environment changed ("Environment light" above).
 4. **The sun's shadow maps**, a depth-only pass per `SunShadowViews` view, one for each cascade, into a layer of a
-   `depth32float` array: the items `CollectCasters` keeps, batched by pipeline and mesh. None when the light casts nothing
-   (`RenderStats::shadow_views` is 0).
+   `depth32float` array: the items `CollectCasters` keeps, batched by pipeline and mesh. None when the light casts nothing.
+   Then the spot lights' (`LocalShadows`), a tile each, in one pass over the shadow atlas. `RenderStats::shadow_views`
+   counts both.
 5. **The depth prepass**, only with `RenderSettings.depth_prepass`: the depth of the opaque items, at the 3D pass's sample
    count. The 3D pass then loads that depth and shades an opaque item only where it is at that very depth (compare
    `equal`), so both passes must place a vertex and discard a cutout's fragment alike: they run the same shader module.
@@ -712,7 +742,7 @@ once the window is open, and the context destroys it before the window closes. T
 10. **The debug UI** (`debug_ui`, `webgpu_imgui.hpp`) last, over the whole window.
 
 Its pipeline cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" above). The pure CPU
-half (`bloom_chain.hpp`, `render_passes.hpp`, `shadow_views.hpp`, `draw_batches.hpp`, `asset_cache.hpp`, `light_clusters.hpp`, `pipeline_warm_up.hpp`, `skin_regions.hpp`,
+half (`bloom_chain.hpp`, `render_passes.hpp`, `shadow_views.hpp`, `shadow_atlas.hpp`, `draw_batches.hpp`, `asset_cache.hpp`, `light_clusters.hpp`, `pipeline_warm_up.hpp`, `skin_regions.hpp`,
 `canvas_batch.hpp`) is tested without a GPU; `tests/render_images/` compares what it draws with goldens.
 
 ## The Canvas
@@ -758,13 +788,14 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
 - **spot_cone.hpp** — the cone a `SpotLight` is drawn with, and how it fades.
 - **line_queue.hpp** — `Line3D` and the `LineQueue` singleton.
 - **renderer.hpp** — the `Renderer` interface; **webgpu/** — the `WebGpuRenderer` (`webgpu_renderer.hpp`: the Frame's
-  passes), its `SurfacePipelines`, `EnvironmentFilter`, `Sky`, `Bloom`, `WebGpuCanvas`, `WebGpuImGui`, mesh and texture uploads, and the
+  passes), its `SurfacePipelines`, `EnvironmentFilter`, `Sky`, `Bloom`, `ShadowAtlasView`, `WebGpuCanvas`, `WebGpuImGui`, mesh and texture uploads, and the
   `RecoveringRenderer` that replaces it after a device loss.
 - **render_passes.hpp/cpp** — the Renderer's pure CPU half: the draw projection, the main directional light, and the
   split of the Frame's items into passes (culling, the translucent sort).
-- **shadow_views.hpp/cpp** — the views shadow maps are drawn from (the sun's cascades), worked out from the camera and
-  the light, and the items that cast into each.
-- **shadow_debug.hpp/cpp** — the `ShadowDebug` singleton and the outlines of the cascades ("Shadow debug views").
+- **shadow_views.hpp/cpp** — the views shadow maps are drawn from (the sun's cascades, a spot light's cone), worked out
+  from the camera and the light, and the items that cast into each.
+- **shadow_atlas.hpp/cpp** — which spot lights get shadow maps (`PickShadowedLights`) and where they lie (`ShadowAtlas`).
+- **shadow_debug.hpp/cpp** — the `ShadowDebug` singleton and the outlines of what the shadow maps hold ("Shadow debug views").
 - **draw_batches.hpp/cpp** — `DrawBatcher`: groups one view's draws into instanced draw calls.
 - **environment_light.hpp/cpp** — the `Environment` gradient's definition and its diffuse light, as SH9.
 - **environment_image.hpp/cpp** — how an `.hdr` image lies around the scene, and its diffuse light, as SH9.

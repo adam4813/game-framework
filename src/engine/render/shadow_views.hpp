@@ -18,12 +18,15 @@ namespace engine::render {
 // the map stored at the texel's center by up to its slope, plus rounding.
 inline constexpr gfx::DepthBias kShadowBias{.constant = -512, .slope = -1.5F};
 
+// How near a point or spot light a caster still shadows, in meters.
+inline constexpr float kLightNear = 0.05F;
+
 // One shadow map's viewpoint.
 struct ShadowView {
 	// World to clip space with reversed depth: what the map is drawn with and looked up by.
 	glm::mat4 view_proj{1.0F};
-	float texel{0.0F}; // a texel's side in meters
-	float depth{0.0F}; // from the near to the far plane, in half widths of the map
+	float texel{0.0F}; // a texel's side in meters; for a perspective view, at 1 m along its axis
+	float depth{0.0F}; // from the near to the far plane, in half widths of the map; 0 for a perspective view
 	// The volume the map holds, reaching toward the light far enough for every caster above it.
 	Frustum frustum{};
 };
@@ -41,9 +44,13 @@ struct ShadowView {
 [[nodiscard]] std::vector<ShadowView>
 SunShadowViews(const RenderFrame& frame, const View& camera, const RenderLight& sun);
 
+// The view the spot light `light` casts from into a square tile of `size` texels a side: its cone, out to its range, with
+// a border as wide as a lookup reaches past the cone's edge.
+[[nodiscard]] ShadowView SpotShadowView(const RenderLight& light, uint32_t size);
+
 // Replaces casters[i] with the Frame's draws that cast a shadow into views[i], as indices into RenderFrame::draws in
-// Frame order: translucent ones too, and ones no camera sees. One independent job per view: in a large Frame each view
-// but the first runs on a thread of its own (std::async), except on the web, whose build has no threads.
+// Frame order: translucent ones too, and ones no camera sees. In a large Frame the views are spread over up to 8 threads
+// (std::async), except on the web, whose build has none.
 void CollectCasters(
 	const RenderFrame& frame,
 	std::span<const ShadowView> views,

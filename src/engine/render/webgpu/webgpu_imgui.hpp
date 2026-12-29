@@ -2,6 +2,8 @@
 
 #include <webgpu/webgpu_cpp.h>
 
+#include "engine/debug/debug_ui_backend.hpp"
+
 struct ImDrawData;
 
 namespace engine::render {
@@ -17,8 +19,12 @@ public:
 	WebGpuImGui(const WebGpuImGui&) = delete;
 	WebGpuImGui& operator=(const WebGpuImGui&) = delete;
 
+	// Whether `draw_data` (null for none) shows `image`, so its picture has to be made.
+	[[nodiscard]] static bool Shows(const ImDrawData* draw_data, debug::DebugImage image);
+
 	// Draws into `pass`, whose target has the format given at construction, on top of what it holds. Null draws nothing.
-	void Draw(const ImDrawData* draw_data, const wgpu::RenderPassEncoder& pass);
+	// `shadow_atlas` is DebugImage::ShadowAtlas's picture, needed when the draw data shows it.
+	void Draw(const ImDrawData* draw_data, const wgpu::RenderPassEncoder& pass, const wgpu::TextureView& shadow_atlas);
 
 private:
 	wgpu::Device device_;

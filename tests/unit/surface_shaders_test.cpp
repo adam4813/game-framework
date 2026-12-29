@@ -244,6 +244,7 @@ TEST(SurfaceShaders, TheStepShadersCompile) {
 		  engine::gfx::kEnvironmentShaderFile,
 		  engine::gfx::kSkyShaderFile,
 		  engine::gfx::kBloomShaderFile,
+		  engine::gfx::kShadowAtlasViewShaderFile,
 		  engine::gfx::kCanvasShaderFile}) {
 		SCOPED_TRACE(file);
 		engine::gfx::ShaderSource source;
@@ -255,7 +256,7 @@ TEST(SurfaceShaders, TheStepShadersCompile) {
 }
 
 // The shadow lookup needs nothing of a fragment: a compute pass reads the same maps through the same bind groups.
-TEST(SurfaceShaders, AComputePassCanAskForTheSunsShadow) {
+TEST(SurfaceShaders, AComputePassCanAskForShadows) {
 	auto gpu = engine::test::NullGpu();
 	ASSERT_TRUE(gpu) << "no Null device";
 	const auto layouts = engine::gfx::MakeSurfaceLayouts(gpu->device);
@@ -269,6 +270,7 @@ TEST(SurfaceShaders, AComputePassCanAskForTheSunsShadow) {
 @compute @workgroup_size(1)
 fn cs_main(@builtin(global_invocation_id) id: vec3u) {
 	lit[id.x] = sun_shadow(vec3f(id), vec3f(0.0, 1.0, 0.0), 0.0).lit;
+	lit[id.y] = local_shadow(id.y, vec3f(id), vec3f(0.0, 1.0, 0.0)).lit;
 }
 )",
 		"<probe>"

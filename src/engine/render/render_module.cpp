@@ -342,6 +342,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member<int32_t>("msaa_samples")
 		.member<int32_t>("shadow_cascades")
 		.member<int32_t>("shadow_map_size")
+		.member<int32_t>("shadow_atlas_size")
+		.member<int32_t>("max_shadowed_lights")
 		.member<bool>("depth_prepass");
 	world.set<RenderSettings>(LoadRenderSettings(world.get<window::AssetRoot>().path));
 

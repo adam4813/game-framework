@@ -186,6 +186,8 @@ struct FrameSettings {
 	uint32_t msaa_samples{kMsaaSamples}; // 1 or 4
 	uint32_t shadow_cascades{kMaxShadowCascades};
 	uint32_t shadow_map_size{kDefaultShadowMapSize};
+	uint32_t shadow_atlas_size{kDefaultShadowAtlasSize};
+	uint32_t max_shadowed_lights{static_cast<uint32_t>(RenderSettings{}.max_shadowed_lights)};
 	bool depth_prepass{RenderSettings{}.depth_prepass};
 	bool color_cascades{false}; // the ShadowDebug singleton's
 	bool false_color{false};    // the ExposureDebug singleton's

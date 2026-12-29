@@ -16,7 +16,8 @@ void OnImGuiShutdown(std::function<void()> shutdown);
 
 // The debug UI on Dear ImGui: its context, frame and widgets. It knows nothing about the window or the GPU: the window
 // adapter queues input on ImGui's IO before App calls BeginFrame, and FinishFrame's draw data reaches the Renderer
-// through the RenderFrame, with the textures it needs uploaded. One per process, since ImGui's context is
+// through the RenderFrame, with the textures it needs uploaded. A DebugImage's texture id there is its enum value,
+// which the Renderer replaces with the picture. One per process, since ImGui's context is
 // global: to replace one with another, SetBackend(world, nullptr) first.
 class ImGuiDebugUi final : public IDebugUiBackend {
 public:
@@ -54,6 +55,7 @@ public:
 	bool Selectable(std::string_view label, bool selected) override;
 	void ProgressBar(float fraction, std::string_view label) override;
 	void Tooltip(std::string_view text) override;
+	void Image(DebugImage image, glm::vec2 size) override;
 	void PlotLines(
 		std::string_view label,
 		std::span<const float> values,

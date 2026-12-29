@@ -217,7 +217,7 @@ struct SpotLight {
 	float range{0.0F};
 	float inner_angle{20.0F};
 	float outer_angle{30.0F};
-	bool casts_shadows{false}; // no effect yet: spot lights cast no shadows
+	bool casts_shadows{false}; // as many as RenderSettings::max_shadowed_lights do at once
 };
 
 // Relationship: links a renderable entity to a dedicated material entity that carries Material,

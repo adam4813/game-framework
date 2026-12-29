@@ -121,7 +121,7 @@ TEST(PipelineWarmUp, ADepthPrepassPairsEachOpaquePipelineWithADepthOnlyOne) {
 	);
 }
 
-TEST(PipelineWarmUp, CastersOfACastingSunWarmDepthOnlyPipelinesToo) {
+TEST(PipelineWarmUp, CastersOfACastingLightWarmDepthOnlyPipelinesToo) {
 	RenderFrame frame;
 	// Unlit or not, translucent or not, a caster's depth is drawn alike; only the cutout's differs.
 	frame.materials = {{}, {.fields = {.unlit = true}}, {.fields = {.alpha_cutoff = 0.5F}}};
@@ -146,6 +146,14 @@ TEST(PipelineWarmUp, CastersOfACastingSunWarmDepthOnlyPipelinesToo) {
 	EXPECT_EQ(depth_only_of(), (std::vector{solid, cutout}));
 
 	frame.lights[0].casts_shadows = false;
+	EXPECT_TRUE(depth_only_of().empty());
+
+	// A spot light's maps are drawn with the same ones.
+	frame.lights.push_back({.kind = LightKind::Spot, .id = 2, .cone = {.inner = 10.0F, .outer = 20.0F}});
+	EXPECT_TRUE(depth_only_of().empty());
+	frame.lights[1].casts_shadows = true;
+	EXPECT_EQ(depth_only_of(), (std::vector{solid, cutout}));
+	frame.settings.max_shadowed_lights = 0;
 	EXPECT_TRUE(depth_only_of().empty());
 }
 

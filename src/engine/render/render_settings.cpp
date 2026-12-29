@@ -22,6 +22,14 @@ uint32_t ShadowMapSize(const int32_t requested) {
 	return static_cast<uint32_t>(std::clamp(requested, kMinShadowMapSize, kMaxShadowMapSize));
 }
 
+uint32_t ShadowAtlasSize(const int32_t requested) {
+	return static_cast<uint32_t>(std::clamp(requested, kMinShadowAtlasSize, kMaxShadowAtlasSize));
+}
+
+uint32_t ShadowedLights(const int32_t requested) {
+	return static_cast<uint32_t>(std::clamp(requested, 0, kMaxShadowedLights));
+}
+
 namespace {
 
 // One whole-number setting of the config file. It accepts the values `drawn_as` leaves as they are.
@@ -31,10 +39,12 @@ struct SettingField {
 	uint32_t (*drawn_as)(int32_t requested);
 	std::string_view range;
 };
-const std::array<SettingField, 3> kFields{{
+const std::array<SettingField, 5> kFields{{
 	{"msaa_samples", &RenderSettings::msaa_samples, MsaaSamples, "1 or 4"},
 	{"shadow_cascades", &RenderSettings::shadow_cascades, ShadowCascades, "1 to 4"},
 	{"shadow_map_size", &RenderSettings::shadow_map_size, ShadowMapSize, "256 to 4096"},
+	{"shadow_atlas_size", &RenderSettings::shadow_atlas_size, ShadowAtlasSize, "1024 to 8192"},
+	{"max_shadowed_lights", &RenderSettings::max_shadowed_lights, ShadowedLights, "0 to 16"},
 }};
 
 } // namespace
@@ -56,7 +66,7 @@ RenderSettings ParseRenderSettings(const nlohmann::json& doc) {
 			spdlog::warn("[render] {}: unknown setting '{}'", kRenderSettingsFile, key);
 			continue;
 		}
-		const int64_t requested = value.is_number_integer() ? value.get<int64_t>() : -1;
+		const int64_t requested = value.is_number_integer() ? value.get<int64_t>() : -1; // no field takes -1
 		const auto narrowed = static_cast<int32_t>(requested);
 		if (requested != narrowed || requested != int64_t{field->drawn_as(narrowed)}) {
 			spdlog::warn(
