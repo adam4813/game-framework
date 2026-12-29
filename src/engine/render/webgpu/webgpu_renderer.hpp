@@ -16,19 +16,15 @@
 #include "engine/gfx/gfx.hpp"
 #include "engine/render/asset_cache.hpp"
 #include "engine/render/draw_batches.hpp"
-#include "engine/render/draw_tracker.hpp"
 #include "engine/render/light_clusters.hpp"
 #include "engine/render/pipeline_warm_up.hpp"
 #include "engine/render/render_passes.hpp"
 #include "engine/render/renderer.hpp"
-#include "engine/render/shadow_atlas.hpp"
-#include "engine/render/shadow_tile_cache.hpp"
-#include "engine/render/shadow_views.hpp"
 #include "engine/render/shape_mesh.hpp"
 #include "engine/render/skin_regions.hpp"
 #include "environment_filter.hpp"
 #include "shadow_atlas_view.hpp"
-#include "shadow_clear.hpp"
+#include "shadow_maps.hpp"
 #include "sky.hpp"
 #include "surface_pipelines.hpp"
 #include "webgpu_canvas.hpp"
@@ -129,17 +125,10 @@ private:
 	// Starts the Frame's surface pipelines when its asset list, the sample count, whether any light casts or the depth
 	// prepass moved since the last warm-up.
 	void WarmUp(const RenderFrame& frame);
-	// Writes group 0's blocks: `view`'s in slot 0, then each of shadowViews_, the same but for its matrix, so
+	// Writes group 0's blocks: `view`'s in slot 0, then each shadow map's, the same but for its matrix, so
 	// vertex_offset moves a caster in its shadow map as it does on screen.
 	void WriteViews(const RenderFrame& frame, const View& view, const RenderLight& sun);
-	// Works out the Frame's shadowViews_, makes the cascade array and the atlas fit them, and writes their lookup
-	// matrices. Neither texture is made before a light needs it.
-	void PrepareShadowMaps(const RenderFrame& frame, const View& view, const RenderLight& sun);
-	// Works out staleTiles_, the tiles whose map changed since they were drawn.
-	void FindStaleTiles(const RenderFrame& frame);
 	void EncodeShadowMaps(const wgpu::CommandEncoder& encoder);
-	// Draws staleTiles_ in one pass over the atlas, which keeps the others. No pass when there are none.
-	void EncodeShadowAtlas(const wgpu::CommandEncoder& encoder);
 	// Draws the opaque runs' depth into the scene's depth target, which the scene's pass then only tests.
 	void EncodeDepthPrepass(const wgpu::CommandEncoder& encoder);
 	void WriteLights();
@@ -152,7 +141,7 @@ private:
 	[[nodiscard]] static DrawData InstanceOf(const glm::mat4& model, uint32_t material);
 	// Adds the draws of frame.draws[index] to draws_: the scene's, or depth-only ones into a shadow map.
 	void CollectItem(const RenderFrame& frame, uint32_t index, bool shadow_caster);
-	// Batches what `view` and then each cascade and stale tile draws into runs_, and writes group 3.
+	// Batches what `view` and then each shadow map to draw holds into runs_, and writes group 3.
 	void CollectDraws(const RenderFrame& frame, const View& view);
 	void WriteLines(const RenderFrame& frame);
 	// Draws runs_[first, last), one instanced draw each, seen from the view in group 0's `slot`: with `prepass`, opaque
@@ -216,17 +205,12 @@ private:
 	wgpu::Buffer lightBuffer_;    // the point and spot lights, kMaxVisibleLights of them at most
 	wgpu::Buffer clusterBuffer_;  // the cluster ranges, kClusterCount
 	wgpu::Buffer indexBuffer_;    // the cluster light indices, kMaxLightsPerCluster a cluster at most
-	wgpu::Buffer shadowBuffer_;   // a ShadowMapData for each of shadowViews_, grown as needed
 	wgpu::Buffer lineBuffer_;     // the Frame's line vertices, grown as needed
 	wgpu::BindGroup frameGroup_;
 	std::vector<wgpu::BindGroupEntry> passEntries_; // passGroup_'s, by binding
 	wgpu::BindGroup passGroup_;
 	wgpu::BindGroup depthPassGroup_; // all stand-ins, for a pass that draws the shadow maps passGroup_ reads
-	std::vector<wgpu::TextureView> shadowLayers_; // the cascade array's layers, to draw into
-	uint32_t shadowMapSize_{0};
-	wgpu::TextureView shadowAtlas_; // null until a point or spot light casts
-	uint32_t shadowAtlasSize_{0};
-	ShadowClear shadowClear_;
+	ShadowMaps shadows_;
 #ifdef ENGINE_DEBUG_UI
 	ShadowAtlasView atlasView_;
 #endif
@@ -287,18 +271,8 @@ private:
 	std::map<MaterialGroupKey, uint32_t> firstOfGroup_; // scratch: what a material binds -> DrawGroupOf's index
 	std::vector<uint32_t> drawGroups_;        // scratch: DrawGroupOf per drawMaterials_ entry, kNoGroup until asked for
 	std::map<flecs::entity_t, uint32_t> casterGroups_; // scratch: a material group with each shader's layout
-	ShadowAtlas atlas_;                                // which light has which tile, from Frame to Frame
-	std::vector<LocalShadow> localShadows_;            // the Frame's tiles
-	std::vector<ShadowView> shadowViews_;              // the Frame's shadow maps: the sun's, then localShadows_'
-	uint32_t cascades_{0};                             // how many of them are the sun's
-	DrawTracker tracker_;
-	ShadowTileCache tileCache_;
-	std::vector<uint32_t> staleTiles_;    // the indices in localShadows_ to draw this Frame
-	std::vector<bool> tileWhole_;         // scratch: whether none of the draws of each of staleTiles_ was skipped
 	bool pipelinesSettled_{true};         // no draw this Frame used a pipeline the device may yet refuse
-	std::vector<ShadowView> casterViews_; // scratch: the shadow views to draw, the cascades then staleTiles_'
-	std::vector<std::vector<uint32_t>> casters_; // scratch: each of casterViews_' draws
-	std::vector<SurfaceDraw> draws_;      // scratch: the Frame's opaque draws, its translucent ones, each caster view's
+	std::vector<SurfaceDraw> draws_;      // scratch: the Frame's opaque draws, its translucent ones, each shadow map's
 	std::vector<uint32_t> drawInstances_; // scratch: each of draws_'s index in instances_
 	std::vector<uint32_t> itemInstances_; // scratch: each DrawItem's first index in instances_, once a view drew it
 	std::vector<DrawData> instances_;     // scratch: the Draws, shared by the views that draw an item
@@ -306,7 +280,7 @@ private:
 	std::vector<uint32_t> drawOrder_;     // scratch: draws_ in drawing order: by batch, the translucent by depth
 	std::vector<DrawRun> runs_;           // scratch: the Frame's draw calls, in draws_'s order of kinds
 	size_t opaqueRuns_{0};                // where the opaque ones end in runs_
-	std::vector<size_t> shadowRuns_;      // where the translucent ones end, then each of casterViews_'
+	size_t sceneRuns_{0};                 // and where the translucent ones do, before the shadow maps'
 	std::vector<DrawData> drawData_;      // scratch: group 3's contents, instances_ in drawing order
 	std::vector<uint8_t> uniformData_; // scratch: a buffer's contents before it is written
 	std::vector<uint32_t> indexData_;  // scratch: the cluster light indices widened to u32

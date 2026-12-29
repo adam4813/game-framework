@@ -826,7 +826,7 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
 - **spot_cone.hpp** — the cone a `SpotLight` is drawn with, and how it fades.
 - **line_queue.hpp** — `Line3D` and the `LineQueue` singleton.
 - **renderer.hpp** — the `Renderer` interface; **webgpu/** — the `WebGpuRenderer` (`webgpu_renderer.hpp`: the Frame's
-  passes), its `SurfacePipelines`, `EnvironmentFilter`, `Sky`, `Bloom`, `ShadowAtlasView`, `WebGpuCanvas`, `WebGpuImGui`, mesh and texture uploads, and the
+  passes), its `SurfacePipelines`, `EnvironmentFilter`, `Sky`, `Bloom`, `ShadowMaps`, `ShadowAtlasView`, `WebGpuCanvas`, `WebGpuImGui`, mesh and texture uploads, and the
   `RecoveringRenderer` that replaces it after a device loss.
 - **render_passes.hpp/cpp** — the Renderer's pure CPU half: the draw projection, the main directional light, and the
   split of the Frame's items into passes (culling, the translucent sort).
