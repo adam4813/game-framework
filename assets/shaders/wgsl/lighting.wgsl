@@ -66,7 +66,9 @@ fn direct_light(p: LitPoint, light: ArrivingLight) -> vec3f {
 	let grazing = 1.0 - saturate(dot(p.view_dir, half_dir));
 	let grazing2 = grazing * grazing;
 	let fresnel = p.specular + (1.0 - p.specular) * (grazing2 * grazing2 * grazing);
-	return (p.diffuse + distribution * visibility * fresnel) * light.color * n_dot_l;
+	// Fades out a light behind the surface that a bent normal still faces. 1 wherever the two normals are the same.
+	let in_front = saturate(4.0 * dot(p.geometric, light.to_light) / n_dot_l);
+	return (p.diffuse + distribution * visibility * fresnel) * light.color * (n_dot_l * in_front);
 }
 
 fn sun_light() -> ArrivingLight {

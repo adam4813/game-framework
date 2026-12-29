@@ -107,7 +107,8 @@ draws the edit too, and deleting an edit takes effect once the model has been un
 ## Built-in component loaders
 
 **Core**: `transform`
-**Render**: `camera`, `cube`, `sphere`, `quad`, `capsule`, `mesh`, `material`, `albedo`, `shader`, `directional_light`
+**Render**: `camera`, `cube`, `sphere`, `quad`, `capsule`, `mesh`, `material`, `albedo`, `normal_map`, `orm_map`,
+`emissive_map`, `shader`, `directional_light`
 **Physics**: `rigid_body`, `collision_shape`, `physics_velocity`
 **Audio**: `sound_effect`, `music`
 **Scripting**: `script`

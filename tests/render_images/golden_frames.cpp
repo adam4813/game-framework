@@ -114,6 +114,18 @@ public:
 		return id;
 	}
 
+	// A square texture of `size` texels, each `texel` of its column and row.
+	flecs::entity_t Image(const int size, const assets::TextureFilter filter, core::Rgba (*texel)(int x, int y)) {
+		const flecs::entity_t id = Checker(size, 1, filter);
+		std::vector<uint8_t>& rgba = golden_->images.back().rgba;
+		rgba.clear();
+		for (int i = 0; i < size * size; ++i) {
+			const core::Rgba c = texel(i % size, i / size);
+			rgba.insert(rgba.end(), {c.r, c.g, c.b, c.a});
+		}
+		return id;
+	}
+
 	uint32_t Material(const core::Rgba color, const flecs::entity_t albedo = 0, const bool unlit = false) {
 		Frame().materials.push_back({.fields = {.color = color, .unlit = unlit}, .albedo = albedo});
 		return static_cast<uint32_t>(Frame().materials.size() - 1);
@@ -772,13 +784,116 @@ void PbrSpheres(Builder& b) {
 	}
 }
 
+// A dome bulging out of a flat square, as a glTF normal map: green points up the image.
+core::Rgba DomeNormal(const int x, const int y) {
+	constexpr float kCenter = 15.5F; // of 32 texels
+	constexpr float kRadius = 13.0F;
+	const glm::vec2 out{(static_cast<float>(x) - kCenter) / kRadius, (kCenter - static_cast<float>(y)) / kRadius};
+	const float squared = glm::dot(out, out);
+	const glm::vec3 normal = squared < 1.0F ? glm::vec3(out, std::sqrt(1.0F - squared)) : glm::vec3(0.0F, 0.0F, 1.0F);
+	const glm::vec3 stored = (normal * 0.5F + 0.5F) * 255.0F + 0.5F;
+	return Color(static_cast<uint8_t>(stored.x), static_cast<uint8_t>(stored.y), static_cast<uint8_t>(stored.z));
+}
+
+// A square facing +z (or, `back`, -z) with the image across its front, mirrored or not, with tangents or without.
+assets::MeshAsset MappedSquare(const bool mirrored, const bool back, const bool tangents) {
+	constexpr float kHalf = 0.42F;
+	const float right = back ? -1.0F : 1.0F; // world x of the front's right
+	assets::MeshAsset mesh;
+	for (const glm::vec2 corner : {glm::vec2{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}) {
+		mesh.positions.push_back({corner.x * right * kHalf, corner.y * kHalf, 0.0F});
+		mesh.normals.push_back({0.0F, 0.0F, right});
+		const float u = corner.x * 0.5F + 0.5F;
+		mesh.uv0.push_back({mirrored ? 1.0F - u : u, 0.5F - corner.y * 0.5F});
+		// glTF's bitangent, cross(normal, tangent) * w, points up the image.
+		if (tangents) mesh.tangents.push_back({mirrored ? -right : right, 0.0F, 0.0F, mirrored ? -1.0F : 1.0F});
+	}
+	mesh.indices = {0, 1, 2, 0, 2, 3};
+	return mesh;
+}
+
+// One normal map, a dome, lit from the upper left. Top row: meshes with tangents; bottom row: without. From the left:
+// plain, its image mirrored, its transform mirrored, and seen from behind, where the dome is a dent. The rows match.
+void NormalMapped(Builder& b) {
+	b.Camera({0.0F, 0.0F, 3.6F}, {0.0F, 0.0F, 0.0F});
+	b.Sun({0.7F, -0.7F, -0.8F});
+	const uint32_t material = b.MaterialOf({
+		.fields = {.color = Color(200, 200, 205), .double_sided = true},
+		.normal_map = b.Image(32, assets::TextureFilter::Linear, DomeNormal),
+	});
+	constexpr int kColumns = 4;
+	for (int i = 0; i < 2 * kColumns; ++i) {
+		const int column = i % kColumns;
+		const flecs::entity_t mesh = b.ModelMesh(MappedSquare(column == 1, column == 3, i < kColumns));
+		const bool flipped = column == 2;
+		b.MeshPart(
+			mesh,
+			0,
+			glm::scale(
+				Place({-1.41F + 0.94F * static_cast<float>(column), i < kColumns ? 0.6F : -0.6F, 0.0F}),
+				{flipped ? -1.0F : 1.0F, 1.0F, 1.0F}
+			),
+			material,
+			render::kNoPartMaterial,
+			2000 + i,
+			render::kNoExtra,
+			render::draw_flags::kDoubleSided
+		);
+	}
+}
+
+// Three spheres of one white metallic, rough material, each with an ORM map of stripes in one channel: occlusion (the
+// ambient light only), roughness and metalness.
+void OrmMapped(Builder& b) {
+	b.Camera({0.0F, 0.0F, 3.0F}, {0.0F, 0.0F, 0.0F});
+	b.Sun({0.5F, -0.6F, -1.0F});
+	b.Frame().environment = {.ambient_color = Color(150, 170, 220), .ambient_intensity = 0.8F};
+	const std::array<core::Rgba (*)(int, int), 3> stripes = {
+		[](const int x, int) { return x % 4 < 2 ? Color(255, 255, 0) : Color(0, 255, 0); },
+		[](const int x, int) { return x % 4 < 2 ? Color(255, 200, 255) : Color(255, 90, 255); },
+		[](const int x, int) { return x % 4 < 2 ? Color(255, 120, 255) : Color(255, 120, 0); },
+	};
+	for (size_t i = 0; i < stripes.size(); ++i) {
+		const uint32_t material = b.MaterialOf({
+			.fields = {.color = Color(235, 180, 120), .metallic = 1.0F, .roughness = 1.0F},
+			.orm_map = b.Image(32, assets::TextureFilter::Nearest, stripes[i]),
+		});
+		const glm::vec3 at{(static_cast<float>(i) - 1.0F) * 0.95F, 0.0F, 0.0F};
+		b.Shape(DrawShape::Sphere, glm::vec3(0.44F), Place(at), material, 0.44F);
+	}
+}
+
+// One emissive map, a checker, on three cubes facing a dim sun: at strength 1, tinted and three times as strong, and on
+// an unlit blue one, whose color shows between the glowing cells.
+void EmissiveMapped(Builder& b) {
+	b.Camera({0.0F, 0.0F, 3.0F}, {0.0F, 0.0F, 0.0F});
+	b.Sun({0.0F, 0.0F, -1.0F});
+	b.Frame().lights.back().intensity = 0.05F;
+	const flecs::entity_t map = b.Image(8, assets::TextureFilter::Nearest, [](const int x, const int y) {
+		return (x / 2 + y / 2) % 2 == 0 ? Color(200, 200, 200) : Color(0, 0, 0);
+	});
+	const core::Rgba white = Color(255, 255, 255);
+	const std::array<render::Material, 3> materials = {{
+		{.color = Color(120, 120, 120), .emissive = white},
+		{.color = Color(120, 120, 120), .emissive = Color(255, 150, 60), .emissive_strength = 3.0F},
+		{.color = Color(20, 40, 120), .unlit = true, .emissive = white, .emissive_strength = 0.5F},
+	}};
+	for (size_t i = 0; i < materials.size(); ++i) {
+		const glm::vec3 at{(static_cast<float>(i) - 1.0F) * 0.95F, 0.0F, 0.0F};
+		const uint32_t material = b.MaterialOf({.fields = materials[i], .emissive_map = map});
+		// Turned a little: an edge along the pixels covers other samples on each adapter.
+		const glm::mat4 turned = glm::rotate(Place(at), glm::radians(7.0F), {0.0F, 0.0F, 1.0F});
+		b.Shape(DrawShape::Cube, {0.8F, 0.8F, 0.1F}, turned, material, 0.6F);
+	}
+}
+
 // Each golden's builder, by name.
 struct GoldenEntry {
 	std::string_view name;
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 16> kGoldens = {{
+constexpr std::array<GoldenEntry, 19> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -795,6 +910,9 @@ constexpr std::array<GoldenEntry, 16> kGoldens = {{
 	{"bright_edge", BrightEdge},
 	{"false_color", FalseColor},
 	{"pbr_spheres", PbrSpheres},
+	{"normal_map", NormalMapped},
+	{"orm_map", OrmMapped},
+	{"emissive_map", EmissiveMapped},
 	{"canvas2d", Canvas2D},
 	{"text", Text},
 }};

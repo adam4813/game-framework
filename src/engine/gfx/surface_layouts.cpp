@@ -69,8 +69,9 @@ constexpr std::array<wgpu::VertexAttribute, kVertexStreamCount> kAttributes{{
 	{.format = wgpu::VertexFormat::Float32x3, .offset = 0, .shaderLocation = 1},
 	{.format = wgpu::VertexFormat::Float32x2, .offset = 0, .shaderLocation = 2},
 	{.format = wgpu::VertexFormat::Unorm8x4, .offset = 0, .shaderLocation = 3},
+	{.format = wgpu::VertexFormat::Snorm16x4, .offset = 0, .shaderLocation = 4},
 }};
-constexpr std::array<uint64_t, kVertexStreamCount> kStrides{12, 12, 8, 4};
+constexpr std::array<uint64_t, kVertexStreamCount> kStrides{12, 12, 8, 4, 8};
 
 constexpr auto kFallbackWgsl =
 	R"(// The fallback surface shader (gfx::FallbackSurfaceWgsl): magenta wherever a failed shader would draw.

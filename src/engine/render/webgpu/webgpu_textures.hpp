@@ -10,7 +10,7 @@
 namespace engine::render {
 
 // What a shader gets from an image's texels: Stored, the bytes as they are (the 2D list, which blends sRGB-encoded
-// values, and a surface shader's own textures, which may hold data), or Color, their sRGB decoded to linear before
+// values, normal and ORM maps, and a surface shader's own textures, which may hold data), or Color, their sRGB decoded to linear before
 // filtering (a material's color maps).
 enum class TexelRead : uint8_t { Stored, Color };
 

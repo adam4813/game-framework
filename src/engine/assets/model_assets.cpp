@@ -20,6 +20,10 @@ namespace engine::assets {
 
 namespace {
 
+std::string ImagePath(const std::string_view file, const int index) {
+	return std::string{file} + "#image/" + std::to_string(index);
+}
+
 // The texture Asset of the model's image `index`: an external image at its own path, shared with every other user of
 // that file; an embedded one at "<file>#image/<index>". Invalid for -1.
 flecs::entity
@@ -31,13 +35,42 @@ ImageAsset(const flecs::world& world, const std::string_view file, const Importe
 	if (!image.path.empty()) {
 		return LoadTexture(world, image.path);
 	}
-	const std::string path = std::string{file} + "#image/" + std::to_string(index);
+	const std::string path = ImagePath(file, index);
 	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture) {
 		std::optional<DecodedImage> decoded = DecodeImageBytes(image.bytes);
 		if (!decoded) {
 			ecs::Log(world).warn("[AssetModule] Can't decode image '{}'", path);
 		}
 		texture.set<ImageData>(FileImageData(std::move(decoded)));
+	});
+}
+
+// The ORM map of `material`: its metallic-roughness image. glTF gives that image's red channel no meaning unless the
+// occlusion map is the same image, so otherwise this is a copy whose red is white (no occlusion), at
+// "<file>#image/<index>/metallic_roughness".
+flecs::entity OrmAsset(
+	const flecs::world& world,
+	const std::string_view file,
+	const ImportedModel& model,
+	const ImportedMaterial& material
+) {
+	const int index = material.metallic_roughness_image;
+	if (index < 0 || static_cast<size_t>(index) >= model.images.size() || index == material.occlusion_image) {
+		return ImageAsset(world, file, model, index);
+	}
+	const std::string path = ImagePath(file, index) + "/metallic_roughness";
+	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture) {
+		const ImportedImage& image = model.images[static_cast<size_t>(index)];
+		std::optional<DecodedImage> decoded =
+			image.path.empty() ? DecodeImageBytes(image.bytes) : DecodeImageFile(image.path);
+		if (!decoded) {
+			ecs::Log(world).warn("[AssetModule] Can't decode image '{}'", path);
+		}
+		ImageData data = FileImageData(std::move(decoded));
+		for (size_t red = 0; red < data.rgba.size(); red += 4) {
+			data.rgba[red] = 255;
+		}
+		texture.set<ImageData>(std::move(data));
 	});
 }
 
@@ -78,15 +111,15 @@ flecs::entity MaterialAsset(
 		Use<render::Albedo>(asset, ImageAsset(world, file, model, material.base_color_image));
 		Use<render::NormalMap>(asset, ImageAsset(world, file, model, material.normal_image));
 		Use<render::EmissiveMap>(asset, ImageAsset(world, file, model, material.emissive_image));
-		// The engine packs occlusion, roughness and metalness in one map, as glTF exporters usually do: an occlusion map
-		// of its own has no role until phase 3's PBR, and alone it can't stand in for the ORM map's G and B.
+		// The engine packs occlusion, roughness and metalness in one map, as glTF exporters usually do, so an occlusion map
+		// of its own has no role.
 		if (material.occlusion_image >= 0 && material.occlusion_image != material.metallic_roughness_image) {
 			ecs::Log(world).warn(
 				"[AssetModule] '{}': an occlusion map apart from the metallic-roughness map is ignored",
 				path
 			);
 		}
-		Use<render::OrmMap>(asset, ImageAsset(world, file, model, material.metallic_roughness_image));
+		Use<render::OrmMap>(asset, OrmAsset(world, file, model, material));
 	});
 }
 

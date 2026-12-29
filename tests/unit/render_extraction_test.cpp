@@ -13,6 +13,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "engine/engine.hpp"
+#include "engine/render/part_material.hpp"
 #include "engine_world.hpp"
 #include "gltf_writer.hpp"
 
@@ -52,6 +53,11 @@ struct ExtractionWorld : test_support::EngineWorld {
 			return d.entity == entity.id();
 		});
 		return found;
+	}
+
+	// The texture Asset a level's "path": `path` names.
+	[[nodiscard]] flecs::entity_t Texture(const std::string& path) const {
+		return engine::assets::LoadTexture(World(), engine::assets::ResolveAsset(World(), path)).id();
 	}
 
 	[[nodiscard]] flecs::entity Cube(const glm::vec3 position = {0, 0, 0}) const {
@@ -300,6 +306,81 @@ TEST(RenderExtraction, ALevelEditOfAModelsMaterialAssetChangesOnlyItsPart) {
 	EXPECT_EQ(glass.color.b, 255);
 	EXPECT_FALSE(glass.unlit);
 	EXPECT_TRUE(glass.double_sided);
+}
+
+TEST(RenderExtraction, ALevelEditOfOnePartsMapsLeavesTheOtherPartAlone) {
+	ExtractionWorld w;
+	const TwoMaterialModel model;
+	w.World().set<engine::window::AssetRoot>({model.file.parent_path().string()});
+	const std::string file = model.file.filename().string();
+	engine::level::LoadLevelFromSource(
+		w.World(),
+		R"({"entities": [{"name": "Robot", "components": {"transform": {}, "material": {}, "mesh": {"path": ")"
+			+ file
+			+ R"("}}}], "assets": {")"
+			+ file
+			+ R"(#material/Red": {"normal_map": {"path": "n.png"}, "orm_map": {"path": "o.png"},
+				"emissive_map": {"path": "e.png"}}}})"
+	);
+
+	w.Step();
+
+	const auto draws = w.DrawsOf(w.World().lookup("Robot"));
+	ASSERT_EQ(draws.size(), 2U);
+	const auto red = engine::render::DrawnMaterial(w.Frame(), draws[0]);
+	EXPECT_EQ(red.normal_map, w.Texture("n.png"));
+	EXPECT_EQ(red.orm_map, w.Texture("o.png"));
+	EXPECT_EQ(red.emissive_map, w.Texture("e.png"));
+	const auto glass = engine::render::DrawnMaterial(w.Frame(), draws[1]);
+	EXPECT_EQ(glass.normal_map, 0U);
+	EXPECT_EQ(glass.orm_map, 0U);
+	EXPECT_EQ(glass.emissive_map, 0U);
+}
+
+TEST(RenderExtraction, AnEntitysOwnMapsReplaceEveryPartsFromLevelJsonAndFromAScript) {
+	ExtractionWorld w;
+	const TwoMaterialModel model;
+	w.World().set<engine::window::AssetRoot>({model.file.parent_path().generic_string()});
+	const std::string file = model.file.filename().string();
+	engine::level::LoadLevelFromSource(
+		w.World(),
+		R"({"entities": [
+			{"name": "Authored", "components": {"transform": {}, "material": {}, "mesh": {"path": ")"
+			+ file
+			+ R"("}, "normal_map": {"path": "n.png"}, "orm_map": {"path": "o.png"}, "emissive_map": {"path": "e.png"}}},
+			{"name": "Scripted", "components": {"transform": {}, "material": {}, "mesh": {"path": ")"
+			+ file
+			+ R"("}}}],
+			"assets": {")"
+			+ file
+			+ R"(#material/Red": {"normal_map": {"path": "part.png"}, "orm_map": {"path": "part.png"},
+				"emissive_map": {"path": "part.png"}}}})"
+	);
+	w.World()
+		.entity()
+		.child_of(w.World().lookup("Scripted"))
+		.set<engine::scripting::ScriptComponent>(
+			{.inline_source = "void Tick(Entity self, float dt) { self.SetNormalMap(\""
+							  + engine::assets::ResolveAsset(w.World(), "n.png")
+							  + "\"); self.SetOrmMap(\""
+							  + engine::assets::ResolveAsset(w.World(), "o.png")
+							  + "\"); self.SetEmissiveMap(\""
+							  + engine::assets::ResolveAsset(w.World(), "e.png")
+							  + "\"); }"}
+		);
+
+	w.Step(3);
+
+	for (const char* name : {"Authored", "Scripted"}) {
+		const auto draws = w.DrawsOf(w.World().lookup(name));
+		ASSERT_EQ(draws.size(), 2U) << name;
+		for (const auto& draw : draws) {
+			const auto drawn = engine::render::DrawnMaterial(w.Frame(), draw);
+			EXPECT_EQ(drawn.normal_map, w.Texture("n.png")) << name;
+			EXPECT_EQ(drawn.orm_map, w.Texture("o.png")) << name;
+			EXPECT_EQ(drawn.emissive_map, w.Texture("e.png")) << name;
+		}
+	}
 }
 
 TEST(RenderExtraction, ALevelEditOfAnAssetNoEntityLoadedIsIgnored) {

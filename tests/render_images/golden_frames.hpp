@@ -52,6 +52,10 @@ struct GoldenFrame {
 // - bright_edge: thin and small shapes lit far past white on a dark wall, 4x MSAA
 // - false_color: the false-color exposure view of a ramp from -8 to +8 stops in half stops, in gray and in blue
 // - pbr_spheres: spheres rougher from left to right, more metallic from bottom to top
+// - normal_map: a dome in a normal map with the mesh's tangents (top) and without (bottom), on squares that are plain,
+//   mirrored in the image, mirrored in the world, and seen from behind
+// - orm_map: spheres striped in occlusion, roughness and metalness
+// - emissive_map: a glowing checker at two strengths, and over an unlit color
 // - canvas2d: the 2D list's shapes, a tiled texture and a clip, the Canvas letterboxed at 2x into a wider window
 // - text: the engine's font from its SDF atlas at four sizes, a label centered on a button by its measured width,
 //   translucent text and clipped text, the Canvas letterboxed at 2x

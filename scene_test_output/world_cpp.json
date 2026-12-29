@@ -4,6 +4,15 @@
       "components": {
         "Albedo": {
           "path": "./textures/checker.png"
+        },
+        "EmissiveMap": {
+          "path": "./textures/emissive.png"
+        },
+        "NormalMap": {
+          "path": "./textures/normal.png"
+        },
+        "OrmMap": {
+          "path": "./textures/orm.png"
         }
       },
       "name": "TestAlbedo",

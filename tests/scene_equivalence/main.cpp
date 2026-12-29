@@ -726,6 +726,18 @@ json BuildCppWorld() {
 		.add<engine::render::Albedo>(engine::assets::LoadTexture(
 			test_world.World(),
 			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
+		))
+		.add<engine::render::NormalMap>(engine::assets::LoadTexture(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "textures/normal.png")
+		))
+		.add<engine::render::OrmMap>(engine::assets::LoadTexture(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "textures/orm.png")
+		))
+		.add<engine::render::EmissiveMap>(engine::assets::LoadTexture(
+			test_world.World(),
+			engine::assets::ResolveAsset(test_world.World(), "textures/emissive.png")
 		));
 
 	test_world.World()

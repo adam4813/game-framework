@@ -11,6 +11,7 @@
 #include <vector>
 
 #include <glm/gtc/matrix_inverse.hpp>
+#include <glm/gtc/packing.hpp>
 #include <spdlog/spdlog.h>
 
 #include "engine/profiling/profiling.hpp"
@@ -172,11 +173,18 @@ constexpr uint32_t kSkinningBindings = 8;   // skinning.wgsl's group: the Skin b
 constexpr uint64_t kInitialJoints = 64;
 constexpr uint64_t kInitialSkinJobs = 4;
 
-// How a material group's texture `index` (in binding order) of surface shader `entry` is read: the albedo map holds
-// color, and what a shader's own hold isn't known.
+// The PBR maps' places in a material group's textures.
+constexpr size_t kAlbedoIndex = 0;
+constexpr size_t kNormalIndex = 1;
+constexpr size_t kEmissiveIndex = 3;
+
+bool HasPbrMaps(const gfx::ManifestEntry* entry) { return entry == nullptr || entry->pbr_maps; }
+
+// How a material group's texture `index` (in binding order) of surface shader `entry` is read: the albedo and emissive
+// maps hold color, the normal and ORM maps data, and what a shader's own hold isn't known.
 TexelRead TexelReadOf(const gfx::ManifestEntry* entry, const size_t index) {
-	const bool albedo = index == 0 && (entry == nullptr || entry->pbr_maps);
-	return albedo ? TexelRead::Color : TexelRead::Stored;
+	const bool color = HasPbrMaps(entry) && (index == kAlbedoIndex || index == kEmissiveIndex);
+	return color ? TexelRead::Color : TexelRead::Stored;
 }
 
 } // namespace
@@ -204,6 +212,7 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 		buffers.streams[1] = MakeVertexBuffer(gpu_, mesh.normals, kVertex);
 		buffers.streams[2] = MakeVertexBuffer(gpu_, mesh.uvs, kVertex);
 		buffers.streams[3] = MakeVertexBuffer(gpu_, std::vector<uint32_t>(mesh.positions.size(), 0xFFFFFFFFU), kVertex);
+		buffers.streams[4] = MakeVertexBuffer(gpu_, std::vector<uint64_t>(mesh.positions.size(), 0), kVertex); // none
 		buffers.indices = MakeVertexBuffer(gpu_, mesh.indices, wgpu::BufferUsage::Index);
 		buffers.index_count = static_cast<uint32_t>(mesh.indices.size());
 	}
@@ -220,6 +229,20 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 	gpu_.queue.WriteTexture(&destination, kWhite, sizeof(kWhite), &layout, &white.size);
 	white_ = white_texture.CreateView();
 	dummies_.push_back(white_texture);
+
+	// Half floats, since no 8-bit value unpacks to exactly 0: (0.5, 0.5, 1) is straight up.
+	const wgpu::TextureDescriptor flat{
+		.usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
+		.size = {.width = 1, .height = 1},
+		.format = wgpu::TextureFormat::RGBA16Float,
+	};
+	const wgpu::Texture flat_texture = gpu_.device.CreateTexture(&flat);
+	const uint64_t up = glm::packHalf4x16({0.5F, 0.5F, 1.0F, 1.0F});
+	const wgpu::TexelCopyTextureInfo flat_destination{.texture = flat_texture};
+	const wgpu::TexelCopyBufferLayout flat_layout{.bytesPerRow = sizeof(up), .rowsPerImage = 1};
+	gpu_.queue.WriteTexture(&flat_destination, &up, sizeof(up), &flat_layout, &flat.size);
+	flatNormal_ = flat_texture.CreateView();
+	dummies_.push_back(flat_texture);
 
 	constexpr auto kStorage = wgpu::BufferUsage::Storage;
 	lightBuffer_ = MakeBuffer(gpu_.device, sizeof(PointLightData) * kMaxVisibleLights, kStorage);
@@ -561,6 +584,9 @@ void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 	};
 	for (const RenderMaterial& material : frame.materials) {
 		read(material.albedo, TexelRead::Color);
+		read(material.normal_map, TexelRead::Stored);
+		read(material.orm_map, TexelRead::Stored);
+		read(material.emissive_map, TexelRead::Color);
 		if (material.surface_shader == 0) continue;
 		for (const flecs::entity_t own : material.textures) {
 			read(own, TexelRead::Stored);
@@ -778,13 +804,12 @@ uint32_t WebGpuRenderer::DrawMaterialOf(const RenderFrame& frame, const DrawItem
 
 WebGpuRenderer::MaterialGroupKey WebGpuRenderer::GroupKeyOf(const RenderMaterial& drawn) {
 	const gfx::ManifestEntry* entry = pipelines_->EntryOf(drawn.surface_shader);
-	// The textures the group binds, in binding order: the PBR maps (only albedo is drawn so far), then the shader's own.
+	// The textures the group binds, in binding order: the PBR maps, then the shader's own.
 	MaterialGroupKey key{};
 	std::vector<flecs::entity_t>& textures = groupTextures_;
 	textures.clear();
-	if (entry == nullptr || entry->pbr_maps) {
-		textures.push_back(drawn.albedo);
-		textures.resize(gfx::kPbrMapCount, 0);
+	if (HasPbrMaps(entry)) {
+		textures.assign({drawn.albedo, drawn.normal_map, drawn.orm_map, drawn.emissive_map});
 	}
 	if (entry != nullptr) {
 		textures.insert(textures.end(), drawn.textures.begin(), drawn.textures.begin() + entry->textures.size());
@@ -817,7 +842,8 @@ const wgpu::BindGroup& WebGpuRenderer::MaterialGroup(const uint32_t material) {
 		for (size_t i = 0; i < textures.size(); ++i) {
 			const GpuTexture* texture = key[i + 1] != 0 ? textures_.Find(key[i + 1]) : nullptr;
 			const uint32_t binding = gfx::MaterialTextureBinding(static_cast<uint32_t>(i));
-			entries.push_back(ViewEntry(binding, texture != nullptr ? texture->View(TexelReadOf(entry, i)) : white_));
+			const wgpu::TextureView& absent = HasPbrMaps(entry) && i == kNormalIndex ? flatNormal_ : white_;
+			entries.push_back(ViewEntry(binding, texture != nullptr ? texture->View(TexelReadOf(entry, i)) : absent));
 			entries.push_back(SamplerEntry(binding + 1, texture != nullptr ? samplers_.For(texture->sampler) : plain));
 		}
 		it->second = MakeGroup(gpu_.device, pipelines_->MaterialLayoutOf(drawn.surface_shader), entries);
