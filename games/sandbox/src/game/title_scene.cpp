@@ -7,6 +7,7 @@
 #include "lights_scene.hpp"
 #include "noise_scene.hpp"
 #include "raycast_scene.hpp"
+#include "shadows_scene.hpp"
 #include "synth_scene.hpp"
 #include "tilemap_scene.hpp"
 #include "translucent_scene.hpp"
@@ -124,6 +125,16 @@ void TitleScene::Load(flecs::world& world) {
 					  [](const flecs::entity e) { scene::ActivateScene<RaycastSceneTag>(e.world()); }
 	)
 					  .set_name("RaycastDemoButton")
+					  .child_of(uiRoot_);
+
+	// Shadows Demo button (the sun's, a spot light's and a point light's shadows)
+	std::ignore = ui::CreateButton(
+					  world,
+					  {.x = w / 2.0F - 330.0F, .y = h / 2.0F + 108.0F, .w = 200.0F, .h = 44.0F},
+					  "Shadows Demo",
+					  [](const flecs::entity e) { scene::ActivateScene<ShadowsSceneTag>(e.world()); }
+	)
+					  .set_name("ShadowsDemoButton")
 					  .child_of(uiRoot_);
 
 	// Script-bound button: it is created with no C++ handler; a script assigns its onClick via

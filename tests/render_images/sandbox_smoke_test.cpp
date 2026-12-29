@@ -15,6 +15,7 @@
 #include "game/lights_scene.hpp"
 #include "game/noise_scene.hpp"
 #include "game/raycast_scene.hpp"
+#include "game/shadows_scene.hpp"
 #include "game/synth_scene.hpp"
 #include "game/tilemap_scene.hpp"
 #include "game/title_scene.hpp"
@@ -43,7 +44,7 @@ void Activate(const flecs::world& world) {
 	}
 }
 
-constexpr std::array<SmokeScene, 8> kScenes = {{
+constexpr std::array<SmokeScene, 9> kScenes = {{
 	{"Title", Activate<game::TitleSceneTag>},
 	{"Cube", Activate<game::CubeSceneTag>},
 	{"Lights", Activate<game::LightsSceneTag>},
@@ -52,6 +53,7 @@ constexpr std::array<SmokeScene, 8> kScenes = {{
 	{"Tilemap", Activate<game::TilemapSceneTag>},
 	{"Translucent", Activate<game::TranslucentSceneTag>},
 	{"Raycast", Activate<game::RaycastSceneTag>},
+	{"Shadows", Activate<game::ShadowsSceneTag>},
 }};
 
 class SandboxSmoke : public testing::TestWithParam<SmokeScene> {};

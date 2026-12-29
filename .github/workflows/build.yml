@@ -204,7 +204,7 @@ jobs:
         if: ${{ !cancelled() && env.VCPKG_ARCHIVES != '' }}
         uses: $/.github/actions/save-vcpkg-cache
 
-      # Every golden, the depth prepass's and local shadows' tests and one Sandbox smoke test (Cube) on SwiftShader, Chrome's
+      # Every golden, the depth prepass's and local shadows' tests and two Sandbox smoke tests (Cube, Shadows) on SwiftShader, Chrome's
       # software WebGPU adapter.
       - name: Run Image Tests in Chrome
         shell: bash
@@ -212,7 +212,7 @@ jobs:
           CHROME: google-chrome
         run: |
           node tools/render_image_web.mjs build/wasm/tests/render_images/Release render_image_output \
-            --filter 'ImageCompare.*:AdapterCheck.*:Frames/Golden.*:*DepthPrepass.*:LocalShadowImages.*:*PointShadows.*:Scenes/SandboxSmoke.*/Cube'
+            --filter 'ImageCompare.*:AdapterCheck.*:Frames/Golden.*:*DepthPrepass.*:LocalShadowImages.*:*PointShadows.*:Scenes/SandboxSmoke.*/Cube:Scenes/SandboxSmoke.*/Shadows'
 
       - name: Image Test Summary
         if: always()
