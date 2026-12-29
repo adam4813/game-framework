@@ -93,6 +93,7 @@ bool SurfacePipelines::Sync(const std::span<const FrameAsset> assets) {
 		Shader shader{
 			.dir = file.parent_path(),
 			.label = file.filename().generic_string(),
+			.moves_vertices = gfx::DeclaresVertexOffset(file),
 			.layout = {.group = layouts_.material, .pipeline = layouts_.pipeline},
 		};
 		if (surface != nullptr) {
@@ -182,16 +183,16 @@ void SurfacePipelines::WarmUp(const std::span<const gfx::SurfacePipelineKey> key
 	}
 }
 
-const wgpu::RenderPipeline* SurfacePipelines::Fallback(Shader& shader, const gfx::SurfacePipelineKey& key) {
+const gfx::PipelineBuild* SurfacePipelines::Fallback(Shader& shader, const gfx::SurfacePipelineKey& key) {
 	gfx::SurfacePipelineKey fallback = key;
 	fallback.variant = {.pass = key.variant.pass};
 	gfx::PipelineBuild& build =
 		Build(shader.fallbacks, shader, fallback_, fallback, gfx::PipelineMode::Sync, "fallback surface");
 	build.Poll(gpu_.instance);
-	return build.Usable() ? &build.Pipeline() : nullptr;
+	return build.Usable() ? &build : nullptr;
 }
 
-const wgpu::RenderPipeline* SurfacePipelines::Get(const gfx::SurfacePipelineKey& key) {
+const gfx::PipelineBuild* SurfacePipelines::Get(const gfx::SurfacePipelineKey& key) {
 	Shader& shader = ShaderOf(key.shader);
 	if (!Compiles(key.shader)) return Fallback(shader, key);
 	const Module& module = ModuleOf(shader, key.variant);
@@ -203,7 +204,7 @@ const wgpu::RenderPipeline* SurfacePipelines::Get(const gfx::SurfacePipelineKey&
 	if (found != shader.pipelines.end()) {
 		// Warmed but still compiling: wait for it where the GPU can (desktop), rather than compile it a second time.
 		found->second.Wait(gpu_, kWarmUpWaitNs);
-		if (found->second.Usable()) return &found->second.Pipeline();
+		if (found->second.Usable()) return &found->second;
 		if (found->second.State() == gfx::BuildState::Failed) return Fallback(shader, key);
 	}
 #ifdef ENGINE_DEBUG_UI
@@ -215,7 +216,7 @@ const wgpu::RenderPipeline* SurfacePipelines::Get(const gfx::SurfacePipelineKey&
 	);
 #endif
 	gfx::PipelineBuild& build = Build(shader.pipelines, shader, module, key, gfx::PipelineMode::Sync, shader.label);
-	return build.Usable() ? &build.Pipeline() : Fallback(shader, key);
+	return build.Usable() ? &build : Fallback(shader, key);
 }
 
 } // namespace engine::render

@@ -41,6 +41,9 @@ inline constexpr uint32_t kCubeFaces = 6;
 // Whether `item` casts a shadow: its entity's material and its part's material Asset both say so.
 [[nodiscard]] bool CastsShadow(const RenderFrame& frame, const DrawItem& item);
 
+// Whether a caster bounded by `bounds` may show in `view`'s map.
+[[nodiscard]] bool CastsInto(const ShadowView& view, const DrawBounds& bounds);
+
 // Where each of `count` cascades ends, in meters from the eye, the last at `reach`: between an even and a logarithmic
 // split, so near ones are short and sharp.
 [[nodiscard]] std::vector<float> CascadeSplits(uint32_t count, float reach);

@@ -229,7 +229,7 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 		layouts_(gfx::MakeSurfaceLayouts(gpu_.device)), samplers_(gpu_.device),
 		environment_(gpu_, asset_dir / gfx::kEngineShaderDir),
 		sky_(gpu_, asset_dir / gfx::kEngineShaderDir, environment_.Cube()),
-		bloom_(gpu_, asset_dir / gfx::kEngineShaderDir)
+		bloom_(gpu_, asset_dir / gfx::kEngineShaderDir), shadowClear_(gpu_, asset_dir / gfx::kEngineShaderDir)
 #ifdef ENGINE_DEBUG_UI
 		,
 		atlasView_(gpu_, asset_dir / gfx::kEngineShaderDir)
@@ -658,7 +658,10 @@ void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 	environment_.Sync(frame.environment, image != frame.assets.end() ? &image_of(*image) : nullptr);
 	// A material's group holds its textures' views and its shader's layout, so one whose texture moved or left, or whose
 	// shader changed, is rebuilt when next drawn.
-	changed |= pipelines_->Sync(frame.assets);
+	if (pipelines_->Sync(frame.assets)) {
+		changed = true;
+		tracker_.InvalidateAll(); // it doesn't compare shaders
+	}
 	if (changed) {
 		materialGroups_.clear();
 		canvas_.ForgetTextures();
@@ -744,7 +747,8 @@ void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, cons
 	const auto [slice_scale, slice_bias] = SliceMapping();
 	FrameUniforms uniforms{
 		.view_proj = ReversedZProjection(view) * view.view,
-		// Time stays 0 until the RenderFrame carries it, with the surface shaders that read it.
+		// Time stays 0 until the RenderFrame carries it, with the surface shaders that read it. DrawTracker then has to
+		// take a cutout whose shader reads it as moved each Frame.
 		.eye = glm::vec4(eye.position, 0.0F),
 		.forward = glm::vec4(eye.forward, 0.0F),
 		.viewport = {0.0F, 0.0F, static_cast<float>(width_), static_cast<float>(height_)},
@@ -815,6 +819,7 @@ void WebGpuRenderer::PrepareShadowMaps(const RenderFrame& frame, const View& vie
 			.format = gfx::kDepthFormat,
 		};
 		shadowAtlas_ = gpu_.device.CreateTexture(&descriptor).CreateView();
+		tileCache_.Clear();
 		passEntries_[gfx::pass_binding::kShadowAtlas] = ViewEntry(gfx::pass_binding::kShadowAtlas, shadowAtlas_);
 	}
 	std::vector<ShadowMapData> maps;
@@ -833,6 +838,20 @@ void WebGpuRenderer::PrepareShadowMaps(const RenderFrame& frame, const View& vie
 	}
 	if (rebind) passGroup_ = MakeGroup(gpu_.device, layouts_.pass, passEntries_);
 	gpu_.queue.WriteBuffer(shadowBuffer_, 0, maps.data(), maps.size() * sizeof(ShadowMapData));
+}
+
+void WebGpuRenderer::FindStaleTiles(const RenderFrame& frame) {
+	// With no tile there is nothing to compare for. The atlas isn't drawn to either, so what the tracker saw last is
+	// still what the tiles hold.
+	if (localShadows_.empty()) return;
+	profiling::Zone _zone{"Renderer::FindStaleTiles"};
+	const auto start = std::chrono::steady_clock::now();
+	if (!shadowClear_.Ready()) tileCache_.Clear(); // only the whole atlas can be cleared
+	const DrawChanges& changes =
+		tracker_.Diff(frame, [this](const flecs::entity_t shader) { return pipelines_->MovesVertices(shader); });
+	staleTiles_ = tileCache_.Stale(localShadows_, frame, changes);
+	stats_.shadow_tiles_drawn = static_cast<int>(staleTiles_.size());
+	stats_.shadow_track_ms = MillisecondsSince(start);
 }
 
 void WebGpuRenderer::EncodeShadowMaps(const wgpu::CommandEncoder& encoder) {
@@ -856,10 +875,11 @@ void WebGpuRenderer::EncodeShadowMaps(const wgpu::CommandEncoder& encoder) {
 }
 
 void WebGpuRenderer::EncodeShadowAtlas(const wgpu::CommandEncoder& encoder) {
-	if (localShadows_.empty()) return;
+	if (staleTiles_.empty()) return;
+	const bool all = staleTiles_.size() == localShadows_.size();
 	const wgpu::RenderPassDepthStencilAttachment depth{
 		.view = shadowAtlas_,
-		.depthLoadOp = wgpu::LoadOp::Clear,
+		.depthLoadOp = all ? wgpu::LoadOp::Clear : wgpu::LoadOp::Load,
 		.depthStoreOp = wgpu::StoreOp::Store,
 		.depthClearValue = gfx::kDepthClear,
 	};
@@ -869,13 +889,17 @@ void WebGpuRenderer::EncodeShadowAtlas(const wgpu::CommandEncoder& encoder) {
 		.timestampWrites = timer_.TimePass("shadow atlas"),
 	};
 	const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
-	for (uint32_t i = 0; i < localShadows_.size(); ++i) {
-		const auto [x, y, size] = localShadows_[i].tile;
+	for (uint32_t i = 0; i < staleTiles_.size(); ++i) {
+		const auto [x, y, size] = localShadows_[staleTiles_[i]].tile;
 		const auto side = static_cast<float>(size);
 		pass.SetViewport(static_cast<float>(x), static_cast<float>(y), side, side, 0.0F, 1.0F);
 		pass.SetScissorRect(x, y, size, size);
-		const uint32_t map = cascades_ + i;
-		DrawSurfaces(pass, shadowRuns_[map], shadowRuns_[map + 1], map + 1, depthPassGroup_);
+		if (!all) shadowClear_.Draw(pass);
+		const uint32_t run = cascades_ + i;
+		const uint32_t slot = cascades_ + staleTiles_[i] + 1;
+		const int skipped = stats_.draws_skipped;
+		DrawSurfaces(pass, shadowRuns_[run], shadowRuns_[run + 1], slot, depthPassGroup_);
+		if (stats_.draws_skipped != skipped) tileWhole_[i] = false;
 	}
 	pass.End();
 }
@@ -1098,12 +1122,19 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 	stats_.batched = static_cast<int>(draws_.size());
 
 	shadowRuns_.assign(1, runs_.size());
-	CollectCasters(frame, shadowViews_, casters_);
-	for (const std::vector<uint32_t>& casters : casters_) {
+	casterViews_.assign(shadowViews_.begin(), shadowViews_.begin() + cascades_);
+	for (const uint32_t tile : staleTiles_) {
+		casterViews_.push_back(localShadows_[tile].view);
+	}
+	CollectCasters(frame, casterViews_, casters_);
+	tileWhole_.clear();
+	for (size_t view = 0; view < casters_.size(); ++view) {
+		const int skipped = stats_.draws_skipped;
 		const auto first = static_cast<uint32_t>(draws_.size());
-		for (const uint32_t index : casters) {
+		for (const uint32_t index : casters_[view]) {
 			CollectItem(frame, index, true);
 		}
+		if (view >= cascades_) tileWhole_.push_back(stats_.draws_skipped == skipped);
 		batcher_.Append(draws_, first, drawOrder_, runs_);
 		shadowRuns_.push_back(runs_.size());
 	}
@@ -1187,7 +1218,9 @@ void WebGpuRenderer::DrawSurfaces(
 			continue; // a mesh not uploaded yet, or one with no triangles: nothing to draw
 		}
 
-		if (const auto* pipeline = pipelines_->Get(prepass ? PrepassKeyOf(head.key) : head.key)) {
+		if (const auto* build = pipelines_->Get(prepass ? PrepassKeyOf(head.key) : head.key)) {
+			pipelinesSettled_ = pipelinesSettled_ && build->State() == gfx::BuildState::Ready;
+			const wgpu::RenderPipeline* pipeline = &build->Pipeline();
 			if (pipeline != bound_pipeline) {
 				pass.SetPipeline(*pipeline);
 				bound_pipeline = pipeline;
@@ -1285,6 +1318,8 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	opaqueRuns_ = 0;
 	shadowViews_.clear();
 	localShadows_.clear();
+	staleTiles_.clear();
+	pipelinesSettled_ = true;
 	cascades_ = 0;
 	shadowRuns_.assign(1, 0);
 	lineVertices_ = 0;
@@ -1295,6 +1330,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		stats_.light_cluster_ms = MillisecondsSince(start);
 		ReportLightClusters(frame.lights, clusters_, stats_, warnedLights_);
 		PrepareShadowMaps(frame, *view, sun);
+		FindStaleTiles(frame);
 		WriteLights();
 		WriteViews(frame, *view, sun);
 		CollectDraws(frame, *view); // merges each model part's material into drawMaterials_
@@ -1419,6 +1455,10 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	const wgpu::CommandBuffer commands = encoder.Finish();
 	gpu_.queue.Submit(1, &commands);
 	timer_.Submitted();
+	// One refused pipeline voids the whole Frame's commands, the tiles' too.
+	for (size_t i = 0; pipelinesSettled_ && i < staleTiles_.size(); ++i) {
+		if (tileWhole_[i]) tileCache_.Drawn(localShadows_[staleTiles_[i]]);
+	}
 }
 
 } // namespace engine::render

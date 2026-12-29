@@ -193,6 +193,10 @@ void DrawRenderStats(IDebugUiBackend& ui, const flecs::world& world) {
 			stats.skins_posed
 		)
 	);
+	ui.Text(std::format("shadow maps: {}   light tiles redrawn {}", stats.shadow_views, stats.shadow_tiles_drawn));
+	ui.Tooltip(
+		"A point or spot light's maps are drawn again only when something in them changed; the sun's every Frame"
+	);
 	DrawPostProcess(ui, world);
 	if (ecs::HasSingleton<render::RenderSettings>(world)) {
 		auto& settings = world.get_mut<render::RenderSettings>();

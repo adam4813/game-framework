@@ -28,6 +28,8 @@ inline constexpr auto kBloomShaderFile = "bloom.wgsl";
 inline constexpr auto kSkyShaderFile = "sky.wgsl";
 // The debug UI's picture of the shadow atlas.
 inline constexpr auto kShadowAtlasViewShaderFile = "shadow_atlas_view.wgsl";
+// What clears one tile of the shadow atlas.
+inline constexpr auto kShadowClearShaderFile = "shadow_clear.wgsl";
 // The 2D list, drawn onto the window's surface after the output step: shapes by signed distance and textured rects.
 inline constexpr auto kCanvasShaderFile = "canvas.wgsl";
 
@@ -42,6 +44,9 @@ inline constexpr auto kCanvasShaderFile = "canvas.wgsl";
 	const ManifestEntry& entry,
 	const ShaderVariant& variant
 );
+
+// Whether the surface shader in `file` moves its vertices with a vertex_offset of its own. True when it can't be read.
+[[nodiscard]] bool DeclaresVertexOffset(const std::filesystem::path& file);
 
 // A surface shader with nothing else in scope, to check it's pure (ADR 0013): ComposeSurfaceSource's source without
 // the engine's bindings or a pass, so a read of the camera, lights or the per-draw data fails to compile. Never drawn.

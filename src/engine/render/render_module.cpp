@@ -332,6 +332,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member(&RenderStats::skins_posed, "skins_posed")
 		.member(&RenderStats::environment_filtered, "environment_filtered")
 		.member(&RenderStats::shadow_views, "shadow_views")
+		.member(&RenderStats::shadow_tiles_drawn, "shadow_tiles_drawn")
+		.member(&RenderStats::shadow_track_ms, "shadow_track_ms")
 		.member(&RenderStats::draws_skipped, "draws_skipped");
 	world.set<RenderStats>({});
 	world.component<RendererRef>();
@@ -621,6 +623,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 				stats.Plot("RenderModule", "render.batched.meshes", static_cast<int64_t>(rs.batched_meshes));
 				stats.Plot("RenderModule", "render.culled", static_cast<int64_t>(rs.culled));
 				stats.Plot("RenderModule", "render.skins_posed", static_cast<int64_t>(rs.skins_posed));
+				stats.Plot("RenderModule", "render.shadow_tiles_drawn", static_cast<int64_t>(rs.shadow_tiles_drawn));
+				stats.Plot("RenderModule", "render.shadow_track_ms", rs.shadow_track_ms);
 				stats.Plot("RenderModule", "render.environment_filtered", int64_t{rs.environment_filtered});
 
 				// CPU timing breakdown of the batch: group, then draw.

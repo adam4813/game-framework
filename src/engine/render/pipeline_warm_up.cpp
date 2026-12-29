@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "hash_mix.hpp"
 #include "part_material.hpp"
 #include "render_passes.hpp"
 #include "shadow_atlas.hpp"
@@ -9,18 +10,6 @@
 #include "shape_mesh.hpp"
 
 namespace engine::render {
-
-namespace {
-
-// SplitMix64's finalizer: spreads one Asset's (id, version) over 64 bits, so a sum of them rarely collides.
-uint64_t Mix(uint64_t value) {
-	value += 0x9E3779B97F4A7C15ULL;
-	value = (value ^ (value >> 30U)) * 0xBF58476D1CE4E5B9ULL;
-	value = (value ^ (value >> 27U)) * 0x94D049BB133111EBULL;
-	return value ^ (value >> 31U);
-}
-
-} // namespace
 
 gfx::SurfacePipelineKey SurfaceKeyOf(
 	const RenderMaterial& surface,

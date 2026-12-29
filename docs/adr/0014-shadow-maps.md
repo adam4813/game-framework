@@ -10,9 +10,13 @@ atlas. A point light uses 6 square tiles, one 90° face each plus a
 6-texel border: the filter reaches 3 texels past the face and the normal offset up to 3 more, so a lookup never needs a
 second tile. `PickShadowedLights`, a pure CPU function, gives tiles to
 at most `RenderSettings.max_shadowed_lights` lights, ranked as the clusters rank them, and sizes them by rank band.
-A tile is redrawn only when its light changed, a caster's old or new bounds touch the tile's frustum (from the
-`Renderer`'s `DrawTracker`), the tile was reassigned or resized, or everything was invalidated. Cascades follow the
-camera and are redrawn every Frame.
+A tile is redrawn only when the view its light gives it changed (a new color or intensity doesn't count), a caster
+that changed touches the tile's frustum with its old or new bounds (from the `Renderer`'s `DrawTracker`), the tile was
+reassigned or resized, or everything was invalidated, as when a surface shader is reloaded. When unsure it redraws, since
+a stale shadow is worse: a tile counts as drawn only once none of its draws was skipped and the device has accepted every
+pipeline of that Frame, a caster whose shader has a `vertex_offset` always counts as moved, and a light that was out of
+view or over the budget for a Frame while another had tiles starts over. Cascades follow the camera and are redrawn every
+Frame.
 
 Culling is one independent job per view (`CollectCasters`). The Renderer runs after the world's Frame and can't use
 Flecs's workers, so in a Frame of 4,096 draws or more it spreads the views over up to 8 threads (`std::async`).
@@ -42,4 +46,5 @@ Rejected:
 
 Consequences: sphere fitting wastes some cascade resolution. A light changing rank band gets a new tile size and
 redraws, which can pop. Lights past the budget, and lights without `casts_shadows` (off by default on point and spot
-lights), are unshadowed. `DrawTracker` and tile caching are built last in phase 4. Until then every tile redraws.
+lights), are unshadowed. `DrawTracker` compares every caster with the last Frame's, 0.35 to 0.5 ms for 20,000 on the CPU, whenever a
+point or spot light has a tile, and never otherwise. That buys back the culling, grouping and drawing of each kept tile.
