@@ -37,6 +37,7 @@ std::string PixelAt(const Image& image, const int x, const int y) {
 // (x - 64, 64 - y).
 RenderFrame FlatFrame() {
 	RenderFrame frame;
+	frame.post_process.bloom = 0.0F; // it spreads every color a little
 	frame.settings.canvas = {kSide, kSide};
 	constexpr float kHalf = kSide / 2.0F;
 	frame.views.push_back({

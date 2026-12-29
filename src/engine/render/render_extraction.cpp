@@ -566,6 +566,7 @@ void RegisterRenderExtraction(const flecs::world& world) {
 			frame.post_process = {
 				.exposure = std::clamp(post->exposure, -kMaxExposure, kMaxExposure),
 				.tone_desaturation = std::max(post->tone_desaturation, 0.0F),
+				.bloom = std::clamp(post->bloom, 0.0F, 1.0F),
 			};
 		}
 		it.stage().get_mut<MaterialIndexCache>().indices.clear();

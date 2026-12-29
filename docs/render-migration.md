@@ -872,6 +872,15 @@ Used by: no game yet.
 
 Per level, unlike `RenderSettings`: set it in a scene's `Load()` or its level JSON (see "JSON fields").
 
+### `PostProcess::bloom` → new, 0.04 by default: every 3D scene glows a little (#353)
+
+Old: none
+New: `world.set<render::PostProcess>({.bloom = 0.0F});` to turn it off, or `"bloom"` in the level's `"post_process"`
+Used by: no game yet; all draw with the default.
+
+Unlit colors glow too and are no longer exactly as authored: a few levels off beside bright ones, much more beside large pure
+white (255) ones. Use an off-white, or 0. The 2D list doesn't change. See the render README, "Bloom".
+
 ### `NormalMap`, `OrmMap` and `EmissiveMap` → drawn (#349)
 
 Old: the pairs were carried, and nothing read them
@@ -982,7 +991,7 @@ Used by: no level yet.
 ### `"post_process"` → new, in a level's `"singletons"` (#346)
 
 Old: none
-New: `"post_process": {"exposure": 0.5, "tone_desaturation": 0.0}`, both optional
+New: `"post_process": {"exposure": 0.5, "tone_desaturation": 0.0, "bloom": 0.04}`, all optional
 Used by: no level yet.
 
 ### `"shader": {"stages": [...]}` → `"material"` fields, or `"shader": {"path": ...}` (#220)

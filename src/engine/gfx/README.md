@@ -106,7 +106,7 @@ The `WebGpuRenderer` puts each Frame's result in `RenderStats` (`gpu_timing`: no
 `gpu_passes`), which the render module plots as `gpu/<pass>` in ms and the debug UI's GPU Timings panel shows
 (`src/engine/debug/README.md`). Without `timestamp-query` nothing is timed. Pass costs are judged on native Dawn. The
 rows are `skinning` (only when a pose moved), `sun shadows` (every cascade, only when the sun casts), `scene` (opaque
-shapes, 3D lines, translucent shapes) and `output` (the tone map onto the surface, the 2D list and the debug UI).
+shapes, 3D lines, translucent shapes), `bloom` (its whole chain as one row) and `output` (the tone map onto the surface, the 2D list and the debug UI).
 
 ## Bind groups
 
@@ -166,7 +166,7 @@ surface alone (`ComposeSurfaceAlone`: no bindings, no pass), so one that reads t
 that is the purity check. The alpha mask tests `SurfaceOut.coverage` (the texture's alpha),
 so vertex and material alpha stay opacity.
 
-The test also compiles the Renderer's own steps, `lines.wgsl`, `output.wgsl`, `environment.wgsl`, `sky.wgsl` and the skinning
+The test also compiles the Renderer's own steps, `lines.wgsl`, `output.wgsl`, `environment.wgsl`, `sky.wgsl`, `bloom.wgsl` and the skinning
 pass's compute shader `skinning.wgsl`, and builds a pipeline asynchronously.
 
 Not yet here: the transient texture pool.

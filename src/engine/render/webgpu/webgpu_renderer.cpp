@@ -179,7 +179,7 @@ struct OutputUniforms {
 	float exposure{1.0F};
 	float desaturation{0.0F};
 	uint32_t false_color{0};
-	uint32_t padding{0};
+	float bloom{0.0F};
 };
 static_assert(sizeof(OutputUniforms) == 16, "OutputUniforms follows output.wgsl's Output");
 
@@ -226,7 +226,8 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 		canvas_(gpu_, surface.Format(), asset_dir / gfx::kEngineShaderDir), timer_(gpu_),
 		layouts_(gfx::MakeSurfaceLayouts(gpu_.device)), samplers_(gpu_.device),
 		environment_(gpu_, asset_dir / gfx::kEngineShaderDir),
-		sky_(gpu_, asset_dir / gfx::kEngineShaderDir, environment_.Cube()) {
+		sky_(gpu_, asset_dir / gfx::kEngineShaderDir, environment_.Cube()),
+		bloom_(gpu_, asset_dir / gfx::kEngineShaderDir) {
 	if (timer_.Supported()) {
 		stats_.gpu_timing = gfx::GpuTimer::Coarse() ? GpuTiming::Coarse : GpuTiming::Precise;
 	}
@@ -535,7 +536,11 @@ void WebGpuRenderer::BuildOutputPipeline(const std::filesystem::path& shader_dir
 		entries[1].buffer.minBindingSize = sizeof(OutputUniforms);
 		const wgpu::BindGroupLayoutDescriptor group{.entryCount = 2, .entries = entries};
 		step->group_layout = gpu_.device.CreateBindGroupLayout(&group);
-		const wgpu::PipelineLayoutDescriptor layout{.bindGroupLayoutCount = 1, .bindGroupLayouts = &step->group_layout};
+		const std::array groups{step->group_layout, bloom_.GroupLayout()};
+		const wgpu::PipelineLayoutDescriptor layout{
+			.bindGroupLayoutCount = groups.size(),
+			.bindGroupLayouts = groups.data(),
+		};
 		step->layout = gpu_.device.CreatePipelineLayout(&layout);
 	}
 	outputBuffer_ = MakeBuffer(gpu_.device, sizeof(OutputUniforms), wgpu::BufferUsage::Uniform);
@@ -581,7 +586,7 @@ bool WebGpuRenderer::ForceDeviceLoss() {
 
 bool WebGpuRenderer::Compiling() {
 	UpdateSkinningState();
-	if (skinning_ == SkinningState::Pending || canvas_.Compiling() || environment_.Compiling()) {
+	if (skinning_ == SkinningState::Pending || canvas_.Compiling() || environment_.Compiling() || bloom_.Compiling()) {
 		return true;
 	}
 	// Both, so changing the sample count later leaves no Frame without its 3D view.
@@ -1203,10 +1208,16 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	canvas_.Prepare(frame.canvas, viewport_, surface_size);
 
 	const float exposure = ExposureScale(frame.post_process.exposure);
+	// A menu has nothing that could glow.
+	const bool wants_bloom = view != nullptr && frame.post_process.bloom > 0.0F;
+	const bool blooms = wants_bloom && bloom_.Prepare(colorView_, width_, height_, samples_);
+	if (!wants_bloom) bloom_.Release();
+	if (wants_bloom && !blooms) ++stats_.draws_skipped;
 	const OutputUniforms output{
 		.exposure = exposure,
 		.desaturation = frame.post_process.tone_desaturation,
 		.false_color = frame.settings.false_color ? 1U : 0U,
+		.bloom = blooms ? frame.post_process.bloom : 0.0F,
 	};
 	gpu_.queue.WriteBuffer(outputBuffer_, 0, &output, sizeof(output));
 
@@ -1222,6 +1233,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		// Opaque, the sky, lines, then translucent, in one pass over the (multisampled) targets.
 		const wgpu::RenderPassColorAttachment color{
 			.view = colorView_,
+			.resolveTarget = blooms ? bloom_.ResolveTarget() : nullptr,
 			.loadOp = wgpu::LoadOp::Clear,
 			.storeOp = wgpu::StoreOp::Store,
 			.clearValue = ClearValue(frame.settings.clear_color, exposure),
@@ -1249,6 +1261,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		}
 		pass.End();
 	}
+	if (blooms) bloom_.Encode(encoder, timer_, exposure);
 	{
 		// The output step, the 2D list and the debug UI, onto the surface. Black bars where the Canvas doesn't reach.
 		const wgpu::RenderPassColorAttachment color{
@@ -1275,6 +1288,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		if (PollOutput(step) == gfx::BuildState::Ready) {
 			pass.SetPipeline(step.pipeline->Pipeline());
 			pass.SetBindGroup(0, outputGroup_);
+			pass.SetBindGroup(1, bloom_.Group());
 			pass.Draw(kOutputVertices);
 		}
 		else {

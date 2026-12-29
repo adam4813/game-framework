@@ -16,7 +16,7 @@ using engine::render::RenderFrame;
 namespace {
 
 constexpr auto kBrightLevel = R"({"singletons": {
-	"post_process": {"exposure": 1.5, "tone_desaturation": 0.1},
+	"post_process": {"exposure": 1.5, "tone_desaturation": 0.1, "bloom": 0.2},
 	"environment": {"sky": [1, 2, 3, 255], "horizon": [4, 5, 6, 255], "ground": [7, 8, 9, 255],
 		"intensity": 0.9, "rotation": 0.5}
 }, "entities": []})";
@@ -36,18 +36,20 @@ struct PlainTag {};
 
 const PostProcess& Drawn(const flecs::world& world) { return world.get<RenderFrame>().post_process; }
 
-TEST(PostProcess, ALevelsExposureReachesTheFrameAndALevelWithoutOneGetsZero) {
+TEST(PostProcess, ALevelsFieldsReachTheFrameAndALevelWithoutThemGetsTheDefaults) {
 	test_support::EngineWorld plain;
 	engine::level::LoadLevelFromSource(plain.World(), kPlainLevel);
 	plain.Step();
 	EXPECT_EQ(Drawn(plain.World()).exposure, 0.0F);
 	EXPECT_EQ(Drawn(plain.World()).tone_desaturation, 0.0F);
+	EXPECT_FLOAT_EQ(Drawn(plain.World()).bloom, 0.04F);
 
 	test_support::EngineWorld bright;
 	engine::level::LoadLevelFromSource(bright.World(), kBrightLevel);
 	bright.Step();
 	EXPECT_FLOAT_EQ(Drawn(bright.World()).exposure, 1.5F);
 	EXPECT_FLOAT_EQ(Drawn(bright.World()).tone_desaturation, 0.1F);
+	EXPECT_FLOAT_EQ(Drawn(bright.World()).bloom, 0.2F);
 }
 
 TEST(Environment, ALevelsGradientReachesTheFrameAndALevelWithoutOneGetsTheDefault) {
@@ -123,10 +125,11 @@ TEST(Environment, AMissingOrBrokenImageIsLoggedOnceAndLeavesTheDefaultGradient) 
 
 TEST(PostProcess, ValuesTheTargetCantHoldAreClamped) {
 	test_support::EngineWorld w;
-	w.World().set<PostProcess>({.exposure = -50.0F, .tone_desaturation = -1.0F});
+	w.World().set<PostProcess>({.exposure = -50.0F, .tone_desaturation = -1.0F, .bloom = -1.0F});
 	w.Step();
 	EXPECT_EQ(Drawn(w.World()).exposure, -engine::render::kMaxExposure);
 	EXPECT_EQ(Drawn(w.World()).tone_desaturation, 0.0F);
+	EXPECT_EQ(Drawn(w.World()).bloom, 0.0F);
 }
 
 TEST(PostProcess, TheNextSceneDoesNotInheritTheLevelsLook) {

@@ -56,6 +56,7 @@ struct GoldenFrame {
 //   mirrored in the image, mirrored in the world, and seen from behind
 // - orm_map: spheres striped in occlusion, roughness and metalness
 // - emissive_map: a glowing checker at two strengths, and over an unlit color
+// - bloom: emissive_map with the glow of a bloom of 0.2; every other golden draws without bloom
 // - environment_gradient: a white sphere and cube under a blue sky and an orange ground, with no other light
 // - environment_reflections: the pbr_spheres grid in light gray under a strong gradient, with no other light
 // - environment_image: the same grid lit by the test image assets/textures/environment/test_sky.hdr

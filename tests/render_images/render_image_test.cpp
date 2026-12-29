@@ -211,6 +211,7 @@ TEST(Instancing, CubesOfDifferentColorsShareOneDrawCall) {
 	constexpr int kSide = 120;
 	const std::vector<engine::core::Rgba> colors{{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}};
 	engine::render::RenderFrame frame;
+	frame.post_process.bloom = 0.0F;
 	frame.settings.canvas = {kSide, kSide};
 	frame.views.push_back({
 		.id = 1,
@@ -255,6 +256,7 @@ TEST(SunShadows, OnlyASunThatCastsDrawsAShadowMapAndItsCastersShareADraw) {
 	ASSERT_NE(gpu, nullptr);
 	constexpr int kSide = 64;
 	engine::render::RenderFrame frame;
+	frame.post_process.bloom = 0.0F;
 	frame.settings.canvas = {kSide, kSide};
 	frame.views.push_back({
 		.id = 1,
@@ -308,6 +310,7 @@ TEST(SunShadows, EveryCascadeCountShadowsNearAndFar) {
 	const glm::mat4 proj =
 		glm::perspective(glm::radians(80.0F), 1.0F, engine::render::kClipNear, engine::render::kClipFar);
 	engine::render::RenderFrame frame;
+	frame.post_process.bloom = 0.0F;
 	frame.settings.canvas = {kSide, kSide};
 	frame.settings.shadow_map_size = 1024;
 	frame.views.push_back({.id = 1, .view = view, .proj = proj, .viewport = {0, 0, kSide, kSide}});

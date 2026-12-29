@@ -249,6 +249,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		PostProcess post{};
 		post.exposure = j.value("exposure", post.exposure);
 		post.tone_desaturation = j.value("tone_desaturation", post.tone_desaturation);
+		post.bloom = j.value("bloom", post.bloom);
 		w.set<PostProcess>(post);
 	});
 
@@ -380,7 +381,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member<float>("intensity")
 		.member<float>("rotation")
 		.member<bool>("draw_background");
-	world.component<PostProcess>().member<float>("exposure").member<float>("tone_desaturation");
+	world.component<PostProcess>().member<float>("exposure").member<float>("tone_desaturation").member<float>("bloom");
 	world.component<ExposureDebug>().member<bool>("false_color");
 	world.set<ExposureDebug>({});
 	world.component<Translucent>();
