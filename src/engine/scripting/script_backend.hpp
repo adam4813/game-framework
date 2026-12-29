@@ -5,6 +5,7 @@
 
 #include <flecs.h>
 
+#include <cstdint>
 #include <span>
 #include <string>
 #include <string_view>
@@ -58,6 +59,9 @@ public:
 // Abstract scripting backend. One instance per process; lives as a Flecs singleton
 // (ScriptBackendSingleton). Only involved at load/unload time — tick dispatch goes
 // directly through IScriptInstance.
+// What scripts may do with a singleton.
+enum class SingletonAccess : uint8_t { ReadOnly, ReadWrite };
+
 class IScriptBackend {
 public:
 	virtual ~IScriptBackend() = default;
@@ -89,9 +93,9 @@ public:
 	// (e.g. as `entity.GetTransform()` / `entity.SetTransform(v)`).
 	virtual void RegisterComponentType(flecs::entity component_entity) = 0;
 
-	// Register a singleton component so scripts can read it via a global `T GetT()`
-	// that returns the world's singleton value.
-	virtual void RegisterSingletonType(flecs::entity component_entity) = 0;
+	// Register a singleton component so scripts can read it via a global `T GetT()` that returns a copy of the world's
+	// value, or a default-constructed T when the world has none. ReadWrite adds a global `void SetT(const T &in)`.
+	virtual void RegisterSingletonType(flecs::entity component_entity, SingletonAccess access) = 0;
 
 	// Associate a "normal" method with a reflected component value type so scripts can call
 	// it on values of that type (e.g. `input.WasKeyPressed(key)`). Flecs meta only models data

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
 #include <format>
 #include <string>
 
@@ -101,6 +102,33 @@ void RegisterSurfaceInputScripts(const flecs::world& world) {
 			const flecs::entity holder = SurfaceHolder(ctx);
 			if (!holder.is_valid()) return;
 			SetSurfaceTexture(holder, ctx.GetArgString(0), assets::LoadTexture(holder.world(), ctx.GetArgString(1)));
+		}
+	);
+}
+
+// The Environment's image, as global functions, since a script gets no entity for a singleton:
+//   string GetEnvironmentImage()                    // the image's path; "" for the gradient
+//   void SetEnvironmentImage(const string &in path) // as a level writes it, or what the getter returned; "" for the gradient
+void RegisterEnvironmentImageScripts(const flecs::world& world) {
+	using scripting::ScriptValueType;
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		{.name = "GetEnvironmentImage", .return_type = ScriptValueType::MakeString(), .params = {}},
+		[](scripting::ScriptCallContext& ctx, const flecs::world& w) {
+			ctx.SetReturnString(assets::PathOf<EnvironmentImage>(w.entity<Environment>()));
+		}
+	);
+	scripting::RegisterGlobalFunctionForScripts(
+		world,
+		{.name = "SetEnvironmentImage",
+		 .return_type = ScriptValueType::MakeVoid(),
+		 .params = {{.type = ScriptValueType::MakeString(), .by_reference = true, .name = "path"}}},
+		[](const scripting::ScriptCallContext& ctx, const flecs::world& w) {
+			std::string path = ctx.GetArgString(0);
+			const bool resolved = std::filesystem::path{path}.is_absolute()
+								  || path.starts_with(w.get<window::AssetRoot>().path + "/");
+			if (!resolved) path = assets::ResolveAsset(w, path);
+			assets::UsePath<EnvironmentImage>(w.entity<Environment>(), path);
 		}
 	);
 }
@@ -456,13 +484,22 @@ RenderModule::RenderModule(const flecs::world& world) {
 	scripting::RegisterComponentForScripts(world, world.component<SpherePrimitive>());
 	scripting::RegisterComponentForScripts(world, world.component<QuadPrimitive>());
 	scripting::RegisterComponentForScripts(world, world.component<CapsulePrimitive>());
-	scripting::RegisterComponentForScripts(world, world.component<Environment>());
-	scripting::RegisterComponentForScripts(world, world.component<PostProcess>());
 	scripting::RegisterComponentForScripts(world, world.component<DirectionalLight>());
 	scripting::RegisterComponentForScripts(world, world.component<PointLight>());
 	scripting::RegisterComponentForScripts(world, world.component<SpotLight>());
 	scripting::RegisterComponentForScripts(world, world.component<Material>());
 	scripting::RegisterComponentForScripts(world, world.component<SpriteAtlas>());
+	scripting::RegisterSingletonForScripts(
+		world,
+		world.component<Environment>(),
+		scripting::SingletonAccess::ReadWrite
+	);
+	scripting::RegisterSingletonForScripts(
+		world,
+		world.component<PostProcess>(),
+		scripting::SingletonAccess::ReadWrite
+	);
+	RegisterEnvironmentImageScripts(world);
 
 	// === Asset Roles on Entity: string Get<name>() and Set<name>(path or Asset) ===
 	// A material's roles act on the entity the renderer draws the material from (MaterialSourceOf).

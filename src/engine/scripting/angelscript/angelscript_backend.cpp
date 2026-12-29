@@ -3,6 +3,7 @@
 
 #include <angelscript/autowrapper/aswrappedcall.h>
 #include <angelscript/scriptarray/scriptarray.h>
+#include <angelscript/scriptmath/scriptmath.h>
 #include <angelscript/scriptstdstring/scriptstdstring.h>
 #include <glm/glm.hpp>
 
@@ -373,6 +374,7 @@ bool AngelScriptBackend::Init(flecs::world& world) {
 	RegisterStdString(engine_);
 	// Default array: scripts can write `T[]` for `array<T>`. Query results (RaycastAll) come back as arrays.
 	RegisterScriptArray(engine_, true);
+	RegisterScriptMath(engine_);
 	RegisterEntityType();
 	RegisterGlobalFunctions();
 
@@ -773,8 +775,27 @@ void AngelScriptBackend::SingletonGetGeneric(asIScriptGeneric* gen) {
 		return;
 	}
 
-	// Singleton not set — return a zero-initialised value.
+	// Singleton not set: T's defaults, which are what the engine uses without one, so a script can change one field and
+	// set the rest back.
+	const ecs_type_info_t* type_info = ecs_get_type_info(*t_current_world, component_id);
+	if (type_info != nullptr && type_info->hooks.ctor != nullptr) {
+		type_info->hooks.ctor(out, 1, type_info);
+		return;
+	}
 	std::memset(out, 0, static_cast<size_t>(component_info->size));
+}
+
+void AngelScriptBackend::SingletonSetGeneric(asIScriptGeneric* gen) {
+	const auto component_id = reinterpret_cast<uintptr_t>(gen->GetAuxiliary());
+	const void* value = gen->GetArgAddress(0);
+	if (!value || component_id == 0 || t_current_world == nullptr) {
+		return;
+	}
+	const auto* component_info = GetComponentInfo(*t_current_world, component_id);
+	if (!component_info) {
+		return;
+	}
+	t_current_world->entity(component_id).set_ptr(component_id, static_cast<size_t>(component_info->size), value);
 }
 
 void AngelScriptBackend::ComponentMethodGeneric(asIScriptGeneric* gen) {

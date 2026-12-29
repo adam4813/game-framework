@@ -149,11 +149,20 @@ camera) is not yet exposed to scripts. Workarounds:
 
 ## Singletons
 
-Registered with `RegisterSingletonForScripts`, exposed as global getters that return a **copy**:
+Registered with `RegisterSingletonForScripts`, exposed as global getters that return a **copy** (the type's defaults when
+the world has none):
 
 ```angelscript
 InputState input = GetInputState();
 bool jump = input.WasKeyPressed(Key_Space);
+```
+
+One registered with `SingletonAccess::ReadWrite` has a global setter too. Change the copy, then set it:
+
+```angelscript
+PostProcess post = GetPostProcess();
+post.exposure = 1.0f + 0.5f * sin(time);
+SetPostProcess(post);
 ```
 
 ## Key codes
@@ -195,7 +204,7 @@ All helpers live in `scripting_module.hpp` and no-op safely if the backend singl
 |------------------------------------------------------------------------|---------------------------------------------------|
 | `RegisterValueTypeForScripts(world, typeEntity)`                       | A Flecs-meta value type (`vec2`, `vec3`, `Rgba`). |
 | `RegisterComponentForScripts(world, componentEntity)`                  | `GetT`/`AddT`/`SetT` for a component.             |
-| `RegisterSingletonForScripts(world, componentEntity)`                  | A global `T GetT()` copy getter.                  |
+| `RegisterSingletonForScripts(world, componentEntity)`                  | A global `T GetT()` copy getter; `SetT` too with `SingletonAccess::ReadWrite`. |
 | `RegisterComponentMethodForScripts<&C::M>(world, "M")`                 | A component method via a generated thunk.         |
 | `RegisterEntityMethodForScripts(world, sig, thunk)`                    | A method on `Entity`.                             |
 | `RegisterAssetRoleForScripts<Role>(world, "Name")`                     | `GetName`/`SetName` on `Entity` for an Asset Role. |

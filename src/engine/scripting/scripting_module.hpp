@@ -39,11 +39,15 @@ inline void RegisterComponentForScripts(const flecs::world& world, const flecs::
 	}
 }
 
-// Free helper — expose a singleton component to scripts as a global `T GetT()` accessor.
-// Call once per singleton type.
-inline void RegisterSingletonForScripts(const flecs::world& world, const flecs::entity& component_entity) {
+// Free helper — expose a singleton component to scripts as a global `T GetT()` that returns a copy, with
+// SingletonAccess::ReadWrite also as `void SetT(const T &in)`. Call once per singleton type.
+inline void RegisterSingletonForScripts(
+	const flecs::world& world,
+	const flecs::entity& component_entity,
+	const SingletonAccess access = SingletonAccess::ReadOnly
+) {
 	if (ecs::HasSingleton<ScriptBackendSingleton>(world)) {
-		world.get_mut<ScriptBackendSingleton>().backend->RegisterSingletonType(component_entity);
+		world.get_mut<ScriptBackendSingleton>().backend->RegisterSingletonType(component_entity, access);
 	}
 }
 

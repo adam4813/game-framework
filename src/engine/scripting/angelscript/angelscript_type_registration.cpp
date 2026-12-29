@@ -223,7 +223,7 @@ void AngelScriptBackend::RegisterComponentType(const flecs::entity component_ent
 		->RegisterObjectMethod("Entity", has_sig.c_str(), asFUNCTION(ComponentHasGeneric), asCALL_GENERIC, auxiliary);
 }
 
-void AngelScriptBackend::RegisterSingletonType(const flecs::entity component_entity) {
+void AngelScriptBackend::RegisterSingletonType(const flecs::entity component_entity, const SingletonAccess access) {
 	RegisterValueTypeFromMeta(component_entity);
 
 	const char* component_name = component_entity.name();
@@ -235,6 +235,15 @@ void AngelScriptBackend::RegisterSingletonType(const flecs::entity component_ent
 	engine_->RegisterGlobalFunction(
 		getter_sig.c_str(),
 		asFUNCTION(AngelScriptBackend::SingletonGetGeneric),
+		asCALL_GENERIC,
+		reinterpret_cast<void*>(component_entity.id())
+	);
+	if (access == SingletonAccess::ReadOnly) return;
+
+	const std::string setter_sig = std::string{"void Set"} + component_name + "(const " + component_name + " &in value)";
+	engine_->RegisterGlobalFunction(
+		setter_sig.c_str(),
+		asFUNCTION(AngelScriptBackend::SingletonSetGeneric),
 		asCALL_GENERIC,
 		reinterpret_cast<void*>(component_entity.id())
 	);

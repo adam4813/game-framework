@@ -28,6 +28,13 @@ See [scripting-api.md](scripting-api.md) for the registration conventions and li
 | `Vec3_Up`      | `vec3(0, 1, 0)`  |
 | `Vec3_Forward` | `vec3(0, 0, -1)` |
 
+### Math functions
+
+AngelScript's `scriptmath` add-on, for `float` and `double`, with angles in radians: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`,
+`atan2(y, x)`, `sinh`, `cosh`, `tanh`, `log`, `log10`, `pow(base, exponent)`, `sqrt`, `ceil`, `floor`, `abs`, `fraction`
+(what follows the decimal point) and `closeTo(a, b)`, which takes the difference to allow as a third argument. `fpToIEEE` and
+`fpFromIEEE` convert between a number and its bits. There is no `min`, `max` or `clamp`.
+
 ---
 
 ## Window (`window_module.cpp`)
@@ -367,10 +374,7 @@ body is built.
 ### Components (via GetMaterial/MutMaterial etc.)
 
 `Camera`, `CameraFollow`, `CubePrimitive`, `SpherePrimitive`, `QuadPrimitive`, `CapsulePrimitive`,
-`Environment`, `PostProcess`, `DirectionalLight`, `PointLight`, `SpotLight`, `Material`, `SpriteAtlas`, `AnimationPlayer`
-
-`Environment` and `PostProcess` are world singletons, not on any entity a script gets, and there is no global function to
-read or write them yet: author them in the level's `"singletons"`.
+`DirectionalLight`, `PointLight`, `SpotLight`, `Material`, `SpriteAtlas`, `AnimationPlayer`
 
 `PointLight.range` is where the light ends, in world units; it falls off smoothly to zero there. 0 (the default) derives
 it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small range when a scene has many. With
@@ -389,6 +393,13 @@ these four come from its file's materials instead (`src/engine/render/README.md`
 |----------------------------------------------------------------|---------|----------------------------------------------------------------------------------------------------------------------|
 | `DrawLine3D(const vec3 &in from, const vec3 &in to, const Rgba &in color)` | `void`  | Draws a one-pixel world-space line this frame, depth-tested so geometry in front hides it. Call it every `Tick` to keep it shown. |
 | `SetHidden(Entity entity, bool hidden)`                        | `void`  | Adds (`true`) or removes (`false`) the `Hidden` tag: `entity` and everything under it stop drawing, their lights included. Systems, physics and audio carry on. |
+| `GetEnvironment()`, `SetEnvironment(const Environment &in value)` | `Environment`, `void` | The light from all around: `Rgba sky`, `horizon`, `ground`, `float intensity`, `rotation`, `bool draw_background`. |
+| `GetEnvironmentImage()`, `SetEnvironmentImage(const string &in path)` | `string`, `void` | The `.hdr` file the `Environment` takes its light from instead of its three colors, as a level writes it (`"textures/sky.hdr"`). `""` for the colors. |
+| `GetPostProcess()`, `SetPostProcess(const PostProcess &in value)` | `PostProcess`, `void` | `float exposure`, `tone_desaturation`, `bloom`. |
+
+The getters return a copy, with the engine's defaults when nothing has set one: change it, then set it back. Leaving the
+scene resets all three. Changing `Environment`'s colors or `rotation` makes the Renderer filter its reflections again that
+Frame; `intensity` and everything in `PostProcess` cost nothing to animate.
 
 ---
 

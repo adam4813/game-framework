@@ -13,8 +13,9 @@ method and global function is registered via `asCALL_GENERIC` so the build works
 The vcpkg `addons` feature installs every AngelScript add-on as source. The engine compiles and registers only the
 add-ons a binding needs: each one goes in `as_addons.cpp` (compiled) and `AngelScriptBackend` (registered) in the
 change that first uses it, with a script test exercising it. `as_addons.cpp` is the list of what scripts have:
-`scriptstdstring` (`string`) and `scriptarray` (registered as the default array, so `T[]` works; it backs
-`ScriptValueType::MakeArray` returns such as `RaycastAll`, tested in `tests/unit/raycast_script_test.cpp`).
+`scriptstdstring` (`string`), `scriptarray` (registered as the default array, so `T[]` works; it backs
+`ScriptValueType::MakeArray` returns such as `RaycastAll`, tested in `tests/unit/raycast_script_test.cpp`) and
+`scriptmath` (`sin`, `sqrt`, `abs` and the rest, listed in `docs/script-api-reference.md`, "Math functions").
 
 Scripts are level content, so registration is a sandbox decision: `scriptfile` and `scriptsocket` would give any
 level's script disk and network access (and sockets don't exist on WASM), and `contextmgr` changes how scripts

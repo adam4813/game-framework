@@ -1,6 +1,7 @@
 // PostProcess and Environment: a level's exposure, tone curve and environment light, from its JSON into the RenderFrame, for that level only.
 
 #include <memory>
+#include <string>
 
 #include <gtest/gtest.h>
 
@@ -151,6 +152,89 @@ TEST(PostProcess, TheNextSceneDoesNotInheritTheLevelsLook) {
 	engine::scene::ActivateScene<BrightTag>(world); // a scene that comes back has its own again
 	w.Step();
 	EXPECT_FLOAT_EQ(Drawn(world).exposure, 1.5F);
+}
+
+// Runs `source` as a script on an entity of its own for `frames` Frames.
+void RunScript(test_support::EngineWorld& w, const std::string& source, const int frames = 2) {
+	const flecs::entity host = w.World().entity("Host");
+	const flecs::entity script =
+		w.World().entity().child_of(host).set<engine::scripting::ScriptComponent>({.inline_source = source});
+	w.Step(frames);
+	const auto& ran = script.get<engine::scripting::ScriptComponent>();
+	EXPECT_EQ(ran.error, engine::scripting::ScriptError::None) << ran.error_message;
+}
+
+TEST(LevelLookScript, AScriptChangesOneFieldAndKeepsTheRest) {
+	test_support::EngineWorld w;
+	engine::level::LoadLevelFromSource(w.World(), kBrightLevel);
+	RunScript(w, R"(
+		void OnInit(Entity self) {
+			PostProcess post = GetPostProcess();
+			post.exposure = -2.0f;
+			SetPostProcess(post);
+			Environment environment = GetEnvironment();
+			environment.sky = Rgba(50, 60, 70, 255);
+			SetEnvironment(environment);
+		}
+	)");
+
+	EXPECT_FLOAT_EQ(Drawn(w.World()).exposure, -2.0F);
+	EXPECT_FLOAT_EQ(Drawn(w.World()).bloom, 0.2F);
+	const auto& environment = w.World().get<RenderFrame>().environment;
+	EXPECT_EQ(environment.sky.g, 60);
+	EXPECT_EQ(environment.ground.r, 7);
+	EXPECT_FLOAT_EQ(environment.intensity, 0.9F);
+}
+
+TEST(LevelLookScript, WhatNoLevelSetReadsAsTheEnginesDefaults) {
+	test_support::EngineWorld w;
+	engine::level::LoadLevelFromSource(w.World(), kPlainLevel);
+	RunScript(w, R"(
+		void OnInit(Entity self) {
+			SetPostProcess(GetPostProcess());
+			SetEnvironment(GetEnvironment());
+		}
+	)");
+
+	EXPECT_FLOAT_EQ(Drawn(w.World()).bloom, 0.04F);
+	EXPECT_FLOAT_EQ(w.World().get<RenderFrame>().environment.intensity, 0.35F);
+	EXPECT_EQ(w.World().get<RenderFrame>().environment.sky.b, 150);
+}
+
+TEST(LevelLookScript, AScriptSwapsTheEnvironmentImageAndTakesItAway) {
+	const test_support::TempDirectory dir{"environment_image_script_test"};
+	dir.Write("sky.hdr", kHdr);
+	test_support::EngineWorld w{dir.Path().generic_string()};
+	RunScript(w, "void OnInit(Entity self) { SetEnvironmentImage('sky.hdr'); }");
+
+	const flecs::entity image = w.World().entity(w.World().get<RenderFrame>().environment.image);
+	ASSERT_TRUE(image.is_valid());
+	EXPECT_EQ(image.get<engine::assets::ImageData>().light.size(), 2U);
+
+	// What the getter returns can be set back.
+	RunScript(w, "void OnInit(Entity self) { SetEnvironmentImage(GetEnvironmentImage()); }");
+	EXPECT_EQ(w.World().get<RenderFrame>().environment.image, image.id());
+
+	RunScript(w, "void OnInit(Entity self) { SetEnvironmentImage(''); }");
+	EXPECT_EQ(w.World().get<RenderFrame>().environment.image, 0U);
+}
+
+TEST(ScriptMath, TheUsualFunctionsWorkOnFloats) {
+	test_support::EngineWorld w;
+	RunScript(w, R"(
+		void OnInit(Entity self) {
+			PostProcess post = GetPostProcess();
+			post.exposure = sin(0.5f) + sqrt(abs(-4.0f));
+			post.tone_desaturation = pow(0.5f, 2.0f);
+			post.bloom = fraction(3.5f) * floor(1.9f);
+			SetPostProcess(post);
+		}
+	)");
+
+	const auto& post = w.World().get<PostProcess>();
+	EXPECT_NEAR(post.exposure, 2.479426F, 1e-5F);
+	EXPECT_FLOAT_EQ(post.tone_desaturation, 0.25F);
+	EXPECT_FLOAT_EQ(post.bloom, 0.5F);
 }
 
 } // namespace
