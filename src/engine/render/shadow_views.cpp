@@ -103,7 +103,10 @@ ShadowView FitView(const RenderFrame& frame, const glm::mat4& light, const DrawB
 	return view;
 }
 
-// Where `light`'s map of `size` texels a side sees along `axis`, out to its range: `spread` (the tangent of the half
+// How far `light`'s maps reach.
+float MapReach(const RenderLight& light) { return std::max(light.range, light.shadow_range); }
+
+// Where `light`'s map of `size` texels a side sees along `axis`, out to its MapReach: `spread` (the tangent of the half
 // angle it covers) and `border` texels past it on every side.
 ShadowView PerspectiveView(
 	const RenderLight& light,
@@ -114,13 +117,14 @@ ShadowView PerspectiveView(
 ) {
 	const auto texels = static_cast<float>(size);
 	const float half = spread * texels / (texels - 2.0F * static_cast<float>(border)); // the map's half width at 1 m
-	const float near_plane = std::min(kLightNear, light.range * 0.5F);
+	const float far_plane = MapReach(light);
+	const float near_plane = std::min(kLightNear, far_plane * 0.5F);
 	const float fov = 2.0F * std::atan(half);
 	const glm::mat4 view = glm::lookAt(light.position, light.position + axis, UpFor(axis));
 	ShadowView shadow{.texel = 2.0F * half / texels};
 	// The planes swapped reverse the depth.
-	shadow.view_proj = glm::perspectiveRH_ZO(fov, 1.0F, light.range, near_plane) * view;
-	shadow.frustum.FromViewProj(glm::perspectiveRH_NO(fov, 1.0F, near_plane, light.range) * view);
+	shadow.view_proj = glm::perspectiveRH_ZO(fov, 1.0F, far_plane, near_plane) * view;
+	shadow.frustum.FromViewProj(glm::perspectiveRH_NO(fov, 1.0F, near_plane, far_plane) * view);
 	return shadow;
 }
 
@@ -194,7 +198,7 @@ ShadowView SpotShadowView(const RenderLight& light, const uint32_t size) {
 
 ShadowView PointShadowView(const RenderLight& light, const uint32_t face, const uint32_t size) {
 	ShadowView view = PerspectiveView(light, kFaceAxes[face], 1.0F, kFaceBorder, size);
-	view.reach = {.center = light.position, .radius = light.range};
+	view.reach = {.center = light.position, .radius = MapReach(light)};
 	return view;
 }
 

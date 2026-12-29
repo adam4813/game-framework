@@ -141,6 +141,7 @@ struct RenderLight {
 	glm::vec3 attenuation{0.0F}; // point and spot lights: constant, linear, quadratic
 	SpotCone cone{};             // spot lights
 	bool casts_shadows{false};
+	float shadow_range{0.0F}; // point and spot lights: how far their shadow maps reach, `range` when that's farther
 	float shadow_distance{DirectionalLight{}.shadow_distance}; // directional: how far from the camera shadows reach
 };
 

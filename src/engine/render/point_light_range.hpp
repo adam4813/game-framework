@@ -31,4 +31,11 @@ constexpr float kMaxDerivedRange = kClipFar;
 	return kMaxDerivedRange;
 }
 
+// How far `light`'s shadow maps reach: an authored range, or a derived one rounded up to a power of two. A derived range
+// changes with the intensity, and a flickering light would otherwise have its maps drawn again every Frame.
+[[nodiscard]] inline float ShadowRange(const PointLight& light) {
+	const float range = EffectiveRange(light);
+	return light.range > 0.0F || range <= 0.0F ? range : std::exp2(std::ceil(std::log2(range)));
+}
+
 } // namespace engine::render

@@ -29,8 +29,8 @@ struct ShadowView {
 	float depth{0.0F}; // from the near to the far plane, in half widths of the map; 0 for a perspective view
 	// The volume the map holds, reaching toward the light far enough for every caster above it.
 	Frustum frustum{};
-	// The sphere casters have to touch as well: a point light's range, the same for its six views, which are then culled
-	// together. A radius of 0 is none.
+	// The sphere casters have to touch as well: how far a point light's maps reach, the same for its six views, which
+	// are then culled together. A radius of 0 is none.
 	DrawBounds reach{.radius = 0.0F};
 };
 
@@ -54,12 +54,13 @@ inline constexpr uint32_t kCubeFaces = 6;
 [[nodiscard]] std::vector<ShadowView>
 SunShadowViews(const RenderFrame& frame, const View& camera, const RenderLight& sun);
 
-// The view the spot light `light` casts from into a square tile of `size` texels a side: its cone, out to its range, with
-// a border as wide as a lookup reaches past the cone's edge.
+// The view the spot light `light` casts from into a square tile of `size` texels a side: its cone, out to its range
+// (or RenderLight::shadow_range, when farther), with a border as wide as a lookup reaches past the cone's edge.
 [[nodiscard]] ShadowView SpotShadowView(const RenderLight& light, uint32_t size);
 
 // The view the point light `light` casts from through cube face `face` into a square tile of `size` texels a side: 90
-// degrees across, with a border that holds what a lookup at the face's edge reaches of the next one.
+// degrees across and as far out as a spot light's, with a border that holds what a lookup at the face's edge
+// reaches of the next one.
 [[nodiscard]] ShadowView PointShadowView(const RenderLight& light, uint32_t face, uint32_t size);
 
 // Replaces casters[i] with the Frame's draws that cast a shadow into views[i], as indices into RenderFrame::draws in

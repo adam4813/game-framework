@@ -460,6 +460,7 @@ PlacedLight(const LightKind kind, const flecs::entity e, const PointLight& pl, c
 		.range = EffectiveRange(pl),
 		.attenuation = {pl.constant, pl.linear, pl.quadratic},
 		.casts_shadows = pl.casts_shadows,
+		.shadow_range = ShadowRange(pl),
 	};
 }
 

@@ -444,7 +444,9 @@ A spot light has a map, a point light six, one for each side of a cube around it
   turn its `cast_shadow` off.
 - A map is drawn again only when something in it changed: a caster came, went or moved (what shapes its shadow counts,
   such as its mesh, pose or cutout texture), or the light moved or took another place in the atlas. Its color and
-  `intensity` don't count, so a flickering torch is free. `RenderStats::shadow_tiles_drawn` ("light tiles redrawn" in
+  `intensity` don't count, so a flickering torch is free. Without an authored `range` its range changes with the
+  intensity; the maps then reach to the next power of two in meters, and are drawn again only when the range crosses
+  one. `RenderStats::shadow_tiles_drawn` ("light tiles redrawn" in
   System Stats) says how many were: 0 while nothing moves. A caster whose surface shader has a `vertex_offset` redraws
   the maps it is in every Frame. With no shadowed light in view nothing is compared or drawn, and there is no atlas until
   the first.
