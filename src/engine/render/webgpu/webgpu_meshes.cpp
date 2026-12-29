@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include <glm/gtc/packing.hpp>
+
 namespace engine::render {
 
 namespace {
@@ -23,6 +25,7 @@ struct MeshStreams {
 	std::vector<glm::vec3> normals;
 	std::vector<glm::vec2> uvs;
 	std::vector<uint32_t> colors;
+	std::vector<uint64_t> tangents;
 	std::vector<uint32_t> indices;
 };
 
@@ -62,6 +65,15 @@ std::vector<glm::vec3> AveragedNormals(const std::vector<glm::vec3>& positions, 
 	return normals;
 }
 
+// `count` tangents as snorm16x4, 0 (none) past the end of `tangents`.
+std::vector<uint64_t> PackedTangents(const std::vector<glm::vec4>& tangents, const size_t count) {
+	std::vector<uint64_t> out(count, 0);
+	for (size_t i = 0; i < std::min(tangents.size(), count); ++i) {
+		out[i] = glm::packSnorm4x16(tangents[i]);
+	}
+	return out;
+}
+
 MeshStreams StreamsOf(const FrameAsset& asset) {
 	MeshStreams out;
 	if (asset.model != nullptr) {
@@ -71,6 +83,7 @@ MeshStreams StreamsOf(const FrameAsset& asset) {
 		out.normals = mesh.normals.size() == count ? mesh.normals : AveragedNormals(mesh.positions, mesh.indices);
 		out.uvs = Filled(mesh.uv0, count, glm::vec2(0.0F));
 		out.colors = PackedColors(mesh.colors, count);
+		out.tangents = PackedTangents(mesh.skin ? std::vector<glm::vec4>{} : mesh.tangents, count);
 		out.indices = mesh.indices;
 	}
 	else if (asset.data != nullptr) {
@@ -80,6 +93,7 @@ MeshStreams StreamsOf(const FrameAsset& asset) {
 		out.normals = AveragedNormals(mesh.positions, mesh.indices);
 		out.uvs = Filled(mesh.uvs, count, glm::vec2(0.0F));
 		out.colors = PackedColors(mesh.colors, count);
+		out.tangents = PackedTangents({}, count);
 		out.indices = mesh.indices;
 	}
 	return out;
@@ -122,6 +136,7 @@ GpuMesh UploadMesh(const gfx::Gpu& gpu, const FrameAsset& asset) {
 	mesh.streams[1] = Upload(gpu, streams.normals, posed_from);
 	mesh.streams[2] = Upload(gpu, streams.uvs, kVertex);
 	mesh.streams[3] = Upload(gpu, streams.colors, kVertex);
+	mesh.streams[4] = Upload(gpu, streams.tangents, kVertex);
 	mesh.indices = Upload(gpu, streams.indices, wgpu::BufferUsage::Index);
 	const auto index_count = static_cast<uint32_t>(streams.indices.size());
 	if (asset.parts != nullptr) {

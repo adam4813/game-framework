@@ -190,6 +190,40 @@ TEST(MeshAsset, AnExternalImageIsTheSameTextureAsLoadingItsFile) {
 	EXPECT_EQ(albedo.get<ImageData>().rgba, (std::vector<uint8_t>{0, 255, 0, 255}));
 }
 
+// glTF gives a metallic-roughness image's red channel no meaning unless the material names it as its occlusion too.
+TEST(MeshAsset, AnOrmMapHoldsOcclusionOnlyWhenItIsTheFilesOcclusionMap) {
+	test_support::GlbBuilder glb;
+	const std::string positions = std::to_string(glb.Floats({0, 0, 0, 1, 0, 0, 1, 1, 0}, "VEC3"));
+	const std::string image = std::to_string(glb.View(test_support::PngBytes(1, 1, {10, 20, 30, 255})));
+	const std::string primitive = R"({"attributes":{"POSITION":)" + positions + R"(},"material":)";
+	const auto file = glb.Write(
+		"orm.glb",
+		R"("nodes":[{"mesh":0}],"meshes":[{"primitives":[)"
+			+ primitive
+			+ "0},"
+			+ primitive
+			+ "1},"
+			+ primitive
+			+ R"(2}]}],"images":[{"bufferView":)"
+			+ image
+			+ R"(,"mimeType":"image/png"},{"bufferView":)"
+			+ image
+			+ R"(,"mimeType":"image/png"}],"textures":[{"source":0},{"source":1}],"materials":[)"
+			  R"({"pbrMetallicRoughness":{"metallicRoughnessTexture":{"index":0}},"occlusionTexture":{"index":0}},)"
+			  R"({"pbrMetallicRoughness":{"metallicRoughnessTexture":{"index":0}},"occlusionTexture":{"index":1}},)"
+			  R"({"pbrMetallicRoughness":{"metallicRoughnessTexture":{"index":0}}}])"
+	);
+	const test_support::EngineWorld w;
+	const auto& parts = LoadMesh(w.World(), file.string()).get<MeshParts>().parts;
+	const auto texel_of = [&](const size_t part) {
+		return w.World().entity(parts.at(part).material).target<engine::render::OrmMap>().get<ImageData>().rgba;
+	};
+
+	EXPECT_EQ(texel_of(0), (std::vector<uint8_t>{10, 20, 30, 255}));
+	EXPECT_EQ(texel_of(1), (std::vector<uint8_t>{255, 20, 30, 255})) << "a separate occlusion map";
+	EXPECT_EQ(texel_of(2), (std::vector<uint8_t>{255, 20, 30, 255})) << "no occlusion map";
+}
+
 TEST(MeshAsset, AMeshsMaterialsAndImagesGoWhenItsLastUserDoes) {
 	MaterialModelWorld w;
 	const auto user = w.World().entity().add<UseMesh>(LoadMesh(w.World(), w.path));

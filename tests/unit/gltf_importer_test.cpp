@@ -216,10 +216,15 @@ TEST(GltfImporter, AFileWithNeitherSkinNorAnimationHasNoSkin) {
 TEST(GltfImporter, AMirroringNodeKeepsItsFacesPointingOut) {
 	GlbBuilder glb;
 	const int positions = glb.Floats(kQuad, "VEC3");
+	std::vector<float> right;
+	for (size_t i = 0; i < kQuad.size() / 3; ++i) right.insert(right.end(), {1, 0, 0, 1});
+	const int tangents = glb.Floats(right, "VEC4");
 	const auto path = glb.Write(
 		"mirrored.glb",
 		R"("nodes":[{"mesh":0,"scale":[-1,1,1]}],"meshes":[{"primitives":[{"attributes":{"POSITION":)"
 			+ std::to_string(positions)
+			+ R"(,"TANGENT":)"
+			+ std::to_string(tangents)
 			+ "}}]}]"
 	);
 	const auto model = ImportGltfModel(path.string());
@@ -228,6 +233,8 @@ TEST(GltfImporter, AMirroringNodeKeepsItsFacesPointingOut) {
 	// Mirrored in x, the quad's first triangle would face -z: two corners swap so it still faces +z.
 	EXPECT_EQ(model->mesh.indices, (std::vector<uint32_t>{0, 2, 1}));
 	EXPECT_NEAR(model->mesh.normals.at(0).z, 1.0F, 1e-5F);
+	// The bitangent, cross(normal, tangent) * w, still points up: the mirror leaves y alone.
+	EXPECT_EQ(model->mesh.tangents.at(0), glm::vec4(-1.0F, 0.0F, 0.0F, -1.0F));
 }
 
 // Strips and fans come after every triangle list, in the same order among themselves.

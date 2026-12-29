@@ -84,9 +84,10 @@ struct MaterialLayout {
 [[nodiscard]] MaterialLayout
 MakeMaterialLayout(const wgpu::Device& device, const SurfaceLayouts& layouts, const ManifestEntry& entry);
 
-// The one rigid vertex layout: position (float32x3), normal (float32x3), uv0 (float32x2) and color0 (unorm8x4), each
-// stream in its own vertex buffer, in that slot order.
-inline constexpr uint32_t kVertexStreamCount = 4;
+// The one rigid vertex layout: position (float32x3), normal (float32x3), uv0 (float32x2), color0 (unorm8x4) and
+// tangent (snorm16x4, w the bitangent's sign, all 0 for none), each stream in its own vertex buffer, in that slot order.
+// WebGPU's default limit is 8 buffers.
+inline constexpr uint32_t kVertexStreamCount = 5;
 
 // Makes the pipeline `key` names from a compiled surface variant (vs_main, fs_main and fs_depth_only) on `layout` (its
 // shader's MaterialLayout::pipeline, or SurfaceLayouts::pipeline for the standard shader and the fallback), into

@@ -19,6 +19,8 @@
 struct SurfaceIn {
 	position: vec3f, // world space
 	normal: vec3f,   // world space, unit length, facing the side the camera sees
+	tangent: vec4f,  // world space, the way uv0's x grows on the front face; w: the bitangent's sign, 0 for no tangent
+	front_facing: bool, // false on the back of a double-sided surface
 	uv0: vec2f,
 	uv1: vec2f,      // (0, 0) until meshes carry a second set
 	color: vec4f,    // the vertex color, linear; its alpha is opacity
@@ -46,17 +48,24 @@ struct VertexIn {
 	time: f32,
 }
 
-// The world-space shading normal for a tangent-space normal (a normal map's texel, unpacked to -1..1), with the
-// tangent frame taken from the derivatives of position and uv0: no tangents needed.
+// The world-space shading normal, unit length, for a tangent-space normal of any length (a normal map's texel, unpacked
+// to -1..1), as glTF's maps have it: x along uv0's x, y up the image (against uv0's y). The tangent frame is the mesh's
+// tangent, or taken from the derivatives of position and uv0 where it has none. A bump is a dent seen from behind.
 fn perturb_normal(in: SurfaceIn, tangent_n: vec3f) -> vec3f {
-	let dp1 = dpdx(in.position);
-	let dp2 = dpdy(in.position);
-	let duv1 = dpdx(in.uv0);
-	let duv2 = dpdy(in.uv0);
-	let dp2perp = cross(dp2, in.normal);
-	let dp1perp = cross(in.normal, dp1);
-	let t = dp2perp * duv1.x + dp1perp * duv2.x;
-	let b = dp2perp * duv1.y + dp1perp * duv2.y;
+	// Derivatives come before any branch: WGSL takes them only where every fragment does.
+	let along_x = cross(in.normal, dpdy(in.position)); // pixels count downward, so this points right
+	let along_y = cross(in.normal, dpdx(in.position));
+	let duv_x = dpdx(in.uv0);
+	let duv_y = dpdy(in.uv0);
+	let side = select(-1.0, 1.0, in.front_facing);
+	var t = along_x * duv_x.x - along_y * duv_y.x;
+	var b = along_y * duv_y.y - along_x * duv_x.y;
 	let scale = inverseSqrt(max(max(dot(t, t), dot(b, b)), 1e-20));
-	return normalize(mat3x3f(t * scale, b * scale, in.normal) * tangent_n);
+	t *= scale;
+	b *= scale;
+	if (in.tangent.w != 0.0) {
+		t = in.tangent.xyz;
+		b = cross(in.normal * side, t) * sign(in.tangent.w);
+	}
+	return normalize(mat3x3f(t * side, b * side, in.normal) * tangent_n);
 }

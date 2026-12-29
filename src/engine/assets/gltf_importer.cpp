@@ -273,7 +273,9 @@ void AppendPrimitive(
 	for (glm::vec4& t : tangents) {
 		const glm::vec3 xyz = glm::mat3(world) * glm::vec3(t);
 		const float length = glm::length(xyz);
-		t = glm::vec4(length > 0.0F ? xyz / length : glm::vec3{1.0F, 0.0F, 0.0F}, t.w);
+		// Mirrored, the cross product the bitangent is made from turns around.
+		const float sign = glm::determinant(glm::mat3(world)) < 0.0F ? -t.w : t.w;
+		t = glm::vec4(length > 0.0F ? xyz / length : glm::vec3{1.0F, 0.0F, 0.0F}, sign);
 	}
 	const std::vector<glm::vec4> weights = ReadVec4s(FindAttribute(prim, cgltf_attribute_type_weights), 0.0F);
 	std::vector<glm::u16vec4> joints;

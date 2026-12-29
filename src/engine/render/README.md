@@ -228,15 +228,22 @@ Primitives are drawn as **lit meshes** through the standard surface shader (`ass
 - **Textures** — a material points at texture Assets (ADR 0012, `engine/assets/README.md`) through the Asset Roles
   `Albedo`, `NormalMap`, `OrmMap` and `EmissiveMap`: exclusive pairs, so `e.add<Albedo>(other)` swaps the texture.
   Each pair counts as one user of its texture, which is destroyed with its last user. A prefab's pairs are inherited by
-  its instances, and a renderable reaches its material entity's through `RenderWith`. Only `Albedo` is drawn today.
+  its instances, and a renderable reaches its material entity's through `RenderWith`.
+  Level JSON names them `"albedo"`, `"normal_map"`, `"orm_map"` and `"emissive_map"`, each `{"path": ...}`, beside
+  `"material"`. The standard surface multiplies each map by the material's field: `color`, `roughness` (ORM green),
+  `metallic` (ORM blue), `emissive`. So a metal in an `OrmMap` needs `"metallic": 1.0`, and an `EmissiveMap` an
+  `emissive` that isn't black. ORM red is occlusion, of indirect light only. A normal map is glTF's (green up the image).
+  It uses the mesh's tangents, and derivatives of the UVs where there are none: shapes, runtime meshes, and every
+  skinned model, whose tangents aren't posed.
   `UseShader` points a material at its Surface Shader (ADR 0013), a shader Asset for one file
   (`assets::LoadSurfaceShader(world, path)`; level JSON `"shader": {"path": "shaders/x.wgsl"}`), which draws it
   (see "Surface shaders"); a material without one draws with the engine's standard shader.
 - **Texture upload** — the Renderer uploads an image Asset it hasn't seen with its `ImageData::sampler`, rewrites one
   whose `ImageData::version` moved (afresh when the size or sampler changed), and frees the GPU texture of an Asset that
   has left `RenderFrame::assets`. A file texture's sampler is mipmapped and bilinear, a runtime image's nearest unless its maker says otherwise.
-  The upload happens the first Frame something draws it, once per way it is read: an albedo map's texels are decoded to
-  linear before filtering and mips, while the 2D list and a surface shader's own textures get them as stored. An image
+  The upload happens the first Frame something draws it, once per way it is read: an albedo or emissive map's texels are
+  decoded to linear before filtering and mips, while normal and ORM maps, the 2D list and a surface shader's own textures
+  get them as stored. An image
   used both ways is on the GPU twice.
 - **Runtime textures** — `assets::CreateImage(world, w, h, rgba, sampler)` makes an image Asset with no path, so a lit
   mesh can show a texture the game makes (`e.add<Albedo>(image)`) and keeps changing with `assets::UpdateImage`. The

@@ -354,6 +354,15 @@ inline constexpr std::string_view kTestSceneJson = R"json(
       "components": {
         "albedo": {
           "path": "textures/checker.png"
+        },
+        "normal_map": {
+          "path": "textures/normal.png"
+        },
+        "orm_map": {
+          "path": "textures/orm.png"
+        },
+        "emissive_map": {
+          "path": "textures/emissive.png"
         }
       }
     },
@@ -846,6 +855,9 @@ void OnInit(Entity self) {
 
     Entity albedo_ent = CreateNamedEntity("TestAlbedo");
     albedo_ent.SetAlbedo("./textures/checker.png");
+    albedo_ent.SetNormalMap("./textures/normal.png");
+    albedo_ent.SetOrmMap("./textures/orm.png");
+    albedo_ent.SetEmissiveMap("./textures/emissive.png");
 
     Entity surface_shader_ent = CreateNamedEntity("TestSurfaceShader");
     surface_shader_ent.SetSurfaceShader("./shaders/water.wgsl");

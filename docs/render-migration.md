@@ -694,7 +694,7 @@ Used by: Sandbox (`TranslucentScene`, `CubeScene`, migrated in #235).
 
 The texture is an Asset entity holding its pixels (`assets::ImageData`, with the real width and height even headless)
 and its `assets::AssetPath`. A prefab's pair is inherited by its instances. `NormalMap`, `OrmMap` and `EmissiveMap` are
-the other texture roles; nothing draws them yet. The level JSON field `"albedo": {"path": ...}` is unchanged.
+the other texture roles, drawn since #349. The level JSON field `"albedo": {"path": ...}` is unchanged.
 
 ### `MeshPrimitive` → the `(render::UseMesh, mesh)` pair (#215)
 
@@ -833,6 +833,24 @@ Used by: no game yet.
 
 Per level, unlike `RenderSettings`: set it in a scene's `Load()` or its level JSON (see "JSON fields").
 
+### `NormalMap`, `OrmMap` and `EmissiveMap` → drawn (#349)
+
+Old: the pairs were carried, and nothing read them
+New: the standard surface reads all three, times `Material`'s `roughness`, `metallic` and `emissive`
+Used by: no game yet.
+
+An `EmissiveMap` shows only under an `emissive` that isn't black, and the metals of an `OrmMap` under a `metallic` above 0.
+An entity's own map replaces that map on every part of its model, but the part's factors still multiply it.
+
+### A glTF file's normal, metallic-roughness and emissive maps → drawn (#349)
+
+Old: loaded, not shown
+New: shown, with the file's tangents (derivatives of the UVs for a skinned or animated model)
+Used by: any game with a textured glTF model; none today.
+
+Occlusion counts only when it is the metallic-roughness image itself. Otherwise it is dropped with a warning, and the
+model's `OrmMap` is a copy of that image without its red channel, not the image file's own Asset.
+
 ### `DirectionalLight::specular_strength` and `shininess` → `Material::roughness` (#348)
 
 Old: `.specular_strength = 0.35F, .shininess = 24.0F`; in scripts `light.shininess = 24.0f;`
@@ -914,6 +932,12 @@ An old level that still has the two keys loads, and they are ignored.
 
 Old: none
 New: `"material": {"metallic": 1.0, "roughness": 0.3, "emissive": [255, 120, 0, 255], "emissive_strength": 4.0}`, all optional
+Used by: no level yet.
+
+### `"normal_map"`, `"orm_map"`, `"emissive_map"` → new (#349)
+
+Old: none; only C++ and scripts could set them
+New: `"normal_map": {"path": "textures/x_normal.png"}` and the same for the others, beside `"albedo"`
 Used by: no level yet.
 
 ### `"post_process"` → new, in a level's `"singletons"` (#346)
@@ -1007,6 +1031,15 @@ Used by: Sandbox (`stripes.wgsl`, nothing to change).
 
 A shader that builds its own `SurfaceOut` must set both: left at 0, a roughness of 0 is a mirror. `emissive`,
 `metallic` and `roughness` are the engine's names now, so a param in `shaders.json` can't use them.
+
+### `SurfaceIn` → gains `tangent` and `front_facing`; `perturb_normal()` follows glTF (#349)
+
+Old: `perturb_normal()` took its frame from derivatives alone, with x backward
+New: it uses `in.tangent` where the mesh has one, and x and y point as in a glTF normal map
+Used by: no game's shader.
+
+A shader that only passes `in` on needs no change; one that builds a `SurfaceIn` gives the two new members.
+`standard_surface()` now fills `normal` and `occlusion` from the maps.
 
 ## Asset paths
 

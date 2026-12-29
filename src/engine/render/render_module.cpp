@@ -129,6 +129,14 @@ Projection ParseProjection(const flecs::entity e, const std::string& name) {
 	return Projection::Perspective;
 }
 
+// Level JSON's `key`: {"path": ...}, which points the material's texture role at that image.
+template<typename Role>
+void RegisterMapLoader(const flecs::world& world, const std::string_view key) {
+	level::RegisterComponentLoader(world, key, [](const flecs::entity e, const json& j) {
+		assets::UsePath<Role>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
+	});
+}
+
 void RegisterRenderLevelLoaders(const flecs::world& world) {
 	using core::JRgba;
 	using core::JVec2;
@@ -196,9 +204,10 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 	level::SetAssetFinder(world, [](const flecs::world& w, const std::string_view path) {
 		return assets::FindPathAsset(w, assets::AssetType::Material, assets::ResolveAsset(w, path));
 	});
-	level::RegisterComponentLoader(world, "albedo", [](const flecs::entity e, const json& j) {
-		assets::UsePath<Albedo>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
-	});
+	RegisterMapLoader<Albedo>(world, "albedo");
+	RegisterMapLoader<NormalMap>(world, "normal_map");
+	RegisterMapLoader<OrmMap>(world, "orm_map");
+	RegisterMapLoader<EmissiveMap>(world, "emissive_map");
 	level::RegisterComponentLoader(world, "shader", LoadShaderComponent);
 	level::RegisterComponentLoader(world, "directional_light", [](const flecs::entity e, const json& j) {
 		DirectionalLight dl{};

@@ -174,8 +174,10 @@ private:
 	AssetCache<GpuMesh> meshes_;
 	std::array<ShapeBuffers, kUnitShapeCount> shapes_;
 
-	// Stand-ins: a white texture for a material map that's absent, and the pass group's engine textures.
+	// Stand-ins: a white texture for a material map that's absent, a flat one for a normal map, and the pass group's
+	// engine textures.
 	wgpu::TextureView white_;
+	wgpu::TextureView flatNormal_;
 	std::vector<wgpu::Texture> dummies_;
 
 	wgpu::Buffer frameBuffer_;    // group 0: a block per view, gfx::kUniformStride apart, grown as needed
@@ -194,7 +196,7 @@ private:
 	uint32_t shadowMapSize_{0};
 	wgpu::BindGroup drawGroup_;
 	// A material group by what it binds: [0] its shader (0 for one on the standard layout), then each texture it binds
-	// in binding order (0 for the white stand-in).
+	// in binding order (0 for a stand-in).
 	using MaterialGroupKey = std::array<flecs::entity_t, 1 + gfx::kMaxMaterialTextures>;
 	std::map<MaterialGroupKey, wgpu::BindGroup> materialGroups_;
 	[[nodiscard]] MaterialGroupKey GroupKeyOf(const RenderMaterial& material);

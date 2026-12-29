@@ -10,6 +10,7 @@ struct VertexInput {
 	@location(1) normal: vec3f,
 	@location(2) uv0: vec2f,
 	@location(3) color: vec4f,
+	@location(4) tangent: vec4f, // all 0 for none
 	@builtin(instance_index) instance: u32,
 }
 
@@ -21,6 +22,7 @@ struct VertexOutput {
 	@location(2) uv0: vec2f,
 	@location(3) color: vec4f,
 	@location(4) @interpolate(flat) material_slot: u32,
+	@location(5) tangent: vec4f,
 }
 
 @vertex
@@ -39,19 +41,37 @@ fn vs_main(vertex: VertexInput) -> VertexOutput {
 	out.uv0 = vertex.uv0;
 	out.color = color;
 	out.material_slot = item.material;
+	let linear = mat3x3f(item.model[0].xyz, item.model[1].xyz, item.model[2].xyz);
+	let tangent = linear * vertex.tangent.xyz;
+	// A mirroring transform turns the cross product the bitangent is made from around.
+	out.tangent = vec4f(
+		tangent * inverseSqrt(max(dot(tangent, tangent), 1e-20)),
+		vertex.tangent.w * sign(determinant(linear)),
+	);
 	return out;
+}
+
+// A back face is drawn only for a double-sided material. It carries its front face's normal, so flip it to light the
+// side the camera sees.
+fn surface_in(in: VertexOutput, front_facing: bool) -> SurfaceIn {
+	let normal = normalize(in.normal);
+	return SurfaceIn(
+		in.world_position,
+		select(-normal, normal, front_facing),
+		in.tangent,
+		front_facing,
+		in.uv0,
+		vec2f(0.0),
+		in.color,
+		frame.eye.w,
+	);
 }
 
 @fragment
 fn fs_main(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> @location(0) vec4f {
 	load_material(in.material_slot);
-	// A back face is drawn only for a double-sided material. It carries its front face's normal, so flip it to light
-	// the side the camera sees.
-	var normal = normalize(in.normal);
-	if (!front_facing) {
-		normal = -normal;
-	}
-	let s = surface(SurfaceIn(in.world_position, normal, in.uv0, vec2f(0.0), in.color, frame.eye.w));
+	let point = surface_in(in, front_facing);
+	let s = surface(point);
 	if (ALPHA_MASK && s.coverage < material.alpha_cutoff) {
 		discard;
 	}
@@ -59,7 +79,7 @@ fn fs_main(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> @loca
 	if (UNLIT) {
 		color = inverse_tone_map(s.albedo, frame.exposure.x); // reaches the screen as authored
 	} else {
-		color = scene_lighting(lit_point(in.world_position, normal, s), in.clip.xy);
+		color = scene_lighting(lit_point(point.position, point.normal, s), in.clip.xy);
 	}
 	return vec4f(min(color + s.emissive, vec3f(kBrightest)), saturate(s.alpha));
 }
@@ -68,8 +88,7 @@ fn fs_main(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> @loca
 @fragment
 fn fs_depth_only(in: VertexOutput, @builtin(front_facing) front_facing: bool) {
 	load_material(in.material_slot);
-	let normal = normalize(select(-in.normal, in.normal, front_facing));
-	let s = surface(SurfaceIn(in.world_position, normal, in.uv0, vec2f(0.0), in.color, frame.eye.w));
+	let s = surface(surface_in(in, front_facing));
 	if (s.coverage < material.alpha_cutoff) {
 		discard;
 	}

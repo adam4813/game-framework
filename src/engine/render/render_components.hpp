@@ -106,21 +106,22 @@ struct Material {
 //
 //   material.add<render::Albedo>(assets::LoadTexture(world, path));   // or assets::UsePath<render::Albedo>(e, path)
 //
-// Only Albedo is drawn today; the other three are carried for the material data to come.
+// The standard surface multiplies each by its Material field, so an EmissiveMap shows only under an `emissive` that isn't
+// black. On a model, an entity's own map replaces that map on every part.
 
 // Base color texture. Level JSON: "albedo": {"path": "textures/x.png"}
 struct Albedo {
 	static constexpr auto kLoad = &assets::LoadTexture;
 };
-// Tangent-space normal texture.
+// Tangent-space normal texture, as glTF's: green points up the image. "normal_map": {"path": ...}
 struct NormalMap {
 	static constexpr auto kLoad = &assets::LoadTexture;
 };
-// Occlusion (R), roughness (G) and metalness (B) texture.
+// Occlusion (R, of indirect light only), roughness (G) and metalness (B) texture. "orm_map": {"path": ...}
 struct OrmMap {
 	static constexpr auto kLoad = &assets::LoadTexture;
 };
-// Emitted color texture.
+// Emitted color texture. "emissive_map": {"path": ...}
 struct EmissiveMap {
 	static constexpr auto kLoad = &assets::LoadTexture;
 };

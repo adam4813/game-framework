@@ -29,9 +29,10 @@ struct GpuSkin {
 };
 
 // A mesh Asset on the GPU, in the one rigid vertex layout (gfx::kVertexStreamCount streams: position, normal, uv0,
-// color0 as unorm8x4) with 32-bit indices, and its parts in MeshParts order. No buffers for a mesh with no triangles
+// color0 as unorm8x4, tangent as snorm16x4) with 32-bit indices, and its parts in MeshParts order. No buffers for a mesh with no triangles
 // (a model file that failed to load): its parts then draw nothing. A model file with a skin (its own or a generated
-// rigid one) has `skin`, and its position and normal streams are storage buffers too, which the skinning pass reads.
+// rigid one) has `skin`, and its position and normal streams are storage buffers too, which the skinning pass reads. That pass poses no
+// tangents, so such a mesh has none: its normal maps take the shader's derivatives instead.
 struct GpuMesh {
 	std::array<wgpu::Buffer, gfx::kVertexStreamCount> streams;
 	wgpu::Buffer indices;
