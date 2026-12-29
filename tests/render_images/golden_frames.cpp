@@ -657,8 +657,8 @@ void ShadowCascadeBand(Builder& b) {
 	b.Sun({-0.9F, -1.0F, -0.1F}, true, 40.0F);
 	b.Floor({60.0F, 80.0F}, b.Material(Color(190, 190, 195)));
 	const uint32_t post = b.Material(Color(220, 220, 220));
-	for (int i = 0; i < 10; ++i) {
-		const float z = 3.0F - 2.5F * static_cast<float>(i);
+	for (int i = 0; i < 4; ++i) {
+		const float z = 3.0F - 6.0F * static_cast<float>(i);
 		b.Shape(
 			DrawShape::Cube,
 			{0.3F, 1.6F, 0.3F},
