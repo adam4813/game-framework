@@ -42,8 +42,6 @@ These now resolve the path they are given against the `core::AssetRoot`: `assets
 `LoadMesh`, `LoadAnimationSet`, `LoadSurfaceShader`, `LoadSound`, `LoadMusic`, `font::LoadFont`, `assets::UsePath`,
 `assets::FindPathAsset`, `ui::SetDefaultClickSound`, `level::LoadLevel`, `ScriptComponent::source_path`,
 `CollisionShape::mesh_path`, `SpriteAtlas::texture_path` and the script setters (`SetAlbedo`, `SetMesh`, ...).
-The AI files level JSON names (`behavior_tree`, `fsm_agent`, `utility_agent`, `goap_agent`) are unchanged: still relative
-to the working directory.
 
 - Drop the call around a path you load:
   `assets::LoadTexture(world, assets::ResolveAsset(world, "ui/a.png"))` → `assets::LoadTexture(world, "ui/a.png")`.
@@ -52,6 +50,15 @@ to the working directory.
   longer loads**: write it relative to the asset folder, or make it absolute.
 - `CollisionShape::mesh_path`, `SpriteAtlas::texture_path` and `ScriptComponent::source_path` set from level JSON keep the
   path as the level wrote it. They used to hold the resolved one.
+
+#### AI files in level JSON are asset paths
+
+`"file"` of `behavior_tree`, `fsm_agent` and `utility_agent`, and `"actions_file"` of `goap_agent`, resolve against the
+`AssetRoot`, like every other path in a level. They used to be relative to the working directory.
+
+- Drop the `assets/` prefix: `"file": "assets/ai/guard_fsm.json"` → `"file": "ai/guard_fsm.json"`. The compiler can't
+  find these: search the game's levels for `"assets/`.
+- One left as it was doesn't open. The log names the path it tried, which has `assets/assets/` in it.
 
 #### `assets::LoadPathAsset` passes `fill` the resolved path
 

@@ -154,7 +154,9 @@ GOAPModule::GOAPModule(const flecs::world& world) {
 
 		// Actions — loaded from a separate file to keep entities tidy.
 		if (j.contains("actions_file")) {
-			if (const auto doc = core::LoadJsonFile(j.at("actions_file").get<std::string>(), "GOAP")) {
+			const std::string file =
+				core::ResolvePath(e.world().get<core::AssetRoot>(), j.at("actions_file").get<std::string>());
+			if (const auto doc = core::LoadJsonFile(file, "GOAP")) {
 				agent.available_actions = ParseActions(*doc);
 			}
 		}

@@ -58,7 +58,7 @@
 					]
 				},
 				"fsm_agent": {
-					"file": "assets/ai/npc_patrol_fsm.json",
+					"file": "ai/npc_patrol_fsm.json",
 					"initial_state": "Idle"
 				}
 			},
@@ -105,7 +105,7 @@
 					]
 				},
 				"utility_agent": {
-					"file": "assets/ai/npc_utility.json",
+					"file": "ai/npc_utility.json",
 					"eval_interval": 0.5
 				}
 			},

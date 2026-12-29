@@ -11,7 +11,7 @@ namespace engine::ai {
 /// JSON loaders:
 ///   Entity component — states defined in a separate file:
 ///   ```json
-///   "fsm_agent": { "file": "assets/ai/guard_fsm.json", "initial_state": "Patrol" }
+///   "fsm_agent": { "file": "ai/guard_fsm.json", "initial_state": "Patrol" }
 ///   ```
 ///
 ///   FSM definition file:

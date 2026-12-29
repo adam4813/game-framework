@@ -601,3 +601,8 @@ target_compile_definitions(surface_shaders_test PRIVATE
 add_engine_test(sdl_input_test
     sdl_input_test.cpp
 )
+
+# The AI files a level names load from the AssetRoot
+add_engine_test(ai_asset_paths_test
+    ai_asset_paths_test.cpp
+)

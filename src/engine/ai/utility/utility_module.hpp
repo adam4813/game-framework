@@ -12,7 +12,7 @@ namespace engine::ai {
 /// JSON loaders:
 ///   Entity component — actions defined in a file, runtime config inline:
 ///   ```json
-///   "utility_agent": { "file": "assets/ai/fighter_utility.json", "eval_interval": 0.25 }
+///   "utility_agent": { "file": "ai/fighter_utility.json", "eval_interval": 0.25 }
 ///   ```
 ///
 ///   Utility definition file:

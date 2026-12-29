@@ -73,7 +73,9 @@ UtilityModule::UtilityModule(const flecs::world& world) {
 		agent.eval_interval = j.value("eval_interval", 0.25F);
 
 		if (j.contains("file")) {
-			if (const auto doc = core::LoadJsonFile(j.at("file").get<std::string>(), "Utility")) {
+			const std::string file =
+				core::ResolvePath(e.world().get<core::AssetRoot>(), j.at("file").get<std::string>());
+			if (const auto doc = core::LoadJsonFile(file, "Utility")) {
 				agent.actions = ParseUtilityActions(*doc);
 			}
 		}

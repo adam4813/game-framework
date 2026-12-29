@@ -59,7 +59,9 @@ FSMModule::FSMModule(const flecs::world& world) {
 
 		// States may be defined inline or loaded from a file.
 		if (j.contains("file")) {
-			if (const auto doc = core::LoadJsonFile(j.at("file").get<std::string>(), "FSM");
+			const std::string file =
+				core::ResolvePath(e.world().get<core::AssetRoot>(), j.at("file").get<std::string>());
+			if (const auto doc = core::LoadJsonFile(file, "FSM");
 				doc && doc->contains("states") && doc->at("states").is_array()) {
 				for (const auto& s : doc->at("states")) {
 					agent.states.push_back(ParseState(s));
