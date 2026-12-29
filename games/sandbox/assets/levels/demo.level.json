@@ -95,7 +95,8 @@
 					],
 					"intensity": 5.0,
 					"linear": 0.22,
-					"quadratic": 0.2
+					"quadratic": 0.2,
+					"casts_shadows": true
 				}
 			}
 		},
