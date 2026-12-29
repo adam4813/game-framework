@@ -104,8 +104,8 @@ void RegisterLabels(const flecs::world& world, const flecs::entity roomRoot) {
 			)
 									.Project(display.get<spatial::WorldTransform>().position);
 			const float width = font::MeasureText(world, {}, state.frequency, kLabelFontSize);
-			auto& list = world.get_mut<ui::UIDrawList>();
-			list.SetLayer(ui::kDebugOverlayLayer); // over the UI, the Briefing's dimmed backdrop included
+			auto& list = world.get_mut<draw2d::DrawList>();
+			list.SetLayer(draw2d::kDebugOverlayLayer); // over the UI, the Briefing's dimmed backdrop included
 			// Always the bright frequency colour, drawn four times a pixel apart for a bold neon read.
 			for (const auto [dx, dy] : {std::pair{0.0F, 0.0F}, {1.0F, 0.0F}, {0.0F, 1.0F}, {1.0F, 1.0F}}) {
 				list.PushText(

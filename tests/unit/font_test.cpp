@@ -251,9 +251,9 @@ TEST(FontLayout, ACenteredLabelIsPlacedByItsFontsWidth) {
 
 	test_support::RunSystem(world, "UIBuildDrawList");
 
-	std::vector<engine::ui::UIDrawCommand> texts;
-	for (const auto& cmd : world.get<engine::ui::UIDrawList>().commands) {
-		if (cmd.kind == engine::ui::UIDrawKind::Text) {
+	std::vector<engine::draw2d::DrawCommand> texts;
+	for (const auto& cmd : world.get<engine::draw2d::DrawList>().commands) {
+		if (cmd.kind == engine::draw2d::DrawKind::Text) {
 			texts.push_back(cmd);
 		}
 	}

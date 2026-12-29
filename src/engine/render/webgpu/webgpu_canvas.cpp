@@ -154,7 +154,7 @@ const wgpu::RenderPipeline* WebGpuCanvas::Pipeline() {
 }
 
 void WebGpuCanvas::Prepare(
-	const std::span<const ui::UIDrawCommand> commands,
+	const std::span<const draw2d::DrawCommand> commands,
 	const window::CanvasFit& viewport,
 	const glm::uvec2 surface
 ) {

@@ -232,7 +232,7 @@ void CubeScene::HandleInput(const flecs::world& world, const input::InputState& 
 	if (input.keys[input::KeyCode::U].pressed) stress.uncapped = !stress.uncapped;
 }
 
-void CubeScene::DrawUI(const flecs::world& world, const input::InputState&, ui::UIDrawList& list) {
+void CubeScene::DrawUI(const flecs::world& world, const input::InputState&, draw2d::DrawList& list) {
 	const auto& stress = world.get<CubeStress>();
 	if (stress.items == 0 && !stress.uncapped) return;
 	const auto& stats = world.get<render::RenderStats>();

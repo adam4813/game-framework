@@ -631,7 +631,7 @@ void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 			read(own, TexelRead::Stored);
 		}
 	}
-	for (const ui::UIDrawCommand& command : frame.canvas) {
+	for (const draw2d::DrawCommand& command : frame.canvas) {
 		read(command.texture, TexelRead::Stored);
 	}
 	const auto image = std::ranges::find(frame.assets, frame.environment.image, &FrameAsset::id);

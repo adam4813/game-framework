@@ -10,35 +10,20 @@
 
 #include "engine/core/core.hpp"
 
-// Presentation layer for the data-driven 2D UI — the "view/presentation split". The build systems
-// draw nothing themselves: they translate the resolved UI tree (the "view", computed from
-// parent/child relationships + UIRect) into a flat list of primitive draw commands (this
-// UIDrawList singleton) during the build phase, and a single flush system moves them into the
-// RenderFrame during a later phase.
-//
-// Draw order is fully determined by the build walk, NOT by ECS archetype/registration/iteration
-// order. Every command carries:
-//   - `layer`: the z-index (from UIElement.z_index, inherited by descendants). Higher layers always
-//      composite on top, so e.g. a Modal (high z) paints above all base UI.
-//   - `seq`:   a monotonically increasing sequence number stamped on each push, i.e. the tree
-//      pre-order position. Within a layer this preserves "parent before child, earlier sibling
-//      before later sibling", so a later-authored element reliably paints on top of an earlier one.
-//      "Sibling" order is the order they were added: UIRect brings flecs::OrderedChildren, so children() is not
-//      grouped by archetype. A parent that had mixed-archetype children before it got UIRect keeps those in
-//      archetype order; later ones follow in order.
-//
-// The renderer sorts by (layer, seq), which is a total order independent of how the underlying
-// entities happen to be stored or iterated — fixing the class of bug where an element rendered on
-// top of another purely because of creation/archetype order.
-namespace engine::ui {
+// The Frame's 2D drawing as plain data. Whoever draws in 2D (the UI tree, a scene's overlay, a debug overlay) pushes
+// commands onto one DrawList, and the Renderer draws them after the 3D scene. Paint order is (layer, seq), a total order
+// that doesn't depend on how the entities behind the commands are stored:
+//   - `layer`: the z-index. Higher layers paint on top.
+//   - `seq`:   stamped on each push, so within a layer a later push paints on top of an earlier one.
+namespace engine::draw2d {
 
 // The layers of 2D draws pushed from outside the UI tree, at the two ends of the order so no z_index passes them. A
 // scene's DrawUI overlay paints under every UI element; a debug overlay (the path debug draw) paints over all of it.
 inline constexpr int kSceneOverlayLayer = std::numeric_limits<int>::min();
 inline constexpr int kDebugOverlayLayer = std::numeric_limits<int>::max();
 
-// Kind of 2D primitive a queued UIDrawCommand represents.
-enum class UIDrawKind : std::uint8_t {
+// Kind of 2D primitive a queued DrawCommand represents.
+enum class DrawKind : std::uint8_t {
 	Rect,
 	RoundedRect,
 	RectLines,
@@ -54,8 +39,8 @@ enum class UIDrawKind : std::uint8_t {
 
 // One queued 2D draw call. Only the fields relevant to `kind` are meaningful. Commands are sorted
 // by (layer, seq); see the file header for the ordering model.
-struct UIDrawCommand {
-	UIDrawKind kind{UIDrawKind::Rect};
+struct DrawCommand {
+	DrawKind kind{DrawKind::Rect};
 	core::Rect rect{};      // rect-based kinds
 	core::Rgba color{};     // all kinds
 	float roundness{0.0F};  // (Rounded)Rect(Lines)
@@ -73,14 +58,14 @@ struct UIDrawCommand {
 	int seq{0};             // secondary sort key (tree pre-order paint sequence, stamped on push)
 };
 
-// Singleton: the Frame's one 2D list. Every 2D draw is a command pushed here; nothing else draws in 2D. The build
-// system clears and refills it in PreStore, scene overlays and debug overlays push in OnUI (SceneBase::DrawUI is
+// Singleton: the Frame's one 2D list, set by the UIModule. Every 2D draw is a command pushed here; nothing else draws in
+// 2D. The UI's build system clears and refills it in PreStore, scene overlays and debug overlays push in OnUI (SceneBase::DrawUI is
 // handed it at kSceneOverlayLayer), and the flush system draws and clears it in OnUIFlush. Push* stamps each command
 // with the current `layer` and the next `seq`, so game/scripting code may also enqueue custom overlay draws
 // through the same list (call SetLayer first to choose the compositing layer); anything pushed
 // after the build runs paints above it within the same layer.
-struct UIDrawList {
-	std::vector<UIDrawCommand> commands;
+struct DrawList {
+	std::vector<DrawCommand> commands;
 
 	// Draw state applied to subsequent pushes. `layer` is set by the build walk per element (and may
 	// be set by custom overlay code); `seq` auto-increments on every push so paint order follows
@@ -99,12 +84,12 @@ struct UIDrawList {
 	void SetLayer(const int value) { layer = value; }
 
 	void PushRect(const core::Rect r, const core::Rgba color) {
-		commands.push_back({.kind = UIDrawKind::Rect, .rect = r, .color = color, .layer = layer, .seq = seq++});
+		commands.push_back({.kind = DrawKind::Rect, .rect = r, .color = color, .layer = layer, .seq = seq++});
 	}
 
 	void PushRoundedRect(const core::Rect r, const float roundness, const core::Rgba color) {
 		commands.push_back(
-			{.kind = UIDrawKind::RoundedRect,
+			{.kind = DrawKind::RoundedRect,
 			 .rect = r,
 			 .color = color,
 			 .roundness = roundness,
@@ -115,7 +100,7 @@ struct UIDrawList {
 
 	void PushRectLines(const core::Rect r, const float thickness, const core::Rgba color) {
 		commands.push_back(
-			{.kind = UIDrawKind::RectLines,
+			{.kind = DrawKind::RectLines,
 			 .rect = r,
 			 .color = color,
 			 .thickness = thickness,
@@ -127,7 +112,7 @@ struct UIDrawList {
 	void
 	PushRoundedRectLines(const core::Rect r, const float roundness, const float thickness, const core::Rgba color) {
 		commands.push_back(
-			{.kind = UIDrawKind::RoundedRectLines,
+			{.kind = DrawKind::RoundedRectLines,
 			 .rect = r,
 			 .color = color,
 			 .roundness = roundness,
@@ -148,7 +133,7 @@ struct UIDrawList {
 		const uint64_t font = 0
 	) {
 		commands.push_back(
-			{.kind = UIDrawKind::Text,
+			{.kind = DrawKind::Text,
 			 .color = color,
 			 .p0 = {x, y},
 			 .text = std::move(text),
@@ -161,7 +146,7 @@ struct UIDrawList {
 
 	void PushLine(const glm::vec2 a, const glm::vec2 b, const float thickness, const core::Rgba color) {
 		commands.push_back(
-			{.kind = UIDrawKind::Line,
+			{.kind = DrawKind::Line,
 			 .color = color,
 			 .thickness = thickness,
 			 .p0 = a,
@@ -173,13 +158,13 @@ struct UIDrawList {
 
 	void PushCircle(const glm::vec2 center, const float radius, const core::Rgba color) {
 		commands.push_back(
-			{.kind = UIDrawKind::Circle, .color = color, .p0 = center, .radius = radius, .layer = layer, .seq = seq++}
+			{.kind = DrawKind::Circle, .color = color, .p0 = center, .radius = radius, .layer = layer, .seq = seq++}
 		);
 	}
 
 	void PushTriangle(const glm::vec2 a, const glm::vec2 b, const glm::vec2 c, const core::Rgba color) {
 		commands.push_back(
-			{.kind = UIDrawKind::Triangle, .color = color, .p0 = a, .p1 = b, .p2 = c, .layer = layer, .seq = seq++}
+			{.kind = DrawKind::Triangle, .color = color, .p0 = a, .p1 = b, .p2 = c, .layer = layer, .seq = seq++}
 		);
 	}
 
@@ -190,11 +175,11 @@ struct UIDrawList {
 	}
 
 	// Queue a textured rect with an explicit texel region: `src` of image Asset `texture` is drawn into `r`, modulated
-	// by `tint`. Resolve a fit mode into `src` and `r` first with ResolveImageRects (ui_image.hpp), with the texture's
+	// by `tint`. Resolve a fit mode into `src` and `r` first with ui::ResolveImageRects, with the texture's
 	// size from its assets::ImageData.
 	void PushTexturedRect(const uint64_t texture, const core::Rect r, const core::Rect src, const core::Rgba tint) {
 		commands.push_back(
-			{.kind = UIDrawKind::TexturedRect,
+			{.kind = DrawKind::TexturedRect,
 			 .rect = r,
 			 .color = tint,
 			 .texture = texture,
@@ -205,10 +190,10 @@ struct UIDrawList {
 	}
 
 	void PushBeginClip(const core::Rect r) {
-		commands.push_back({.kind = UIDrawKind::BeginClip, .rect = r, .layer = layer, .seq = seq++});
+		commands.push_back({.kind = DrawKind::BeginClip, .rect = r, .layer = layer, .seq = seq++});
 	}
 
-	void PushEndClip() { commands.push_back({.kind = UIDrawKind::EndClip, .layer = layer, .seq = seq++}); }
+	void PushEndClip() { commands.push_back({.kind = DrawKind::EndClip, .layer = layer, .seq = seq++}); }
 };
 
-} // namespace engine::ui
+} // namespace engine::draw2d

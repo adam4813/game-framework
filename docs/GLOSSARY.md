@@ -53,7 +53,7 @@ A Tag applied to a System that samples the outside world (input) once per Frame,
 _Avoid_: pre-tick system, input phase
 
 **Phase**:
-An execution slot within a Pipeline that determines *when* a system runs relative to others. The engine uses the Flecs built-in phases (`PreUpdate`, `OnUpdate`, `OnStore`, `PostUpdate`) plus three custom phases: `ecs::OnUI` runs after `OnStore`, where 2D overlays push onto the one 2D list (`ui::UIDrawList`); `ecs::OnUIFlush` runs after `OnUI` and draws that list on top of 3D; and `ecs::OnDebugUI` runs after `OnUIFlush` to render the debug UI on top of everything. Systems are assigned a phase via `.kind(phase)`.
+An execution slot within a Pipeline that determines *when* a system runs relative to others. The engine uses the Flecs built-in phases (`PreUpdate`, `OnUpdate`, `OnStore`, `PostUpdate`) plus three custom phases: `ecs::OnUI` runs after `OnStore`, where 2D overlays push onto the one 2D list (`draw2d::DrawList`); `ecs::OnUIFlush` runs after `OnUI` and draws that list on top of 3D; and `ecs::OnDebugUI` runs after `OnUIFlush` to render the debug UI on top of everything. Systems are assigned a phase via `.kind(phase)`.
 _Avoid_: stage, step, tick phase
 
 **Cluster**:

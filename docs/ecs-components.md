@@ -100,7 +100,7 @@ roles.
 
 `UIRect` (every UI entity), `UIElement` (z-index/visible), visuals `Panel`/`Label`/`Button`/
 `ProgressBar`/`Spinner`, layout/behaviour `Stack`/`ScrollRect`/`Modal`/`OnClick`, and the deferred render types
-(`UIDrawCommand`, `UIDrawList`). See [ui.md](ui.md).
+(`DrawCommand`, `DrawList`). See [ui.md](ui.md).
 
 ### audio (`src/engine/audio/audio_components.hpp`)
 

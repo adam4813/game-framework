@@ -152,7 +152,7 @@ void LightsScene::Tick(const flecs::world& world, const float deltaTime) {
 	if (const auto ms = frameTimes_.Add(deltaTime)) demo.frame_ms = *ms;
 }
 
-void LightsScene::DrawUI(const flecs::world& world, const input::InputState&, ui::UIDrawList& list) {
+void LightsScene::DrawUI(const flecs::world& world, const input::InputState&, draw2d::DrawList& list) {
 	const auto& demo = world.get<LightsDemo>();
 	const auto& stats = world.get<render::RenderStats>();
 	const std::string counts = std::format(

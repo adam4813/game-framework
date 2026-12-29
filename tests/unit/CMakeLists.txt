@@ -61,7 +61,7 @@ add_engine_test(canvas_fit_test
     canvas_fit_test.cpp
 )
 
-# The 2D batcher: UIDrawList commands as window-pixel SDF instances, batches broken on a texture or clip change
+# The 2D batcher: draw2d::DrawList commands as window-pixel SDF instances, batches broken on a texture or clip change
 add_engine_test(canvas_batch_test
     canvas_batch_test.cpp
 )

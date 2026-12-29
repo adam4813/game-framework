@@ -5,9 +5,9 @@
 #include "engine/ecs/ecs.hpp"
 #include "engine/input/input.hpp"
 
-namespace engine::ui {
-struct UIDrawList;
-} // namespace engine::ui
+namespace engine::draw2d {
+struct DrawList;
+} // namespace engine::draw2d
 
 namespace engine::scene {
 
@@ -56,12 +56,12 @@ public:
 	virtual void DrawDebugUI() const {}
 
 	// Called every frame to draw a 2D scene overlay (frame stats, a status line) by pushing onto `list`, the Frame's one
-	// 2D list, already at ui::kSceneOverlayLayer: under every UI element, over the 3D scene. Runs in the OnUI phase;
+	// 2D list, already at draw2d::kSceneOverlayLayer: under every UI element, over the 3D scene. Runs in the OnUI phase;
 	// the list is drawn after it. Buttons and HUD are UI elements instead (engine/ui).
 	virtual void DrawUI(
 		[[maybe_unused]] const flecs::world& world,
 		[[maybe_unused]] const input::InputState& input,
-		[[maybe_unused]] ui::UIDrawList& list
+		[[maybe_unused]] draw2d::DrawList& list
 	) {}
 
 	// Gets the pipeline entity for this scene (set during InitializePipeline).

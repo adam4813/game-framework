@@ -6,10 +6,10 @@
 
 #include <flecs.h>
 
+#include "engine/draw2d/draw2d.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/input/input.hpp"
 #include "engine/scripting/scripting.hpp"
-#include "engine/ui/ui.hpp"
 #include "scene-base.hpp"
 #include "scene_components.hpp"
 
@@ -153,11 +153,11 @@ void SceneManagementModule::RegisterSceneSystems(const flecs::world& world) {
 		.kind<ecs::OnUI>()
 		.each([](const flecs::iter& it, size_t, const SceneComponent& scene_comp, const input::InputState& input) {
 			const flecs::world world = it.stage();
-			if (!scene_comp.instance || !ecs::HasSingleton<ui::UIDrawList>(world)) {
+			if (!scene_comp.instance || !ecs::HasSingleton<draw2d::DrawList>(world)) {
 				return;
 			}
-			auto& list = world.get_mut<ui::UIDrawList>();
-			list.SetLayer(ui::kSceneOverlayLayer);
+			auto& list = world.get_mut<draw2d::DrawList>();
+			list.SetLayer(draw2d::kSceneOverlayLayer);
 			scene_comp.instance->DrawUI(world, input, list);
 		});
 }

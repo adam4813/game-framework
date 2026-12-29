@@ -55,7 +55,7 @@ public:
 	void ClearColor(const core::Rgba color) { Frame().settings.clear_color = color; }
 
 	// The Frame's 2D list: `list`'s commands, in Canvas units.
-	void Canvas(const ui::UIDrawList& list) { Frame().canvas = list.commands; }
+	void Canvas(const draw2d::DrawList& list) { Frame().canvas = list.commands; }
 
 	void Camera(const glm::vec3 eye, const glm::vec3 target) {
 		const float aspect = static_cast<float>(kWidth) / static_cast<float>(kHeight);
@@ -590,7 +590,7 @@ void Canvas2D(Builder& b) {
 	b.Window(360, 240); // the 160 x 120 Canvas at 2x, 20 pixels of bar either side
 	b.ClearColor(Color(30, 40, 60));
 	const flecs::entity_t checker = b.Checker(8, 2, assets::TextureFilter::Nearest);
-	ui::UIDrawList list;
+	draw2d::DrawList list;
 	list.PushRoundedRect({.x = 8, .y = 8, .w = 70, .h = 46}, 0.3F, Color(255, 255, 255, 110)); // a translucent panel
 	list.PushRoundedRectLines({.x = 8, .y = 8, .w = 70, .h = 46}, 0.3F, 2.0F, Color(240, 200, 80));
 	list.PushRect({.x = 90, .y = 8, .w = 30, .h = 20}, Color(200, 50, 50));
@@ -621,7 +621,7 @@ void Text(Builder& b) {
 	b.ClearColor(Color(30, 40, 60));
 	const flecs::entity_t inter = b.AddEngineFont();
 	const core::Rgba white = Color(255, 255, 255);
-	ui::UIDrawList list;
+	draw2d::DrawList list;
 	list.PushText("Small 8: sharp at any size.", 4, 4, 8.0F, white, inter);
 	list.PushText("Twelve AVATAR \xC3\xA9t\xC3\xA9", 4, 14, 12.0F, Color(250, 220, 120), inter);
 	list.PushText("Sized 20", 4, 28, 20.0F, white, inter);

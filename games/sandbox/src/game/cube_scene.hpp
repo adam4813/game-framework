@@ -23,7 +23,7 @@ public:
 	void Tick(const flecs::world& world, float deltaTime) override;
 	void HandleInput(const flecs::world& world, const engine::input::InputState& input) override;
 	void
-	DrawUI(const flecs::world& world, const engine::input::InputState& input, engine::ui::UIDrawList& list) override;
+	DrawUI(const flecs::world& world, const engine::input::InputState& input, engine::draw2d::DrawList& list) override;
 	void Unload(flecs::world& world) override;
 
 	// Callback when quit button is pressed.

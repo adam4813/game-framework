@@ -15,13 +15,13 @@
 
 #include "engine/assets/assets.hpp"
 #include "engine/audio/audio.hpp"
+#include "engine/draw2d/draw2d.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/font/font.hpp"
 #include "engine/input/input.hpp"
 #include "engine/render/render.hpp"
 #include "engine/window/window.hpp"
 #include "ui_components.hpp"
-#include "ui_draw_list.hpp"
 #include "ui_events.hpp"
 #include "ui_image.hpp"
 
@@ -220,7 +220,7 @@ glm::vec2 TextureSize(const flecs::entity texture) {
 
 // A Panel or Button background texture: a nine-slice when insets are set, otherwise tiled 1:1 into `r`.
 void PushTextureBackground(
-	UIDrawList& list,
+	draw2d::DrawList& list,
 	const flecs::entity texture,
 	const NineSlice& nine,
 	const core::Rect r,
@@ -240,7 +240,7 @@ void PushTextureBackground(
 // so the paint order is (layer, push-order) with no reliance on iteration order.
 void EmitElement(
 	const flecs::entity entity,
-	UIDrawList& list,
+	draw2d::DrawList& list,
 	const window::Canvas& canvas,
 	const glm::vec2 offset,
 	const int z
@@ -587,7 +587,7 @@ void EmitElement(
 }
 
 // Draw a ScrollRect's scrollbar(s) on top of (outside) the clipped content, at layer `z`.
-void EmitScrollbar(const core::Rect viewport, const ScrollRect& sr, UIDrawList& list, const int z) {
+void EmitScrollbar(const core::Rect viewport, const ScrollRect& sr, draw2d::DrawList& list, const int z) {
 	list.SetLayer(z);
 	if (sr.vertical && sr.content_size.y > viewport.h) {
 		const core::Rect track{
@@ -637,7 +637,7 @@ void EmitScrollbar(const core::Rect viewport, const ScrollRect& sr, UIDrawList& 
 // wrapped in clip commands and offset.
 void EmitTree(
 	const flecs::entity entity,
-	UIDrawList& list,
+	draw2d::DrawList& list,
 	const window::Canvas& canvas,
 	const glm::vec2 offset,
 	const int inherited_z
@@ -1251,12 +1251,12 @@ void RegisterUISystems(const flecs::world& world) {
 	// The "view" construction pass: walks the UI roots (elements whose parent is not itself a UI
 	// element), recursing through children in `children()` (tree pre-order) so the hierarchy — not
 	// a fragile id/archetype order — determines layering, with `UIElement.z_index` as the explicit
-	// layer. Emits ordered commands into the shared UIDrawList. Runs in PreStore, after all OnUpdate
+	// layer. Emits ordered commands into the shared draw2d::DrawList. Runs in PreStore, after all OnUpdate
 	// mutation (interaction + scene Tick) settles.
 	const auto ui_query = world.query_builder<const UIRect>().build();
 	world.system("UIBuildDrawList").kind(flecs::PreStore).run([ui_query](const flecs::iter& it) {
 		const flecs::world ecs_world = it.stage();
-		auto& list = ecs_world.get_mut<UIDrawList>();
+		auto& list = ecs_world.get_mut<draw2d::DrawList>();
 		const window::Canvas canvas = ecs_world.get<window::Canvas>();
 		list.Clear();
 		ui_query.each([&list, &canvas](const flecs::entity entity, const UIRect&) {
@@ -1276,8 +1276,8 @@ void RegisterUISystems(const flecs::world& world) {
 	// Renderer. Swapping keeps both vectors' capacity from Frame to Frame.
 	world.system("UIExtractDrawList").kind<ecs::OnUIFlush>().run([](const flecs::iter& it) {
 		const flecs::world ecs_world = it.stage();
-		auto& list = ecs_world.get_mut<UIDrawList>();
-		std::ranges::stable_sort(list.commands, [](const UIDrawCommand& a, const UIDrawCommand& b) {
+		auto& list = ecs_world.get_mut<draw2d::DrawList>();
+		std::ranges::stable_sort(list.commands, [](const draw2d::DrawCommand& a, const draw2d::DrawCommand& b) {
 			if (a.layer != b.layer) {
 				return a.layer < b.layer;
 			}
@@ -1285,8 +1285,8 @@ void RegisterUISystems(const flecs::world& world) {
 		});
 		// Text with no font of its own names the world's default font, so the Renderer needs no world to find it.
 		const flecs::entity_t default_font = font::DefaultFontOf(ecs_world).id();
-		for (UIDrawCommand& cmd : list.commands) {
-			if (cmd.kind == UIDrawKind::Text && cmd.font == 0) cmd.font = default_font;
+		for (draw2d::DrawCommand& cmd : list.commands) {
+			if (cmd.kind == draw2d::DrawKind::Text && cmd.font == 0) cmd.font = default_font;
 		}
 		if (ecs::HasSingleton<render::RenderFrame>(ecs_world)) {
 			std::swap(ecs_world.get_mut<render::RenderFrame>().canvas, list.commands);

@@ -8,8 +8,8 @@
 #include <glm/vec4.hpp>
 
 #include "engine/core/core.hpp"
+#include "engine/draw2d/draw2d.hpp"
 #include "engine/font/font.hpp"
-#include "engine/ui/ui_draw_list.hpp"
 #include "engine/window/canvas_fit.hpp"
 
 // The 2D list as the Renderer draws it (render phase 2, #149 section 8): one stream of quad instances for one
@@ -86,7 +86,7 @@ struct CanvasDraws {
 // a glyph instance per inked glyph of its font from `fonts`, and nothing when `fonts` has no such font. Nothing draws
 // into an empty viewport.
 void BuildCanvasDraws(
-	std::span<const ui::UIDrawCommand> commands,
+	std::span<const draw2d::DrawCommand> commands,
 	const window::CanvasFit& viewport,
 	CanvasDraws& out,
 	const CanvasFonts& fonts = {}

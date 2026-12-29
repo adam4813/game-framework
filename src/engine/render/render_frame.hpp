@@ -12,8 +12,8 @@
 
 #include "engine/assets/assets_components.hpp"
 #include "engine/core/core.hpp"
+#include "engine/draw2d/draw2d.hpp"
 #include "engine/gfx/shaders/shader_manifest.hpp"
-#include "engine/ui/ui.hpp"
 #include "engine/window/window_components.hpp"
 #include "line_queue.hpp"
 #include "render_components.hpp"
@@ -209,7 +209,7 @@ struct FrameSettings {
 
 // Singleton: the Frame. Reused from Frame to Frame (vectors cleared, capacity kept). The first OnStore system clears it,
 // and it fills in this order: the 3D extraction systems (OnStore) in query order, `lines` moved from LineQueue (OnStore),
-// `canvas` moved from the UIDrawList (OnUIFlush), and `debug_ui` (OnDebugUI). Lights are complete and unsorted; `views`
+// `canvas` moved from the draw2d::DrawList (OnUIFlush), and `debug_ui` (OnDebugUI). Lights are complete and unsorted; `views`
 // holds the first Camera's only. Not reflected: it is a per-Frame buffer of thousands of items, not state to inspect.
 struct RenderFrame {
 	std::vector<View> views;
@@ -223,7 +223,7 @@ struct RenderFrame {
 	PostProcess post_process{}; // the world's, in range, or the defaults when it sets none; in menus too
 	std::vector<FrameAsset> assets;
 	std::vector<Line3D> lines;             // world-space lines, depth-tested in the first view
-	std::vector<ui::UIDrawCommand> canvas; // the 2D list in paint order: (layer, seq) ascending
+	std::vector<draw2d::DrawCommand> canvas; // the 2D list in paint order: (layer, seq) ascending
 	const ImDrawData* debug_ui{nullptr};   // the debug UI's frame, null while it is hidden or compiled out
 	FrameSettings settings{};
 

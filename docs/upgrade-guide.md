@@ -28,6 +28,8 @@ the bottom of everything that uses them.
 | `window::AssetRoot` | `core::AssetRoot` | `engine/core/core.hpp` |
 | `assets::ResolveAsset(world, path)` | nothing, or `core::ResolvePath(world.get<core::AssetRoot>(), path)`: see [Behavior](#behavior) | `engine/core/core.hpp` |
 | `ai::Blackboard` | `core::Blackboard` | `engine/core/core.hpp` (was `engine/ai/ai_components.hpp`) |
+| `ui::UIDrawList`, `ui::UIDrawCommand`, `ui::UIDrawKind` | `draw2d::DrawList`, `draw2d::DrawCommand`, `draw2d::DrawKind` | `engine/draw2d/draw2d.hpp` |
+| `ui::kSceneOverlayLayer`, `ui::kDebugOverlayLayer` | the same names in `draw2d::` | `engine/draw2d/draw2d.hpp` |
 | `scene::GameScene`, `scene::MenuScene`, `scene::Paused` | the same names in `ecs::` | `engine/ecs/ecs.hpp` |
 | `scripting::RegisterAssetRoleForScripts` | `assets::RegisterAssetRoleForScripts` | `engine/assets/assets.hpp` |
 | `engine::ecs::InitializeRemoteAPI`, `RestPortEnv`, `kRestPortEnv`, `kRestApiEnabled` | the same names in `engine::` | `engine/app/flecs_remote.hpp` (was `engine/ecs/`) |
@@ -74,6 +76,7 @@ Full component paths, as the Remote API, `tools/flecs-api.js` and saved Explorer
 |-----|-----|
 | `engine.scene.GameScene`, `engine.scene.MenuScene` | `engine.ecs.GameScene`, `engine.ecs.MenuScene` |
 | `engine.scene.SceneManagementModule.Paused` | `engine.ecs.Paused` |
+| `engine.ui.UIModule.UIDrawList` | `engine.ui.UIModule.DrawList` |
 | `engine.spatial.SpatialModule.RigidBody` | `engine.physics.PhysicsModule.RigidBody` |
 | `engine.ui.UIModule.Blackboard` | `engine.core.CoreModule.Blackboard` |
 | `engine.window.WindowModule.AssetRoot` | `engine.core.CoreModule.AssetRoot` |
