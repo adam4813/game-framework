@@ -28,8 +28,9 @@ const char* PassName(const gfx::PassKind pass) {
 
 std::string Describe(const gfx::SurfacePipelineKey& key) {
 	return std::format(
-		"{} pass, {}{}{}{}{}{} samples",
+		"{} pass, {}{}{}{}{}{}{} samples",
 		PassName(key.variant.pass),
+		key.prepassed ? "after a depth prepass, " : "",
 		key.variant.alpha_mask ? "ALPHA_MASK, " : "",
 		key.variant.unlit ? "UNLIT, " : "",
 		key.variant.own_flags != 0U ? std::format("own flags {:#x}, ", key.variant.own_flags) : std::string{},

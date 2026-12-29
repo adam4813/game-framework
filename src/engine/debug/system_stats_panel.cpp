@@ -199,6 +199,8 @@ void DrawRenderStats(IDebugUiBackend& ui, const flecs::world& world) {
 			settings.msaa_samples = msaa ? render::kMsaaSamples : render::kMsaaOff;
 		}
 		ui.Tooltip("RenderSettings.msaa_samples: the WebGPU Renderer rebuilds its targets when it changes");
+		ui.Checkbox("Depth prepass", settings.depth_prepass);
+		ui.Tooltip("RenderSettings.depth_prepass: draws opaque depth first. Compare the rows in GPU Timings");
 		ui.SliderInt("Shadow cascades", settings.shadow_cascades, 1, render::kMaxShadowCascades);
 		ui.Tooltip("RenderSettings.shadow_cascades: shadow maps the sun's shadows are split over by distance");
 		// In powers of two: dragging through every size would remake the maps each Frame.

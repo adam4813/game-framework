@@ -673,14 +673,20 @@ void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 	);
 }
 
-void WebGpuRenderer::ResizeTargets(const uint32_t width, const uint32_t height, const uint32_t samples) {
-	if (width == width_ && height == height_ && samples == samples_ && colorView_) return;
+void WebGpuRenderer::ResizeTargets(
+	const uint32_t width,
+	const uint32_t height,
+	const uint32_t samples,
+	const bool prepass
+) {
+	if (width == width_ && height == height_ && samples == samples_ && prepass == depthReadable_ && colorView_) return;
 	if (samples != samples_ && samples_ != 0) {
 		spdlog::info("[render] MSAA {} -> {} samples: targets rebuilt", samples_, samples);
 	}
 	width_ = width;
 	height_ = height;
 	samples_ = samples;
+	depthReadable_ = prepass;
 	const wgpu::Extent3D size{.width = width, .height = height};
 	const wgpu::TextureDescriptor color{
 		.label = "color",
@@ -692,7 +698,9 @@ void WebGpuRenderer::ResizeTargets(const uint32_t width, const uint32_t height, 
 	colorView_ = gpu_.device.CreateTexture(&color).CreateView();
 	const wgpu::TextureDescriptor depth{
 		.label = "depth",
-		.usage = wgpu::TextureUsage::RenderAttachment,
+		// A prepass's depth is there for later passes to read before the scene is shaded.
+		.usage = prepass ? wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding
+						 : wgpu::TextureUsage::RenderAttachment,
 		.size = size,
 		.format = gfx::kDepthFormat,
 		.sampleCount = samples,
@@ -707,11 +715,14 @@ void WebGpuRenderer::ResizeTargets(const uint32_t width, const uint32_t height, 
 
 void WebGpuRenderer::WarmUp(const RenderFrame& frame, const bool shadows) {
 	const uint64_t assets = AssetListVersion(frame.assets);
-	if (assets == warmedAssets_ && samples_ == warmedSamples_ && shadows == warmedShadows_) return;
+	const bool prepass = frame.settings.depth_prepass;
+	if (assets == warmedAssets_ && samples_ == warmedSamples_ && shadows == warmedShadows_ && prepass == warmedPrepass_)
+		return;
 	profiling::Zone _zone{"Renderer::WarmUp"};
 	warmedAssets_ = assets;
 	warmedSamples_ = samples_;
 	warmedShadows_ = shadows;
+	warmedPrepass_ = prepass;
 	pipelines_->WarmUp(DeriveWarmUp(frame, samples_));
 }
 
@@ -806,6 +817,23 @@ void WebGpuRenderer::EncodeShadowMaps(const wgpu::CommandEncoder& encoder) {
 		pass.End();
 	}
 	stats_.shadow_views = static_cast<int>(count);
+}
+
+void WebGpuRenderer::EncodeDepthPrepass(const wgpu::CommandEncoder& encoder) {
+	const wgpu::RenderPassDepthStencilAttachment depth{
+		.view = depthView_,
+		.depthLoadOp = wgpu::LoadOp::Clear,
+		.depthStoreOp = wgpu::StoreOp::Store,
+		.depthClearValue = gfx::kDepthClear,
+	};
+	const wgpu::RenderPassDescriptor descriptor{
+		.label = "depth prepass",
+		.depthStencilAttachment = &depth,
+		.timestampWrites = timer_.TimePass("depth prepass"),
+	};
+	const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
+	DrawSurfaces(pass, 0, opaqueRuns_, 0, passGroup_, true);
+	pass.End();
 }
 
 void WebGpuRenderer::WriteLights() {
@@ -921,13 +949,13 @@ WebGpuRenderer::DrawData WebGpuRenderer::InstanceOf(const glm::mat4& model, cons
 	};
 }
 
-void WebGpuRenderer::CollectItem(const RenderFrame& frame, const uint32_t index, const bool depth_only) {
+void WebGpuRenderer::CollectItem(const RenderFrame& frame, const uint32_t index, const bool shadow_caster) {
 	const DrawItem& item = frame.draws[index];
 	if (item.material >= frame.materials.size()) return;
 	const uint32_t material = DrawMaterialOf(frame, item);
 	const RenderMaterial& drawn = drawMaterials_[material];
 	uint32_t group = kNoGroup;
-	if (depth_only && drawn.fields.alpha_cutoff <= 0.0F) {
+	if (shadow_caster && drawn.fields.alpha_cutoff <= 0.0F) {
 		// It reads no texture, so any group of its shader's layout does, and materials don't split the batch.
 		const auto [it, added] = casterGroups_.try_emplace(drawn.surface_shader, kNoGroup);
 		if (added) it->second = DrawGroupOf(material);
@@ -942,8 +970,8 @@ void WebGpuRenderer::CollectItem(const RenderFrame& frame, const uint32_t index,
 	if (!placed) first = static_cast<uint32_t>(instances_.size());
 	uint32_t instance = first;
 	const auto add = [&](SurfaceDraw draw, const glm::mat4& model) {
-		draw.key = depth_only ? DepthOnlyKeyOf(drawn, item, model, 1, kShadowBias)
-							  : SurfaceKeyOf(drawn, item, model, samples_);
+		draw.key = shadow_caster ? DepthOnlyKeyOf(drawn, item, model, 1, kShadowBias)
+								 : SurfaceKeyOf(drawn, item, model, samples_, frame.settings.depth_prepass);
 		draw.group = group;
 		draws_.push_back(draw);
 		drawInstances_.push_back(instance++);
@@ -1057,7 +1085,8 @@ void WebGpuRenderer::DrawSurfaces(
 	const size_t first,
 	const size_t last,
 	const uint32_t slot,
-	const wgpu::BindGroup& pass_group
+	const wgpu::BindGroup& pass_group,
+	const bool prepass
 ) {
 	if (first == last) return;
 	const auto start = std::chrono::steady_clock::now();
@@ -1093,7 +1122,7 @@ void WebGpuRenderer::DrawSurfaces(
 			continue; // a mesh not uploaded yet, or one with no triangles: nothing to draw
 		}
 
-		if (const wgpu::RenderPipeline* pipeline = pipelines_->Get(head.key)) {
+		if (const auto* pipeline = pipelines_->Get(prepass ? PrepassKeyOf(head.key) : head.key)) {
 			if (pipeline != bound_pipeline) {
 				pass.SetPipeline(*pipeline);
 				bound_pipeline = pipeline;
@@ -1178,7 +1207,8 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	ResizeTargets(
 		static_cast<uint32_t>(std::max(viewport_.width, 1)),
 		static_cast<uint32_t>(std::max(viewport_.height, 1)),
-		frame.settings.msaa_samples
+		frame.settings.msaa_samples,
+		frame.settings.depth_prepass
 	);
 	const RenderLight sun = MainDirectionalLight(frame.lights); // picked once: it shades and it casts
 	WarmUp(frame, sun.casts_shadows);
@@ -1229,6 +1259,8 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		if (!environment_.Holds(frame.environment)) ++stats_.draws_skipped;
 	}
 	EncodeShadowMaps(encoder);
+	const bool prepassed = frame.settings.depth_prepass && opaqueRuns_ > 0;
+	if (prepassed) EncodeDepthPrepass(encoder);
 	{
 		// Opaque, the sky, lines, then translucent, in one pass over the (multisampled) targets.
 		const wgpu::RenderPassColorAttachment color{
@@ -1240,7 +1272,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		};
 		const wgpu::RenderPassDepthStencilAttachment depth{
 			.view = depthView_,
-			.depthLoadOp = wgpu::LoadOp::Clear,
+			.depthLoadOp = prepassed ? wgpu::LoadOp::Load : wgpu::LoadOp::Clear,
 			.depthStoreOp = wgpu::StoreOp::Discard,
 			.depthClearValue = gfx::kDepthClear,
 		};

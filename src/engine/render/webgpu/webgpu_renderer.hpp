@@ -43,7 +43,9 @@ namespace engine::render {
 // mesh's own uv0 and color0. A paused model is not posed again, and a Frame with nothing to pose runs no compute pass.
 // The environment surfaces reflect is filtered ahead of the views too, only when it changed (environment_filter.hpp).
 // The main directional light's shadow views (shadow_views.hpp) each draw their casters, depth only, into a layer of the
-// cascade array. One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth),
+// cascade array. With RenderSettings' depth prepass, the opaque items' depth is drawn next, on its own, and shading
+// then keeps only what is at that depth.
+// One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth),
 // then the translucent items back to front (testing depth without writing it). Color is linear light. Bloom
 // (bloom.hpp), when the level has any, blurs a resolved copy of it down and up a mip chain. The output step mixes that in,
 // then exposes and tone-maps it, each MSAA sample before they are averaged, onto the window's surface (tone_curve.hpp);
@@ -51,8 +53,9 @@ namespace engine::render {
 // window's real pixels (window::FitCanvas): the color and depth targets are the letterbox's size, the output step
 // draws into it and leaves black bars around it, and the 2D list draws on top in window pixels, cut to the letterbox
 // (webgpu_canvas.hpp). The debug UI draws last, over the whole window. The surface pipelines a
-// Frame needs are warmed up ahead of their draws whenever the asset list, the sample count or whether the sun casts
-// changes (pipeline_warm_up.hpp). Construct it after the window's surface exists (window::SdlWindow::AttachGpu); the
+// Frame needs are warmed up ahead of their draws whenever the asset list, the sample count, the depth prepass or
+// whether the sun casts changes (pipeline_warm_up.hpp).
+// Construct it after the window's surface exists (window::SdlWindow::AttachGpu); the
 // window outlives it. `asset_dir` is the root of the game's assets, whose shaders/wgsl/ holds the engine's WGSL.
 class WebGpuRenderer final : public Renderer {
 public:
@@ -114,10 +117,11 @@ private:
 	// The region `item`'s model is posed into this Frame, or none (vertex_count 0): not skinned, not posed, or a Frame
 	// whose skinning pass failed.
 	[[nodiscard]] SkinRegion PosedRegionOf(const RenderFrame& frame, const DrawItem& item) const;
-	// Remakes the color and depth targets when the surface's size or the sample count changed.
-	void ResizeTargets(uint32_t width, uint32_t height, uint32_t samples);
-	// Starts the Frame's surface pipelines when its asset list, the sample count or whether the sun casts moved since the
-	// last warm-up.
+	// Remakes the color and depth targets when the surface's size, the sample count or `prepass` changed: with a
+	// prepass, shaders can read the depth.
+	void ResizeTargets(uint32_t width, uint32_t height, uint32_t samples, bool prepass);
+	// Starts the Frame's surface pipelines when its asset list, the sample count, whether the sun casts or the depth
+	// prepass moved since the last warm-up.
 	void WarmUp(const RenderFrame& frame, bool shadows);
 	// Writes group 0's blocks: `view`'s in slot 0, then each of shadowViews_, the same but for its matrix, so
 	// vertex_offset moves a caster in its shadow map as it does on screen.
@@ -126,6 +130,8 @@ private:
 	// any.
 	void PrepareShadowMaps(uint32_t size);
 	void EncodeShadowMaps(const wgpu::CommandEncoder& encoder);
+	// Draws the opaque runs' depth into the scene's depth target, which the scene's pass then only tests.
+	void EncodeDepthPrepass(const wgpu::CommandEncoder& encoder);
 	void WriteLights();
 	void WriteMaterials(const RenderFrame& frame);
 	// The drawMaterials_ index of what `item` draws with: its entity's material, or for a model part with a material
@@ -134,18 +140,20 @@ private:
 	// The drawMaterials_ index standing for every material that binds what `material` does (SurfaceDraw::group).
 	uint32_t DrawGroupOf(uint32_t material);
 	[[nodiscard]] static DrawData InstanceOf(const glm::mat4& model, uint32_t material);
-	// Adds the draws of frame.draws[index] to draws_: the scene's, or depth-only ones for a shadow map.
-	void CollectItem(const RenderFrame& frame, uint32_t index, bool depth_only);
+	// Adds the draws of frame.draws[index] to draws_: the scene's, or depth-only ones into a shadow map.
+	void CollectItem(const RenderFrame& frame, uint32_t index, bool shadow_caster);
 	// Batches what `view` and then each of shadowViews_ draws into runs_, and writes group 3.
 	void CollectDraws(const RenderFrame& frame, const View& view);
 	void WriteLines(const RenderFrame& frame);
-	// Draws runs_[first, last), one instanced draw each, seen from the view in group 0's `slot`.
+	// Draws runs_[first, last), one instanced draw each, seen from the view in group 0's `slot`: with `prepass`, opaque
+	// ones, their depth alone.
 	void DrawSurfaces(
 		const wgpu::RenderPassEncoder& pass,
 		size_t first,
 		size_t last,
 		uint32_t slot,
-		const wgpu::BindGroup& pass_group
+		const wgpu::BindGroup& pass_group,
+		bool prepass = false
 	);
 	void DrawSky(const wgpu::RenderPassEncoder& pass, const View& view, const RenderEnvironment& environment);
 	void DrawLines(const wgpu::RenderPassEncoder& pass);
@@ -221,10 +229,13 @@ private:
 	uint32_t width_{0};
 	uint32_t height_{0};
 	uint32_t samples_{0};
-	// What the last warm-up was derived from: the asset list's version, the sample count and whether the sun casts.
+	bool depthReadable_{false}; // the depth target was made for a prepass
+	// What the last warm-up was derived from: the asset list's version, the sample count, whether the sun casts and the
+	// depth prepass.
 	uint64_t warmedAssets_{0};
 	uint32_t warmedSamples_{0};
 	bool warmedShadows_{false};
+	bool warmedPrepass_{false};
 	// The output step: output.wgsl, drawn from the color target. Without it nothing 3D shows.
 	std::unique_ptr<gfx::ShaderBuild> outputShader_;
 	OutputStep singleOutput_;

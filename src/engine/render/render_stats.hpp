@@ -32,8 +32,8 @@ struct RenderStats {
 
 	int batched{0};       // unit meshes and model parts the opaque batch drew, after culling (a capsule counts three)
 	int culled{0};        // items outside the view
-	int draw_calls{0};    // draw calls for shapes, models and 3D lines, the shadow maps' included
-	int instances{0};     // shapes and model parts those draws drew, once per shadow map too
+	int draw_calls{0};    // draw calls for shapes, models and 3D lines, the shadow maps' and depth prepass's included
+	int instances{0};     // shapes and model parts those draws drew, once per shadow map and in the depth prepass too
 	double group_ms{0.0}; // CPU time grouping/sorting the batch
 	double draw_ms{0.0};  // CPU time issuing the batch's draws
 	// `batched` by shape.

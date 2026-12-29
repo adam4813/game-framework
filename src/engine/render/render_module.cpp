@@ -327,7 +327,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.component<RenderSettings>()
 		.member<int32_t>("msaa_samples")
 		.member<int32_t>("shadow_cascades")
-		.member<int32_t>("shadow_map_size");
+		.member<int32_t>("shadow_map_size")
+		.member<bool>("depth_prepass");
 	world.set<RenderSettings>(LoadRenderSettings(world.get<window::AssetRoot>().path));
 
 	// === Asset Roles ===

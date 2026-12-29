@@ -24,7 +24,7 @@ uint32_t ShadowMapSize(const int32_t requested) {
 
 namespace {
 
-// One setting of the config file. It accepts the values `drawn_as` leaves as they are.
+// One whole-number setting of the config file. It accepts the values `drawn_as` leaves as they are.
 struct SettingField {
 	std::string_view name;
 	int32_t RenderSettings::* value;
@@ -42,6 +42,15 @@ const std::array<SettingField, 3> kFields{{
 RenderSettings ParseRenderSettings(const nlohmann::json& doc) {
 	RenderSettings settings;
 	for (const auto& [key, value] : doc.items()) {
+		if (key == "depth_prepass") {
+			if (value.is_boolean()) {
+				settings.depth_prepass = value.get<bool>();
+			}
+			else {
+				spdlog::warn("[render] {}: {} is true or false, not {}", kRenderSettingsFile, key, value.dump());
+			}
+			continue;
+		}
 		const auto field = std::ranges::find(kFields, key, &SettingField::name);
 		if (field == kFields.end()) {
 			spdlog::warn("[render] {}: unknown setting '{}'", kRenderSettingsFile, key);

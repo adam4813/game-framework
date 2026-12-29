@@ -34,6 +34,9 @@ struct RenderSettings {
 	int32_t shadow_cascades{kMaxShadowCascades};
 	// Texels along each side of one, kMinShadowMapSize to kMaxShadowMapSize; a value outside is clamped.
 	int32_t shadow_map_size{kDefaultShadowMapSize};
+	// Draw every opaque surface's depth first, then shade only what shows. Off: measured, it costs more than the hidden
+	// shading it saves (render README, "Render settings").
+	bool depth_prepass{false};
 };
 
 // The game's render settings file, under its asset root: an object of RenderSettings' fields, each optional.
