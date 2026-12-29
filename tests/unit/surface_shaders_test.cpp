@@ -270,7 +270,7 @@ TEST(SurfaceShaders, AComputePassCanAskForShadows) {
 @compute @workgroup_size(1)
 fn cs_main(@builtin(global_invocation_id) id: vec3u) {
 	lit[id.x] = sun_shadow(vec3f(id), vec3f(0.0, 1.0, 0.0), 0.0).lit;
-	lit[id.y] = local_shadow(id.y, vec3f(id), vec3f(0.0, 1.0, 0.0)).lit;
+	lit[id.y] = local_shadow(id.y + cube_face(vec3f(id)), vec3f(id), vec3f(0.0, 1.0, 0.0)).lit;
 }
 )",
 		"<probe>"

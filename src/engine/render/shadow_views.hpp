@@ -29,7 +29,14 @@ struct ShadowView {
 	float depth{0.0F}; // from the near to the far plane, in half widths of the map; 0 for a perspective view
 	// The volume the map holds, reaching toward the light far enough for every caster above it.
 	Frustum frustum{};
+	// The sphere casters have to touch as well: a point light's range, the same for its six views, which are then culled
+	// together. A radius of 0 is none.
+	DrawBounds reach{.radius = 0.0F};
 };
+
+// The views a point light's shadows take, one each along +X, -X, +Y, -Y, +Z and -Z. shadows.wgsl's cube_face picks from
+// them in this order.
+inline constexpr uint32_t kCubeFaces = 6;
 
 // Whether `item` casts a shadow: its entity's material and its part's material Asset both say so.
 [[nodiscard]] bool CastsShadow(const RenderFrame& frame, const DrawItem& item);
@@ -48,9 +55,13 @@ SunShadowViews(const RenderFrame& frame, const View& camera, const RenderLight& 
 // a border as wide as a lookup reaches past the cone's edge.
 [[nodiscard]] ShadowView SpotShadowView(const RenderLight& light, uint32_t size);
 
+// The view the point light `light` casts from through cube face `face` into a square tile of `size` texels a side: 90
+// degrees across, with a border that holds what a lookup at the face's edge reaches of the next one.
+[[nodiscard]] ShadowView PointShadowView(const RenderLight& light, uint32_t face, uint32_t size);
+
 // Replaces casters[i] with the Frame's draws that cast a shadow into views[i], as indices into RenderFrame::draws in
-// Frame order: translucent ones too, and ones no camera sees. In a large Frame the views are spread over up to 8 threads
-// (std::async), except on the web, whose build has none.
+// Frame order: translucent ones too, and ones no camera sees. Neighbors with the same reach are culled together. In a
+// large Frame the views are spread over up to 8 threads (std::async), except on the web, whose build has none.
 void CollectCasters(
 	const RenderFrame& frame,
 	std::span<const ShadowView> views,

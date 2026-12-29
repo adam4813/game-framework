@@ -424,6 +424,7 @@ json BuildCppWorld() {
 			.linear = 0.14F,
 			.quadratic = 0.07F,
 			.range = 12.5F,
+			.casts_shadows = true,
 		});
 
 	test_world.World()

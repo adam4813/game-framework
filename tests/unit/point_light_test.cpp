@@ -115,7 +115,8 @@ TEST(PointLightFrame, ALightCarriesItsFieldsItsWorldPositionAndItsRange) {
 								 .constant = 1.0F,
 								 .linear = 0.5F,
 								 .quadratic = 0.25F,
-								 .range = 8.0F}
+								 .range = 8.0F,
+								 .casts_shadows = true}
 							);
 	world.Step();
 	const auto lamp = std::ranges::find(world.Lights(), entity.id(), &RenderLight::id);
@@ -126,6 +127,8 @@ TEST(PointLightFrame, ALightCarriesItsFieldsItsWorldPositionAndItsRange) {
 	EXPECT_FLOAT_EQ(lamp->intensity, 2.0F);
 	EXPECT_EQ(lamp->attenuation, glm::vec3(1.0F, 0.5F, 0.25F));
 	EXPECT_FLOAT_EQ(lamp->range, 8.0F);
+	EXPECT_TRUE(lamp->casts_shadows);
+	EXPECT_FALSE(PointLight{}.casts_shadows) << "off unless asked for";
 }
 
 TEST(PointLightFrame, AnUnsetRangeArrivesDerived) {

@@ -1,4 +1,4 @@
-// The spot lights' shadow maps, read back from rendered images: shadows where they belong, none where they don't.
+// The point and spot lights' shadow maps, read back from rendered images: shadows where they belong, none where they don't.
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -78,7 +78,7 @@ Spot(const flecs::entity_t id, const glm::vec3 position, const glm::vec3 target,
 	};
 }
 
-class SpotShadows : public testing::Test {
+class LocalShadowImages : public testing::Test {
 protected:
 	void SetUp() override {
 		gpu_ = SharedGpu();
@@ -143,7 +143,7 @@ constexpr std::array kAims{
 	Aim{"80 degrees, sideways", {-6.0F, 1.5F, 0.0F}, {0.0F, 1.0F, 1.0F}, 80.0F, 20.0F},
 };
 
-TEST_F(SpotShadows, AFloorNeverShadowsItself) {
+TEST_F(LocalShadowImages, AFloorNeverShadowsItself) {
 	for (const Aim& aim : kAims) {
 		for (const bool small_tile : {false, true}) {
 			SCOPED_TRACE(std::string(aim.name) + (small_tile ? ", small tile" : ""));
@@ -161,7 +161,7 @@ TEST_F(SpotShadows, AFloorNeverShadowsItself) {
 }
 
 // A block on the floor: the floor behind it is dark right from its foot, and the floor before it stays lit.
-TEST_F(SpotShadows, AShadowStartsAtItsCastersFoot) {
+TEST_F(LocalShadowImages, AShadowStartsAtItsCastersFoot) {
 	for (const Aim& aim : {kAims[1], kAims[3]}) {
 		for (const bool small_tile : {false, true}) {
 			SCOPED_TRACE(std::string(aim.name) + (small_tile ? ", small tile" : ""));
@@ -188,7 +188,7 @@ TEST_F(SpotShadows, AShadowStartsAtItsCastersFoot) {
 
 // Five lights in a row, all but the middle one with a plate right under it that fills its map: nothing of the plates
 // shows in the middle light, whose tile lies among theirs.
-TEST_F(SpotShadows, ATilesNeighborsNeverBleedIntoIt) {
+TEST_F(LocalShadowImages, ATilesNeighborsNeverBleedIntoIt) {
 	constexpr float kWidth = 3.0F; // of the view: a pixel is about a texel of the map
 	RenderFrame frame = FloorFrame(kWidth);
 	for (int i = 0; i < 5; ++i) {
@@ -226,7 +226,7 @@ TEST_F(SpotShadows, ATilesNeighborsNeverBleedIntoIt) {
 }
 
 // Each Frame draws as a Renderer that saw none before it does.
-TEST_F(SpotShadows, LightsThatGoStopCastingOrFallOutOfTheBudgetLeaveNothingBehind) {
+TEST_F(LocalShadowImages, LightsThatGoStopCastingOrFallOutOfTheBudgetLeaveNothingBehind) {
 	RenderFrame frame = FloorFrame(12.0F);
 	for (int i = 0; i < 3; ++i) {
 		const float x = static_cast<float>(i) * 3.5F - 3.5F;
@@ -255,5 +255,139 @@ TEST_F(SpotShadows, LightsThatGoStopCastingOrFallOutOfTheBudgetLeaveNothingBehin
 	}
 	EXPECT_GT(LargestDifference(kept[0], kept[4]), 50) << "the shadows show";
 }
+
+// A point light over a plane 1 m away, which sees the cube corners on that side of the light, at (+-1, +-1), the four
+// edges between the face toward it and the others, |x| or |z| = 1, and those between the others, |x| = |z| beyond. Seen
+// from both sides of the light that is all 12 edges and 8 corners. Small plates half way there throw a checkerboard
+// over every one of them.
+class PointShadows : public LocalShadowImages, public testing::WithParamInterface<bool> {
+protected:
+	static constexpr float kWidth = 5.0F; // of the view
+
+	// `up` puts the plane above the light and the camera below them.
+	static RenderFrame Scene(const bool up, const bool small_tile) {
+		RenderFrame frame = FloorFrame(kWidth);
+		RenderLight light = Spot(2, {0.0F, 1.0F, 0.0F}, {0.0F, 0.0F, 0.0F}, 30.0F, 12.0F);
+		light.kind = LightKind::Point;
+		frame.lights.push_back(light);
+		if (up) {
+			frame.lights.back().position.y = -1.0F;
+			frame.draws[0].transform = glm::translate(glm::mat4{1.0F}, {0.0F, 0.5F, 0.0F});
+			frame.views[0].view =
+				glm::lookAt(glm::vec3{0.0F, -50.0F, 0.0F}, glm::vec3{0.0F}, glm::vec3{0.0F, 0.0F, -1.0F});
+		}
+		frame.settings.shadow_atlas_size = small_tile ? 1024 : 4096;
+		if (small_tile) { // four brighter ones, inside the plane's slab, take the first two bands: 64 texels are left
+			for (uint32_t i = 0; i < 4; ++i) {
+				RenderLight other = light;
+				other.id = 100 + i;
+				other.position = {0.0F, up ? 0.5F : -0.5F, 0.0F};
+				other.range = 0.1F;
+				other.intensity = 1.0e6F;
+				frame.lights.push_back(other);
+			}
+		}
+		return frame;
+	}
+
+	// Where pixel (x, y) is on the plane.
+	static glm::vec2 OnPlane(const bool up, const int x, const int y) {
+		const glm::vec2 at = (glm::vec2(x, y) + 0.5F) * (kWidth / kSide) - kWidth * 0.5F;
+		return {up ? -at.x : at.x, at.y};
+	}
+};
+
+// Lit all over and dark all over: neither a stripe of shadow nor a leak of light along an edge or at a corner. The plane
+// is tilted too, since on some slopes the normal offset moves a lookup out of the face it was picked for.
+TEST_P(PointShadows, NoSeamShowsInTheOpenOrInTheDark) {
+	for (const bool up : {false, true}) {
+		for (const glm::vec3 axis : {glm::vec3{0.0F}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {1, 0, 1}}) {
+			SCOPED_TRACE(
+				testing::Message()
+				<< (up ? "plane above" : "plane below")
+				<< ", tilted about "
+				<< axis.x
+				<< ", "
+				<< axis.z
+			);
+			RenderFrame frame = Scene(up, GetParam());
+			if (axis != glm::vec3{0.0F}) {
+				const glm::mat4 tilt = glm::rotate(glm::mat4{1.0F}, glm::radians(30.0F), glm::normalize(axis));
+				frame.draws[0].transform = tilt * frame.draws[0].transform;
+				for (size_t i = 2; i < frame.lights.size(); ++i) {
+					frame.lights[i].position = tilt * glm::vec4(frame.lights[i].position, 1.0F);
+				}
+			}
+			const auto shadowed = Draw(frame);
+			EXPECT_EQ(renderer_->Stats().shadow_views, GetParam() ? 30 : 6);
+			frame.lights[1].casts_shadows = false;
+			const auto open = Draw(frame);
+			EXPECT_GT(*std::ranges::max_element(open), 100);
+			// A slope along both of a map's axes darkens by a hair: the bias is sized for a slope along one.
+			EXPECT_LE(LargestDifference(shadowed, open), axis.x != 0.0F && axis.z != 0.0F ? 2 : 1);
+
+			// Shut in a box, it lights nothing outside.
+			frame.lights[1].casts_shadows = true;
+			AddBox(frame, frame.lights[1].position, glm::vec3{0.3F});
+			frame.draws.back().flags |= engine::render::draw_flags::kDoubleSided;
+			const auto dark = Draw(frame);
+			EXPECT_EQ(*std::ranges::max_element(dark), 0);
+		}
+	}
+}
+
+TEST_P(PointShadows, ShadowsRunStraightAcrossEveryEdgeAndCorner) {
+	// Texels a pixel has to be from a shadow's outline to be sure of: the filter's 3 and the normal offset's 1.75, more on a
+	// slant.
+	constexpr float kMargin = 8.0F;
+	const float texel = 2.0F * (GetParam() ? 64.0F / 52.0F / 64.0F : 1024.0F / 1012.0F / 1024.0F); // at 1 m
+	for (const bool up : {false, true}) {
+		SCOPED_TRACE(up ? "plane above" : "plane below");
+		RenderFrame frame = Scene(up, GetParam());
+		// Cells of 1 m around whole numbers, so every edge and corner runs through the middle of some.
+		constexpr int kCells = 3; // to each side of the middle one
+		const auto dark_cell = [](const int column, const int row) { return (column + row) % 2 == 0; };
+		for (int row = -kCells; row <= kCells; ++row) {
+			for (int column = -kCells; column <= kCells; ++column) {
+				if (!dark_cell(column, row)) continue;
+				const glm::vec2 center = glm::vec2(column, row) * 0.5F;
+				AddBox(frame, {center.x, up ? -0.5F : 0.5F, center.y}, {0.5F, 0.002F, 0.5F});
+			}
+		}
+		frame.views[0].view = up ? glm::lookAt(glm::vec3{0, -0.4F, 0}, glm::vec3{0}, glm::vec3{0, 0, -1})
+								 : glm::lookAt(glm::vec3{0, 0.4F, 0}, glm::vec3{0}, glm::vec3{0, 0, -1});
+		const auto image = Draw(frame);
+		frame.lights[1].casts_shadows = false;
+		const auto open = Draw(frame);
+		std::array<int, 3> checked{}; // near the inner edges, the outer ones, the corners
+		for (int y = 0; y < kSide; ++y) {
+			for (int x = 0; x < kSide; ++x) {
+				const glm::vec2 at = OnPlane(up, x, y);
+				const glm::vec2 cell = glm::round(at);
+				const glm::vec2 to_outline = 0.5F - glm::abs(at - cell);
+				// A texel's side on the plane: it grows with the distance along the face's axis, and a side face sees the
+				// plane at a slant.
+				const float ahead = std::max({1.0F, std::abs(at.x), std::abs(at.y)});
+				const float margin = kMargin * texel * ahead * ahead;
+				if (std::min(to_outline.x, to_outline.y) < margin) continue;
+				const auto pixel = static_cast<size_t>(y * kSide + x);
+				const bool dark = dark_cell(static_cast<int>(cell.x), static_cast<int>(cell.y));
+				ASSERT_NEAR(image[pixel], dark ? 0 : open[pixel], 1) << at.x << ", " << at.y;
+				const glm::vec2 off = glm::abs(glm::abs(at) - 1.0F);
+				const float near = 0.1F;
+				if (std::min(off.x, off.y) < near && ahead < 1.0F + near) ++checked[0];
+				if (std::abs(std::abs(at.x) - std::abs(at.y)) < near && ahead > 1.0F) ++checked[1];
+				if (std::max(off.x, off.y) < near) ++checked[2];
+			}
+		}
+		for (const int count : checked) {
+			EXPECT_GT(count, 20);
+		}
+	}
+}
+
+INSTANTIATE_TEST_SUITE_P(Tiles, PointShadows, testing::Bool(), [](const auto& tile) {
+	return tile.param ? "Smallest" : "Largest";
+});
 
 }} // namespace render_images

@@ -45,20 +45,20 @@ namespace engine::render {
 // mesh's own uv0 and color0. A paused model is not posed again, and a Frame with nothing to pose runs no compute pass.
 // The environment surfaces reflect is filtered ahead of the views too, only when it changed (environment_filter.hpp).
 // The main directional light's shadow views (shadow_views.hpp) each draw their casters, depth only, into a layer of the
-// cascade array, and the spot lights' (shadow_atlas.hpp) into tiles of the shadow atlas. With RenderSettings' depth prepass, the opaque items' depth is drawn next, on its own, and shading
-// then keeps only what is at that depth.
-// One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth),
-// then the translucent items back to front (testing depth without writing it). Color is linear light. Bloom
-// (bloom.hpp), when the level has any, blurs a resolved copy of it down and up a mip chain. The output step mixes that in,
-// then exposes and tone-maps it, each MSAA sample before they are averaged, onto the window's surface (tone_curve.hpp);
-// unlit colors, 3D lines and the clear color are drawn as the inverse, so at bloom 0 they come out as authored. The Canvas is letterboxed into the
-// window's real pixels (window::FitCanvas): the color and depth targets are the letterbox's size, the output step
-// draws into it and leaves black bars around it, and the 2D list draws on top in window pixels, cut to the letterbox
-// (webgpu_canvas.hpp). The debug UI draws last, over the whole window. The surface pipelines a
-// Frame needs are warmed up ahead of their draws whenever the asset list, the sample count, the depth prepass or
-// whether any light casts changes (pipeline_warm_up.hpp).
-// Construct it after the window's surface exists (window::SdlWindow::AttachGpu); the
-// window outlives it. `asset_dir` is the root of the game's assets, whose shaders/wgsl/ holds the engine's WGSL.
+// cascade array, and the point and spot lights' (shadow_atlas.hpp) into tiles of the shadow atlas. With
+// RenderSettings' depth prepass, the opaque items' depth is drawn next, on its own, and shading then keeps only what
+// is at that depth. One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth), then
+// the translucent items back to front (testing depth without writing it). Color is linear light. Bloom (bloom.hpp),
+// when the level has any, blurs a resolved copy of it down and up a mip chain. The output step mixes that in, then
+// exposes and tone-maps it, each MSAA sample before they are averaged, onto the window's surface (tone_curve.hpp);
+// unlit colors, 3D lines and the clear color are drawn as the inverse, so at bloom 0 they come out as authored. The
+// Canvas is letterboxed into the window's real pixels (window::FitCanvas): the color and depth targets are the
+// letterbox's size, the output step draws into it and leaves black bars around it, and the 2D list draws on top in
+// window pixels, cut to the letterbox (webgpu_canvas.hpp). The debug UI draws last, over the whole window. The
+// surface pipelines a Frame needs are warmed up ahead of their draws whenever the asset list, the sample count, the
+// depth prepass or whether any light casts changes (pipeline_warm_up.hpp). Construct it after the window's surface
+// exists (window::SdlWindow::AttachGpu); the window outlives it. `asset_dir` is the root of the game's assets, whose
+// shaders/wgsl/ holds the engine's WGSL.
 class WebGpuRenderer final : public Renderer {
 public:
 	WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::filesystem::path& asset_dir);
@@ -216,7 +216,7 @@ private:
 	wgpu::BindGroup depthPassGroup_; // all stand-ins, for a pass that draws the shadow maps passGroup_ reads
 	std::vector<wgpu::TextureView> shadowLayers_; // the cascade array's layers, to draw into
 	uint32_t shadowMapSize_{0};
-	wgpu::TextureView shadowAtlas_; // null until a spot light casts
+	wgpu::TextureView shadowAtlas_; // null until a point or spot light casts
 	uint32_t shadowAtlasSize_{0};
 #ifdef ENGINE_DEBUG_UI
 	ShadowAtlasView atlasView_;

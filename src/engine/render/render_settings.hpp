@@ -41,11 +41,11 @@ struct RenderSettings {
 	int32_t shadow_cascades{kMaxShadowCascades};
 	// Texels along each side of one, kMinShadowMapSize to kMaxShadowMapSize; a value outside is clamped.
 	int32_t shadow_map_size{kDefaultShadowMapSize};
-	// Texels along each side of the texture the spot lights' shadow maps share, kMinShadowAtlasSize to
+	// Texels along each side of the texture the point and spot lights' shadow maps share, kMinShadowAtlasSize to
 	// kMaxShadowAtlasSize; a value outside is clamped. It is made when the first one casts.
 	int32_t shadow_atlas_size{kDefaultShadowAtlasSize};
-	// How many spot lights cast shadows at once, the most important in view: 0 (none) to kMaxShadowedLights; a value
-	// outside is clamped.
+	// How many point and spot lights cast shadows at once, the most important in view, each counting once: 0 (none) to
+	// kMaxShadowedLights; a value outside is clamped.
 	int32_t max_shadowed_lights{8};
 	// Draw every opaque surface's depth first, then shade only what shows. Off: measured, it costs more than the hidden
 	// shading it saves (render README, "Render settings").

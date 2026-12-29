@@ -608,6 +608,7 @@
     "TestPointLight": {
       "components": {
         "PointLight": {
+          "casts_shadows": true,
           "color": {
             "a": 255,
             "b": 120,

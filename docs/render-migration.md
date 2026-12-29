@@ -606,7 +606,8 @@ Old: none
 New: `{"shadow_atlas_size": 4096, "max_shadowed_lights": 8}` in the game's `config/render.json`, both optional
 Used by: no game.
 
-Nothing to change: they cost nothing until a `SpotLight` has `casts_shadows` on. Then the atlas takes 64 MB, or 16 MB on
+Nothing to change: they cost nothing until a `SpotLight` or `PointLight` has `casts_shadows` on.
+Then the atlas takes 64 MB, or 16 MB on
 the web, where the default is 2048.
 
 ### `RenderSettings::depth_prepass` → new (#354)
@@ -906,6 +907,17 @@ New: `world.set<render::PostProcess>({.exposure = 0.5F});`, `exposure` in stops 
 Used by: no game yet.
 
 Per level, unlike `RenderSettings`: set it in a scene's `Load()` or its level JSON (see "JSON fields").
+
+### `PointLight::casts_shadows` → new, off by default (#358)
+
+Old: none
+New: `PointLight{.range = 6.0F, .casts_shadows = true}`; `"casts_shadows": true` in a level's `"point_light"`;
+`light.casts_shadows = true;` in scripts
+Used by: Sandbox.
+
+Nothing to change. Each such light draws the casters within its `range` up to six times a Frame, so turn it on for a
+scene's few main lamps and keep their range short. A lamp's own model around the light blocks it:
+turn off its `cast_shadow`.
 
 ### `render::SpotLight` → new (#356)
 

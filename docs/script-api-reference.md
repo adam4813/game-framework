@@ -370,7 +370,8 @@ body is built.
 `Environment`, `PostProcess`, `DirectionalLight`, `PointLight`, `SpotLight`, `Material`, `SpriteAtlas`, `AnimationPlayer`
 
 `PointLight.range` is where the light ends, in world units; it falls off smoothly to zero there. 0 (the default) derives
-it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small range when a scene has many.
+it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small range when a scene has many. With
+`casts_shadows` on it casts shadows; as with any light, the most important few in view do at once.
 
 `SpotLight` has `PointLight`'s fields and a cone: `inner_angle` and `outer_angle`, in degrees from its axis to its side
 (20 and 30; the outer one up to 80). It shines along the entity's forward, -Z, so a script aims it with

@@ -21,7 +21,8 @@ constexpr std::array kBands{Band{.tiles = 6, .cells = 4}, Band{.tiles = 24, .cel
 } // namespace
 
 bool CastsLocalShadow(const RenderLight& light) {
-	return light.kind == LightKind::Spot && light.casts_shadows && light.cone.outer > 0.0F;
+	if (!light.casts_shadows || light.range <= 0.0F) return false;
+	return light.kind == LightKind::Point || (light.kind == LightKind::Spot && light.cone.outer > 0.0F);
 }
 
 bool AnyLightCasts(const RenderFrame& frame) {
@@ -52,8 +53,8 @@ PickShadowedLights(const std::span<const RenderLight> lights, const View& camera
 std::vector<TileShape> TileShapes(const std::span<const RenderLight> picked) {
 	std::vector<TileShape> shapes;
 	uint32_t tiles = 0;
-	for (size_t i = 0; i < picked.size(); ++i) {
-		TileShape shape;
+	for (const RenderLight& light : picked) {
+		TileShape shape{.count = light.kind == LightKind::Point ? kCubeFaces : 1};
 		tiles += shape.count;
 		const auto band = std::ranges::find_if(kBands, [&](const Band& b) { return tiles <= b.tiles; });
 		if (band != kBands.end()) shape.cells = band->cells;
@@ -136,8 +137,11 @@ std::vector<LocalShadow> LocalShadows(const RenderFrame& frame, const View& came
 	atlas.Assign(picked, TileShapes(picked));
 	std::vector<LocalShadow> shadows;
 	for (const RenderLight& light : picked) {
+		uint32_t face = 0;
 		for (const AtlasTile& tile : atlas.TilesOf(light.id, frame.settings.shadow_atlas_size)) {
-			shadows.push_back({.light = light.id, .tile = tile, .view = SpotShadowView(light, tile.size)});
+			const ShadowView view = light.kind == LightKind::Point ? PointShadowView(light, face++, tile.size)
+																   : SpotShadowView(light, tile.size);
+			shadows.push_back({.light = light.id, .tile = tile, .view = view});
 		}
 	}
 	return shadows;

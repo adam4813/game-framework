@@ -224,9 +224,14 @@ void DrawRenderStats(IDebugUiBackend& ui, const flecs::world& world) {
 			)) {
 			settings.shadow_atlas_size = 1 << atlas_power;
 		}
-		ui.Tooltip("RenderSettings.shadow_atlas_size: texels along each side of the spot lights' shadow atlas");
+		ui.Tooltip(
+			"RenderSettings.shadow_atlas_size: texels along each side of the point and spot lights' shadow atlas"
+		);
 		ui.SliderInt("Shadowed lights", settings.max_shadowed_lights, 0, render::kMaxShadowedLights);
-		ui.Tooltip("RenderSettings.max_shadowed_lights: how many spot lights cast shadows, the most important in view");
+		ui.Tooltip(
+			"RenderSettings.max_shadowed_lights: how many point and spot lights cast shadows, the most important in "
+			"view"
+		);
 	}
 	if (ecs::HasSingleton<render::ShadowDebug>(world)) {
 		auto& shadows = world.get_mut<render::ShadowDebug>();
@@ -237,7 +242,7 @@ void DrawRenderStats(IDebugUiBackend& ui, const flecs::world& world) {
 		ui.Tooltip("Outlines what each shadow map holds. GPU Timings has 'sun shadows' and 'shadow atlas'");
 		ui.SameLine();
 		ui.Checkbox("Shadow atlas", shadows.show_atlas);
-		ui.Tooltip("Shows the spot lights' shadow maps: bright is near the light, blue is empty");
+		ui.Tooltip("Shows the point and spot lights' shadow maps: bright is near the light, blue is empty");
 		if (shadows.show_atlas) ui.Image(DebugImage::ShadowAtlas, glm::vec2{kAtlasPictureSize});
 	}
 	if (stats.lights > 0) {

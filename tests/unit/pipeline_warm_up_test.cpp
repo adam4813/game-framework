@@ -148,10 +148,12 @@ TEST(PipelineWarmUp, CastersOfACastingLightWarmDepthOnlyPipelinesToo) {
 	frame.lights[0].casts_shadows = false;
 	EXPECT_TRUE(depth_only_of().empty());
 
-	// A spot light's maps are drawn with the same ones.
-	frame.lights.push_back({.kind = LightKind::Spot, .id = 2, .cone = {.inner = 10.0F, .outer = 20.0F}});
+	// A spot or point light's maps are drawn with the same ones.
+	frame.lights.push_back({.kind = LightKind::Spot, .id = 2, .range = 5.0F, .cone = {.inner = 10.0F, .outer = 20.0F}});
 	EXPECT_TRUE(depth_only_of().empty());
 	frame.lights[1].casts_shadows = true;
+	EXPECT_EQ(depth_only_of(), (std::vector{solid, cutout}));
+	frame.lights[1].kind = LightKind::Point;
 	EXPECT_EQ(depth_only_of(), (std::vector{solid, cutout}));
 	frame.settings.max_shadowed_lights = 0;
 	EXPECT_TRUE(depth_only_of().empty());

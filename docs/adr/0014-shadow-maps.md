@@ -6,7 +6,9 @@ every depth target, out to `DirectionalLight.shadow_distance` (default 80 m), sp
 is fitted to its slice's bounding sphere and its light-space origin snapped to whole texels, so it doesn't shimmer when
 the camera turns or moves. Its near plane is pulled back on the CPU until it takes in every caster's bounding sphere
 along the light, so casters in front of the cascade still shadow it. Spot and point lights share one `depth32float`
-atlas. A point light uses 6 square tiles, one 90° face each. `PickShadowedLights`, a pure CPU function, gives tiles to
+atlas. A point light uses 6 square tiles, one 90° face each plus a
+6-texel border: the filter reaches 3 texels past the face and the normal offset up to 3 more, so a lookup never needs a
+second tile. `PickShadowedLights`, a pure CPU function, gives tiles to
 at most `RenderSettings.max_shadowed_lights` lights, ranked as the clusters rank them, and sizes them by rank band.
 A tile is redrawn only when its light changed, a caster's old or new bounds touch the tile's frustum (from the
 `Renderer`'s `DrawTracker`), the tile was reassigned or resized, or everything was invalidated. Cascades follow the

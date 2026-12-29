@@ -33,7 +33,7 @@ Legend:
 | `SpherePrimitive`  | radius                                                                                                                    | ✅     |                                                                                      |
 | `QuadPrimitive`    | size(vec2)                                                                                                                | ✅     |                                                                                      |
 | `CapsulePrimitive` | radius, height                                                                                                            | ✅     |                                                                                      |
-| `PointLight` | color(Rgba), intensity, constant, linear, quadratic, range | ✅     |                                                                                      |
+| `PointLight` | color(Rgba), intensity, constant, linear, quadratic, range, casts_shadows | ✅     |                                                                                      |
 | `SpotLight` | color(Rgba), intensity, constant, linear, quadratic, range, inner_angle, outer_angle, casts_shadows | ✅     | Aimed by rotation; `LookAt` not compared                                             |
 | `DirectionalLight` | direction(vec3), color(Rgba), intensity, casts_shadows, shadow_distance                               | ✅     |                                                                                      |
 | `Material`         | color(Rgba), cast_shadow, unlit, double_sided, alpha_cutoff, metallic, roughness, emissive(Rgba), emissive_strength       | ✅     | Tested standalone; RenderWith relationship not compared                              |
