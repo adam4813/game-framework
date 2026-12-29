@@ -158,8 +158,8 @@ A parameter takes an array too: `ScriptValueType::MakeArray(element_type)` (`fle
 
 ## Asset Roles and Entity methods
 
-`asset_role_scripts.hpp` gives an Asset Role its `Get<Name>()` / `Set<Name>(...)` methods on `Entity` in one call,
-`RegisterAssetRoleForScripts<Role>(world, "Name")`; pass the function that finds the role's holder when that isn't the
+`assets/asset_role_scripts.hpp` gives an Asset Role its `Get<Name>()` / `Set<Name>(...)` methods on `Entity` in one
+call, `assets::RegisterAssetRoleForScripts<Role>(world, "Name")`; pass the function that finds the role's holder when that isn't the
 entity itself (`docs/scripting-api.md`, "Asset Roles"). Any other method on `Entity` goes through
 `RegisterEntityMethodForScripts(world, sig, thunk)`, whose thunk reads its entity with `ScriptReceiver(ctx)`.
 

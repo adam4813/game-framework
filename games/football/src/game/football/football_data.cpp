@@ -6,7 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
 
-#include "engine/assets/assets.hpp"
+#include "engine/core/core.hpp"
 #include "engine/core/registry.hpp"
 #include "engine/ecs/singletons.hpp"
 #include "football_components.hpp"
@@ -56,13 +56,13 @@ std::optional<ModifierDef> ParseModifier(const std::string_view id, const nlohma
 } // namespace
 
 int LoadContent(const flecs::world& world) {
-	const std::string plays_dir = engine::assets::ResolveAsset(world, "data/plays");
+	const std::string plays_dir = engine::core::ResolveAsset(world, "data/plays");
 	PlayRegistry plays;
 	const int loaded_plays = engine::core::LoadRegistryFromDirectory<PlayDef>(plays_dir, "Football", plays, ParsePlay);
 	world.component<PlayRegistry>();
 	world.set<PlayRegistry>(std::move(plays));
 
-	const std::string mods_dir = engine::assets::ResolveAsset(world, "data/modifiers");
+	const std::string mods_dir = engine::core::ResolveAsset(world, "data/modifiers");
 	ModifierRegistry modifiers;
 	const int loaded_mods =
 		engine::core::LoadRegistryFromDirectory<ModifierDef>(mods_dir, "Football", modifiers, ParseModifier);

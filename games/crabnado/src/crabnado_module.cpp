@@ -66,7 +66,7 @@ CrabnadoModule::CrabnadoModule(flecs::world& world) {
 	RegisterShells(world);
 	RegisterTitleBackdrop(world);
 	RegisterTitleLogo(world);
-	RegisterUpgrades(world, world.get<window::AssetRoot>().path + std::string{constants::kUpgradesPath});
+	RegisterUpgrades(world, world.get<core::AssetRoot>().path + std::string{constants::kUpgradesPath});
 
 	{
 		const auto titleScene = std::make_shared<TitleScene>();

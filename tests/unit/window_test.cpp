@@ -12,7 +12,7 @@
 #include "engine/engine.hpp"
 #include "temp_directory.hpp"
 
-using engine::window::AssetRoot;
+using engine::core::AssetRoot;
 using engine::window::Canvas;
 using engine::window::CloseRequested;
 using engine::window::CursorLockChanged;
@@ -100,7 +100,7 @@ TEST(HeadlessWindow, PollFrameThenRunFrameIsOneTick) {
 TEST(HeadlessWindow, AnAssetPathResolvesAgainstTheGivenDirectory) {
 	const engine::EngineContext ctx{std::make_unique<Window>("/srv/game/assets")};
 
-	EXPECT_EQ(engine::assets::ResolveAsset(*ctx.GetWorld(), "models/room.glb"), "/srv/game/assets/models/room.glb");
+	EXPECT_EQ(engine::core::ResolveAsset(*ctx.GetWorld(), "models/room.glb"), "/srv/game/assets/models/room.glb");
 }
 
 TEST(HeadlessWindow, AWorldLoadsALevelFileByAssetPath) {
@@ -112,7 +112,7 @@ TEST(HeadlessWindow, AWorldLoadsALevelFileByAssetPath) {
 	engine::EngineContext ctx{std::make_unique<Window>(assets.Path().generic_string())};
 	auto& world = *ctx.GetWorld();
 
-	ASSERT_EQ(engine::level::LoadLevel(world, engine::assets::ResolveAsset(world, "levels/beacon.json")), 1);
+	ASSERT_EQ(engine::level::LoadLevel(world, engine::core::ResolveAsset(world, "levels/beacon.json")), 1);
 
 	const auto beacon = world.lookup("Beacon");
 	ASSERT_TRUE(beacon.is_valid());

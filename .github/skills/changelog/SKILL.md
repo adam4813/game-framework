@@ -22,10 +22,12 @@ with.
 3. **Classify each PR** into the sections below. A PR can feed several (a feature with a breaking edge).
 4. **Settle the uncertain.** For a PR you can't place (internal tooling, a borderline break), ask through the
    structured question tool, one bundled round, before writing.
-5. **Write the entry** at the top of `CHANGELOG.md`, dated today, headed `## X.Y.Z - YYYY-MM-DD`.
-6. **Bump the version everywhere it lives**: `vcpkg.json` `version` and the README footer ("Last updated" month and
+5. **Check `docs/upgrade-guide.md`**: every breaking change in the range has an entry under this release's heading. Date the
+   heading, and link the guide from the entry's Breaking changes instead of repeating it.
+6. **Write the entry** at the top of `CHANGELOG.md`, dated today, headed `## X.Y.Z - YYYY-MM-DD`.
+7. **Bump the version everywhere it lives**: `vcpkg.json` `version` and the README footer ("Last updated" month and
    "Framework version"). `git grep` the old version to catch a third copy.
-7. **Open the PR** titled `Version X.Y.Z`, on a branch from `origin/main`, using the `pr` skill for the body.
+8. **Open the PR** titled `Version X.Y.Z`, on a branch from `origin/main`, using the `pr` skill for the body.
 
 ## Entry shape
 

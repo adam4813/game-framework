@@ -98,7 +98,7 @@ void CubeScene::SetupPhysicsDemo(const flecs::world& world) const {
 	// scripts, particle emitter and jump sound), a timer-tween sphere and the save-system demo
 	// script. Loading it under sceneRoot_ keeps the whole tree owned by one entity, so Unload tears
 	// it down with a single destruct — the same ownership the imperative setup had, now data-driven.
-	level::LoadLevel(world, assets::ResolveAsset(world, "levels/demo.level.json"), sceneRoot_);
+	level::LoadLevel(world, core::ResolveAsset(world, "levels/demo.level.json"), sceneRoot_);
 }
 
 // Shows an image made at runtime as the albedo of the level's lit RuntimeAlbedoQuad. A runtime image Asset has no

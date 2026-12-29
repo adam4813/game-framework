@@ -49,7 +49,7 @@ namespace {
 
 // Shift and Layout paths are asset-relative; an absolute path (test fixtures) is used as-is.
 std::string ResolveGamePath(const flecs::world& world, const std::string& path) {
-	return std::filesystem::path{path}.is_absolute() ? path : assets::ResolveAsset(world, path);
+	return std::filesystem::path{path}.is_absolute() ? path : core::ResolveAsset(world, path);
 }
 
 std::string JoinIds(const std::vector<std::string>& ids) {
@@ -103,7 +103,7 @@ std::expected<void, std::string> RoomScene::BuildRoom(const flecs::world& world,
 	const auto shiftFile = ResolveGamePath(world, shiftPath);
 	const auto& state = world.get<RoomState>();
 	const auto modifierCatalogue = LoadModifierCatalogueFile(
-		state.modifierCataloguePath.empty() ? assets::ResolveAsset(world, kModifierCatalogueFile)
+		state.modifierCataloguePath.empty() ? core::ResolveAsset(world, kModifierCatalogueFile)
 											: state.modifierCataloguePath
 	);
 	if (!modifierCatalogue) {
@@ -121,39 +121,39 @@ std::expected<void, std::string> RoomScene::BuildRoom(const flecs::world& world,
 	world.set<AppliedModifiers>({.ids = JoinIds(active->ids)});
 
 	// Registries first: the Layout checks its kinds against the catalogue.
-	auto palette = LoadPaletteFile(assets::ResolveAsset(world, kPaletteFile));
+	auto palette = LoadPaletteFile(core::ResolveAsset(world, kPaletteFile));
 	if (!palette) {
 		return std::unexpected(palette.error());
 	}
-	auto catalogue = LoadGreyboxCatalogueFile(assets::ResolveAsset(world, kGreyboxCatalogueFile), *palette);
+	auto catalogue = LoadGreyboxCatalogueFile(core::ResolveAsset(world, kGreyboxCatalogueFile), *palette);
 	if (!catalogue) {
 		return std::unexpected(catalogue.error());
 	}
-	auto ticketRules = LoadTicketRulesFile(assets::ResolveAsset(world, kTicketRulesFile), *active);
+	auto ticketRules = LoadTicketRulesFile(core::ResolveAsset(world, kTicketRulesFile), *active);
 	if (!ticketRules) {
 		return std::unexpected(ticketRules.error());
 	}
-	auto frequencies = LoadFrequencyTableFile(assets::ResolveAsset(world, kFrequencyTableFile), *palette);
+	auto frequencies = LoadFrequencyTableFile(core::ResolveAsset(world, kFrequencyTableFile), *palette);
 	if (!frequencies) {
 		return std::unexpected(frequencies.error());
 	}
-	auto items = LoadItemCatalogueFile(assets::ResolveAsset(world, kItemCatalogueFile), *catalogue, *active);
+	auto items = LoadItemCatalogueFile(core::ResolveAsset(world, kItemCatalogueFile), *catalogue, *active);
 	if (!items) {
 		return std::unexpected(items.error());
 	}
-	auto stations = LoadStationCatalogueFile(assets::ResolveAsset(world, kStationCatalogueFile), *items, *active);
+	auto stations = LoadStationCatalogueFile(core::ResolveAsset(world, kStationCatalogueFile), *items, *active);
 	if (!stations) {
 		return std::unexpected(stations.error());
 	}
-	auto tuning = LoadTuningFile(assets::ResolveAsset(world, kTuningFile), *active);
+	auto tuning = LoadTuningFile(core::ResolveAsset(world, kTuningFile), *active);
 	if (!tuning) {
 		return std::unexpected(tuning.error());
 	}
-	auto hud = LoadHudLayoutFile(assets::ResolveAsset(world, kHudFile), *palette);
+	auto hud = LoadHudLayoutFile(core::ResolveAsset(world, kHudFile), *palette);
 	if (!hud) {
 		return std::unexpected(hud.error());
 	}
-	auto bindings = LoadBindingsFile(assets::ResolveAsset(world, kBindingsFile));
+	auto bindings = LoadBindingsFile(core::ResolveAsset(world, kBindingsFile));
 	if (!bindings) {
 		return std::unexpected(bindings.error());
 	}

@@ -109,7 +109,7 @@ The other roles (`Mesh`, `AnimationSet`, `Sound`, `MusicTrack`, `Font`, the UI t
 A setter can add or remove a pair, which moves the entity in storage as `AddT()` does, so fetch component handles after
 it: one from before (`Material@ m = self.GetMaterial(); self.SetAlbedo(p); m.color = ...`) points at the old place.
 
-In C++, `scripting::RegisterAssetRoleForScripts<Role>(world, "Name")` is all a new role needs. It loads paths with the
+In C++, `assets::RegisterAssetRoleForScripts<Role>(world, "Name")` is all a new role needs. It loads paths with the
 role's `kLoad`; a role held on another entity passes the function that finds it
 (`RegisterAssetRoleForScripts<Albedo, MaterialSourceOf>(world, "Albedo")`).
 
@@ -197,8 +197,9 @@ throws is only logged, and the callback stays bound.
 
 ## Extending the API from C++
 
-All helpers live in `scripting_module.hpp` and no-op safely if the backend singleton is absent
-(`world.has<ScriptBackendSingleton>()` guard). Register once, after the backend is imported.
+All helpers but the `assets::` one (`assets/asset_role_scripts.hpp`) live in `scripting_module.hpp`. They no-op safely if
+the backend singleton is absent (`world.has<ScriptBackendSingleton>()` guard). Register once, after the backend is
+imported.
 
 | Helper                                                                 | Exposes                                           |
 |------------------------------------------------------------------------|---------------------------------------------------|
@@ -207,7 +208,7 @@ All helpers live in `scripting_module.hpp` and no-op safely if the backend singl
 | `RegisterSingletonForScripts(world, componentEntity)`                  | A global `T GetT()` copy getter; `SetT` too with `SingletonAccess::ReadWrite`. |
 | `RegisterComponentMethodForScripts<&C::M>(world, "M")`                 | A component method via a generated thunk.         |
 | `RegisterEntityMethodForScripts(world, sig, thunk)`                    | A method on `Entity`.                             |
-| `RegisterAssetRoleForScripts<Role>(world, "Name")`                     | `GetName`/`SetName` on `Entity` for an Asset Role. |
+| `assets::RegisterAssetRoleForScripts<Role>(world, "Name")`             | `GetName`/`SetName` on `Entity` for an Asset Role. |
 | `RegisterGlobalFunctionForScripts(world, sig, thunk)`                  | A free global function.                           |
 | `RegisterObjectConstructorForScripts(world, type, params, ctor, dtor)` | A non-default ctor on a value type.               |
 | `RegisterGlobalConstantsForScripts(world, {...})`                      | Named global constants (`Key_*`, `Vec3_Up`, …).   |

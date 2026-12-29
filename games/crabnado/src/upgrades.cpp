@@ -244,7 +244,7 @@ void RegisterUpgrades(const flecs::world& world, const std::string_view path) {
 	// card shows it.
 	for (Upgrade& upgrade : registry.upgrades) {
 		if (!upgrade.icon.empty()) {
-			upgrade.icon_texture = assets::LoadTexture(world, assets::ResolveAsset(world, upgrade.icon));
+			upgrade.icon_texture = assets::LoadTexture(world, core::ResolveAsset(world, upgrade.icon));
 			std::ignore = world.entity().add<ui::PanelTexture>(upgrade.icon_texture);
 		}
 	}

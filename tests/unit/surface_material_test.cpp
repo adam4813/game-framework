@@ -53,7 +53,7 @@ public:
 		return engine::assets::FindPathAsset(
 			World(),
 			engine::assets::AssetType::Texture,
-			engine::assets::ResolveAsset(World(), relative)
+			engine::core::ResolveAsset(World(), relative)
 		);
 	}
 

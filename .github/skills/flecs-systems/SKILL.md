@@ -83,7 +83,7 @@ world.system<BehaviorTree, Blackboard>("BTExecution")
   the template list and give that term `.src<T>()`; there is no `.singleton()` term method. A component with the
   Singleton trait (`.add(flecs::Singleton)`) may only be set on its own entity, so `world.set<T>()` works and setting
   it on any other entity asserts; a query matches it without `.src<T>()`.
-- **Window data comes from singletons**: `window::Canvas`, `window::FrameClock`, `window::AssetRoot`. The debug UI is
+- **Window data comes from singletons**: `window::Canvas`, `window::FrameClock`, `core::AssetRoot`. The debug UI is
   `debug::GetDebugUi(it.stage())`, and a sound is `audio::PlaySound(it.stage(), handle)`. Fetch them from the world each
   time; never capture a backend pointer.
 - **State lives in components or singletons**, not `static` locals or captures. Systems are stateless

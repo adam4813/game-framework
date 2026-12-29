@@ -20,8 +20,8 @@ void TitleScene::Load(flecs::world& world) {
 	const auto& canvas = world.get<window::Canvas>();
 	const auto w = static_cast<float>(canvas.width);
 	const auto h = static_cast<float>(canvas.height);
-	const auto texMenu = assets::LoadTexture(world, assets::ResolveAsset(world, "textures/menu_bg.png"));
-	const auto texButton = assets::LoadTexture(world, assets::ResolveAsset(world, "textures/button.png"));
+	const auto texMenu = assets::LoadTexture(world, core::ResolveAsset(world, "textures/menu_bg.png"));
+	const auto texButton = assets::LoadTexture(world, core::ResolveAsset(world, "textures/button.png"));
 
 	// Root container spanning the screen; children are positioned in absolute screen coordinates.
 	uiRoot_ = world.entity("TitleUI");

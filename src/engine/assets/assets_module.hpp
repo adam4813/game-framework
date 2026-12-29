@@ -9,7 +9,6 @@
 #include <flecs.h>
 
 #include "assets_components.hpp"
-#include "engine/window/window.hpp"
 
 namespace engine::assets {
 
@@ -160,16 +159,6 @@ template<typename Role>
 	const flecs::entity asset = user.template target<Role>();
 	const auto* path = asset.is_valid() ? asset.template try_get<AssetPath>() : nullptr;
 	return path != nullptr ? path->path : std::string{};
-}
-
-// Resolve a relative asset path to an absolute path by prefixing the AssetRoot.
-// Empty paths stay empty. Centralizes asset path resolution to avoid duplicating the pattern
-// across data loaders (level, tilemap) and scene setup code.
-[[nodiscard]] inline std::string ResolveAsset(const flecs::world& world, const std::string_view rel) {
-	if (rel.empty()) {
-		return {};
-	}
-	return world.get<window::AssetRoot>().path + "/" + std::string{rel};
 }
 
 } // namespace engine::assets

@@ -56,7 +56,7 @@ struct ExtractionWorld : test_support::EngineWorld {
 
 	// The texture Asset a level's "path": `path` names.
 	[[nodiscard]] flecs::entity_t Texture(const std::string& path) const {
-		return engine::assets::LoadTexture(World(), engine::assets::ResolveAsset(World(), path)).id();
+		return engine::assets::LoadTexture(World(), engine::core::ResolveAsset(World(), path)).id();
 	}
 
 	[[nodiscard]] flecs::entity Cube(const glm::vec3 position = {0, 0, 0}) const {
@@ -281,7 +281,7 @@ TEST(RenderExtraction, AShapeAndARuntimeMeshHaveNoPartMaterial) {
 TEST(RenderExtraction, ALevelEditOfAModelsMaterialAssetChangesOnlyItsPart) {
 	ExtractionWorld w;
 	const TwoMaterialModel model;
-	w.World().set<engine::window::AssetRoot>({model.file.parent_path().string()});
+	w.World().set<engine::core::AssetRoot>({model.file.parent_path().string()});
 	const std::string file = model.file.filename().string();
 	engine::level::LoadLevelFromSource(
 		w.World(),
@@ -310,7 +310,7 @@ TEST(RenderExtraction, ALevelEditOfAModelsMaterialAssetChangesOnlyItsPart) {
 TEST(RenderExtraction, ALevelEditOfOnePartsMapsLeavesTheOtherPartAlone) {
 	ExtractionWorld w;
 	const TwoMaterialModel model;
-	w.World().set<engine::window::AssetRoot>({model.file.parent_path().string()});
+	w.World().set<engine::core::AssetRoot>({model.file.parent_path().string()});
 	const std::string file = model.file.filename().string();
 	engine::level::LoadLevelFromSource(
 		w.World(),
@@ -339,7 +339,7 @@ TEST(RenderExtraction, ALevelEditOfOnePartsMapsLeavesTheOtherPartAlone) {
 TEST(RenderExtraction, AnEntitysOwnMapsReplaceEveryPartsFromLevelJsonAndFromAScript) {
 	ExtractionWorld w;
 	const TwoMaterialModel model;
-	w.World().set<engine::window::AssetRoot>({model.file.parent_path().generic_string()});
+	w.World().set<engine::core::AssetRoot>({model.file.parent_path().generic_string()});
 	const std::string file = model.file.filename().string();
 	engine::level::LoadLevelFromSource(
 		w.World(),
@@ -360,11 +360,11 @@ TEST(RenderExtraction, AnEntitysOwnMapsReplaceEveryPartsFromLevelJsonAndFromAScr
 		.child_of(w.World().lookup("Scripted"))
 		.set<engine::scripting::ScriptComponent>(
 			{.inline_source = "void Tick(Entity self, float dt) { self.SetNormalMap(\""
-							  + engine::assets::ResolveAsset(w.World(), "n.png")
+							  + engine::core::ResolveAsset(w.World(), "n.png")
 							  + "\"); self.SetOrmMap(\""
-							  + engine::assets::ResolveAsset(w.World(), "o.png")
+							  + engine::core::ResolveAsset(w.World(), "o.png")
 							  + "\"); self.SetEmissiveMap(\""
-							  + engine::assets::ResolveAsset(w.World(), "e.png")
+							  + engine::core::ResolveAsset(w.World(), "e.png")
 							  + "\"); }"}
 		);
 

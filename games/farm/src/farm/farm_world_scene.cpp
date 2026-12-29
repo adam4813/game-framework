@@ -323,7 +323,7 @@ void FarmWorldScene::HandleInput(const flecs::world& world, const input::InputSt
 
 void FarmWorldScene::SetupTilemap(flecs::world& world) {
 	// Load registry + sprite atlas entities from the level JSON.
-	level::LoadLevel(world, assets::ResolveAsset(world, "levels/farm_world_map.level.json"), sceneRoot_);
+	level::LoadLevel(world, core::ResolveAsset(world, "levels/farm_world_map.level.json"), sceneRoot_);
 
 	const flecs::entity registry = sceneRoot_.lookup("BasicRegistry");
 	const flecs::entity sheet = sceneRoot_.lookup("BasicSheet");
@@ -395,7 +395,7 @@ void FarmWorldScene::SetupTilemap(flecs::world& world) {
 }
 
 void FarmWorldScene::SetupPlayer(flecs::world& world) {
-	level::LoadLevel(world, assets::ResolveAsset(world, "levels/farm_world_player.level.json"), sceneRoot_);
+	level::LoadLevel(world, core::ResolveAsset(world, "levels/farm_world_player.level.json"), sceneRoot_);
 
 	playerEntity_ = sceneRoot_.lookup("Player");
 	if (!playerEntity_.is_valid()) {

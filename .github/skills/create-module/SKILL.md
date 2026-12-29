@@ -185,7 +185,7 @@ This module header is included by the centralized `src/engine/engine.hpp`, which
 
 In `src/engine/engine_context.cpp`, add the include and import it alongside the others.
 
-Order matters: scripting is imported first so modules can expose components to scripts; import your module after any
+Order matters: core, level and scripting are imported first so modules can expose components to scripts; import your module after any
 module it depends on.
 
 ```cpp

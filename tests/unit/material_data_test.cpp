@@ -89,7 +89,7 @@ TEST(MaterialData, ASurfaceShaderIsOneSharedAssetNamedByItsPath) {
 
 	ASSERT_TRUE(shader.is_valid());
 	EXPECT_EQ(w.World().lookup("Lake").target<UseShader>(), shader);
-	EXPECT_EQ(shader.get<AssetPath>().path, engine::assets::ResolveAsset(w.World(), "shaders/water.wgsl"));
+	EXPECT_EQ(shader.get<AssetPath>().path, engine::core::ResolveAsset(w.World(), "shaders/water.wgsl"));
 }
 
 // A game's surface shader with its own shaders.json, under a scratch asset root.
@@ -155,7 +155,7 @@ TEST(MaterialData, AShaderObjectSetsTheMaterialsFlagsTexturesAndParams) {
 	EXPECT_STREQ(noise_role.path().c_str(), "::SurfaceRole::noise");
 	const flecs::entity noise = meadow.target(noise_role);
 	ASSERT_TRUE(noise.is_valid());
-	EXPECT_EQ(noise.get<AssetPath>().path, engine::assets::ResolveAsset(w.World(), "textures/n.png"));
+	EXPECT_EQ(noise.get<AssetPath>().path, engine::core::ResolveAsset(w.World(), "textures/n.png"));
 }
 
 TEST(MaterialData, AShadersOwnTextureIsAnExclusiveAssetRoleCountedAsAUser) {
@@ -172,7 +172,7 @@ TEST(MaterialData, AShadersOwnTextureIsAnExclusiveAssetRoleCountedAsAUser) {
 	ASSERT_TRUE(first.is_valid());
 	EXPECT_EQ(first.get<engine::assets::AssetUsers>().count, 1);
 
-	meadow.add(role, engine::assets::LoadTexture(w.World(), engine::assets::ResolveAsset(w.World(), "textures/b.png")));
+	meadow.add(role, engine::assets::LoadTexture(w.World(), engine::core::ResolveAsset(w.World(), "textures/b.png")));
 
 	EXPECT_EQ(meadow.target(role, 1), flecs::entity{}) << "exclusive: the new texture replaces the old";
 	EXPECT_EQ(first.get<engine::assets::AssetUsers>().count, 0);
@@ -206,10 +206,8 @@ TEST(MaterialData, AnUnknownFlagTextureOrParamLogsOneLineNamingTheMaterialAndIsI
 TEST(MaterialData, TheShaderAssetCarriesItsManifestEntry) {
 	const ShaderAssets assets("material_shader_interface");
 	const test_support::EngineWorld w(assets.Root());
-	const flecs::entity shader = engine::assets::LoadSurfaceShader(
-		w.World(),
-		engine::assets::ResolveAsset(w.World(), "shaders/grass/grass.wgsl")
-	);
+	const flecs::entity shader =
+		engine::assets::LoadSurfaceShader(w.World(), engine::core::ResolveAsset(w.World(), "shaders/grass/grass.wgsl"));
 
 	ASSERT_TRUE(shader.has<SurfaceInterface>());
 	const auto& surface = shader.get<SurfaceInterface>();
@@ -225,7 +223,7 @@ TEST(MaterialData, AShaderWithNoManifestEntryHasNoInterfaceAndSaysSo) {
 
 	const flecs::entity shader = engine::assets::LoadSurfaceShader(
 		w.World(),
-		engine::assets::ResolveAsset(w.World(), "shaders/grass/unlisted.wgsl")
+		engine::core::ResolveAsset(w.World(), "shaders/grass/unlisted.wgsl")
 	);
 
 	EXPECT_FALSE(shader.has<SurfaceInterface>());
@@ -238,7 +236,7 @@ TEST(MaterialData, AShaderFirstLoadedOnAStageWithANewTextureRoleWaitsForTheRealW
 	const ShaderAssets assets("material_shader_stage");
 	const ScopedDefaultLogger log; // before the world, whose logger copies its sinks
 	const test_support::EngineWorld w(assets.Root());
-	const std::string path = engine::assets::ResolveAsset(w.World(), "shaders/grass/grass.wgsl");
+	const std::string path = engine::core::ResolveAsset(w.World(), "shaders/grass/grass.wgsl");
 
 	w.World().readonly_begin();
 	const flecs::world stage = w.World().get_stage(0);

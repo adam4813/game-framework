@@ -1,7 +1,5 @@
 #pragma once
 
-#include <string>
-
 namespace engine::window {
 
 class Window;
@@ -28,11 +26,6 @@ struct FrameClock {
 struct Canvas {
 	int width{1280};
 	int height{720};
-};
-
-// Singleton: the directory asset paths resolve against (assets::ResolveAsset), with no trailing slash.
-struct AssetRoot {
-	std::string path{"."};
 };
 
 // Singleton: the Window's surface as the last poll found it. The events below are raised on it, after it holds the new

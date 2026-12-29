@@ -8,6 +8,7 @@
 #include "audio_components.hpp"
 #include "audio_play.hpp"
 #include "engine/assets/assets.hpp"
+#include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
 #include "engine/scripting/scripting.hpp"
@@ -36,9 +37,9 @@ AudioModule::AudioModule(const flecs::world& world) {
 	scripting::RegisterComponentForScripts(world, world.component<SoundEffect>());
 	scripting::RegisterComponentForScripts(world, world.component<Music>());
 	scripting::RegisterComponentMethodForScripts<&SoundEffect::Fire>(world, "Fire");
-	scripting::RegisterAssetRoleForScripts<UseSound>(world, "Sound");
+	assets::RegisterAssetRoleForScripts<UseSound>(world, "Sound");
 	// "MusicTrack", since GetMusic() and SetMusic() are the Music component's accessors.
-	scripting::RegisterAssetRoleForScripts<UseMusic>(world, "MusicTrack");
+	assets::RegisterAssetRoleForScripts<UseMusic>(world, "MusicTrack");
 
 	// === Level loader ===
 	level::RegisterComponentLoader(world, "sound_effect", [](const flecs::entity e, const nlohmann::json& j) {
@@ -46,7 +47,7 @@ AudioModule::AudioModule(const flecs::world& world) {
 			.min_gap = j.value("min_gap", 0.0F),
 			.pitch_spread = j.value("pitch_spread", 0.0F),
 		});
-		assets::UsePath<UseSound>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
+		assets::UsePath<UseSound>(e, core::ResolveAsset(e.world(), j.value("path", std::string{})));
 		if (const std::string name = j.value("name", std::string{e.name().c_str()}); !name.empty()) {
 			e.world().get_mut<AudioPlayState>().named_sounds[name] = e.id();
 		}
@@ -56,7 +57,7 @@ AudioModule::AudioModule(const flecs::world& world) {
 			.loop = j.value("loop", false),
 			.volume = j.value("volume", 1.0F),
 		});
-		assets::UsePath<UseMusic>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
+		assets::UsePath<UseMusic>(e, core::ResolveAsset(e.world(), j.value("path", std::string{})));
 	});
 
 	// === Handle observers ===

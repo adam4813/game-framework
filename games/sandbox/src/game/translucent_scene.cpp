@@ -28,7 +28,7 @@ void TranslucentScene::InitializePipeline(const flecs::world& world) {
 
 void TranslucentScene::Load(flecs::world& world) {
 	sceneRoot_ = world.entity("TranslucentSceneRoot");
-	level::LoadLevel(world, assets::ResolveAsset(world, "levels/translucent_demo.level.json"), sceneRoot_);
+	level::LoadLevel(world, core::ResolveAsset(world, "levels/translucent_demo.level.json"), sceneRoot_);
 	BuildTranslucentWall(world);
 }
 
@@ -63,7 +63,7 @@ void TranslucentScene::BuildTranslucentWall(const flecs::world& world) {
 				.double_sided = true,
 				.alpha_cutoff = 0.5F,
 			})
-			.add<render::Albedo>(assets::LoadTexture(world, assets::ResolveAsset(world, "textures/checker.png")))
+			.add<render::Albedo>(assets::LoadTexture(world, core::ResolveAsset(world, "textures/checker.png")))
 			.add<render::UseMesh>(wallMesh_)
 			.add<render::Translucent>();
 }

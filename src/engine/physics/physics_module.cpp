@@ -11,7 +11,6 @@
 #include <nlohmann/json.hpp>
 
 #include "collision_layers.hpp"
-#include "engine/assets/assets.hpp"
 #include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
@@ -102,7 +101,7 @@ void RegisterPhysicsLevelLoaders(const flecs::world& world) {
 		cs.capsule_radius = j.value("capsule_radius", cs.capsule_radius);
 		cs.capsule_height = j.value("capsule_height", cs.capsule_height);
 		cs.offset = JVec3(j, "offset", cs.offset);
-		cs.mesh_path = assets::ResolveAsset(e.world(), j.value("mesh_path", std::string{}));
+		cs.mesh_path = core::ResolveAsset(e.world(), j.value("mesh_path", std::string{}));
 		e.set<CollisionShape>(cs);
 	});
 	level::RegisterComponentLoader(world, "character_body", [](const flecs::entity e, const json& j) {

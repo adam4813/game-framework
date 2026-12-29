@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "engine/assets/assets.hpp"
+#include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
 #include "engine/scripting/scripting.hpp"
@@ -83,10 +84,10 @@ FontModule::FontModule(const flecs::world& world) {
 	DefaultFontHolder(world).add<UseFont>(engine_font);
 
 	level::RegisterComponentLoader(world, "font", [](const flecs::entity e, const nlohmann::json& j) {
-		assets::UsePath<UseFont>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
+		assets::UsePath<UseFont>(e, core::ResolveAsset(e.world(), j.value("path", std::string{})));
 	});
 
-	scripting::RegisterAssetRoleForScripts<UseFont>(world, "Font");
+	assets::RegisterAssetRoleForScripts<UseFont>(world, "Font");
 
 	// === Script global: float MeasureText(Entity, const string &in text, float size) ===
 	// The width of `text` at `size` pixels in the entity's font (FontOf).

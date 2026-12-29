@@ -49,7 +49,7 @@ In C++, the same pattern:
 auto mat = world.entity("Material::Floor")
     .child_of(sceneRoot)
     .set<render::Material>({.color = {235, 240, 235, 255}, .cast_shadow = false})
-    .add<render::Albedo>(assets::LoadTexture(world, assets::ResolveAsset(world, "textures/checker.png")));
+    .add<render::Albedo>(assets::LoadTexture(world, core::ResolveAsset(world, "textures/checker.png")));
 
 // Declare what the object renders with
 floor.set<render::CubePrimitive>({.size = {1.0F, 1.0F, 1.0F}})

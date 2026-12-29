@@ -25,7 +25,7 @@ function on the world, shared by UI layout and game code.
 const float w = engine::font::MeasureText(world, {}, "Play", 20.0F);
 
 // A font file is an Asset, shared by path and freed with its last user.
-const flecs::entity display = engine::font::LoadFont(world, engine::assets::ResolveAsset(world, "fonts/x.ttf"));
+const flecs::entity display = engine::font::LoadFont(world, engine::core::ResolveAsset(world, "fonts/x.ttf"));
 title.add<engine::font::UseFont>(display);              // this label's text uses it
 engine::font::MeasureText(world, engine::font::FontOf(title), "Title", 48.0F);
 

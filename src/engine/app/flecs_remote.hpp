@@ -2,7 +2,7 @@
 
 #include <flecs.h>
 
-namespace engine::ecs {
+namespace engine {
 
 // Whether InitializeRemoteAPI lets FLECS_REST_PORT replace the port it was given.
 enum class RestPortEnv {
@@ -38,4 +38,4 @@ inline constexpr bool kRestApiEnabled = true;
 // Environment variable that overrides the REST port (`tools/flecs-api.js` reads FLECS_HOST to match).
 inline constexpr const char* kRestPortEnv = "FLECS_REST_PORT";
 
-} // namespace engine::ecs
+} // namespace engine

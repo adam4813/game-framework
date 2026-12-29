@@ -35,7 +35,7 @@ ObjectKindRegistry ParseObjectKindRegistry(const nlohmann::json& doc) {
 void LoadObjectKindRegistry(flecs::world& world) {
 	ObjectKindRegistry registry;
 
-	const std::string path = engine::assets::ResolveAsset(world, "data/object_kinds.json");
+	const std::string path = engine::core::ResolveAsset(world, "data/object_kinds.json");
 	if (const auto j = engine::core::LoadJsonFile(path, "ObjectKindRegistry")) {
 		registry = ParseObjectKindRegistry(*j);
 		engine::ecs::Log(world).info("[ObjectKindRegistry] Loaded {} object kind(s)", registry.defs.size());

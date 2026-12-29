@@ -20,7 +20,7 @@ poll, and showing the Canvas the Renderer drew. Games read and write data; only 
 ```cpp
 const auto& canvas = world.get<window::Canvas>();      // width, height: fixed when the window opens
 const auto& clock = world.get<window::FrameClock>();   // dt, time, fps
-const auto path = assets::ResolveAsset(world, "x.png"); // against window::AssetRoot
+const auto path = core::ResolveAsset(world, "x.png"); // against core::AssetRoot
 ```
 
 A system's own time is `it.delta_time()`. `WindowState` holds the window's size in pixels and whether it has the focus.

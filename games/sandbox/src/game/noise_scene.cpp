@@ -101,7 +101,7 @@ void NoiseScene::BuildUI(const flecs::world& world) {
 	const auto& canvas = world.get<window::Canvas>();
 	const auto sw = static_cast<float>(canvas.width);
 	const auto sh = static_cast<float>(canvas.height);
-	const std::string assetDir = world.get<window::AssetRoot>().path;
+	const std::string assetDir = world.get<core::AssetRoot>().path;
 
 	uiRoot_ = world.entity("NoiseSceneUI");
 	uiRoot_.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = sw, .h = sh}});

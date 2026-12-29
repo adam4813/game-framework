@@ -65,7 +65,7 @@ void TitleScene::Load(flecs::world& world) {
 		world.entity("Music")
 			.child_of(uiRoot_)
 			.set<audio::Music>({.loop = true, .volume = constants::kTitleMusicVolume})
-			.add<audio::UseMusic>(assets::LoadMusic(world, assets::ResolveAsset(world, "audio/crabnado/title.ogg")));
+			.add<audio::UseMusic>(assets::LoadMusic(world, core::ResolveAsset(world, "audio/crabnado/title.ogg")));
 
 	// The TitleLogo claw draws the C, so the label carries the rest of the word, starting where the r would in the
 	// centred title.

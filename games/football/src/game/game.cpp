@@ -21,7 +21,7 @@ GameModule::GameModule(flecs::world& world) {
 	football::LoadHighScore(world);
 
 	// Register the default button click sound.
-	ui::SetDefaultClickSound(world, assets::ResolveAsset(world, "audio/sfx/click.wav"));
+	ui::SetDefaultClickSound(world, core::ResolveAsset(world, "audio/sfx/click.wav"));
 
 	scene::RegisterScene<TitleSceneTag>(world, std::make_shared<TitleScene>());
 	scene::RegisterScene<football::FootballSceneTag>(world, std::make_shared<FootballScene>());

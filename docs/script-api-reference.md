@@ -8,7 +8,7 @@ See [scripting-api.md](scripting-api.md) for the registration conventions and li
 
 ---
 
-## Math / Core (`core_module.cpp`)
+## Math / Core (`core_type_scripts.cpp`)
 
 ### Value types
 

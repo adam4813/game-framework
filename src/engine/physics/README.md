@@ -103,7 +103,7 @@ node's transform applied (so a multi-node `.glb` comes out assembled):
 ```
 
 - `mesh_path` is read only when `type` is `mesh`. Level JSON resolves it against the asset directory with
-  `assets::ResolveAsset` (`engine/assets/assets.hpp`, the same call the level's `mesh` key uses), so a level can use the same
+  `core::ResolveAsset` (`engine/core/asset_root.hpp`, the same call the level's `mesh` key uses), so a level can use the same
   string for `mesh` and `collision_shape`. C++ and script authors pass a path in the form `ResolveAsset` produces; the
   collider does not resolve it again.
 - **Static bodies only.** A mesh on a dynamic or kinematic body logs an error and creates no body.

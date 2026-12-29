@@ -49,7 +49,7 @@ void SetVisible(const flecs::entity entity, const bool visible) { entity.get_mut
 } // namespace
 
 bool StoryComic::PageExists(const flecs::world& world, const std::string_view pageId) {
-	return std::filesystem::exists(assets::ResolveAsset(world, PageFile(pageId, "page.png")));
+	return std::filesystem::exists(core::ResolveAsset(world, PageFile(pageId, "page.png")));
 }
 
 void StoryComic::Build(
@@ -72,7 +72,7 @@ void StoryComic::Build(
 				.child_of(owner)
 				.set<ui::UIRect>({rect})
 				.set<ui::Panel>({.color = {.r = 255, .g = 255, .b = 255, .a = 0}, .border_thickness = 0.0F})
-				.add<ui::PanelTexture>(assets::LoadTexture(world, assets::ResolveAsset(world, path)));
+				.add<ui::PanelTexture>(assets::LoadTexture(world, core::ResolveAsset(world, path)));
 		};
 
 	root_ = world.entity("StoryComic")

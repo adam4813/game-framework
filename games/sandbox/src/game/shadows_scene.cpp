@@ -29,7 +29,7 @@ constexpr std::array<std::pair<int, int>, 4> kViewKeys{{
 
 void ShadowsScene::Load(flecs::world& world) {
 	sceneRoot_ = world.entity("ShadowsSceneRoot");
-	level::LoadLevel(world, assets::ResolveAsset(world, "levels/shadows_demo.level.json"), sceneRoot_);
+	level::LoadLevel(world, core::ResolveAsset(world, "levels/shadows_demo.level.json"), sceneRoot_);
 }
 
 void ShadowsScene::ShowView(const flecs::world& world, const int view) const {

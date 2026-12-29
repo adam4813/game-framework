@@ -57,7 +57,7 @@ world.entity("Music")
 	.child_of(sceneRoot)
 	.set<engine::audio::Music>({.loop = true, .volume = 0.5F})
 	.add<engine::audio::UseMusic>(
-		engine::assets::LoadMusic(world, engine::assets::ResolveAsset(world, "audio/mygame/music.ogg")));
+		engine::assets::LoadMusic(world, engine::core::ResolveAsset(world, "audio/mygame/music.ogg")));
 ```
 
 ## Mix

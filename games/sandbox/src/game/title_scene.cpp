@@ -24,7 +24,7 @@ void TitleScene::Load(flecs::world& world) {
 	const auto& canvas = world.get<window::Canvas>();
 	const auto w = static_cast<float>(canvas.width);
 	const auto h = static_cast<float>(canvas.height);
-	const std::string assetDir = world.get<window::AssetRoot>().path;
+	const std::string assetDir = world.get<core::AssetRoot>().path;
 
 	// Root container spanning the screen; children are positioned in absolute screen coordinates.
 	uiRoot_ = world.entity("TitleUI");
@@ -206,7 +206,7 @@ void TitleScene::Load(flecs::world& world) {
 	// UI data-binding demo authored entirely in JSON (see assets/levels/ui_widgets_demo.level.json):
 	// a closed Modal of data-bound widgets, opened by this button and dismissed by clicking outside.
 	// The modal entity is looked up under uiRoot_ at click time.
-	std::ignore = level::LoadLevel(world, assets::ResolveAsset(world, "levels/ui_widgets_demo.level.json"), uiRoot_);
+	std::ignore = level::LoadLevel(world, core::ResolveAsset(world, "levels/ui_widgets_demo.level.json"), uiRoot_);
 	std::ignore =
 		ui::CreateButton(
 			world,
