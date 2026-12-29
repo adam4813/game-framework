@@ -26,6 +26,7 @@
 #include "render_helpers.hpp"
 #include "render_module.hpp"
 #include "render_settings.hpp"
+#include "shadow_debug.hpp"
 
 namespace engine::render {
 
@@ -529,6 +530,7 @@ void RegisterRenderExtraction(const flecs::world& world) {
 		frame.settings.msaa_samples = MsaaSamples(settings.msaa_samples);
 		frame.settings.shadow_cascades = ShadowCascades(settings.shadow_cascades);
 		frame.settings.shadow_map_size = ShadowMapSize(settings.shadow_map_size);
+		frame.settings.color_cascades = it.stage().get<ShadowDebug>().color_cascades;
 		frame.settings.canvas = it.stage().get<window::Canvas>();
 		it.stage().get_mut<MaterialIndexCache>().indices.clear();
 	});

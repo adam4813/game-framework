@@ -13,7 +13,7 @@ struct Frame {
 	ambient: vec4f,       // rgb: the ambient color; a: its intensity
 	cluster_grid: vec4u,  // tiles across, tiles up, depth slices, point lights kept
 	cluster_slice: vec4f, // a fragment's slice is floor(log(view depth) * x + y)
-	shadow: vec4u,        // x: the directional light's shadow maps, 0 when it casts none; yzw: spare
+	shadow: vec4u,        // x: the directional light's shadow maps, 0 when it casts none; y: 1 to tint by cascade
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 
@@ -42,8 +42,13 @@ struct PointLight {
 // Per cluster: its first entry in cluster_lights, and how many. x + tiles across * (y + tiles up * slice).
 @group(1) @binding(12) var<storage, read> clusters: array<vec2u>;
 @group(1) @binding(13) var<storage, read> cluster_lights: array<u32>; // indices into point_lights
-// World to clip space (reversed depth) of each layer of shadow_cascades.
-@group(1) @binding(14) var<storage, read> shadow_matrices: array<mat4x4f>;
+// One layer of shadow_cascades.
+struct ShadowMap {
+	view_proj: mat4x4f, // world to clip space, with reversed depth
+	texel: f32,         // a texel's side in meters
+	depth: f32,         // the depth it holds, in half widths of the map
+}
+@group(1) @binding(14) var<storage, read> shadow_maps: array<ShadowMap>;
 
 // Group 3, per draw: indexed by instance_index, so a single draw is instancing with a count of 1.
 struct Draw {

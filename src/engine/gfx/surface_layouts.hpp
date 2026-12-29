@@ -35,12 +35,13 @@ inline constexpr uint64_t kUniformStride = 256;
 namespace pass_binding {
 inline constexpr uint32_t kTextureCount = 9; // bindings 0 to 8
 inline constexpr uint32_t kShadowCascades = 0;
+inline constexpr uint32_t kShadowAtlas = 1;
 inline constexpr uint32_t kSampler = 9;
 inline constexpr uint32_t kShadowSampler = 10;
 inline constexpr uint32_t kPointLights = 11;
 inline constexpr uint32_t kClusters = 12;
 inline constexpr uint32_t kClusterLights = 13;
-inline constexpr uint32_t kShadowMatrices = 14;
+inline constexpr uint32_t kShadowMaps = 14;
 } // namespace pass_binding
 
 // The material group: binding 0 is the material blocks, then a texture and its sampler per texture, the PBR maps first

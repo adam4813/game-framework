@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <span>
 #include <vector>
@@ -103,7 +104,12 @@ TEST(SunShadowViews, EachCascadeHoldsItsSliceOfTheView) {
 	for (size_t i = 0; i < views.size(); ++i) {
 		for (const float depth : {begin, ends[i]}) {
 			for (const glm::vec2 corner : {glm::vec2{-1.0F, -1.0F}, {1.0F, -1.0F}, {-1.0F, 1.0F}, {1.0F, 1.0F}}) {
-				ExpectHeld(views[i], kEye + glm::vec3{corner * depth, -depth});
+				const glm::vec3 position = kEye + glm::vec3{corner * depth, -depth};
+				ExpectHeld(views[i], position);
+				// With 3 texels to spare, for the shadow filter's taps.
+				const glm::vec2 clip = glm::abs(glm::vec2(Clip(views[i], position)));
+				const auto size = static_cast<float>(frame.settings.shadow_map_size);
+				EXPECT_LE(std::max(clip.x, clip.y), 1.0F - 6.0F / size);
 			}
 		}
 		begin = ends[i];
@@ -120,6 +126,15 @@ TEST(SunShadowViews, TheLightsShadowDistanceSetsTheReach) {
 
 	sun.shadow_distance = 0.0F;
 	EXPECT_TRUE(SunShadowViews({}, Camera(), sun).empty());
+}
+
+TEST(SunShadowViews, AViewTellsItsTexelsSizeAndItsDepth) {
+	const ShadowView view = SunView({});
+	const auto size = static_cast<float>(RenderFrame{}.settings.shadow_map_size);
+	const glm::vec3 across = glm::inverse(glm::mat3(view.view_proj)) * glm::vec3{2.0F / size, 0.0F, 0.0F};
+	EXPECT_NEAR(view.texel, glm::length(across), 0.0001F);
+	const glm::vec3 along = glm::inverse(glm::mat3(view.view_proj)) * glm::vec3{0.0F, 0.0F, 1.0F};
+	EXPECT_NEAR(view.depth * view.texel * size * 0.5F, glm::length(along), 0.01F);
 }
 
 // Where `position` lands in a map, in texels from its corner.

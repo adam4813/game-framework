@@ -187,6 +187,14 @@ void DrawRenderStats(IDebugUiBackend& ui, const flecs::world& world) {
 		}
 		ui.Tooltip("RenderSettings.shadow_map_size: texels along each side of a shadow map");
 	}
+	if (ecs::HasSingleton<render::ShadowDebug>(world)) {
+		auto& shadows = world.get_mut<render::ShadowDebug>();
+		ui.Checkbox("Color by cascade", shadows.color_cascades);
+		ui.Tooltip("Tints lit surfaces by the shadow map they read: red is the nearest, then green, blue and yellow");
+		ui.SameLine();
+		ui.Checkbox("Cascade frustums", shadows.draw_frustums);
+		ui.Tooltip("Outlines the box each shadow map holds. GPU Timings has their cost as 'sun shadows'");
+	}
 	if (stats.lights > 0) {
 		ui.Text(
 			std::format(

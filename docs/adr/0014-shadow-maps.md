@@ -17,6 +17,11 @@ Flecs's workers, so in a Frame of 4,096 draws or more it starts a `std::async` t
 Smaller Frames, and the web, whose build has no threads, cull on the calling thread. Four cascades over 20,000 draws
 took 1.22 ms on one thread and 0.41 ms this way; at 1,000 draws one thread takes 0.04 ms (Release, Windows desktop).
 
+Filtering is Castaño's optimized PCF: 9 bilinear comparison taps, about 5x5 texels. Self-shadowing is kept off by the
+depth-only pipelines' slope bias plus an offset along the surface's normal in the lookup, both in texels, so there are
+no bias settings. In a band along a cascade's edge the lookup dithers into the next one. The caller passes the dither
+value, since a compute pass has no pixel.
+
 Every lookup takes a world position and can answer "not covered", so phase 6 can sample the same cascades and atlas at
 probe hits, in compute, with one more coarse cascade layer added to the array.
 

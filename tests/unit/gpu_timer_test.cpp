@@ -59,6 +59,36 @@ TEST(GpuTimer, TimesComeBackLaterNamedByPass) {
 	EXPECT_GE(times[0].ms, 0.0);
 }
 
+TEST(GpuTimer, AGroupOfPassesIsTimedAsOne) {
+	auto gpu = NullGpu(true);
+	if (!gpu || !gpu->device.HasFeature(wgpu::FeatureName::TimestampQuery)) {
+		GTEST_SKIP() << "no Null device with timestamp-query";
+	}
+	GpuTimer timer(*gpu);
+	timer.BeginFrame();
+
+	const auto* only = timer.TimePass("opaque");
+	ASSERT_NE(only, nullptr);
+	EXPECT_EQ(only->beginningOfPassWriteIndex, 0U);
+	EXPECT_EQ(only->endOfPassWriteIndex, 1U);
+	const auto* first = timer.TimePass("shadows", 0, 3);
+	ASSERT_NE(first, nullptr);
+	EXPECT_EQ(first->beginningOfPassWriteIndex, 2U);
+	EXPECT_EQ(first->endOfPassWriteIndex, wgpu::kQuerySetIndexUndefined);
+	EXPECT_EQ(timer.TimePass("shadows", 1, 3), nullptr);
+	const auto* last = timer.TimePass("shadows", 2, 3);
+	ASSERT_NE(last, nullptr);
+	EXPECT_EQ(last->beginningOfPassWriteIndex, wgpu::kQuerySetIndexUndefined);
+	EXPECT_EQ(last->endOfPassWriteIndex, 3U);
+
+	// Past the most a Frame times, a whole group goes untimed: its end must not land on another row.
+	for (uint32_t row = 2; row < GpuTimer::kMaxPasses; ++row) {
+		EXPECT_NE(timer.TimePass("more"), nullptr);
+	}
+	EXPECT_EQ(timer.TimePass("bloom", 0, 2), nullptr);
+	EXPECT_EQ(timer.TimePass("bloom", 1, 2), nullptr);
+}
+
 TEST(GpuTimer, AFourthFrameInFlightGoesUntimedRatherThanWait) {
 	auto gpu = NullGpu(true);
 	if (!gpu || !gpu->device.HasFeature(wgpu::FeatureName::TimestampQuery)) {

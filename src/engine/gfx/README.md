@@ -94,17 +94,20 @@ can be copied from, so a Frame can be drawn and read back. The image tests (`tes
 
 ## GPU timestamps
 
-`GpuTimer` gives each timed pass a begin and end timestamp (`timestampWrites`, from `TimePass(name)`). After the last
-pass, `Resolve` copies the Frame's timestamps into one of 3 readback buffers, `Submitted` starts mapping it, and the
-map completes in a later `Instance::ProcessEvents`. `TakeLatest` returns the newest Frame that came back, up to 3
-Frames after it was drawn (usually 2). `Coarse()` says whether the times are rounded (a browser's, to 100 us). When all 3 buffers are still on their way, the Frame goes untimed: readback never stalls a
-Frame. There are no Tracy GPU zones.
+`GpuTimer` gives each timed pass a begin and end timestamp (`timestampWrites`, from `TimePass(name)`). Passes that run
+one after another can be timed as one row, `TimePass(name, index, count)`: the first writes the begin and the last the
+end. A Frame times up to 16 rows; the first pass past that is logged, once. After the last pass, `Resolve` copies the
+Frame's timestamps into one of 3 readback buffers, `Submitted` starts mapping it, and the map completes in a later
+`Instance::ProcessEvents`. `TakeLatest` returns the newest Frame that came back, up to 3 Frames after it was drawn
+(usually 2). `Coarse()` says whether the times are rounded (a browser's, to 100 us). When all 3 buffers are still on
+their way, the Frame goes untimed: readback never stalls a Frame. There are no Tracy GPU zones.
 
 The `WebGpuRenderer` puts each Frame's result in `RenderStats` (`gpu_timing`: not supported, precise or coarse;
 `gpu_passes`), which the render module plots as `gpu/<pass>` in ms and the debug UI's GPU Timings panel shows
-(`src/engine/debug/README.md`). Without `timestamp-query` nothing is timed. Pass costs are judged on native Dawn. Today
-there are three passes: `scene` (opaque shapes, 3D lines, translucent shapes), `resolve` (the MSAA resolve, only with
-`RenderSettings.msaa_samples` 4) and `output` (the copy onto the surface, and the debug UI).
+(`src/engine/debug/README.md`). Without `timestamp-query` nothing is timed. Pass costs are judged on native Dawn. The
+rows are `skinning` (only when a pose moved), `sun shadows` (every cascade, only when the sun casts), `scene` (opaque
+shapes, 3D lines, translucent shapes), `resolve` (the MSAA resolve, only with `RenderSettings.msaa_samples` 4) and
+`output` (the copy onto the surface, and the debug UI).
 
 ## Bind groups
 
@@ -112,8 +115,8 @@ Every surface shader's pipelines share one layout (`MakeSurfaceLayouts`), within
 
 | Group | Holds |
 |---|---|
-| 0, frame/view | One uniform buffer holding every view (the camera's, then each shadow map's), picked by dynamic offset: view-projection, eye, viewport, the directional and ambient light, the cluster grid, the number of cascades. |
-| 1, pass | The 9 engine textures (shadow cascades and atlas, environment x3, probes x3, AO), all but the cascades 1x1 dummies until their passes come, so the layout never changes; a sampler and a comparison sampler; storage for the point lights, the cluster ranges, the cluster light indices (`u32`) and the shadow matrices. |
+| 0, frame/view | One uniform buffer holding every view (the camera's, then each shadow map's), picked by dynamic offset: view-projection, eye, viewport, the directional and ambient light, the cluster grid, the number of cascades and whether to tint by them. |
+| 1, pass | The 9 engine textures (shadow cascades and atlas, environment x3, probes x3, AO), all but the cascades 1x1 dummies until their passes come, so the layout never changes; a sampler and a comparison sampler; storage for the point lights, the cluster ranges, the cluster light indices (`u32`) and the shadow maps (matrix, texel size, depth). A compute pass can bind what a shadow lookup reads: group 0, the cascades, the atlas, the comparison sampler and the shadow maps. |
 | 2, material | One layout per surface shader, generated from its manifest entry (`MakeMaterialLayout`): a storage buffer of material blocks, 256 bytes apart, then a texture and sampler per PBR map (unless `"pbr_maps": false`) and per texture of its own, 7 at most. Only albedo of the maps is read until phase 3. |
 | 3, per draw | A storage buffer of model matrix, normal matrix and material slot, indexed by `instance_index`: every draw is instanced, a single one with a count of 1. The slot picks each instance's block of group 2, so draws whose materials differ but bind the same textures share one draw call. |
 

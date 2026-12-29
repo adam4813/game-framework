@@ -22,6 +22,8 @@ inline constexpr gfx::DepthBias kShadowBias{.constant = -512, .slope = -1.5F};
 struct ShadowView {
 	// World to clip space with reversed depth: what the map is drawn with and looked up by.
 	glm::mat4 view_proj{1.0F};
+	float texel{0.0F}; // a texel's side in meters
+	float depth{0.0F}; // from the near to the far plane, in half widths of the map
 	// The volume the map holds, reaching toward the light far enough for every caster above it.
 	Frustum frustum{};
 };

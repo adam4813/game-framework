@@ -2,6 +2,7 @@
 // and each game's) compiles in every valid flag combination, and its pipeline builds on the fixed layouts and its
 // generated material group, which a device with WebGPU's core limits accepts. A broken shader fails with its file:line, and the magenta fallback always builds.
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -247,6 +248,60 @@ TEST(SurfaceShaders, TheStepShadersCompile) {
 		engine::gfx::ShaderBuild shader(*gpu, source, file);
 		EXPECT_EQ(Finish(*gpu, shader), BuildState::Ready) << testing::PrintToString(shader.Errors());
 	}
+}
+
+// The shadow lookup needs nothing of a fragment: a compute pass reads the same maps through the same bind groups.
+TEST(SurfaceShaders, AComputePassCanAskForTheSunsShadow) {
+	auto gpu = engine::test::NullGpu();
+	ASSERT_TRUE(gpu) << "no Null device";
+	const auto layouts = engine::gfx::MakeSurfaceLayouts(gpu->device);
+	engine::gfx::ShaderSource source;
+	for (const auto* file : {"bindings.wgsl", "shadows.wgsl"}) {
+		const auto loaded = source.AppendFile(kEngineShaders / file);
+		ASSERT_TRUE(loaded) << loaded.error();
+	}
+	source.AppendText(
+		R"(@group(2) @binding(0) var<storage, read_write> lit: array<f32>;
+@compute @workgroup_size(1)
+fn cs_main(@builtin(global_invocation_id) id: vec3u) {
+	lit[id.x] = sun_shadow(vec3f(id), vec3f(0.0, 1.0, 0.0), 0.0).lit;
+}
+)",
+		"<probe>"
+	);
+	engine::gfx::ShaderBuild shader(*gpu, source, "probe");
+	ASSERT_EQ(Finish(*gpu, shader), BuildState::Ready) << testing::PrintToString(shader.Errors());
+
+	wgpu::BindGroupLayoutEntry result;
+	result.binding = 0;
+	result.visibility = wgpu::ShaderStage::Compute;
+	result.buffer.type = wgpu::BufferBindingType::Storage;
+	const wgpu::BindGroupLayoutDescriptor group{.entryCount = 1, .entries = &result};
+	const std::array groups{layouts.frame, layouts.pass, gpu->device.CreateBindGroupLayout(&group)};
+	const wgpu::PipelineLayoutDescriptor layout{
+		.bindGroupLayoutCount = groups.size(),
+		.bindGroupLayouts = groups.data(),
+	};
+	wgpu::ComputePipelineDescriptor descriptor;
+	descriptor.layout = gpu->device.CreatePipelineLayout(&layout);
+	descriptor.compute.module = shader.Module();
+	descriptor.compute.entryPoint = "cs_main";
+	gpu->device.PushErrorScope(wgpu::ErrorFilter::Validation);
+	const auto pipeline = gpu->device.CreateComputePipeline(&descriptor);
+	bool done = false;
+	std::string error;
+	gpu->device.PopErrorScope(
+		wgpu::CallbackMode::AllowProcessEvents,
+		[&](wgpu::PopErrorScopeStatus, wgpu::ErrorType, const wgpu::StringView message) {
+			done = true;
+			error = std::string(std::string_view(message));
+		}
+	);
+	for (int i = 0; i < engine::test::kMaxGpuWaits && !done; ++i) {
+		gpu->instance.ProcessEvents();
+	}
+	EXPECT_TRUE(done);
+	EXPECT_EQ(error, "");
 }
 
 TEST(SurfaceShaders, AnAsyncPipelineIsUsableOnceReady) {

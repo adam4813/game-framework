@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include <spdlog/spdlog.h>
+
 namespace engine::gfx {
 
 namespace {
@@ -55,18 +57,33 @@ void GpuTimer::BeginFrame() {
 	current_->count = 0;
 }
 
-const wgpu::PassTimestampWrites* GpuTimer::TimePass(const std::string_view pass) {
-	if (current_ == nullptr || current_->count == kMaxPasses) {
+const wgpu::PassTimestampWrites*
+GpuTimer::TimePass(const std::string_view pass, const uint32_t index, const uint32_t count) {
+	if (current_ == nullptr) {
 		return nullptr;
 	}
-	const uint32_t index = current_->count++;
-	current_->passes[index] = pass;
-	writes_[index] = {
+	const bool first = index == 0;
+	const bool last = index + 1 == count;
+	if (first) {
+		groupTimed_ = current_->count < kMaxPasses;
+		if (groupTimed_) {
+			current_->passes[current_->count++] = pass;
+		}
+		else if (!overflowLogged_) {
+			overflowLogged_ = true;
+			spdlog::warn("[gfx] GpuTimer times {} passes a Frame; '{}' and later ones go untimed", kMaxPasses, pass);
+		}
+	}
+	if (!groupTimed_ || (!first && !last)) {
+		return nullptr;
+	}
+	const uint32_t begin = (current_->count - 1) * kTimestampsPerPass;
+	writes_ = {
 		.querySet = querySet_,
-		.beginningOfPassWriteIndex = index * kTimestampsPerPass,
-		.endOfPassWriteIndex = index * kTimestampsPerPass + 1,
+		.beginningOfPassWriteIndex = first ? begin : wgpu::kQuerySetIndexUndefined,
+		.endOfPassWriteIndex = last ? begin + 1 : wgpu::kQuerySetIndexUndefined,
 	};
-	return &writes_[index];
+	return &writes_;
 }
 
 void GpuTimer::Resolve(const wgpu::CommandEncoder& encoder) {

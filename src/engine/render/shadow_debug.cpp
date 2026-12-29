@@ -1,0 +1,57 @@
+#include "shadow_debug.hpp"
+
+#include <array>
+
+#include <glm/glm.hpp>
+
+#include "render_frame.hpp"
+#include "render_passes.hpp"
+
+namespace engine::render {
+
+core::Rgba CascadeColor(const uint32_t layer) {
+	constexpr std::array<core::Rgba, 4> kColors{{
+		{.r = 255, .g = 90, .b = 90, .a = 255},
+		{.r = 90, .g = 255, .b = 90, .a = 255},
+		{.r = 90, .g = 130, .b = 255, .a = 255},
+		{.r = 255, .g = 230, .b = 80, .a = 255},
+	}};
+	return kColors[layer % kColors.size()];
+}
+
+void AppendFrustum(const ShadowView& view, const core::Rgba color, std::vector<Line3D>& lines) {
+	const glm::mat4 to_world = glm::inverse(view.view_proj);
+	// Bit 0 is x, bit 1 y, bit 2 depth.
+	std::array<glm::vec3, 8> corners{};
+	for (uint32_t i = 0; i < corners.size(); ++i) {
+		const glm::vec4 corner = to_world
+								 * glm::vec4(
+									 (i & 1U) != 0U ? 1.0F : -1.0F,
+									 (i & 2U) != 0U ? 1.0F : -1.0F,
+									 (i & 4U) != 0U ? 1.0F : 0.0F,
+									 1.0F
+								 );
+		corners[i] = glm::vec3(corner) / corner.w;
+	}
+	for (uint32_t i = 0; i < corners.size(); ++i) {
+		for (const uint32_t axis : {1U, 2U, 4U}) {
+			if ((i & axis) == 0U) lines.push_back({.from = corners[i], .to = corners[i | axis], .color = color});
+		}
+	}
+}
+
+void RegisterShadowDebug(const flecs::world& world) {
+	world.component<ShadowDebug>().member<bool>("color_cascades").member<bool>("draw_frustums");
+	world.set<ShadowDebug>({});
+
+	world.system("ShadowFrustumLines").kind(flecs::OnStore).run([](const flecs::iter& it) {
+		auto& frame = it.stage().get_mut<RenderFrame>();
+		if (!it.stage().get<ShadowDebug>().draw_frustums || frame.views.empty()) return;
+		const auto views = SunShadowViews(frame, frame.views.front(), MainDirectionalLight(frame.lights));
+		for (uint32_t layer = 0; layer < views.size(); ++layer) {
+			AppendFrustum(views[layer], CascadeColor(layer), frame.lines);
+		}
+	});
+}
+
+} // namespace engine::render
