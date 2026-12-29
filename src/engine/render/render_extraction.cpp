@@ -523,7 +523,7 @@ void RegisterRenderExtraction(const flecs::world& world) {
 	world.set<MaterialIndexCache>({});
 
 	// First OnStore system, in every scene: a scene without the 3D extraction systems (a menu) holds no stale draws.
-	world.system("ClearRenderFrame").kind(flecs::OnStore).run([](const flecs::iter& it) {
+	world.system("ClearRenderFrame").kind(flecs::OnStore).read<PostProcess>().run([](const flecs::iter& it) {
 		auto& frame = it.stage().get_mut<RenderFrame>();
 		frame.Clear();
 		const auto& settings = it.stage().get<RenderSettings>();
@@ -531,6 +531,7 @@ void RegisterRenderExtraction(const flecs::world& world) {
 		frame.settings.shadow_cascades = ShadowCascades(settings.shadow_cascades);
 		frame.settings.shadow_map_size = ShadowMapSize(settings.shadow_map_size);
 		frame.settings.color_cascades = it.stage().get<ShadowDebug>().color_cascades;
+		frame.settings.false_color = it.stage().get<ExposureDebug>().false_color;
 		frame.settings.canvas = it.stage().get<window::Canvas>();
 		if (const auto* post = it.stage().try_get<PostProcess>()) {
 			frame.post_process = {

@@ -354,6 +354,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.component<CapsulePrimitive>().member<float>("radius").member<float>("height");
 	world.component<AmbientLight>().member<core::Rgba>("color").member<float>("intensity");
 	world.component<PostProcess>().member<float>("exposure").member<float>("tone_desaturation");
+	world.component<ExposureDebug>().member<bool>("false_color");
+	world.set<ExposureDebug>({});
 	world.component<Translucent>();
 	world.component<Hidden>();
 	world.component<DirectionalLight>()

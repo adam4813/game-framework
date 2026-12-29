@@ -7,6 +7,8 @@
 struct Output {
 	exposure: f32,     // what to multiply the light by
 	desaturation: f32, // tone_map's
+	false_color: u32,  // 1: show how bright the light is instead of its color
+	padding: u32,
 }
 
 // Both are the color target: each entry point reads one, and its pipeline's layout binds that one.
@@ -33,8 +35,36 @@ fn texel_at(uv: vec2f, size: vec2u) -> vec2u {
 	return min(vec2u(uv * vec2f(size)), size - vec2u(1u));
 }
 
+// The false-color exposure view: the color of the band the light's brightest channel falls in, in stops from middle gray.
+// The render README lists the bands: change them together.
+fn false_color(light: vec3f) -> vec3f {
+	var edges = array<f32, 8>(-6.0, -4.0, -2.0, -0.5, 0.5, 2.0, 4.0, 6.0);
+	var colors = array<vec3f, 9>( // sRGB, 0..255
+		vec3f(90.0, 30.0, 130.0),
+		vec3f(30.0, 70.0, 220.0),
+		vec3f(40.0, 170.0, 200.0),
+		vec3f(80.0, 80.0, 80.0),
+		vec3f(60.0, 180.0, 70.0),
+		vec3f(170.0, 170.0, 170.0),
+		vec3f(240.0, 220.0, 50.0),
+		vec3f(240.0, 130.0, 30.0),
+		vec3f(220.0, 30.0, 30.0),
+	);
+	let peak = max(light.r, max(light.g, light.b));
+	let stops = log2(max(peak, 1e-6) / 0.18);
+	var band = 0u;
+	while (band < 8u && stops >= edges[band]) {
+		band++;
+	}
+	return srgb_to_linear(colors[band] / 255.0);
+}
+
 fn shown(light: vec4f) -> vec4f {
-	return vec4f(tone_map(light.rgb * output.exposure, output.desaturation), light.a);
+	let exposed = light.rgb * output.exposure;
+	if (output.false_color != 0u) {
+		return vec4f(false_color(exposed), light.a);
+	}
+	return vec4f(tone_map(exposed, output.desaturation), light.a);
 }
 
 fn encoded(color: vec4f) -> vec4f {

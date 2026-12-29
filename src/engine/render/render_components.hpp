@@ -140,6 +140,11 @@ struct PostProcess {
 // unlit colors.
 inline constexpr float kMaxExposure = 8.0F;
 
+// Singleton, reflected: the exposure debug view, off by default. The System Stats panel switches it.
+struct ExposureDebug {
+	bool false_color{false}; // color the 3D picture by how bright its light is (bands in the render README)
+};
+
 // Directional light (like the sun): parallel rays travelling along `direction`. The one with the lowest entity id
 // drives Phong shading, and casts shadows when its `casts_shadows` is on.
 struct DirectionalLight {

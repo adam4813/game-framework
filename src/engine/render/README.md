@@ -257,6 +257,31 @@ keep their ratio to it, so hues hold. At desaturation 0 it has an exact inverse.
 color are drawn as `inverse / exposure` and reach the screen as authored (`exact_color_test.cpp` compares every 8-bit
 value). Above 0, bright saturated ones come out paler. The 2D list and the debug UI draw after the curve.
 
+### Tuning a level's exposure
+
+The debug UI's System Stats panel edits both fields live (`Exposure (EV)`, `Tone desaturation`), whether or not the level
+sets them. An edit lasts until the scene is left: write the value you settle on into the level's `post_process`.
+
+Its `False color` checkbox (`ExposureDebug::false_color`, a reflected world singleton) replaces the 3D picture with how
+bright its light is, after `exposure` and before the tone curve. Each pixel takes its color from its brightest channel,
+the one the curve compresses by, counted in stops from middle gray (0.18). The 2D list and the debug UI keep their colors.
+
+| Color | Stops from middle gray | Gray on screen, 0..255 | Reads as |
+|---|---|---|---|
+| purple | under -6 | 0 to 9 | black: no detail left |
+| blue | -6 to -4 | 9 to 27 | deep shadow, detail hard to see |
+| cyan | -4 to -2 | 27 to 60 | shadow |
+| dark gray | -2 to -0.5 | 60 to 100 | darker midtones |
+| green | -0.5 to +0.5 | 100 to 138 | middle gray |
+| light gray | +0.5 to +2 | 138 to 221 | brighter midtones, up to a white wall in the sun |
+| yellow | +2 to +4 | 221 to 252 | highlight, compressed by the tone curve |
+| orange | +4 to +6 | 252 to 254 | nearly white, detail almost gone |
+| red | over +6 | 255 | overexposed: white, or one flat bright hue |
+
+A well-exposed scene is mostly grays and green, with cyan in its shadows and yellow on highlights. Large orange or red
+areas want a lower `exposure` or dimmer lights; large blue or purple ones, a higher one or more ambient light. Unlit
+colors, 3D lines and the clear color show the level they have on screen, whatever the exposure, so white ones are red.
+
 ## Many point lights
 
 Point lights are drawn with clustered forward shading (ADR 0009): a scene can author any number, and a fragment pays
