@@ -37,6 +37,10 @@ std::string WithoutComments(const std::string_view text) {
 	return code;
 }
 
+bool HasVertexOffset(const std::string_view shader) {
+	return WithoutComments(shader).find("fn vertex_offset(") != std::string::npos;
+}
+
 const char* PassFile(const PassKind pass) {
 	switch (pass) {
 	case PassKind::Opaque:
@@ -78,8 +82,7 @@ std::expected<ShaderSource, std::string> Compose(
 	if (auto appended = source.AppendFile(shader_dir / entry.path); !appended) {
 		return std::unexpected(std::move(appended).error());
 	}
-	const std::string shader_code = WithoutComments(std::string_view{source.Text()}.substr(shader_start));
-	if (shader_code.find("fn vertex_offset(") == std::string::npos) {
+	if (!HasVertexOffset(std::string_view{source.Text()}.substr(shader_start))) {
 		source.AppendText(kNoVertexOffset, "<no vertex_offset>");
 	}
 	if (scope == Scope::InPass) {
@@ -99,6 +102,11 @@ std::expected<ShaderSource, std::string> ComposeSurfaceSource(
 	const ShaderVariant& variant
 ) {
 	return Compose(engine_dir, shader_dir, entry, variant, Scope::InPass);
+}
+
+bool DeclaresVertexOffset(const std::filesystem::path& file) {
+	ShaderSource source;
+	return !source.AppendFile(file) || HasVertexOffset(source.Text());
 }
 
 std::expected<ShaderSource, std::string> ComposeSurfaceAlone(

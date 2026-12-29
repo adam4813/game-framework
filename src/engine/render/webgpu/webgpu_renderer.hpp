@@ -16,16 +16,19 @@
 #include "engine/gfx/gfx.hpp"
 #include "engine/render/asset_cache.hpp"
 #include "engine/render/draw_batches.hpp"
+#include "engine/render/draw_tracker.hpp"
 #include "engine/render/light_clusters.hpp"
 #include "engine/render/pipeline_warm_up.hpp"
 #include "engine/render/render_passes.hpp"
 #include "engine/render/renderer.hpp"
 #include "engine/render/shadow_atlas.hpp"
+#include "engine/render/shadow_tile_cache.hpp"
 #include "engine/render/shadow_views.hpp"
 #include "engine/render/shape_mesh.hpp"
 #include "engine/render/skin_regions.hpp"
 #include "environment_filter.hpp"
 #include "shadow_atlas_view.hpp"
+#include "shadow_clear.hpp"
 #include "sky.hpp"
 #include "surface_pipelines.hpp"
 #include "webgpu_canvas.hpp"
@@ -45,7 +48,8 @@ namespace engine::render {
 // mesh's own uv0 and color0. A paused model is not posed again, and a Frame with nothing to pose runs no compute pass.
 // The environment surfaces reflect is filtered ahead of the views too, only when it changed (environment_filter.hpp).
 // The main directional light's shadow views (shadow_views.hpp) each draw their casters, depth only, into a layer of the
-// cascade array, and the point and spot lights' (shadow_atlas.hpp) into tiles of the shadow atlas. With
+// cascade array, and the point and spot lights' (shadow_atlas.hpp) into tiles of the shadow atlas, kept
+// until something in them changes (shadow_tile_cache.hpp). With
 // RenderSettings' depth prepass, the opaque items' depth is drawn next, on its own, and shading then keeps only what
 // is at that depth. One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth), then
 // the translucent items back to front (testing depth without writing it). Color is linear light. Bloom (bloom.hpp),
@@ -131,8 +135,10 @@ private:
 	// Works out the Frame's shadowViews_, makes the cascade array and the atlas fit them, and writes their lookup
 	// matrices. Neither texture is made before a light needs it.
 	void PrepareShadowMaps(const RenderFrame& frame, const View& view, const RenderLight& sun);
+	// Works out staleTiles_, the tiles whose map changed since they were drawn.
+	void FindStaleTiles(const RenderFrame& frame);
 	void EncodeShadowMaps(const wgpu::CommandEncoder& encoder);
-	// Draws every tile of localShadows_ in one pass over the atlas.
+	// Draws staleTiles_ in one pass over the atlas, which keeps the others. No pass when there are none.
 	void EncodeShadowAtlas(const wgpu::CommandEncoder& encoder);
 	// Draws the opaque runs' depth into the scene's depth target, which the scene's pass then only tests.
 	void EncodeDepthPrepass(const wgpu::CommandEncoder& encoder);
@@ -146,7 +152,7 @@ private:
 	[[nodiscard]] static DrawData InstanceOf(const glm::mat4& model, uint32_t material);
 	// Adds the draws of frame.draws[index] to draws_: the scene's, or depth-only ones into a shadow map.
 	void CollectItem(const RenderFrame& frame, uint32_t index, bool shadow_caster);
-	// Batches what `view` and then each of shadowViews_ draws into runs_, and writes group 3.
+	// Batches what `view` and then each cascade and stale tile draws into runs_, and writes group 3.
 	void CollectDraws(const RenderFrame& frame, const View& view);
 	void WriteLines(const RenderFrame& frame);
 	// Draws runs_[first, last), one instanced draw each, seen from the view in group 0's `slot`: with `prepass`, opaque
@@ -218,6 +224,7 @@ private:
 	uint32_t shadowMapSize_{0};
 	wgpu::TextureView shadowAtlas_; // null until a point or spot light casts
 	uint32_t shadowAtlasSize_{0};
+	ShadowClear shadowClear_;
 #ifdef ENGINE_DEBUG_UI
 	ShadowAtlasView atlasView_;
 #endif
@@ -282,8 +289,14 @@ private:
 	std::vector<LocalShadow> localShadows_;            // the Frame's tiles
 	std::vector<ShadowView> shadowViews_;              // the Frame's shadow maps: the sun's, then localShadows_'
 	uint32_t cascades_{0};                             // how many of them are the sun's
-	std::vector<std::vector<uint32_t>> casters_;       // scratch: each shadow view's draws
-	std::vector<SurfaceDraw> draws_;      // scratch: the Frame's opaque draws, its translucent ones, each shadow view's
+	DrawTracker tracker_;
+	ShadowTileCache tileCache_;
+	std::vector<uint32_t> staleTiles_;    // the indices in localShadows_ to draw this Frame
+	std::vector<bool> tileWhole_;         // scratch: whether none of the draws of each of staleTiles_ was skipped
+	bool pipelinesSettled_{true};         // no draw this Frame used a pipeline the device may yet refuse
+	std::vector<ShadowView> casterViews_; // scratch: the shadow views to draw, the cascades then staleTiles_'
+	std::vector<std::vector<uint32_t>> casters_; // scratch: each of casterViews_' draws
+	std::vector<SurfaceDraw> draws_;      // scratch: the Frame's opaque draws, its translucent ones, each caster view's
 	std::vector<uint32_t> drawInstances_; // scratch: each of draws_'s index in instances_
 	std::vector<uint32_t> itemInstances_; // scratch: each DrawItem's first index in instances_, once a view drew it
 	std::vector<DrawData> instances_;     // scratch: the Draws, shared by the views that draw an item
@@ -291,7 +304,7 @@ private:
 	std::vector<uint32_t> drawOrder_;     // scratch: draws_ in drawing order: by batch, the translucent by depth
 	std::vector<DrawRun> runs_;           // scratch: the Frame's draw calls, in draws_'s order of kinds
 	size_t opaqueRuns_{0};                // where the opaque ones end in runs_
-	std::vector<size_t> shadowRuns_;      // where the translucent ones end, then each shadow view's
+	std::vector<size_t> shadowRuns_;      // where the translucent ones end, then each of casterViews_'
 	std::vector<DrawData> drawData_;      // scratch: group 3's contents, instances_ in drawing order
 	std::vector<uint8_t> uniformData_; // scratch: a buffer's contents before it is written
 	std::vector<uint32_t> indexData_;  // scratch: the cluster light indices widened to u32

@@ -41,12 +41,16 @@ public:
 	// The material group layout of `shader`'s pipelines: generated from its entry, or the standard one.
 	[[nodiscard]] const wgpu::BindGroupLayout& MaterialLayoutOf(uint64_t shader) const;
 
+	// Whether `shader` moves vertices with a vertex_offset of its own, so what it draws can change with nothing in the
+	// Frame to show for it.
+	[[nodiscard]] bool MovesVertices(uint64_t shader) const { return ShaderOf(shader).moves_vertices; }
+
 	// Starts every pipeline in `keys` the cache doesn't hold yet, without waiting for any.
 	void WarmUp(std::span<const gfx::SurfacePipelineKey> keys);
 
 	// The pipeline a draw of `key` uses: its own, or the fallback when its shader failed. Null only when even the
-	// fallback was refused.
-	[[nodiscard]] const wgpu::RenderPipeline* Get(const gfx::SurfacePipelineKey& key);
+	// fallback was refused. While it is Pending the draw may yet come to nothing.
+	[[nodiscard]] const gfx::PipelineBuild* Get(const gfx::SurfacePipelineKey& key);
 
 private:
 	// A variant's compiled shader module; no build when its source couldn't be composed.
@@ -59,6 +63,7 @@ private:
 		std::filesystem::path dir;               // where its file and shaders.json are
 		std::string label;                       // its file, as logs and pipeline labels name it
 		uint32_t version{0};                     // its interface's, for a shader Asset
+		bool moves_vertices{false};
 		gfx::MaterialLayout layout;
 		std::unordered_map<uint32_t, Module> modules; // by ModuleKey
 		std::map<gfx::SurfacePipelineKey, gfx::PipelineBuild> pipelines;
@@ -80,7 +85,7 @@ private:
 		gfx::PipelineMode mode,
 		const std::string& label
 	);
-	const wgpu::RenderPipeline* Fallback(Shader& shader, const gfx::SurfacePipelineKey& key);
+	const gfx::PipelineBuild* Fallback(Shader& shader, const gfx::SurfacePipelineKey& key);
 	// Whether `id` names a shader this cache compiles: the standard one, or a synced shader Asset with an interface.
 	[[nodiscard]] bool Compiles(uint64_t id) const;
 

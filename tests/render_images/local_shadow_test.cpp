@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -12,6 +13,7 @@
 
 #include "engine/render/webgpu/webgpu_renderer.hpp"
 #include "harness.hpp"
+#include "temp_directory.hpp"
 
 namespace render_images { namespace {
 
@@ -254,6 +256,206 @@ TEST_F(LocalShadowImages, LightsThatGoStopCastingOrFallOutOfTheBudgetLeaveNothin
 		EXPECT_EQ(LargestDifference(Draw(frames[i]), kept[i]), 0) << "Frame " << i;
 	}
 	EXPECT_GT(LargestDifference(kept[0], kept[4]), 50) << "the shadows show";
+}
+
+// Tiles are kept from Frame to Frame, so each kind of change has to reach them: every Frame draws as a Renderer that saw
+// none before it does, to the last bit.
+TEST_F(LocalShadowImages, KeptTilesShowWhatDrawingThemAgainWould) {
+	constexpr flecs::entity_t kTexture = 50;
+	constexpr flecs::entity_t kBox = 11; // by the spot light; 12 is by the point light
+	const auto stripes = [](const uint32_t version, const int phase) {
+		engine::assets::ImageData image{.width = 4, .height = 1, .version = version};
+		for (int x = 0; x < image.width; ++x) {
+			image.rgba.insert(image.rgba.end(), {255, 255, 255, static_cast<uint8_t>((x + phase) % 2 * 255)});
+		}
+		return image;
+	};
+	const std::array images{stripes(0, 0), stripes(1, 1)};
+
+	RenderFrame frame = FloorFrame(12.0F);
+	frame.draws[0].entity = 10;
+	frame.lights.push_back(Spot(2, {-3.0F, 3.0F, 0.0F}, {-3.0F, 0.0F, 0.0F}, 35.0F, 8.0F));
+	frame.lights.push_back(Spot(3, {3.0F, 2.0F, 0.0F}, {3.0F, 0.0F, 0.0F}, 30.0F, 5.0F));
+	frame.lights.back().kind = LightKind::Point;
+	frame.assets.push_back(
+		{.id = kTexture, .kind = engine::assets::AssetType::Texture, .version = 0, .data = images.data()}
+	);
+	AddBox(frame, {-3.0F, 1.0F, 0.0F}, glm::vec3{0.6F});
+	frame.draws.back().entity = kBox;
+	AddBox(frame, {3.8F, 0.5F, 0.0F}, glm::vec3{0.6F});
+	frame.draws.back().entity = 12;
+
+	struct Step {
+		const char* name;
+		int tiles; // drawn again, of the spot light's 1 and the point light's 6; -1 for as many as it takes
+		std::function<void()> change;
+	};
+	const auto place = [](engine::render::DrawItem& item, const glm::vec3 at) {
+		item.transform = glm::translate(glm::mat4{1.0F}, at);
+		item.bounds.center = at;
+	};
+	std::vector<RenderLight> lights;
+	const std::vector<Step> steps{
+		{"nothing", 0, [] {}},
+		{"a caster moves", 1, [&] { place(frame.draws[1], {-3.0F, 1.0F, 0.8F}); }},
+		{"it takes another shape", 1, [&] { frame.draws[1].shape = DrawShape::Sphere; }},
+		{"another comes, whose material is the first",
+		 1,
+		 [&] {
+			 frame.materials.insert(frame.materials.begin(), {.fields = {.color = {90, 90, 90, 255}}});
+			 for (auto& item : frame.draws) {
+				 item.material = 1;
+			 }
+			 AddBox(frame, {-3.8F, 1.0F, -0.5F}, glm::vec3{0.4F});
+			 frame.draws.back().entity = 13;
+		 }},
+		{"it goes", 1, [&] { frame.draws.pop_back(); }},
+		{"a caster turns into a cutout",
+		 1,
+		 [&] {
+			 frame.materials.push_back({.fields = {.double_sided = true, .alpha_cutoff = 0.5F}, .albedo = kTexture});
+			 frame.draws[1].shape = DrawShape::Quad;
+			 frame.draws[1].shape_size = {1.0F, 0.0F, 1.0F};
+			 frame.draws[1].material = 2;
+		 }},
+		{"its texture changes",
+		 1,
+		 [&] {
+			 frame.assets[0].version = 1;
+			 frame.assets[0].data = &images[1];
+		 }},
+		{"it casts no more", 1, [&] { frame.draws[1].flags = 0; }},
+		{"it casts again", 1, [&] { frame.draws[1].flags = engine::render::draw_flags::kCastsShadow; }},
+		{"a light moves", 1, [&] { frame.lights[1].position.x += 0.3F; }},
+		{"a light flickers", 0, [&] { frame.lights[2].intensity = 0.8F; }},
+		// The point light's are alone in the atlas then, and take the largest size.
+		{"a light stops casting", 6, [&] { frame.lights[1].casts_shadows = false; }},
+		{"a caster moves in its cone", 0, [&] { place(frame.draws[1], {-2.6F, 1.0F, 0.2F}); }},
+		{"the light casts again", 7, [&] { frame.lights[1].casts_shadows = true; }},
+		{"no light is left",
+		 0,
+		 [&] {
+			 lights = frame.lights;
+			 frame.lights.resize(1);
+		 }},
+		{"both casters move unseen",
+		 0,
+		 [&] {
+			 place(frame.draws[1], {-3.4F, 1.0F, -0.2F});
+			 place(frame.draws[2], {3.0F, 0.5F, 0.9F});
+		 }},
+		{"the lights are back", -1, [&] { frame.lights = lights; }},
+		{"more lights take the largest tiles",
+		 -1,
+		 [&] {
+			 for (uint32_t i = 0; i < 3; ++i) {
+				 frame.lights.push_back(
+					 Spot(20 + i, {-1.0F + static_cast<float>(i), 2.5F, 3.0F}, {0, 0, 3}, 25.0F, 6.0F)
+				 );
+				 frame.lights.back().intensity = 50.0F;
+			 }
+		 }},
+		{"they go", -1, [&] { frame.lights.resize(3); }},
+		{"a larger atlas", 7, [&] { frame.settings.shadow_atlas_size = 2048; }},
+	};
+	// Every shadow map is drawn again until the pipelines are known to be good, which takes a browser some Frames.
+	const auto settle = [&] {
+		for (int i = 0; i < 1000; ++i) {
+			Draw(frame);
+			if (renderer_->Stats().shadow_tiles_drawn == 0) return;
+			PumpGpu(gpu_->gpu);
+		}
+		ADD_FAILURE() << "the tiles are never kept";
+	};
+	settle();
+	std::vector<RenderFrame> frames;
+	std::vector<std::vector<int>> kept;
+	for (const Step& step : steps) {
+		SCOPED_TRACE(step.name);
+		step.change();
+		kept.push_back(Draw(frame));
+		frames.push_back(frame);
+		// A caster that needs a new pipeline is drawn more than once where that takes a while.
+		if (step.tiles >= 0) EXPECT_EQ(renderer_->Stats().shadow_tiles_drawn, step.tiles);
+		settle();
+		EXPECT_EQ(LargestDifference(Draw(frame), kept.back()), 0);
+	}
+	for (size_t i = 0; i < frames.size(); ++i) {
+		SCOPED_TRACE(steps[i].name);
+		Restart(); // as after a device loss, too
+		renderer_->Render(frames[i]);
+		EXPECT_EQ(renderer_->Stats().shadow_tiles_drawn, renderer_->Stats().shadow_views); // there is no sun
+		EXPECT_EQ(LargestDifference(Draw(frames[i]), kept[i]), 0);
+		if (steps[i].tiles == 1) EXPECT_GT(LargestDifference(kept[i], kept[i - 1]), 20) << "it shows";
+	}
+}
+
+// A vertex_offset can move a caster with nothing in the Frame to show for it.
+TEST_F(LocalShadowImages, WhatAShaderMovesIsDrawnAgainEachFrame) {
+	const test_support::TempDirectory dir("local_shadow_shader");
+	dir.Write("waving.wgsl", R"(
+fn vertex_offset(in: VertexIn) -> vec3f { return vec3f(0.2, 0.0, 0.0); }
+fn surface(in: SurfaceIn) -> SurfaceOut { return standard_surface(in); }
+)");
+	const std::string path = (dir.Path() / "waving.wgsl").generic_string();
+	const engine::assets::SurfaceInterface surface{.entry = {.path = "waving.wgsl"}};
+
+	RenderFrame frame = FloorFrame(12.0F);
+	frame.draws[0].entity = 10;
+	frame.lights.push_back(Spot(2, {-3.0F, 3.0F, 0.0F}, {-3.0F, 0.0F, 0.0F}, 30.0F, 8.0F));
+	frame.lights.push_back(Spot(3, {3.0F, 3.0F, 0.0F}, {3.0F, 0.0F, 0.0F}, 30.0F, 8.0F));
+	frame.assets.push_back({.id = 60, .kind = engine::assets::AssetType::Shader, .data = &surface, .path = &path});
+	frame.materials.push_back({.surface_shader = 60});
+	AddBox(frame, {-3.0F, 1.0F, 0.0F}, glm::vec3{0.6F});
+	frame.draws.back().entity = 11;
+	frame.draws.back().material = 1;
+	for (int i = 0; i < 1000 && (i < 3 || renderer_->Stats().shadow_tiles_drawn > 1); ++i) {
+		Draw(frame);
+		PumpGpu(gpu_->gpu);
+	}
+	EXPECT_EQ(renderer_->Stats().shadow_tiles_drawn, 1);
+	Draw(frame);
+	EXPECT_EQ(renderer_->Stats().shadow_tiles_drawn, 1);
+}
+
+// Another file under the same shader Asset, whose new version nothing among the draws shows.
+TEST_F(LocalShadowImages, AReloadedShaderReachesKeptTiles) {
+	const test_support::TempDirectory dir("local_shadow_reload");
+	const auto write = [&](const std::string& coverage) {
+		dir.Write(
+			"holes.wgsl",
+			"fn surface(in: SurfaceIn) -> SurfaceOut { var out = standard_surface(in); out.coverage = "
+				+ coverage
+				+ "; return out; }\n"
+		);
+	};
+	write("1.0");
+	const std::string path = (dir.Path() / "holes.wgsl").generic_string();
+	engine::assets::SurfaceInterface surface{.entry = {.path = "holes.wgsl"}, .version = 1};
+
+	RenderFrame frame = FloorFrame(6.0F);
+	frame.draws[0].entity = 10;
+	frame.lights.push_back(Spot(2, {0.0F, 3.0F, 0.0F}, {0.0F, 0.0F, 0.0F}, 35.0F, 8.0F));
+	frame.assets.push_back(
+		{.id = 60, .kind = engine::assets::AssetType::Shader, .version = 1, .data = &surface, .path = &path}
+	);
+	frame.materials.push_back({.fields = {.alpha_cutoff = 0.5F}, .surface_shader = 60});
+	AddBox(frame, {1.0F, 1.0F, 0.0F}, glm::vec3{0.6F});
+	frame.draws.back().entity = 11;
+	frame.draws.back().material = 1;
+	for (int i = 0; i < 1000 && (i == 0 || renderer_->Stats().shadow_tiles_drawn > 0); ++i) {
+		Draw(frame);
+		PumpGpu(gpu_->gpu);
+	}
+	const auto whole = Draw(frame);
+	EXPECT_EQ(renderer_->Stats().shadow_tiles_drawn, 0);
+
+	write("0.0");
+	surface.version = frame.assets[0].version = 2;
+	const auto gone = Draw(frame);
+	EXPECT_GT(LargestDifference(gone, whole), 50);
+	Restart();
+	EXPECT_EQ(LargestDifference(Draw(frame), gone), 0);
 }
 
 // A point light over a plane 1 m away, which sees the cube corners on that side of the light, at (+-1, +-1), the four

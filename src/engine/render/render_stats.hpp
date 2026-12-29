@@ -52,7 +52,10 @@ struct RenderStats {
 	// every pose holds still (paused or stopped animations), when the Frame runs no compute pass at all.
 	int skins_posed{0};
 	bool environment_filtered{false}; // this Frame filtered the environment for reflections: only when it changed
-	int shadow_views{0};              // shadow maps drawn this Frame, a point light's six each; 0 when no light casts
+	int shadow_views{0}; // shadow maps the Frame is lit with, a point light's six each; 0 when no light casts
+	// The point and spot lights' maps among them drawn this Frame: 0 while nothing in them changes. The sun's always are.
+	int shadow_tiles_drawn{0};
+	double shadow_track_ms{0.0}; // CPU time finding out which those are; 0 when no point or spot light casts
 	// Draws and passes the Frame left out because their shader or pipeline wasn't usable: still compiling (a browser
 	// compiles a Frame or more later) or failed. 0 when the image holds everything the RenderFrame asked for, which is
 	// what the image tests wait for.

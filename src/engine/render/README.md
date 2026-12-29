@@ -442,7 +442,12 @@ A spot light has a map, a point light six, one for each side of a cube around it
   a shadowed light's `outer_angle` under 60. A point light's six each cover 90 degrees across, 2 mm for each meter.
 - A caster within 5 cm of the light (`kLightNear`) casts nothing. One around the light, such as a closed lamp, blocks it:
   turn its `cast_shadow` off.
-- Every map is drawn again each Frame. With no shadowed light in view there is no pass, and no atlas until the first.
+- A map is drawn again only when something in it changed: a caster came, went or moved (what shapes its shadow counts,
+  such as its mesh, pose or cutout texture), or the light moved or took another place in the atlas. Its color and
+  `intensity` don't count, so a flickering torch is free. `RenderStats::shadow_tiles_drawn` ("light tiles redrawn" in
+  System Stats) says how many were: 0 while nothing moves. A caster whose surface shader has a `vertex_offset` redraws
+  the maps it is in every Frame. With no shadowed light in view nothing is compared or drawn, and there is no atlas until
+  the first.
 
 **Cost.** The Cube scene (desktop, RTX 3080 Ti, 1280x720, uncapped, 2026-12-29), alone and with its stress
 test's 20,000 cubes, set to cast for this (they normally don't) and within reach of nearly every light. The GPU row is
@@ -456,9 +461,18 @@ test's 20,000 cubes, set to cast for this (they normally don't) and within reach
 | 1 point light | 0.87 ms | 15.4 ms | 6.8 ms | 0.15 ms |
 | 8 point lights | 1.06 ms | 26.6 ms | 13.2 ms | 1.07 ms |
 
-The CPU pays for every caster in every map, so with many casters **give shadowed point lights a short `range`**: what is
-out of its reach costs next to nothing. Chrome took 0.95 ms without, 0.99 ms with 1 and 1.12 ms with 8 point lights, and
-15.3, 17.9 and 35.6 ms with the 20,000 casters.
+That is with every map drawn each Frame. Keeping them, 8 point lights (48 maps) with the 20,000 casters take:
+
+| Casters | Whole Frame, every map drawn | Whole Frame, maps kept | Maps drawn |
+|---|---|---|---|
+| still | 26.2 ms | 13.8 ms | 0 |
+| one moves | 26.1 ms | 20.3 ms | 10 |
+| 8,000 move | 26.5 ms | 27.0 ms | 34 |
+
+Finding out what changed is 0.45 ms of that (0.8 ms with 8,000 moving), `RenderStats::shadow_track_ms`. A mover redraws
+a map of every light it is in range of, with all that map's casters, so with many casters **give shadowed point lights a
+short `range`**: what is out of its reach costs next to nothing. Chrome, drawing every map, took 0.95 ms without, 0.99 ms
+with 1 and 1.12 ms with 8 point lights, and 15.3, 17.9 and 35.6 ms with the 20,000 casters.
 
 Sandbox example: `ShadowsScene` (`games/sandbox/src/game/shadows_scene.cpp`,
 `games/sandbox/assets/levels/shadows_demo.level.json`), with the sun's shadows beside them.
@@ -670,7 +684,8 @@ field:
   blue is where nothing
   casts. The picture is made only while the panel shows it.
 
-The GPU Timings panel lists what drawing the maps costs as two rows, `sun shadows` and `shadow atlas`.
+The GPU Timings panel lists what drawing the maps costs as two rows, `sun shadows` and `shadow atlas`. The
+second has nothing to time in a Frame that redraws no tile.
 
 ## Surface shaders
 
@@ -740,9 +755,10 @@ once the window is open, and the context destroys it before the window closes. T
 3. **The environment filter**, only when the environment changed ("Environment light" above).
 4. **The sun's shadow maps**, a depth-only pass per `SunShadowViews` view, one for each cascade, into a layer of a
    `depth32float` array: the items `CollectCasters` keeps, batched by pipeline and mesh. None when the light casts nothing.
-   Then the point and spot lights' (`LocalShadows`), a tile per map, in one pass over the shadow atlas.
-   `RenderStats::shadow_views`
-   counts both.
+   Then the point and spot lights' (`LocalShadows`), a tile per map, in one pass over the shadow atlas: only the tiles
+   something changed in. `DrawTracker` compares the Frame's casters with the last one's and `ShadowTileCache` picks the
+   tiles they touch; the rest are neither culled for nor drawn. `RenderStats::shadow_views` counts the maps in use,
+   `shadow_tiles_drawn` the tiles drawn.
 5. **The depth prepass**, only with `RenderSettings.depth_prepass`: the depth of the opaque items, at the 3D pass's sample
    count. The 3D pass then loads that depth and shades an opaque item only where it is at that very depth (compare
    `equal`), so both passes must place a vertex and discard a cutout's fragment alike: they run the same shader module.
@@ -761,7 +777,7 @@ once the window is open, and the context destroys it before the window closes. T
 10. **The debug UI** (`debug_ui`, `webgpu_imgui.hpp`) last, over the whole window.
 
 Its pipeline cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" above). The pure CPU
-half (`bloom_chain.hpp`, `render_passes.hpp`, `shadow_views.hpp`, `shadow_atlas.hpp`, `draw_batches.hpp`, `asset_cache.hpp`, `light_clusters.hpp`, `pipeline_warm_up.hpp`, `skin_regions.hpp`,
+half (`bloom_chain.hpp`, `render_passes.hpp`, `shadow_views.hpp`, `shadow_atlas.hpp`, `draw_tracker.hpp`, `shadow_tile_cache.hpp`, `draw_batches.hpp`, `asset_cache.hpp`, `light_clusters.hpp`, `pipeline_warm_up.hpp`, `skin_regions.hpp`,
 `canvas_batch.hpp`) is tested without a GPU; `tests/render_images/` compares what it draws with goldens.
 
 ## The Canvas
@@ -828,6 +844,8 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
   models it poses this Frame.
 - **part_material.hpp/cpp** — what a model part draws with: its material Asset under its entity's material (the glTF
   overrides).
+- **draw_tracker.hpp/cpp** — `DrawTracker`: which shadow casters came, went or moved since the last Frame.
+- **shadow_tile_cache.hpp/cpp** — which tiles of the shadow atlas have to be drawn again for it.
 - **asset_cache.hpp** — a Renderer's GPU copies of one kind of Asset, diffed against the Frame's list.
 - **light_clusters.hpp/cpp** — the light importance sort and the clustered-light build (ADR 0009).
 - **shape_mesh.hpp/cpp** — the unit shapes (cube, sphere, plane, cylinder) built on the CPU, and `ForEachUnitPart`,
@@ -838,7 +856,7 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
 - **render_stats.hpp** — `RenderStats`, what the last Render did, readable over the Remote API
   (`engine.render.RenderModule.RenderStats`, all but `gpu_name` and `gpu_passes`), including GPU time per pass (`gpu_timing`,
   `gpu_passes`; `src/engine/gfx/README.md`), which `RenderStatsPlot` plots as `gpu/<pass>`
-  in ms, the adapter for the debug panel's GPU line (`gpu_name`, `gpu_software`), `skins_posed` (models the skinning pass posed), `environment_filtered`, and `draws_skipped`: what the Renderer left out because its shader was still compiling or failed (the
+  in ms, the adapter for the debug panel's GPU line (`gpu_name`, `gpu_software`), `skins_posed` (models the skinning pass posed), `environment_filtered`, `shadow_tiles_drawn`, and `draws_skipped`: what the Renderer left out because its shader was still compiling or failed (the
   image tests, `tests/render_images/`, draw until a Frame has none).
 - **render_module.hpp/cpp** — reflection, scripting registration (`ScriptTraversal` tagging), observers, systems.
 - **render.hpp** — public umbrella header.
