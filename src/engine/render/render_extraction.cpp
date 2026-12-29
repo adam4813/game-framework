@@ -405,7 +405,11 @@ void RegisterViewExtraction(const flecs::world& world) {
 
 // Compares values rather than watching for sets, so a scene switch that sets the same light changes no version, and a
 // write in place isn't missed.
-void UpdateEnvironment(RenderEnvironment& drawn, const Environment& authored) {
+void UpdateEnvironment(const flecs::world& world, RenderEnvironment& drawn) {
+	const auto* set = world.try_get<Environment>();
+	const Environment authored = set != nullptr ? *set : Environment{};
+	const flecs::entity image = world.entity<Environment>().target<EnvironmentImage>();
+	const auto* pixels = image.is_valid() ? image.try_get<assets::ImageData>() : nullptr;
 	const RenderEnvironment last = drawn;
 	drawn = {
 		.sky = authored.sky,
@@ -413,10 +417,24 @@ void UpdateEnvironment(RenderEnvironment& drawn, const Environment& authored) {
 		.ground = authored.ground,
 		.intensity = last.intensity,
 		.rotation = authored.rotation,
+		.draw_background = last.draw_background,
+		.image = pixels != nullptr ? image.id() : 0,
+		.image_version = pixels != nullptr ? pixels->version : 0,
 		.version = last.version,
 	};
 	if (drawn != last) ++drawn.version;
 	drawn.intensity = authored.intensity;
+	drawn.draw_background = authored.draw_background;
+
+	const bool new_image = drawn.image != last.image || drawn.image_version != last.image_version;
+	if (new_image && pixels != nullptr && pixels->light.empty()) {
+		const auto* file = image.try_get<assets::AssetPath>();
+		ecs::Log(world).error(
+			"[Render] The environment's image '{}' {}; its gradient lights the scene instead",
+			file != nullptr ? file->path : "(runtime image)",
+			pixels->width == 0 ? "didn't load" : "isn't a Radiance .hdr"
+		);
+	}
 }
 
 void RegisterLightExtraction(const flecs::world& world) {
@@ -434,8 +452,7 @@ void RegisterLightExtraction(const flecs::world& world) {
 		.run([directional_query, point_query](const flecs::iter& it) {
 			profiling::Zone _zone{"RenderExtract::Lights"};
 			auto& frame = it.stage().get_mut<RenderFrame>();
-			const auto* environment = it.stage().try_get<Environment>();
-			UpdateEnvironment(frame.environment, environment != nullptr ? *environment : Environment{});
+			UpdateEnvironment(it.stage(), frame.environment);
 			directional_query.each([&frame](const flecs::entity e, const DirectionalLight& dl) {
 				frame.lights.push_back({
 					.kind = LightKind::Directional,

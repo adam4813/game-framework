@@ -25,7 +25,8 @@ Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes
 - **model_assets.cpp** — `LoadMesh` and `LoadAnimationSet`: the importer's data made into the mesh, material, image and
   animation-set Assets of a model file.
 - **image_file.hpp/cpp** — `DecodeImageFile` / `DecodeImageBytes`: an image file's (or an
-  embedded image's) pixels on the CPU, with no window or GPU, decoded by stb_image (PNG, JPEG, BMP, TGA and GIF).
+  embedded image's) pixels on the CPU, with no window or GPU, decoded by stb_image (PNG, JPEG, BMP, TGA, GIF
+  and Radiance .hdr).
 - **assets.hpp** — Public umbrella header.
 
 ## Texture Assets
@@ -39,14 +40,14 @@ material.add<engine::render::Albedo>(texture);
 engine::assets::UsePath<engine::render::Albedo>(material, path);
 
 // A headless world knows the real size.
-const auto& image = texture.get<engine::assets::ImageData>(); // width, height, version, rgba, sampler
+const auto& image = texture.get<engine::assets::ImageData>(); // width, height, version, rgba, sampler, light
 ```
 
 - **One entity per path.** Asset entities are unnamed children of the `assets` root, outside every scene.
   `AssetRegistry::entities` maps `"<type>:<path>"` to the entity, so a mesh and an animation set may share a path.
 - **Asset Roles** are relationships tagged `AssetRole`, registered with `RegisterAssetRole<Role>(world)`, exclusive
   unless registered with `RoleTargets::Many` (`PartMaterial`):
-  the render module's `Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap`, `UseMesh` and `UseShader`, and the animation
+  the render module's `Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap`, `EnvironmentImage`, `UseMesh` and `UseShader`, and the animation
   module's `UseAnimationSet`. A role can also be made at runtime from an entity (`RegisterAssetRole(world, role)`):
   `SurfaceTextureRole(world, name)` makes `SurfaceRole::<name>`, one per texture a surface shader declares of its own.
   Prefab instances inherit them, and a renderable reaches its material entity's through
@@ -62,6 +63,9 @@ const auto& image = texture.get<engine::assets::ImageData>(); // width, height, 
   the world ends.
 - **A missing file** still gets its Asset, with no data (0 x 0 pixels, empty bounds, no clips), and logs once: the
   path resolves to one entity.
+- **An `.hdr` is light, not colors.** Its pixels are floats in `ImageData::light`, up to `kBrightestLight`, and `rgba` is
+  empty. Only an `Environment` uses one: a material or UI element that points at it draws untextured, and the Renderer
+  logs it once.
 - **The sampler is data.** `ImageData::sampler` is `{filter, wrap}` (`TextureSampler`): a file image is
   `Mipmapped` and `Repeat`, a runtime image `Nearest` and `Repeat` unless its maker passes another.
 - **The drawing side** is the Renderer, which pulls each Frame's Asset list (`RenderFrame::assets`): it uploads each

@@ -678,6 +678,15 @@ Nothing to change in code. Non-metals change little: dark colors and grazing ang
 white is as bright as before. For less of it, raise `roughness`. Changing an `Environment`'s colors or `rotation`
 every Frame refilters the reflections every Frame; changing its `intensity` is free.
 
+### `Environment` from an `.hdr` image, and as the background → new, off by default (#352)
+
+Old: a gradient only, and always the clear color behind the scene
+New: `"environment": {"image": "textures/sky.hdr", "rotation": 1.5, "draw_background": true}`
+Used by: no game.
+
+Nothing to change. An `.hdr` decodes into `assets::ImageData::light` with `rgba` empty, so code that reads `rgba` must
+check its size. As a material's or UI element's texture it logs one error and draws untextured.
+
 ### Building a game in its own repository: `ENGINE_RENDERER`, the `*-webgpu` presets and the wasm triplet → removed (#301)
 
 Old: `-DENGINE_RENDERER=webgpu` with `VCPKG_MANIFEST_FEATURES=webgpu`; `raylib` and `glfw3` in the game's `vcpkg.json`;
@@ -696,7 +705,7 @@ Old: `assets::DecodeImageBytes(bytes, ".png")`
 New: `assets::DecodeImageBytes(bytes)`: the type is told by the bytes
 Used by: no game.
 
-Images are PNG, JPEG, BMP, TGA or GIF (its first frame). raylib also read QOI and DDS; convert such a file.
+Images are PNG, JPEG, BMP, TGA, GIF (its first frame) or Radiance `.hdr` (for an `Environment`). raylib also read QOI and DDS; convert such a file.
 
 ### `render::DrawProjection`, `render_batch.hpp`, `DrawPasses::direct` / `batched` → `ReversedZProjection`, `DrawPasses::opaque` (#301)
 

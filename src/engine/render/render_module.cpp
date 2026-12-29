@@ -237,7 +237,12 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		environment.ground = JRgba(j, "ground", environment.ground);
 		environment.intensity = j.value("intensity", environment.intensity);
 		environment.rotation = j.value("rotation", environment.rotation);
+		environment.draw_background = j.value("draw_background", environment.draw_background);
 		w.set<Environment>(environment);
+		assets::UsePath<EnvironmentImage>(
+			w.entity<Environment>(),
+			assets::ResolveAsset(w, j.value("image", std::string{}))
+		);
 	});
 
 	level::RegisterSingletonLoader(world, "post_process", [](const flecs::world& w, const json& j) {
@@ -329,6 +334,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 	assets::RegisterAssetRole<NormalMap>(world);
 	assets::RegisterAssetRole<OrmMap>(world);
 	assets::RegisterAssetRole<EmissiveMap>(world);
+	assets::RegisterAssetRole<EnvironmentImage>(world);
 	assets::RegisterAssetRole<UseMesh>(world);
 	assets::RegisterAssetRole<UseShader>(world);
 
@@ -372,7 +378,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member<core::Rgba>("horizon")
 		.member<core::Rgba>("ground")
 		.member<float>("intensity")
-		.member<float>("rotation");
+		.member<float>("rotation")
+		.member<bool>("draw_background");
 	world.component<PostProcess>().member<float>("exposure").member<float>("tone_desaturation");
 	world.component<ExposureDebug>().member<bool>("false_color");
 	world.set<ExposureDebug>({});
@@ -513,6 +520,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.with<scene::SceneComponent>()
 		.each([](const flecs::iter& it, size_t, scene::Active) {
 			it.stage().remove<Environment>();
+			it.stage().entity<Environment>().remove<EnvironmentImage>(flecs::Wildcard);
 			it.stage().remove<PostProcess>();
 		});
 

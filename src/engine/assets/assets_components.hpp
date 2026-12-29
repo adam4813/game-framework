@@ -94,12 +94,17 @@ struct TextureSampler {
 // drawing side uploads a version it hasn't seen. `sampler` is how the image is read: a file texture is Mipmapped, a
 // runtime one Nearest unless its maker says otherwise. Writing it needs no version bump; the drawing side uploads the
 // image afresh when it differs from the one it used.
+//
+// A Radiance .hdr file's pixels are in `light` instead, and `rgba` is empty: linear light, 0 to kBrightestLight. Only an
+// Environment reads those (render::EnvironmentImage); anything else draws as if it had no texture.
+inline constexpr float kBrightestLight = 65000.0F; // what a half float holds, which is what the GPU gets
 struct ImageData {
 	int width{0};
 	int height{0};
 	uint32_t version{0};
 	std::vector<uint8_t> rgba;
 	TextureSampler sampler{};
+	std::vector<glm::vec3> light{};
 };
 
 // A runtime mesh Asset's vertices on the CPU (CreateMesh): positions, triangle indices into them, and per-vertex

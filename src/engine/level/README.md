@@ -120,7 +120,7 @@ the entity).
 ## Built-in singleton loaders
 
 `collision_layers` (a list of game collision layer names to register, see the physics README), `environment` (the light
-from all around, see the render README), `physics_world`, `post_process` (exposure and tone curve, see the render README)
+from all around, a gradient or an `.hdr` image, see the render README), `physics_world`, `post_process` (exposure and tone curve, see the render README)
 
 The render module removes `environment`'s and `post_process`'s singletons when a scene is left, so the next level starts
 from the defaults.

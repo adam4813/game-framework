@@ -22,6 +22,8 @@ inline constexpr auto kLinesShaderFile = "lines.wgsl";
 inline constexpr auto kSkinningShaderFile = "skinning.wgsl";
 // The environment filter, which blurs the environment into the cube map surfaces reflect.
 inline constexpr auto kEnvironmentShaderFile = "environment.wgsl";
+// The sky step, which draws the environment behind the scene.
+inline constexpr auto kSkyShaderFile = "sky.wgsl";
 // The 2D list, drawn onto the window's surface after the output step: shapes by signed distance and textured rects.
 inline constexpr auto kCanvasShaderFile = "canvas.wgsl";
 

@@ -268,16 +268,34 @@ doesn't reach aren't black. In a level's `"singletons"`:
   `environment_light.hpp` defines. Give all three one color for the same light from everywhere, in C++ with
   `Environment::Constant(color, intensity)`. A color left out is 120/130/150, and `intensity` 0.35.
 - `rotation` turns it around the up axis, in radians. A gradient looks the same at any.
+- `draw_background` (false by default) shows it behind the scene. Without it, the background is the clear color.
 - An up-facing surface gets about two thirds `sky` and one third `horizon`; an upright one gets a fifth each of
   `sky` and `ground`, and the rest from `horizon`.
 
-The CPU turns the gradient into 9 spherical harmonics per Frame (`GradientDiffuse`), which go up with the view's uniforms.
+An `image` takes the gradient's place:
+
+```json
+"environment": {"image": "textures/environment/test_sky.hdr", "intensity": 1.0, "rotation": 1.5, "draw_background": true}
+```
+
+- It's an equirectangular Radiance `.hdr`: its middle is ahead (-z) and its right half to the right (+x). `rotation` turns
+  it as a `Transform` would, so a quarter turn puts what was ahead on the left (-x). No other format works.
+- In C++ it is an Asset Role on the singleton's entity:
+  `world.entity<Environment>().add<EnvironmentImage>(assets::LoadTexture(world, path))`. Leaving a scene removes it.
+- An image that is missing, broken or not an `.hdr` logs an error, and the gradient (its colors, or the defaults) is used.
+- Light above 65000 is cut to that. Anything over 1024 x 512 is averaged down to it (512 x 256 on the web), so a
+  bigger file only costs memory and load time.
+- As a background it is as sharp as the cube map below: soft on a big screen. An orthographic camera looks the same way
+  at every pixel, so it shows one flat color; use the clear color there.
+
+The CPU turns the environment into 9 spherical harmonics when it changes (`GradientDiffuse`, or `ImageDiffuse` over a
+64 x 32 copy of the image), which go up with the view's uniforms.
 `indirect_diffuse()` looks them up by the shading normal and applies `intensity` and the surface's `occlusion`.
 
 Surfaces also reflect the environment: sharply when smooth, blurred when rough. `EnvironmentFilter`
 (`environment.wgsl`) draws it into a cube map, 256 texels a side (128 on the web), and filters a mip chain by
 roughness. That runs only in a Frame whose `environment.version` isn't the one the cube holds, so
-changing `intensity` costs nothing and animating a color refilters every Frame; `RenderStats::environment_filtered`
+changing `intensity` or `draw_background` costs nothing and animating a color or `rotation` refilters every Frame; `RenderStats::environment_filtered`
 says when it ran. `indirect_specular()` reads the mip for the surface's roughness, dimmed by `occlusion` too, along a
 direction kept out of the surface where a normal map bends it in.
 
@@ -506,7 +524,7 @@ Renderer (a server, the tests) still fills it.
   fixed clip planes `kClipNear` and `kClipFar` (`ReversedZProjection`). With no camera, `ExtractView` logs once.
 - **Lights** — every `DirectionalLight` and `PointLight` that isn't `Hidden`, unsorted and in authored units (a point
   light's `range` is `EffectiveRange`). `post_process` is the `PostProcess`, in range. `environment` is the
-  `Environment`, with a `version` raised by any change but one of `intensity`: what the Renderer derives from the
+  `Environment`, its `image` Asset, and a `version` raised by any change but one of `intensity` or `draw_background`: what the Renderer derives from the
   rest is good for as long as the version stays.
 - **Assets** — `{id, kind, version, data, path, model, parts}` for every live Asset; `data` points at its CPU data
   until the next extraction, and a mesh's `parts` (and a model file's `model`, its `MeshAsset`) likewise.
@@ -625,7 +643,8 @@ once the window is open, and the context destroys it before the window closes. T
 5. **The 3D pass** of `views[0]`, when there is one, into RGBA16F linear color and reversed-Z depth targets of
    `RenderSettings.msaa_samples` samples: lighting (one `DirectionalLight`, `MainDirectionalLight`, and its shadow, plus the
    clustered point lights), then the opaque items `SplitDrawPasses` keeps, one instanced draw per run that shares a
-   pipeline, textures and mesh part; the lines; and the translucent items, farthest first.
+   pipeline, textures and mesh part; the sky, where nothing opaque is, when the `Environment` draws its background
+   (`sky.wgsl`); the lines; and the translucent items, farthest first.
 6. **The output step**, which exposes, tone-maps and sRGB-encodes the color target into the Canvas's letterbox on the
    window's surface. With MSAA it reads the samples and tone-maps each before averaging them, so a very bright sample
    can't take over an edge's pixel; there is no separate resolve.
@@ -671,13 +690,13 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
 - **skeleton_posing.hpp/cpp** — `AttachSkeletonPoses` and `PoseSkeletons`, which keep each skinned model's
   `animation::SkeletonPose` current.
 - **render_components.hpp** — plain-data components: shape primitives, `Material`, the texture Asset Roles (`Albedo`,
-  `NormalMap`, `OrmMap`, `EmissiveMap`), the `UseMesh` and `UseShader` Asset Roles,
+  `NormalMap`, `OrmMap`, `EmissiveMap`), the `EnvironmentImage`, `UseMesh` and `UseShader` Asset Roles,
   `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`Environment`, `DirectionalLight`, `PointLight`),
   `PostProcess` (a level's exposure and tone settings), `Camera`, and the `Translucent` tag.
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
 - **line_queue.hpp** — `Line3D` and the `LineQueue` singleton.
 - **renderer.hpp** — the `Renderer` interface; **webgpu/** — the `WebGpuRenderer` (`webgpu_renderer.hpp`: the Frame's
-  passes), its `SurfacePipelines`, `EnvironmentFilter`, `WebGpuCanvas`, `WebGpuImGui`, mesh and texture uploads, and the
+  passes), its `SurfacePipelines`, `EnvironmentFilter`, `Sky`, `WebGpuCanvas`, `WebGpuImGui`, mesh and texture uploads, and the
   `RecoveringRenderer` that replaces it after a device loss.
 - **render_passes.hpp/cpp** — the Renderer's pure CPU half: the draw projection, the main directional light, and the
   split of the Frame's items into passes (culling, the translucent sort).
@@ -686,6 +705,7 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
 - **shadow_debug.hpp/cpp** — the `ShadowDebug` singleton and the outlines of the cascades ("Shadow debug views").
 - **draw_batches.hpp/cpp** — `DrawBatcher`: groups one view's draws into instanced draw calls.
 - **environment_light.hpp/cpp** — the `Environment` gradient's definition and its diffuse light, as SH9.
+- **environment_image.hpp/cpp** — how an `.hdr` image lies around the scene, and its diffuse light, as SH9.
 - **brdf_table.hpp/cpp** — how much of the environment a surface reflects, by roughness and view angle.
 - **tone_curve.hpp/cpp** — the tone curve, its inverse and the exposure scale, as `color.wgsl` has them.
 - **render_settings.hpp/cpp** — the `RenderSettings` singleton and its `config/render.json`.

@@ -503,6 +503,9 @@ TEST(RenderExtraction, TheEnvironmentsVersionFollowsEveryFieldButIntensity) {
 	EXPECT_EQ(version_after(light), first + 3);
 	light.rotation = 1.0F;
 	EXPECT_EQ(version_after(light), first + 4);
+	light.draw_background = true;
+	EXPECT_EQ(version_after(light), first + 4);
+	EXPECT_TRUE(w.Frame().environment.draw_background);
 
 	// A scene switch that ends with the same light.
 	w.World().remove<Environment>();
@@ -512,6 +515,29 @@ TEST(RenderExtraction, TheEnvironmentsVersionFollowsEveryFieldButIntensity) {
 	w.Step();
 	EXPECT_EQ(w.Frame().environment.version, first + 5);
 	EXPECT_EQ(w.Frame().environment.sky, Environment{}.sky);
+}
+
+TEST(RenderExtraction, TheEnvironmentsVersionFollowsItsImage) {
+	ExtractionWorld w;
+	w.Step();
+	const uint32_t first = w.Frame().environment.version;
+	const flecs::entity holder = w.World().entity<engine::render::Environment>();
+	const flecs::entity image = engine::assets::CreateImage(w.World(), 0, 0, {});
+	image.set<engine::assets::ImageData>({.width = 1, .height = 1, .light = {glm::vec3{2.0F}}});
+
+	holder.add<engine::render::EnvironmentImage>(image);
+	w.Step(2);
+	EXPECT_EQ(w.Frame().environment.version, first + 1);
+	EXPECT_EQ(w.Frame().environment.image, image.id());
+
+	++image.get_mut<engine::assets::ImageData>().version;
+	w.Step(2);
+	EXPECT_EQ(w.Frame().environment.version, first + 2);
+
+	image.destruct();
+	w.Step();
+	EXPECT_EQ(w.Frame().environment.version, first + 3);
+	EXPECT_EQ(w.Frame().environment.image, 0U);
 }
 
 TEST(RenderExtraction, ViewsListTheFirstCameraOnly) {

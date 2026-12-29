@@ -133,17 +133,27 @@ struct EmissiveMap {
 //
 //   "environment": {"sky": [120, 150, 200, 255], "horizon": [150, 150, 150, 255], "ground": [70, 60, 50, 255],
 //                   "intensity": 0.5}
+//
+// or as an image, its EnvironmentImage: "environment": {"image": "textures/sky.hdr", "rotation": 1.5, "draw_background": true}
 struct Environment {
 	core::Rgba sky{.r = 120, .g = 130, .b = 150, .a = 255}; // straight up
 	core::Rgba horizon{.r = 120, .g = 130, .b = 150, .a = 255};
 	core::Rgba ground{.r = 120, .g = 130, .b = 150, .a = 255}; // straight down
 	float intensity{0.35F}; // at 1, a white surface under white light from everywhere shows as 1
-	float rotation{0.0F};   // around the up axis, in radians; a gradient looks the same at any
+	float rotation{0.0F};   // around the up axis, in radians, as a Transform turns; a gradient looks the same at any
+	bool draw_background{false}; // whether it shows behind the scene, in place of the clear color
 
 	// The same light from every direction.
 	[[nodiscard]] static constexpr Environment Constant(const core::Rgba color, const float intensity) {
 		return {.sky = color, .horizon = color, .ground = color, .intensity = intensity};
 	}
+};
+
+// The equirectangular Radiance .hdr image the Environment is, in place of its gradient, which stands in while the image has
+// no light to give (a missing file, or an 8-bit one, which is logged). The singleton's entity holds it, and leaving a
+// scene removes it: `world.entity<Environment>().add<EnvironmentImage>(assets::LoadTexture(world, path))`.
+struct EnvironmentImage {
+	static constexpr auto kLoad = &assets::LoadTexture;
 };
 
 // Singleton, authored per level: how the Frame's light becomes the picture. A world that sets none uses these defaults,

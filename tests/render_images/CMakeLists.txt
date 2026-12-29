@@ -12,6 +12,7 @@ file(GLOB SANDBOX_SCENE_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/games/san
 add_executable(render_image_test
     render_image_test.cpp
     exact_color_test.cpp
+    environment_image_test.cpp
     sandbox_smoke_test.cpp
     golden_frames.cpp
     harness.cpp

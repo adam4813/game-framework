@@ -101,7 +101,7 @@ Jolt is kept in sync via `OnSet`/`OnRemove` observers.
 
 | Name                                                                                            | Kind             | Phase / Event      | Scope     | Pausable |
 |-------------------------------------------------------------------------------------------------|------------------|--------------------|-----------|----------|
-| `Count<Role>Users` / `Release<Role>Users` (Albedo, NormalMap, OrmMap, EmissiveMap, UseMesh, UseShader) | observer | `OnAdd`/`OnRemove` | —  | —        |
+| `Count<Role>Users` / `Release<Role>Users` (Albedo, NormalMap, OrmMap, EmissiveMap, EnvironmentImage, UseMesh, UseShader) | observer | `OnAdd`/`OnRemove` | —  | —        |
 | `ClearRenderFrame`                                                                              | system `.run()`  | `OnStore` (first)  | —         | ✘       |
 | `ExtractView`, `ExtractLights`                                                                  | system `.run()`  | `OnStore`          | GameScene | ✘       |
 | Extraction (Cubes, Spheres, Quads, Capsules, Meshes)                                            | system           | `OnStore`          | GameScene | ✘       |
