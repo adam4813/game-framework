@@ -149,6 +149,11 @@ std::expected<TestGpu, std::string> Start(const AdapterKind kind) {
 		++g_errors;
 		std::fprintf(stderr, "WebGPU error: %.*s\n", static_cast<int>(Text(message).size()), Text(message).data());
 	});
+	const wgpu::FeatureName timestamps = wgpu::FeatureName::TimestampQuery; // for the Renderer's GpuTimer
+	if (gpu.adapter.HasFeature(timestamps)) {
+		descriptor.requiredFeatureCount = 1;
+		descriptor.requiredFeatures = &timestamps;
+	}
 	done = false;
 	gpu.adapter.RequestDevice(
 		&descriptor,

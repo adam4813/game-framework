@@ -12,6 +12,7 @@
 
 #include <webgpu/webgpu_cpp.h>
 
+#include "bloom.hpp"
 #include "engine/gfx/gfx.hpp"
 #include "engine/render/asset_cache.hpp"
 #include "engine/render/draw_batches.hpp"
@@ -43,9 +44,10 @@ namespace engine::render {
 // The environment surfaces reflect is filtered ahead of the views too, only when it changed (environment_filter.hpp).
 // The main directional light's shadow views (shadow_views.hpp) each draw their casters, depth only, into a layer of the
 // cascade array. One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth),
-// then the translucent items back to front (testing depth without writing it). Color is linear light. The output step
+// then the translucent items back to front (testing depth without writing it). Color is linear light. Bloom
+// (bloom.hpp), when the level has any, blurs a resolved copy of it down and up a mip chain. The output step mixes that in,
 // then exposes and tone-maps it, each MSAA sample before they are averaged, onto the window's surface (tone_curve.hpp);
-// unlit colors, 3D lines and the clear color are drawn as the inverse, so they come out as authored. The Canvas is letterboxed into the
+// unlit colors, 3D lines and the clear color are drawn as the inverse, so at bloom 0 they come out as authored. The Canvas is letterboxed into the
 // window's real pixels (window::FitCanvas): the color and depth targets are the letterbox's size, the output step
 // draws into it and leaves black bars around it, and the 2D list draws on top in window pixels, cut to the letterbox
 // (webgpu_canvas.hpp). The debug UI draws last, over the whole window. The surface pipelines a
@@ -68,7 +70,7 @@ public:
 	// makes a new Renderer on a new one (RecoveringRenderer).
 	[[nodiscard]] std::optional<std::string> DeviceLost() const { return gfx::DeviceLostReason(gpu_); }
 	// Whether a shader or pipeline of its own steps is still compiling (the output step, the 2D list, the skinning pass,
-	// the environment filter),
+	// the environment filter, bloom),
 	// so a Frame drawn now would leave that part out. Polls them without waiting, starting the pipelines whose shader
 	// compiled. False once all are ready or failed. Surface pipelines don't count: they never skip a draw.
 	[[nodiscard]] bool Compiling();
@@ -186,6 +188,7 @@ private:
 	std::vector<wgpu::Texture> dummies_;
 	EnvironmentFilter environment_; // what surfaces reflect and scatter of the environment
 	Sky sky_;
+	Bloom bloom_;
 
 	wgpu::Buffer frameBuffer_;    // group 0: a block per view, kViewStride apart, grown as needed
 	wgpu::Buffer materialBuffer_; // group 2's material blocks, gfx::kMaterialBlockBytes apart, grown as needed

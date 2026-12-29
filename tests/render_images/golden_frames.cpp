@@ -38,6 +38,7 @@ public:
 		golden_->height = kHeight;
 		Frame().settings.canvas = {kWidth, kHeight}; // the whole surface, unless Window says otherwise
 		// The same on every target: the default map size is smaller on the web.
+		Frame().post_process.bloom = 0.0F; // its own goldens turn it on, so the others show their one feature
 		Frame().settings.shadow_cascades = 4;
 		Frame().settings.shadow_map_size = 1024;
 	}
@@ -959,6 +960,12 @@ void EmissiveMapped(Builder& b) {
 	}
 }
 
+// emissive_map with bloom, which that golden shows without.
+void Glow(Builder& b) {
+	EmissiveMapped(b);
+	b.Frame().post_process.bloom = 0.2F;
+}
+
 // A white sphere and a tilted cube lit by a strong gradient alone: blue from above, orange from below.
 void EnvironmentGradient(Builder& b) {
 	b.Camera({0.0F, 0.0F, 3.0F}, {0.0F, 0.0F, 0.0F});
@@ -983,7 +990,7 @@ struct GoldenEntry {
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 24> kGoldens = {{
+constexpr std::array<GoldenEntry, 25> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -1003,6 +1010,7 @@ constexpr std::array<GoldenEntry, 24> kGoldens = {{
 	{"normal_map", NormalMapped},
 	{"orm_map", OrmMapped},
 	{"emissive_map", EmissiveMapped},
+	{"bloom", Glow},
 	{"environment_gradient", EnvironmentGradient},
 	{"environment_reflections", EnvironmentReflections},
 	{"environment_image", EnvironmentImage},

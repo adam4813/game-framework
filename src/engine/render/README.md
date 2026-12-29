@@ -308,12 +308,13 @@ roughness, sends back exactly the light of an even environment, and never more. 
 `PostProcess` is a reflected world singleton each level authors, in its `"singletons"` (or in code or a script):
 
 ```json
-"post_process": {"exposure": 0.5, "tone_desaturation": 0.0}
+"post_process": {"exposure": 0.5, "tone_desaturation": 0.0, "bloom": 0.04}
 ```
 
 - `exposure` brightens the scene's light by that many stops (EV): 1 doubles it, -1 halves it. 0 by default, and clamped
   to 8 either way. There is no auto exposure.
 - `tone_desaturation` moves light too bright for the screen toward white. 0 by default; Khronos' own curve uses 0.15.
+- `bloom` is the share of the picture's light that is spread around it ("Bloom" below). 0.04 by default; 0 turns it off.
 
 A scene that sets none gets the defaults: leaving a scene removes `PostProcess` and `Environment` (`ResetLevelLook`), so
 nothing carries over. Extraction copies it into `RenderFrame::post_process` in every scene.
@@ -321,17 +322,18 @@ nothing carries over. Extraction copies it into `RenderFrame::post_process` in e
 The curve is Khronos PBR Neutral without its Fresnel offset (`tone_curve.hpp`, and `color.wgsl` for the shaders). A color
 whose brightest channel is up to 0.76 is unchanged; past that the brightest channel is compressed under 1 and the others
 keep their ratio to it, so hues hold. At desaturation 0 it has an exact inverse. Unlit colors, 3D lines and the clear
-color are drawn as `inverse / exposure` and reach the screen as authored (`exact_color_test.cpp` compares every 8-bit
-value). Above 0, bright saturated ones come out paler. The 2D list and the debug UI draw after the curve.
+color are drawn as `inverse / exposure` and, at `bloom` 0, reach the screen as authored (`exact_color_test.cpp` compares
+every 8-bit value). Above 0, bright saturated ones come out paler. The 2D list and the debug UI draw after the curve.
 
 ### Tuning a level's exposure
 
-The debug UI's System Stats panel edits both fields live (`Exposure (EV)`, `Tone desaturation`), whether or not the level
+The debug UI's System Stats panel edits the fields live (`Exposure (EV)`, `Tone desaturation`, `Bloom`), whether or not the level
 sets them. An edit lasts until the scene is left: write the value you settle on into the level's `post_process`.
 
 Its `False color` checkbox (`ExposureDebug::false_color`, a reflected world singleton) replaces the 3D picture with how
 bright its light is, after `exposure` and before the tone curve. Each pixel takes its color from its brightest channel,
-the one the curve compresses by, counted in stops from middle gray (0.18). The 2D list and the debug UI keep their colors.
+the one the curve compresses by, counted in stops from middle gray (0.18). It shows the light the curve gets, bloom
+included, so dark bands beside something very bright are its glow: set `Bloom` to 0 to judge the lighting alone. The 2D list and the debug UI keep their colors.
 
 | Color | Stops from middle gray | Gray on screen, 0..255 | Reads as |
 |---|---|---|---|
@@ -348,6 +350,30 @@ the one the curve compresses by, counted in stops from middle gray (0.18). The 2
 A well-exposed scene is mostly grays and green, with cyan in its shadows and yellow on highlights. Large orange or red
 areas want a lower `exposure` or dimmer lights; large blue or purple ones, a higher one or more environment light. Unlit
 colors, 3D lines and the clear color show the level they have on screen, whatever the exposure, so white ones are red.
+
+### Bloom
+
+`PostProcess::bloom` replaces that share of every pixel's light with a blur of the light around it, so bright and emissive
+surfaces glow. There is no threshold: it touches everything 3D, and only how bright a thing is decides how much it glows.
+Light is moved, not added, so an even area keeps its color. It is mixed in before the exposure, which scales both alike;
+the exposure doesn't change the glow's share. The 2D list and the debug UI come after it and never glow. A menu, which has
+no 3D view, has none.
+
+- **To make something glow**, raise its `emissive_strength`. At 0.04, light of 1 barely glows; try 10 and up.
+- **Unlit colors, 3D lines and the clear color glow as bright as they look**, whatever the exposure. That is little up to
+  250 of 255, but the last few levels stand for far more light: pure white counts as 20 times a white wall. At 0.04, a dark
+  pixel right beside a large white unlit surface comes out at about 136 of 255, beside one of 250 at 43, and of 200 at 21.
+  Use an off-white, or set `bloom` to 0 in a level whose flat colors must be exactly as authored.
+- **A sun** in an `.hdr` background can be tens of thousands bright, and its glare then whites out the screen around it. Lower
+  `bloom`, or use an image whose sun is dimmer.
+
+How it works (`bloom_chain.hpp`, `webgpu/bloom.hpp`, `bloom.wgsl`): the multisampled color target is resolved, halved down a
+chain of mips, and each mip blended back up into the next larger one. The first halving weighs its taps by a Karis
+average, so one very bright pixel neither flickers nor makes blocks, and drops NaNs and infinities, which would otherwise
+spread over the picture. Six sizes of blur glow, each with the same share: from about 360 rows down to 11, at any target
+height, so the glow covers the same share of the screen in any window. A taller target has more mips above those. The
+whole chain is one row, `bloom`, in the GPU timings; the resolve is part of `scene`. At `bloom` 0 there is no resolve, no
+pass and no texture. `kSizes` in `bloom_chain.cpp` is the knob if a GPU is too slow for it.
 
 ## Many point lights
 
@@ -645,14 +671,16 @@ once the window is open, and the context destroys it before the window closes. T
    clustered point lights), then the opaque items `SplitDrawPasses` keeps, one instanced draw per run that shares a
    pipeline, textures and mesh part; the sky, where nothing opaque is, when the `Environment` draws its background
    (`sky.wgsl`); the lines; and the translucent items, farthest first.
-6. **The output step**, which exposes, tone-maps and sRGB-encodes the color target into the Canvas's letterbox on the
+6. **Bloom**, unless the level sets it to 0 ("Bloom" above): the 3D pass also resolves its samples into a texture, which a
+   chain of small passes blurs. The output step itself never reads the resolve.
+7. **The output step**, which mixes the bloom in, exposes, tone-maps and sRGB-encodes the color target into the Canvas's letterbox on the
    window's surface. With MSAA it reads the samples and tone-maps each before averaging them, so a very bright sample
-   can't take over an edge's pixel; there is no separate resolve.
-7. **The Canvas list** (`canvas`), over it ("The Canvas" below).
-8. **The debug UI** (`debug_ui`, `webgpu_imgui.hpp`) last, over the whole window.
+   can't take over an edge's pixel.
+8. **The Canvas list** (`canvas`), over it ("The Canvas" below).
+9. **The debug UI** (`debug_ui`, `webgpu_imgui.hpp`) last, over the whole window.
 
 Its pipeline cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" above). The pure CPU
-half (`render_passes.hpp`, `shadow_views.hpp`, `draw_batches.hpp`, `asset_cache.hpp`, `light_clusters.hpp`, `pipeline_warm_up.hpp`, `skin_regions.hpp`,
+half (`bloom_chain.hpp`, `render_passes.hpp`, `shadow_views.hpp`, `draw_batches.hpp`, `asset_cache.hpp`, `light_clusters.hpp`, `pipeline_warm_up.hpp`, `skin_regions.hpp`,
 `canvas_batch.hpp`) is tested without a GPU; `tests/render_images/` compares what it draws with goldens.
 
 ## The Canvas
@@ -692,11 +720,11 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
 - **render_components.hpp** — plain-data components: shape primitives, `Material`, the texture Asset Roles (`Albedo`,
   `NormalMap`, `OrmMap`, `EmissiveMap`), the `EnvironmentImage`, `UseMesh` and `UseShader` Asset Roles,
   `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`Environment`, `DirectionalLight`, `PointLight`),
-  `PostProcess` (a level's exposure and tone settings), `Camera`, and the `Translucent` tag.
+  `PostProcess` (a level's exposure, tone and bloom settings), `Camera`, and the `Translucent` tag.
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
 - **line_queue.hpp** — `Line3D` and the `LineQueue` singleton.
 - **renderer.hpp** — the `Renderer` interface; **webgpu/** — the `WebGpuRenderer` (`webgpu_renderer.hpp`: the Frame's
-  passes), its `SurfacePipelines`, `EnvironmentFilter`, `Sky`, `WebGpuCanvas`, `WebGpuImGui`, mesh and texture uploads, and the
+  passes), its `SurfacePipelines`, `EnvironmentFilter`, `Sky`, `Bloom`, `WebGpuCanvas`, `WebGpuImGui`, mesh and texture uploads, and the
   `RecoveringRenderer` that replaces it after a device loss.
 - **render_passes.hpp/cpp** — the Renderer's pure CPU half: the draw projection, the main directional light, and the
   split of the Frame's items into passes (culling, the translucent sort).

@@ -157,6 +157,8 @@ void DrawPostProcess(IDebugUiBackend& ui, const flecs::world& world) {
 	ui.Tooltip("PostProcess.exposure, until the scene is left. Keep a value by writing it to the level's post_process");
 	edited |= ui.SliderFloat("Tone desaturation", post.tone_desaturation, 0.0F, 1.0F);
 	ui.Tooltip("PostProcess.tone_desaturation: how far light too bright for the screen moves toward white");
+	edited |= ui.SliderFloat("Bloom", post.bloom, 0.0F, 1.0F);
+	ui.Tooltip("PostProcess.bloom: the share of the picture's light that is spread around it. 0 costs nothing");
 	if (edited) {
 		world.set<render::PostProcess>(post);
 	}

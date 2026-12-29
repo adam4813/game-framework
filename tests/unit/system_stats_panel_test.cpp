@@ -68,6 +68,10 @@ TEST(SystemStatsPanel, ExposureEditsReachTheNextFrameWhetherOrNotTheLevelSetAny)
 	w.Step();
 	EXPECT_FLOAT_EQ(w.Frame().post_process.exposure, 2.0F) << "the other field is kept";
 	EXPECT_FLOAT_EQ(w.Frame().post_process.tone_desaturation, 0.15F);
+
+	w.ui->sliders["Bloom"] = 0.0F;
+	w.Step();
+	EXPECT_EQ(w.Frame().post_process.bloom, 0.0F);
 }
 
 TEST(SystemStatsPanel, AnEditEndsWithItsScene) {

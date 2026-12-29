@@ -3,18 +3,28 @@
 // can't take over an edge's pixel. Drawn as one triangle covering the viewport, which the Renderer sets to the Canvas's
 // letterboxed rect, the color target's size.
 #include "color.wgsl"
+#include "tent.wgsl"
 
 struct Output {
 	exposure: f32,     // what to multiply the light by
 	desaturation: f32, // tone_map's
 	false_color: u32,  // 1: show how bright the light is instead of its color
-	padding: u32,
+	bloom: f32,        // how much of the light is bloom, 0 for none
 }
 
 // Both are the color target: each entry point reads one, and its pipeline's layout binds that one.
 @group(0) @binding(0) var color_target: texture_2d<f32>;
 @group(0) @binding(0) var color_samples: texture_multisampled_2d<f32>;
 @group(0) @binding(1) var<uniform> output: Output;
+
+struct Bloom { // bloom.wgsl's
+	exposure: f32,
+	radius: f32,
+	padding: vec2f,
+}
+@group(1) @binding(0) var<uniform> bloom: Bloom;
+@group(1) @binding(1) var bloom_mip: texture_2d<f32>; // the scene's light, blurred
+@group(1) @binding(2) var bloom_sampler: sampler;
 
 struct Varyings {
 	@builtin(position) clip: vec4f,
@@ -59,8 +69,21 @@ fn false_color(light: vec3f) -> vec3f {
 	return srgb_to_linear(colors[band] / 255.0);
 }
 
-fn shown(light: vec4f) -> vec4f {
-	let exposed = light.rgb * output.exposure;
+fn bloom_at(uv: vec2f) -> vec3f {
+	if (output.bloom == 0.0) {
+		return vec3f(0.0);
+	}
+	return tent(bloom_mip, bloom_sampler, uv, bloom.radius);
+}
+
+// `light` as the screen shows it, with `glow`, the bloom there, in place of some of it: the total stays the same. Mixed
+// before the exposure, which scales both, so the share that glows doesn't depend on it.
+fn shown(light: vec4f, glow: vec3f) -> vec4f {
+	var mixed = light.rgb;
+	if (output.bloom > 0.0) {
+		mixed = mix(mixed, glow, output.bloom);
+	}
+	let exposed = mixed * output.exposure;
 	if (output.false_color != 0u) {
 		return vec4f(false_color(exposed), light.a);
 	}
@@ -73,16 +96,18 @@ fn encoded(color: vec4f) -> vec4f {
 
 @fragment
 fn fs_main(in: Varyings) -> @location(0) vec4f {
-	return encoded(shown(textureLoad(color_target, texel_at(in.uv, textureDimensions(color_target)), 0)));
+	let light = textureLoad(color_target, texel_at(in.uv, textureDimensions(color_target)), 0);
+	return encoded(shown(light, bloom_at(in.uv)));
 }
 
 @fragment
 fn fs_samples(in: Varyings) -> @location(0) vec4f {
 	let texel = texel_at(in.uv, textureDimensions(color_samples));
 	let samples = textureNumSamples(color_samples);
+	let glow = bloom_at(in.uv);
 	var total = vec4f(0.0);
 	for (var i = 0u; i < samples; i++) {
-		total += shown(textureLoad(color_samples, texel, i));
+		total += shown(textureLoad(color_samples, texel, i), glow);
 	}
 	return encoded(total / f32(samples));
 }

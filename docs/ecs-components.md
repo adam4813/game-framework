@@ -31,7 +31,7 @@ engine. Hand-authoring `WorldTransform` is error-prone and will be overwritten.
 | `EngineContextRef`                  | engine    | Non-owning `EngineContext*` for world-only module ctors.                                                      |
 | `input::InputState`                 | input     | Full keyboard/mouse state for the current frame.                                                              |
 | `render::Environment`               | render    | The light from all around: a gradient, or an `.hdr` through `EnvironmentImage`. Singleton, per level.         |
-| `render::PostProcess`               | render    | A level's exposure and tone curve settings; removed with its scene.                                           |
+| `render::PostProcess`               | render    | A level's exposure, tone curve and bloom; removed with its scene.                                             |
 | `assets::AssetRegistry`             | assets    | Path-to-Asset map and the `assets` root (ADR 0012).                                                           |
 | `save::SaveRegistry`                | save      | Schema of what persists and how.                                                                              |
 | `level::LevelRegistry`              | level     | Component/singleton JSON loader callbacks.                                                                    |
@@ -66,7 +66,7 @@ Asset Role (a pair to a Surface Shader Asset), and the texture Asset Roles `Albe
 only for now). Sprite atlases: `SpriteAtlas` (texture path + pixel dimensions; an atlas entity also
 carries an `Albedo` pair and `Material` directly so it serves as a material source). Lights: `Environment` (singleton, whose
 entity holds the `EnvironmentImage` Asset Role), `DirectionalLight`,
-`PointLight` (any number; clustered). `PostProcess` (singleton): a level's exposure and tone curve.
+`PointLight` (any number; clustered). `PostProcess` (singleton): a level's exposure, tone curve and bloom.
 View: `Camera` (+ an `ecs::Transform` as the eye). `CameraFollow` + `(FollowTarget, entity)` moves the camera to track an entity.
 
 **Relationships & linkage**:

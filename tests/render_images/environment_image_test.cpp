@@ -26,6 +26,7 @@ constexpr flecs::entity_t kImage = 500;
 // An empty Frame seen from the origin along `forward`.
 RenderFrame FrameTowards(const glm::vec3 forward, const engine::render::Projection projection) {
 	RenderFrame frame;
+	frame.post_process.bloom = 0.0F; // these read pixels back
 	frame.settings.canvas = {kSide, kSide};
 	frame.settings.clear_color = {10, 20, 30, 255};
 	const bool parallel = projection == engine::render::Projection::Orthographic;
