@@ -46,6 +46,7 @@ struct AtlasTile {
 	uint32_t x{0};
 	uint32_t y{0};
 	uint32_t size{0};
+	bool operator==(const AtlasTile&) const = default;
 };
 
 // Hands out the atlas's cells, as a quadtree would: a tile lies at a multiple of its own size. Keep one across Frames,

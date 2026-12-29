@@ -124,6 +124,14 @@ ShadowView PerspectiveView(
 	return shadow;
 }
 
+// Whether a sphere touches `reach` (ShadowView::reach).
+bool WithinReach(const DrawBounds& reach, const glm::vec3 center, const float radius) {
+	if (reach.radius <= 0.0F) return true;
+	const glm::vec3 apart = center - reach.center;
+	const float touching = reach.radius + radius;
+	return !(glm::dot(apart, apart) > touching * touching);
+}
+
 // The casters of `views`, which share one reach.
 void CollectCastersOf(
 	const RenderFrame& frame,
@@ -137,12 +145,7 @@ void CollectCastersOf(
 	for (uint32_t i = 0; i < frame.draws.size(); ++i) {
 		const DrawItem& item = frame.draws[i];
 		const float radius = item.bounds.radius * kCullMargin;
-		if (reach.radius > 0.0F) {
-			const glm::vec3 apart = item.bounds.center - reach.center;
-			const float touching = reach.radius + radius;
-			if (glm::dot(apart, apart) > touching * touching) continue;
-		}
-		if (!CastsShadow(frame, item)) continue;
+		if (!WithinReach(reach, item.bounds.center, radius) || !CastsShadow(frame, item)) continue;
 		for (size_t view = 0; view < views.size(); ++view) {
 			if (views[view].frustum.ContainsSphere(item.bounds.center, radius)) casters[view].push_back(i);
 		}
@@ -154,6 +157,11 @@ void CollectCastersOf(
 bool CastsShadow(const RenderFrame& frame, const DrawItem& item) {
 	if ((item.flags & draw_flags::kCastsShadow) == 0U) return false;
 	return item.part_material >= frame.materials.size() || frame.materials[item.part_material].fields.cast_shadow;
+}
+
+bool CastsInto(const ShadowView& view, const DrawBounds& bounds) {
+	const float radius = bounds.radius * kCullMargin;
+	return WithinReach(view.reach, bounds.center, radius) && view.frustum.ContainsSphere(bounds.center, radius);
 }
 
 std::vector<float> CascadeSplits(const uint32_t count, const float reach) {

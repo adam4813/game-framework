@@ -159,6 +159,16 @@ add_engine_test(shadow_atlas_test
     shadow_atlas_test.cpp
 )
 
+# What changed among the shadow casters since the last Frame, over hand-built and extracted Frames
+add_engine_test(draw_tracker_test
+    draw_tracker_test.cpp
+)
+
+# Which tiles of the shadow atlas have to be drawn again
+add_engine_test(shadow_tile_cache_test
+    shadow_tile_cache_test.cpp
+)
+
 # The shadow debug views: the cascades' outlines among the Frame's lines
 add_engine_test(shadow_debug_test
     shadow_debug_test.cpp
