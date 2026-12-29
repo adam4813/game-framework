@@ -112,6 +112,30 @@ TEST(ImageFile, AnHdrKeepsItsLightUpToTheBrightestTheGpuHolds) {
 	EXPECT_EQ(image->light[1].r, engine::assets::kBrightestLight);
 }
 
+TEST(ImageFile, AnUncompressedHdrIsReadRowByRow) {
+	constexpr int kColumns = 8; // the narrowest a compressed one can be
+	constexpr int kRows = 3;
+	const std::string header = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 3 +X 8\n";
+	std::vector<uint8_t> file{header.begin(), header.end()};
+	for (int i = 0; i < kColumns * kRows; ++i) {
+		file.insert(file.end(), {static_cast<uint8_t>(128 + i), 64, 0, 129}); // 129: 128 is a channel of 1
+	}
+
+	const auto image = DecodeImageBytes(file);
+
+	ASSERT_TRUE(image);
+	EXPECT_EQ(image->width, kColumns);
+	EXPECT_EQ(image->height, kRows);
+	ASSERT_EQ(image->light.size(), static_cast<size_t>(kColumns * kRows));
+	for (int i = 0; i < kColumns * kRows; ++i) {
+		const glm::vec3 expected{static_cast<float>(128 + i) / 128.0F, 0.5F, 0.0F};
+		EXPECT_EQ(image->light[static_cast<size_t>(i)], expected) << "texel " << i;
+	}
+
+	file.pop_back(); // cut short
+	EXPECT_FALSE(DecodeImageBytes(file));
+}
+
 TEST(ImageFile, AFileIsReadFromDisk) {
 	const test_support::TempDirectory dir{"image_file_test"};
 	const std::vector<uint8_t> png = Png();
