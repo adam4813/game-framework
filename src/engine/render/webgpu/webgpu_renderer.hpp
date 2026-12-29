@@ -34,31 +34,10 @@
 
 namespace engine::render {
 
-// The Renderer on WebGPU (render phase 2, #149; ADR 0011). Each Frame it draws the first
-// view's shapes (cube, sphere, quad, capsule) and mesh parts through the standard surface shader, lit by
-// lighting.wgsl, into RGBA16F color and reversed-Z depth targets of RenderSettings' MSAA sample count. A
-// model part draws with its glTF material Asset under its entity's material (part_material.hpp). Meshes and textures are
-// uploaded by Asset and version (webgpu_meshes.hpp, webgpu_textures.hpp). Before any view, one compute pass (the
-// skinning pass, skinning.wgsl) poses each skinned model whose pose version moved into its region of a pooled buffer
-// (skin_regions.hpp), whether it's in view or not, and its parts draw from those posed positions and normals with the
-// mesh's own uv0 and color0. A paused model is not posed again, and a Frame with nothing to pose runs no compute pass.
-// The environment surfaces reflect is filtered ahead of the views too, only when it changed (environment_filter.hpp).
-// The main directional light's shadow views (shadow_views.hpp) each draw their casters, depth only, into a layer of the
-// cascade array, and the point and spot lights' (shadow_atlas.hpp) into tiles of the shadow atlas, kept
-// until something in them changes (shadow_tile_cache.hpp). With
-// RenderSettings' depth prepass, the opaque items' depth is drawn next, on its own, and shading then keeps only what
-// is at that depth. One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth), then
-// the translucent items back to front (testing depth without writing it). Color is linear light. Bloom (bloom.hpp),
-// when the level has any, blurs a resolved copy of it down and up a mip chain. The output step mixes that in, then
-// exposes and tone-maps it, each MSAA sample before they are averaged, onto the window's surface (tone_curve.hpp);
-// unlit colors, 3D lines and the clear color are drawn as the inverse, so at bloom 0 they come out as authored. The
-// Canvas is letterboxed into the window's real pixels (window::FitCanvas): the color and depth targets are the
-// letterbox's size, the output step draws into it and leaves black bars around it, and the 2D list draws on top in
-// window pixels, cut to the letterbox (webgpu_canvas.hpp). The debug UI draws last, over the whole window. The
-// surface pipelines a Frame needs are warmed up ahead of their draws whenever the asset list, the sample count, the
-// depth prepass or whether any light casts changes (pipeline_warm_up.hpp). Construct it after the window's surface
-// exists (window::SdlWindow::AttachGpu); the window outlives it. `asset_dir` is the root of the game's assets, whose
-// shaders/wgsl/ holds the engine's WGSL.
+// The Renderer on WebGPU (ADR 0011): draws the Frame's first view, the Canvas's 2D list and the debug UI onto the
+// window's surface. The render README's "The Renderer" lists its passes in order. Construct it after the window's
+// surface exists (window::SdlWindow::AttachGpu); the window outlives it. `asset_dir` is the root of the game's assets,
+// whose shaders/wgsl/ holds the engine's WGSL.
 class WebGpuRenderer final : public Renderer {
 public:
 	WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::filesystem::path& asset_dir);

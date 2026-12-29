@@ -60,6 +60,10 @@ _Avoid_: stage, step, tick phase
 One cell of the view frustum for point and spot lighting: a screen tile by a depth slice. Each Frame the Renderer lists the point and spot lights that reach each cluster, and a fragment evaluates only its own cluster's list (ADR 0009).
 _Avoid_: froxel, light tile, light cell
 
+**Local light**:
+A light that sits at a place in the world and reaches a limited range: a point or a spot light. Local lights share the clusters, and those that cast shadows share the shadow atlas.
+_Avoid_: point light (for both kinds), dynamic light
+
 **Transform**:
 The *authorable* local-space position (vec3), rotation (Euler radians, vec3), and scale (vec3) of an entity relative to its parent (or the world origin if unparented). **Only `Transform` should be written by game or engine code.** The engine derives `WorldTransform` from it automatically.
 _Avoid_: local transform, position component
