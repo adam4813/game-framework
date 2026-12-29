@@ -184,9 +184,6 @@ void RaycastScene::Unload(flecs::world& world) {
 	}
 	marker_ = flecs::entity{};
 	sweptSphere_ = flecs::entity{};
-	if (world.has<render::AmbientLight>()) {
-		world.remove<render::AmbientLight>();
-	}
 }
 
 } // namespace game

@@ -194,6 +194,7 @@ struct RenderFrame {
 	std::vector<JointMatrix> joint_matrices; // every skin's joints, one run per SkinPose
 	std::vector<RenderLight> lights;
 	RenderEnvironment environment{};
+	PostProcess post_process{}; // the world's, in range, or the defaults when it sets none; in menus too
 	std::vector<FrameAsset> assets;
 	std::vector<Line3D> lines;             // world-space lines, depth-tested in the first view
 	std::vector<ui::UIDrawCommand> canvas; // the 2D list in paint order: (layer, seq) ascending
@@ -209,6 +210,7 @@ struct RenderFrame {
 		joint_matrices.clear();
 		lights.clear();
 		environment = {};
+		post_process = {};
 		assets.clear();
 		lines.clear();
 		canvas.clear();

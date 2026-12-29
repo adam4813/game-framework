@@ -26,17 +26,18 @@ struct VertexOutput {
 @vertex
 fn vs_main(vertex: VertexInput) -> VertexOutput {
 	let item = draws[vertex.instance];
+	let color = vec4f(srgb_to_linear(vertex.color.rgb), vertex.color.a); // before it is interpolated
 	load_material(item.material); // before vertex_offset, which may read it
 	let normal = normalize(item.normal * vertex.normal);
 	var world = (item.model * vec4f(vertex.position, 1.0)).xyz;
-	world += vertex_offset(VertexIn(world, normal, vertex.uv0, vec2f(0.0), vertex.color, frame.eye.w));
+	world += vertex_offset(VertexIn(world, normal, vertex.uv0, vec2f(0.0), color, frame.eye.w));
 
 	var out: VertexOutput;
 	out.clip = frame.view_proj * vec4f(world, 1.0);
 	out.world_position = world;
 	out.normal = normal;
 	out.uv0 = vertex.uv0;
-	out.color = vertex.color;
+	out.color = color;
 	out.material_slot = item.material;
 	return out;
 }
@@ -54,12 +55,13 @@ fn fs_main(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> @loca
 	if (ALPHA_MASK && s.coverage < material.alpha_cutoff) {
 		discard;
 	}
-	var color = s.albedo;
-	if (!UNLIT) {
+	var color: vec3f;
+	if (UNLIT) {
+		color = inverse_tone_map(s.albedo, frame.exposure.x); // reaches the screen as authored
+	} else {
 		color = s.albedo * scene_lighting(in.world_position, s.normal, normal, in.clip.xy);
 	}
-	// Clamped, as an 8-bit target would clamp it, until HDR (phase 3).
-	return saturate(vec4f(color + s.emissive, s.alpha));
+	return vec4f(min(color + s.emissive, vec3f(kBrightest)), saturate(s.alpha));
 }
 
 // A cutout in the depth-only pass: writes depth where the opaque pass would draw.

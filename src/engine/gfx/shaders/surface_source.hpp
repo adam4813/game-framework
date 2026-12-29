@@ -14,7 +14,7 @@ namespace engine::gfx {
 inline constexpr auto kEngineShaderDir = "shaders/wgsl";
 // The engine's default surface shader, which every material without its own draws with.
 inline constexpr auto kStandardShaderFile = "standard.wgsl";
-// The output step, which copies the Frame's color target onto the window's surface.
+// The output step, which tone-maps the Frame's color target onto the window's surface.
 inline constexpr auto kOutputShaderFile = "output.wgsl";
 // The 3D lines step, which draws RenderFrame::lines in the scene's pass.
 inline constexpr auto kLinesShaderFile = "lines.wgsl";

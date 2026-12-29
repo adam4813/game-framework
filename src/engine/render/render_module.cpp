@@ -226,6 +226,13 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		w.set<AmbientLight>(al);
 	});
 
+	level::RegisterSingletonLoader(world, "post_process", [](const flecs::world& w, const json& j) {
+		PostProcess post{};
+		post.exposure = j.value("exposure", post.exposure);
+		post.tone_desaturation = j.value("tone_desaturation", post.tone_desaturation);
+		w.set<PostProcess>(post);
+	});
+
 	// render_with: the parent renderable uses the freshly built (nested) child as its material entity.
 	level::RegisterLink(world, "render_with", [](const flecs::entity parent, const flecs::entity child) {
 		parent.add<RenderWith>(child);
@@ -346,6 +353,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.component<QuadPrimitive>().member<glm::vec2>("size");
 	world.component<CapsulePrimitive>().member<float>("radius").member<float>("height");
 	world.component<AmbientLight>().member<core::Rgba>("color").member<float>("intensity");
+	world.component<PostProcess>().member<float>("exposure").member<float>("tone_desaturation");
 	world.component<Translucent>();
 	world.component<Hidden>();
 	world.component<DirectionalLight>()
@@ -387,6 +395,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 	scripting::RegisterComponentForScripts(world, world.component<QuadPrimitive>());
 	scripting::RegisterComponentForScripts(world, world.component<CapsulePrimitive>());
 	scripting::RegisterComponentForScripts(world, world.component<AmbientLight>());
+	scripting::RegisterComponentForScripts(world, world.component<PostProcess>());
 	scripting::RegisterComponentForScripts(world, world.component<DirectionalLight>());
 	scripting::RegisterComponentForScripts(world, world.component<PointLight>());
 	scripting::RegisterComponentForScripts(world, world.component<Material>());
@@ -472,6 +481,15 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.each([](const flecs::entity e) {
 			if (e.has<RenderWith>(flecs::Wildcard)) return;
 			e.add<RenderWith>(e.target<UseSpriteAtlas>());
+		});
+
+	// What a level authors on the world ends with its scene, or the next scene would inherit it.
+	world.observer<scene::Active>("ResetLevelLook")
+		.event(flecs::OnRemove)
+		.with<scene::SceneComponent>()
+		.each([](const flecs::iter& it, size_t, scene::Active) {
+			it.stage().remove<AmbientLight>();
+			it.stage().remove<PostProcess>();
 		});
 
 	// === SYSTEM: Follow camera ===

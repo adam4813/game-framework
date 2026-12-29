@@ -40,8 +40,9 @@ namespace engine::render {
 // mesh's own uv0 and color0. A paused model is not posed again, and a Frame with nothing to pose runs no compute pass.
 // The main directional light's shadow views (shadow_views.hpp) each draw their casters, depth only, into a layer of the
 // cascade array. One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth),
-// then the translucent items back to front (testing depth without writing it). The MSAA resolve follows as its own
-// step, then the output step copies the resolved color onto the window's surface. The Canvas is letterboxed into the
+// then the translucent items back to front (testing depth without writing it). Color is linear light. The output step
+// then exposes and tone-maps it, each MSAA sample before they are averaged, onto the window's surface (tone_curve.hpp);
+// unlit colors, 3D lines and the clear color are drawn as the inverse, so they come out as authored. The Canvas is letterboxed into the
 // window's real pixels (window::FitCanvas): the color and depth targets are the letterbox's size, the output step
 // draws into it and leaves black bars around it, and the 2D list draws on top in window pixels, cut to the letterbox
 // (webgpu_canvas.hpp). The debug UI draws last, over the whole window. The surface pipelines a
@@ -143,8 +144,16 @@ private:
 	void DrawLines(const wgpu::RenderPassEncoder& pass);
 	void BuildOutputPipeline(const std::filesystem::path& shader_dir);
 	void BuildLinesShader(const std::filesystem::path& shader_dir);
-	// The output step's pipeline, made once its shader compiled; null until then, or when output.wgsl failed.
-	[[nodiscard]] const wgpu::RenderPipeline* OutputPipeline();
+	// The output step for a color target of one sample a pixel, or of several.
+	struct OutputStep {
+		wgpu::BindGroupLayout group_layout;
+		wgpu::PipelineLayout layout;
+		std::optional<gfx::PipelineBuild> pipeline;
+	};
+	// Moves `step`'s pipeline on: starts it once output.wgsl compiled. Failed when either fails.
+	gfx::BuildState PollOutput(OutputStep& step);
+	// The step for the targets' sample count.
+	[[nodiscard]] OutputStep& CurrentOutput() { return samples_ > 1 ? msaaOutput_ : singleOutput_; }
 	// The lines step's pipeline at the targets' sample count; null when lines.wgsl failed.
 	[[nodiscard]] const wgpu::RenderPipeline* LinesPipeline();
 
@@ -193,11 +202,9 @@ private:
 	std::vector<flecs::entity_t> groupTextures_; // scratch: one group's textures
 
 	window::CanvasFit viewport_; // where the Canvas lands in the surface this Frame
-	// The Frame's targets, at the Canvas's letterboxed size: the scene pass draws into msaaView_ (samples_ > 1) or colorView_,
-	// and the resolve step leaves colorView_ holding one sample a pixel, which the output step reads.
-	wgpu::Texture color_;
+	// The Frame's targets, at the Canvas's letterboxed size, with samples_ samples a pixel: the scene pass draws into
+	// them, and the output step reads the color one.
 	wgpu::TextureView colorView_;
-	wgpu::TextureView msaaView_;
 	wgpu::TextureView depthView_;
 	uint32_t width_{0};
 	uint32_t height_{0};
@@ -208,9 +215,9 @@ private:
 	bool warmedShadows_{false};
 	// The output step: output.wgsl, drawn from the color target. Without it nothing 3D shows.
 	std::unique_ptr<gfx::ShaderBuild> outputShader_;
-	std::optional<gfx::PipelineBuild> outputPipeline_;
-	wgpu::BindGroupLayout outputLayout_;
-	wgpu::PipelineLayout outputPipelineLayout_;
+	OutputStep singleOutput_;
+	OutputStep msaaOutput_;
+	wgpu::Buffer outputBuffer_; // output.wgsl's Output
 	wgpu::BindGroup outputGroup_;
 	// The 3D lines step: lines.wgsl, a pipeline per sample count.
 	std::unique_ptr<gfx::ShaderBuild> linesShader_;

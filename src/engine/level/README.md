@@ -31,7 +31,8 @@ engine::level::RegisterRef(world, "look_at", [](flecs::entity self, flecs::entit
 ```json
 {
   "singletons": {
-    "ambient_light": {"color": [90, 105, 130, 255], "intensity": 0.35}
+    "ambient_light": {"color": [90, 105, 130, 255], "intensity": 0.35},
+    "post_process": {"exposure": 0.5}
   },
   "entities": [
     {
@@ -118,7 +119,10 @@ the entity).
 ## Built-in singleton loaders
 
 `ambient_light`, `collision_layers` (a list of game collision layer names to register, see the physics README),
-`physics_world`
+`physics_world`, `post_process` (exposure and tone curve, see the render README)
+
+The render module removes `ambient_light`'s and `post_process`'s singletons when a scene is left, so the next level starts
+from the defaults.
 
 ## Built-in link loaders
 

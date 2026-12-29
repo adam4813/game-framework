@@ -532,6 +532,12 @@ void RegisterRenderExtraction(const flecs::world& world) {
 		frame.settings.shadow_map_size = ShadowMapSize(settings.shadow_map_size);
 		frame.settings.color_cascades = it.stage().get<ShadowDebug>().color_cascades;
 		frame.settings.canvas = it.stage().get<window::Canvas>();
+		if (const auto* post = it.stage().try_get<PostProcess>()) {
+			frame.post_process = {
+				.exposure = std::clamp(post->exposure, -kMaxExposure, kMaxExposure),
+				.tone_desaturation = std::max(post->tone_desaturation, 0.0F),
+			};
+		}
 		it.stage().get_mut<MaterialIndexCache>().indices.clear();
 	});
 

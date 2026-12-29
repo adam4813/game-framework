@@ -49,6 +49,7 @@ struct GoldenFrame {
 //   box under it, and one of a sphere out of view
 // - shadow_pcf_edge: a cube's shadow from a map of few texels, so its filtered edge is wide
 // - shadow_cascade_band: posts running away over a floor tinted by cascade, with the dithered bands between cascades
+// - bright_edge: thin and small shapes lit far past white on a dark wall, 4x MSAA
 // - canvas2d: the 2D list's shapes, a tiled texture and a clip, the Canvas letterboxed at 2x into a wider window
 // - text: the engine's font from its SDF atlas at four sizes, a label centered on a button by its measured width,
 //   translucent text and clipped text, the Canvas letterboxed at 2x

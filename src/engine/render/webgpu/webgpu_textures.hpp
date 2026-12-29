@@ -9,20 +9,32 @@
 
 namespace engine::render {
 
-// An image Asset on the GPU: RGBA8 (not sRGB: colors are drawn as stored), with a mip chain built on
-// the CPU when its sampler is Mipmapped. No texture for an image whose file failed to load: it draws untextured.
+// What a shader gets from an image's texels: Stored, the bytes as they are (the 2D list, which blends sRGB-encoded
+// values, and a surface shader's own textures, which may hold data), or Color, their sRGB decoded to linear before
+// filtering (a material's color maps).
+enum class TexelRead : uint8_t { Stored, Color };
+
+// An image Asset on the GPU: an RGBA8 texture per TexelRead something draws it with, made on first use. They can't share
+// one: a mip chain (built on the CPU when the sampler is Mipmapped) averages encoded values for one, linear for the
+// other. No texture for an image whose file failed to load: it draws untextured.
 struct GpuTexture {
-	wgpu::Texture texture;
-	wgpu::TextureView view;
+	std::array<wgpu::Texture, 2> textures; // by TexelRead
+	std::array<wgpu::TextureView, 2> views;
 	int width{0};
 	int height{0};
 	assets::TextureSampler sampler{};
+	bool has_pixels{false}; // whether the image has the pixels its size says
+
+	[[nodiscard]] const wgpu::TextureView& View(const TexelRead read) const { return views[static_cast<size_t>(read)]; }
 };
 
-// Makes `image`'s texture and uploads its pixels.
-[[nodiscard]] GpuTexture UploadImage(const gfx::Gpu& gpu, const assets::ImageData& image);
+// `image`'s entry, with no texture yet.
+[[nodiscard]] GpuTexture DescribeImage(const assets::ImageData& image);
 
-// Rewrites `texture`'s pixels from `image`, which must have its size and sampler; otherwise uploads it afresh.
+// Makes and uploads `texture`'s copy for `read` from `image`, which it describes and which has its pixels.
+void UploadImage(const gfx::Gpu& gpu, GpuTexture& texture, const assets::ImageData& image, TexelRead read);
+
+// Rewrites the pixels of the copies `texture` has from `image`. An image of another size or sampler drops them instead.
 void UpdateImage(const gfx::Gpu& gpu, GpuTexture& texture, const assets::ImageData& image);
 
 // One sampler per TextureSampler: Nearest, Linear and Mipmapped (bilinear within the nearest mip level),

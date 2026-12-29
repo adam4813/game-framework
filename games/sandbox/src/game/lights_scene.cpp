@@ -184,9 +184,6 @@ void LightsScene::Unload(flecs::world& world) {
 		sceneRoot_ = flecs::entity{};
 	}
 	lightsRoot_ = flecs::entity{};
-	if (world.has<render::AmbientLight>()) {
-		world.remove<render::AmbientLight>();
-	}
 }
 
 } // namespace game

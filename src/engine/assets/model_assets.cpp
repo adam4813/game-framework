@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "assets_module.hpp"
+#include "engine/core/srgb.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/render/render.hpp"
 #include "gltf_importer.hpp"
@@ -50,7 +51,9 @@ flecs::entity MaterialAsset(
 ) {
 	const std::string path = std::string{file} + "#material/" + material.name;
 	return LoadPathAsset(world, AssetType::Material, path, [&](const flecs::entity asset) {
-		const glm::vec4 c = glm::clamp(material.base_color, 0.0F, 1.0F) * 255.0F;
+		// glTF's factor is linear, a Material's color sRGB-encoded.
+		glm::vec4 c = glm::clamp(material.base_color, 0.0F, 1.0F);
+		c = glm::vec4(core::LinearToSrgb(c.r), core::LinearToSrgb(c.g), core::LinearToSrgb(c.b), c.a) * 255.0F;
 		asset.set<render::Material>({
 			.color =
 				{

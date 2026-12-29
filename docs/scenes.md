@@ -103,7 +103,7 @@ Because a scene can be activated more than once (title → game → title → �
 `Load()`**. Destroy the scene's root entities (e.g. `uiRoot_`, `hud_`) so their children are recursively deleted; don't
 hold stale `flecs::entity` handles across an Unload/Load cycle without rebuilding them. `TitleScene` and `CubeScene`
 both build their UI in `Load()` and tear it down in
-`Unload()` — follow that pattern for new scenes.
+`Unload()` — follow that pattern for new scenes. The level's `AmbientLight` and `PostProcess` are removed for you.
 
 ## Reference
 

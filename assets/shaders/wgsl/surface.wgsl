@@ -11,13 +11,17 @@
 //     fn vertex_offset(in: VertexIn) -> vec3f
 //
 // a world-space offset of each vertex, from the same pure inputs; without one, vertices stay where they are.
+//
+// Colors are linear: the albedo map, the material and vertex colors, and params of type color arrive converted. A texture
+// of the shader's own arrives as stored, since it may hold data: pass a color one through srgb_to_linear.
+#include "color.wgsl"
 
 struct SurfaceIn {
 	position: vec3f, // world space
 	normal: vec3f,   // world space, unit length, facing the side the camera sees
 	uv0: vec2f,
 	uv1: vec2f,      // (0, 0) until meshes carry a second set
-	color: vec4f,    // the vertex color; its alpha is opacity
+	color: vec4f,    // the vertex color, linear; its alpha is opacity
 	time: f32,       // seconds
 }
 
@@ -26,7 +30,7 @@ struct SurfaceOut {
 	alpha: f32,       // opacity
 	coverage: f32,    // with ALPHA_MASK, below the material's cutoff drops the fragment: the texture's alpha, so the
 	                  // vertex and material alpha stay plain opacity and a translucent cutout keeps its silhouette
-	emissive: vec3f,  // added after lighting
+	emissive: vec3f,  // added after lighting; can be brighter than 1
 	normal: vec3f,    // the shading normal, world space, unit length
 	metallic: f32,    // unused until PBR (phase 3)
 	roughness: f32,   // unused until PBR (phase 3)

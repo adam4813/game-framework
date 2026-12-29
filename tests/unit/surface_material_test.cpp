@@ -183,14 +183,18 @@ TEST(SurfaceMaterial, TheBlockPacksColorCutoffAndEachParamOrItsDefaultAtItsOffse
 	material.fields.color = {.r = 255, .g = 0, .b = 51, .a = 255};
 	material.fields.alpha_cutoff = 0.25F;
 
-	const engine::render::MaterialBlock block =
-		engine::render::PackMaterialBlock(material, &entry, w.Frame().surface_params);
+	std::vector<glm::vec4> params = w.Frame().surface_params;
+	params[material.first_param] = {0.0F, 0.2F, 1.0F, 0.2F}; // tint
+
+	const engine::render::MaterialBlock block = engine::render::PackMaterialBlock(material, &entry, params);
 
 	EXPECT_FLOAT_EQ(FloatAt(block, 0), 1.0F);
-	EXPECT_FLOAT_EQ(FloatAt(block, 8), 0.2F);
+	EXPECT_NEAR(FloatAt(block, 8), 0.0331F, 1e-4F) << "51 of 255, sRGB-encoded, is 3.3 % light";
 	EXPECT_FLOAT_EQ(FloatAt(block, 16), 0.25F);
 	// Params in name order after the engine's 20 bytes: tint (color, aligned to 32), then wind (f32 at 48).
-	EXPECT_FLOAT_EQ(FloatAt(block, 32 + 8), 1.0F) << "tint's default blue";
+	EXPECT_NEAR(FloatAt(block, 32 + 4), 0.0331F, 1e-4F) << "tint is a color too";
+	EXPECT_FLOAT_EQ(FloatAt(block, 32 + 8), 1.0F);
+	EXPECT_FLOAT_EQ(FloatAt(block, 32 + 12), 0.2F) << "alpha isn't encoded";
 	EXPECT_FLOAT_EQ(FloatAt(block, 48), 0.5F) << "wind as the level set it, not the default 0.3";
 }
 

@@ -78,6 +78,8 @@ public:
 		return it != entries_.end() ? &it->second.gpu : nullptr;
 	}
 
+	[[nodiscard]] Gpu* Find(const flecs::entity_t id) { return const_cast<Gpu*>(std::as_const(*this).Find(id)); }
+
 	[[nodiscard]] size_t Size() const { return entries_.size(); }
 
 	// Evicts everything, as when the Renderer shuts down.

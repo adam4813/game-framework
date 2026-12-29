@@ -15,7 +15,7 @@ namespace engine::render {
 // (gfx::MaterialDeclarations): one slot of the material group's storage buffer.
 using MaterialBlock = std::array<std::byte, gfx::kMaterialBlockBytes>;
 
-// `material`'s block: its color in 0..1 (bytes 0-15), its alpha_cutoff (16-19), then each param of `entry` at its
+// `material`'s block, its colors (the material's and the color params) linear: its color in 0..1 (bytes 0-15), its alpha_cutoff (16-19), then each param of `entry` at its
 // offset, the value extraction resolved for it: `params` is RenderFrame::surface_params, read from
 // material.first_param. A null `entry` (the standard shader, or a shader whose Asset has no interface) packs the color
 // and cutoff alone; a param past material.param_count takes the entry's default. CPU only.

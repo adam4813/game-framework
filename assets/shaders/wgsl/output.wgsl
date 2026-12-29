@@ -1,8 +1,18 @@
-// The output step: copies the Frame's RGBA16F color target onto the window's surface, one texel per pixel, clamped to
-// what the surface holds. The tone curve and exposure join it with HDR (phase 3). Drawn as one triangle covering the
-// viewport, which the Renderer sets to the Canvas's letterboxed rect, the color target's size.
+// The output step: exposes the Frame's linear HDR color target, tone-maps it, and writes it sRGB-encoded to the window's
+// surface, one texel per pixel. Under MSAA it tone-maps each sample before averaging them, so one very bright sample
+// can't take over an edge's pixel. Drawn as one triangle covering the viewport, which the Renderer sets to the Canvas's
+// letterboxed rect, the color target's size.
+#include "color.wgsl"
 
+struct Output {
+	exposure: f32,     // what to multiply the light by
+	desaturation: f32, // tone_map's
+}
+
+// Both are the color target: each entry point reads one, and its pipeline's layout binds that one.
 @group(0) @binding(0) var color_target: texture_2d<f32>;
+@group(0) @binding(0) var color_samples: texture_multisampled_2d<f32>;
+@group(0) @binding(1) var<uniform> output: Output;
 
 struct Varyings {
 	@builtin(position) clip: vec4f,
@@ -18,10 +28,31 @@ fn vs_main(@builtin(vertex_index) index: u32) -> Varyings {
 	return out;
 }
 
+// The texel under a pixel: at its center uv * size is the texel's center, so the floor is that texel.
+fn texel_at(uv: vec2f, size: vec2u) -> vec2u {
+	return min(vec2u(uv * vec2f(size)), size - vec2u(1u));
+}
+
+fn shown(light: vec4f) -> vec4f {
+	return vec4f(tone_map(light.rgb * output.exposure, output.desaturation), light.a);
+}
+
+fn encoded(color: vec4f) -> vec4f {
+	return vec4f(linear_to_srgb(saturate(color.rgb)), color.a);
+}
+
 @fragment
 fn fs_main(in: Varyings) -> @location(0) vec4f {
-	// At a pixel's center uv * size is the texel's center, so the floor is that texel.
-	let size = textureDimensions(color_target);
-	let texel = min(vec2u(in.uv * vec2f(size)), size - vec2u(1u));
-	return saturate(textureLoad(color_target, texel, 0));
+	return encoded(shown(textureLoad(color_target, texel_at(in.uv, textureDimensions(color_target)), 0)));
+}
+
+@fragment
+fn fs_samples(in: Varyings) -> @location(0) vec4f {
+	let texel = texel_at(in.uv, textureDimensions(color_samples));
+	let samples = textureNumSamples(color_samples);
+	var total = vec4f(0.0);
+	for (var i = 0u; i < samples; i++) {
+		total += shown(textureLoad(color_samples, texel, i));
+	}
+	return encoded(total / f32(samples));
 }

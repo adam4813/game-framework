@@ -31,6 +31,7 @@ engine. Hand-authoring `WorldTransform` is error-prone and will be overwritten.
 | `EngineContextRef`                  | engine    | Non-owning `EngineContext*` for world-only module ctors.                                                      |
 | `input::InputState`                 | input     | Full keyboard/mouse state for the current frame.                                                              |
 | `render::AmbientLight`              | render    | Global ambient term for the lit shader.                                                                       |
+| `render::PostProcess`               | render    | A level's exposure and tone curve settings; removed with its scene.                                           |
 | `assets::AssetRegistry`             | assets    | Path-to-Asset map and the `assets` root (ADR 0012).                                                           |
 | `save::SaveRegistry`                | save      | Schema of what persists and how.                                                                              |
 | `level::LevelRegistry`              | level     | Component/singleton JSON loader callbacks.                                                                    |
@@ -64,7 +65,7 @@ Asset Role (a pair to a Surface Shader Asset), and the texture Asset Roles `Albe
 (exclusive pairs to texture Assets); the Renderer keeps the GPU copies of those Assets itself (a Surface Shader is data
 only for now). Sprite atlases: `SpriteAtlas` (texture path + pixel dimensions; an atlas entity also
 carries an `Albedo` pair and `Material` directly so it serves as a material source). Lights: `AmbientLight` (singleton), `DirectionalLight`,
-`PointLight` (any number; clustered).
+`PointLight` (any number; clustered). `PostProcess` (singleton): a level's exposure and tone curve.
 View: `Camera` (+ an `ecs::Transform` as the eye). `CameraFollow` + `(FollowTarget, entity)` moves the camera to track an entity.
 
 **Relationships & linkage**:
