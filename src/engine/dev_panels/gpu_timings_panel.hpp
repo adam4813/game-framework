@@ -10,7 +10,7 @@
 
 #include "engine/render/render.hpp"
 
-namespace engine::debug {
+namespace engine::dev_panels {
 
 // Singleton: the GPU timings panel's record of the Renderer's pass times (render::RenderStats::gpu_passes), one sample
 // per Frame whose timestamps came back. Exists only while the debug UI is built in (ENGINE_DEBUG_UI).
@@ -38,8 +38,8 @@ struct GpuTimingsHistory {
 // Registers the GPU timings panel: GpuTimingsHistory, GpuTimingsRecord (PostFrame), which records each Frame's pass
 // times the Renderer reported, and GpuTimingsPanel (OnUpdate), the debug UI's "GPU Timings" panel: a row per pass
 // with its rolling average, the total, and a stacked graph of the history. Says "Not supported" without
-// timestamp-query and marks a browser's numbers coarse. DebugUiModule calls it only while the debug UI is built in, so
+// timestamp-query and marks a browser's numbers coarse. DevPanelsModule calls it only while the debug UI is built in, so
 // a shipped build has no panel.
 void RegisterGpuTimingsPanel(const flecs::world& world);
 
-} // namespace engine::debug
+} // namespace engine::dev_panels

@@ -28,7 +28,7 @@ the working reference for a few engine features. Find the feature you need below
 | Building a `GridNavGraph` and sending path requests | `tilemap_scene.cpp` (`SetupPathfindingAgent`), `src/engine/pathfinding/README.md` |
 | A depth-tested 3D line between world points, hidden by geometry in front (`LineQueue`) | `cube_scene.cpp` (`kOccludedLines`, `Tick`), `src/engine/render/README.md` ("3D lines") |
 | A 3D debug overlay: project world points onto the Canvas and push lines onto the 2D list (`draw2d::DrawList`) in `OnUI`, toggled by F3 | `PathDebugDrawSystem` in `src/engine/pathfinding/pathfinding_module.cpp` |
-| An ImGui panel | `EngineDebugPanel` in `src/engine/debug/debug_ui_module.cpp` |
+| An ImGui panel | `EngineDebugPanel` in `src/engine/dev_panels/dev_panels_module.cpp` |
 | Retained 2D UI (labels, buttons, sliders, prompts, pause modal) | `synth_scene.cpp`, `cube_scene.cpp` (`BuildUI`) |
 | Edge-triggered keys in a scene | `synth_scene.cpp` (`Tick`: `WasKeyPressed`) |
 | Script-facing functions and callbacks | `src/engine/dialog/dialog_module.cpp` (`RegisterScripting`), `assets/scripts/tile_callback_demo.as`, `assets/scripts/tilemap_dialog.as` |

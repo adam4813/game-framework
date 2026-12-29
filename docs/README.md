@@ -55,6 +55,8 @@ task queue.
 | `assets`      | data/service | Asset entities (ADR 0012): `Load*` by path, Asset Role pairs, runtime images and meshes                | [assets](../src/engine/assets/README.md)                                                                      |
 | `audio`       | simulation   | `SoundEffect`/`Music`, `UseSound`/`UseMusic` Asset Roles, playback systems                             | [audio](../src/engine/audio/README.md)                                                                        |
 | `core`        | foundation   | foundational math and value types used throughout the engine                                           | [core](../src/engine/core/README.md)                                                                          |
+| `debug`       | tooling      | the debug UI behind `IDebugUiBackend`; `ecs::OnDebugUI` phase | [debug](../src/engine/debug/README.md) |
+| `dev_panels`  | tooling      | the Engine, System Stats and GPU Timings panels | [dev_panels](../src/engine/dev_panels/README.md) |
 | `draw2d`      | foundation   | nothing: `DrawList`, the Frame's one 2D list as plain data | [draw2d](../src/engine/draw2d/README.md) |
 | `fixed_step`  | management   | `FixedStepConfig`/`FixedStepState` singletons; `RunFrame`/`RunTick`; fixed-step and sample pipelines | [fixed_step](../src/engine/fixed_step/README.md) |
 | `graph`       | data/service | directed-graph and rooted-tree data structures (C++ value types + ECS entity components)               | [graph](../src/engine/graph/README.md)                                                                        |

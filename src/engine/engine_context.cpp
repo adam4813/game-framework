@@ -6,6 +6,7 @@
 #include "engine/audio/audio.hpp"
 #include "engine/core/core.hpp"
 #include "engine/debug/debug.hpp"
+#include "engine/dev_panels/dev_panels.hpp"
 #include "engine/dialog/dialog.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/fixed_step/fixed_step.hpp"
@@ -68,6 +69,7 @@ EngineContext::EngineContext(std::unique_ptr<window::Window> window) :
 	world_.import<timer::TimerModule>();
 	world_.import<profiling::ProfilerModule>();
 	world_.import<debug::DebugUiModule>(); // after SceneManagementModule: OnDebugUI follows OnUIFlush
+	world_.import<dev_panels::DevPanelsModule>();
 
 	// ── Optional modules ─────────────────────────────────────────────────────────────────────
 	// Register but do not import. Call GetModuleRegistry().Import(world, {...}) in GameModule

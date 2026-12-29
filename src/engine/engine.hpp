@@ -6,6 +6,7 @@
 #include "audio/audio.hpp"
 #include "core/core.hpp"
 #include "debug/debug.hpp"
+#include "dev_panels/dev_panels.hpp"
 #include "dialog/dialog.hpp"
 #include "draw2d/draw2d.hpp"
 #include "ecs/ecs.hpp"

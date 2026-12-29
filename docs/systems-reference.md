@@ -25,12 +25,21 @@ after everything (so a key "pressed" edge survives exactly one Frame, and every 
 
 ## debug (`src/engine/debug/debug_ui_module.cpp`)
 
+| Name                   | Kind            | Phase      | Scope | Pausable |
+|------------------------|-----------------|------------|-------|----------|
+| `DebugUiReportCapture` | system `.run()` | `PreFrame` | all   | Sample   |
+
+It writes `input::DebugUiCapture` just before `InputPoll`, which withholds that input from the game.
+
+## dev_panels (`src/engine/dev_panels/`)
+
 | Name               | Kind            | Phase       | Scope | Pausable |
 |--------------------|-----------------|-------------|-------|----------|
 | `EngineDebugPanel` | system `.run()` | `OnUpdate`  | all   | ✘       |
+| `SystemStatsPanel` | system `.run()` | `OnUpdate`  | all   | ✘       |
+| `GpuTimingsPanel`  | system `.run()` | `OnUpdate`  | all   | ✘       |
+| `GpuTimingsRecord` | system `.run()` | `PostFrame` | all   | ✘       |
 | `DebugUiFinish`    | system `.run()` | `OnDebugUI` | all   | ✘       |
-
-`InputPoll` withholds input the debug UI captured (`IDebugUiBackend::CapturesMouse` / `CapturesKeyboard`).
 
 ## scripting (`src/engine/scripting/scripting_module.cpp`)
 

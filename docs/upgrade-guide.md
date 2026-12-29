@@ -34,6 +34,7 @@ the bottom of everything that uses them.
 | `render::Albedo`, `render::NormalMap`, `render::OrmMap`, `render::EmissiveMap` | the same names in `assets::` | `engine/assets/material.hpp` |
 | `render::UseShader`, `render::SurfaceInputs`, `render::SurfaceParam` | the same names in `assets::` | `engine/assets/material.hpp` |
 | `scene::GameScene`, `scene::MenuScene`, `scene::Paused` | the same names in `ecs::` | `engine/ecs/ecs.hpp` |
+| `debug::GpuTimingsHistory`, `debug::RegisterGpuTimingsPanel`, `debug::RegisterSystemStatsPanel` | the same names in `dev_panels::` | `engine/dev_panels/` (was `engine/debug/`) |
 | `scripting::RegisterAssetRoleForScripts` | `assets::RegisterAssetRoleForScripts` | `engine/assets/assets.hpp` |
 | `engine::ecs::InitializeRemoteAPI`, `RestPortEnv`, `kRestPortEnv`, `kRestApiEnabled` | the same names in `engine::` | `engine/app/flecs_remote.hpp` (was `engine/ecs/`) |
 
@@ -76,6 +77,12 @@ For a module that makes its own Asset kind: `fill` is now `void(flecs::entity as
 `assets::Material` belongs to the `AssetModule`, so a world with no `RenderModule` (a server, a test) also gets a model's
 material and image Assets. They used to be skipped there, and each `MeshPart::material` was 0.
 
+#### The built-in debug panels are a module of their own
+
+`EngineContext` imports `dev_panels::DevPanelsModule`, so a game started with `RunApp` changes nothing. A world that
+imports `debug::DebugUiModule` by itself no longer gets the panels, nor the system that hands the debug UI to the
+`RenderFrame`: import `DevPanelsModule`, which imports the debug module too.
+
 ### Flecs paths
 
 Full component paths, as the Remote API, `tools/flecs-api.js` and saved Explorer queries use them.
@@ -84,6 +91,7 @@ Full component paths, as the Remote API, `tools/flecs-api.js` and saved Explorer
 |-----|-----|
 | `engine.scene.GameScene`, `engine.scene.MenuScene` | `engine.ecs.GameScene`, `engine.ecs.MenuScene` |
 | `engine.scene.SceneManagementModule.Paused` | `engine.ecs.Paused` |
+| `engine.debug.DebugUiModule.EngineDebugPanel`, `SystemStatsPanel`, `GpuTimingsPanel`, `DebugUiFinish` | the same names in `engine.dev_panels.DevPanelsModule` |
 | `engine.ui.UIModule.UIDrawList` | `engine.ui.UIModule.DrawList` |
 | `engine.render.RenderModule.Material`, and the other material types above | `engine.assets.AssetModule.Material`, and so on |
 | `engine.spatial.SpatialModule.RigidBody` | `engine.physics.PhysicsModule.RigidBody` |
