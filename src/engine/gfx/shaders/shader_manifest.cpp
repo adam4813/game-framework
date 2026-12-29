@@ -33,7 +33,15 @@ bool IsIdentifier(const std::string_view name) {
 // The PBR maps' names, in binding order: a shader's own textures can't take them.
 constexpr std::array<std::string_view, kPbrMapCount> kPbrMaps{"albedo", "normal", "orm", "emissive"};
 // The engine's Material members: a shader's params can't take these names.
-constexpr std::array<std::string_view, 5> kEngineParams{"color", "emissive", "alpha_cutoff", "metallic", "roughness"};
+constexpr std::array<std::string_view, 7> kEngineParams{
+	"color",
+	"emissive",
+	"alpha_cutoff",
+	"metallic",
+	"roughness",
+	"normal_scale",
+	"occlusion_strength"
+};
 
 struct ParamTypeInfo {
 	std::string_view name;
@@ -244,7 +252,9 @@ std::string MaterialDeclarations(const ManifestEntry& entry) {
 					   "\temissive: vec3f,   // times emissive_strength\n"
 					   "\talpha_cutoff: f32, // ALPHA_MASK drops a fragment whose SurfaceOut.coverage is below it\n"
 					   "\tmetallic: f32,\n"
-					   "\troughness: f32,\n";
+					   "\troughness: f32,\n"
+					   "\tnormal_scale: f32,\n"
+					   "\tocclusion_strength: f32,\n";
 	for (const ManifestParam& param : entry.params) {
 		wgsl += std::format("\t{}: {},\n", param.name, InfoOf(param.type).wgsl);
 	}

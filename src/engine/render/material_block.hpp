@@ -16,8 +16,8 @@ namespace engine::render {
 using MaterialBlock = std::array<std::byte, gfx::kMaterialBlockBytes>;
 
 // `material`'s block, its colors (the material's and the color params) linear: its color in 0..1
-// (bytes 0-15), its emissive times its strength (16-27), alpha_cutoff (28), metallic (32) and roughness (36), then each
-// param of `entry` at its offset, the value extraction resolved for it: `params` is RenderFrame::surface_params, read from
+// (bytes 0-15), its emissive times its strength (16-27), alpha_cutoff (28), metallic (32), roughness (36), normal_scale (40) and
+// occlusion_strength (44), then each param of `entry` at its offset, the value extraction resolved for it: `params` is RenderFrame::surface_params, read from
 // material.first_param. A null `entry` (the standard shader, or a shader whose Asset has no interface) packs those
 // alone; a param past material.param_count takes the entry's default. CPU only.
 [[nodiscard]] MaterialBlock

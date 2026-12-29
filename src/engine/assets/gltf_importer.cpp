@@ -452,6 +452,9 @@ void ReadMaterials(const cgltf_data& data, ImportedModel& model, std::set<std::s
 		if (source.has_emissive_strength) m.emissive_strength = source.emissive_strength.emissive_strength;
 		m.normal_image = ImageOf(data, source.normal_texture, model, warned);
 		m.occlusion_image = ImageOf(data, source.occlusion_texture, model, warned);
+		// cgltf's scale is the strength of an occlusion texture, and 0 where the material has no such texture.
+		if (source.normal_texture.texture != nullptr) m.normal_scale = source.normal_texture.scale;
+		if (source.occlusion_texture.texture != nullptr) m.occlusion_strength = source.occlusion_texture.scale;
 		m.emissive_image = ImageOf(data, source.emissive_texture, model, warned);
 		m.alpha_mode = source.alpha_mode == cgltf_alpha_mode_mask    ? AlphaMode::Mask
 					   : source.alpha_mode == cgltf_alpha_mode_blend ? AlphaMode::Blend

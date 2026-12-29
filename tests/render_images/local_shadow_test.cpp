@@ -1,6 +1,7 @@
 // The point and spot lights' shadow maps, read back from rendered images: shadows where they belong, none where they don't.
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -113,6 +114,48 @@ protected:
 	std::unique_ptr<engine::gfx::Surface> surface_;
 	std::unique_ptr<WebGpuRenderer> renderer_;
 };
+
+// Two walls and a floor that meet in a corner, each running on behind the others, seen from inside with 4x MSAA. The light
+// reaches all three, so shadows change nothing, along the edges least of all.
+TEST_F(LocalShadowImages, NoDarkPixelsRunAlongTheEdgesWhereLitWallsMeet) {
+	for (const LightKind kind : {LightKind::Directional, LightKind::Spot, LightKind::Point}) {
+		for (const float turn : {0.0F, 0.35F, 0.6F}) {
+			SCOPED_TRACE(testing::Message() << "light kind " << static_cast<int>(kind) << ", turned " << turn);
+			RenderFrame frame = FloorFrame(8.0F);
+			frame.settings.msaa_samples = 4;
+			frame.settings.shadow_atlas_size = 4096;
+			frame.draws.clear();
+			AddBox(frame, {3.5F, -0.5F, 3.5F}, {9.0F, 1.0F, 9.0F});
+			AddBox(frame, {-0.5F, 2.0F, 3.5F}, {1.0F, 6.0F, 9.0F});
+			AddBox(frame, {3.5F, 2.0F, -0.5F}, {9.0F, 6.0F, 1.0F});
+			const glm::vec3 eye{6.0F * std::cos(0.45F + turn), 3.3F, 6.0F * std::sin(0.45F + turn)};
+			frame.views[0].view = glm::lookAt(eye, glm::vec3{0.0F, 1.5F, 0.0F}, glm::vec3{0.0F, 1.0F, 0.0F});
+			frame.views[0].proj =
+				glm::perspective(glm::radians(50.0F), 1.0F, engine::render::kClipNear, engine::render::kClipFar);
+			frame.views[0].projection = engine::render::Projection::Perspective;
+
+			RenderLight light = Spot(2, {3.0F, 4.0F, 2.5F}, {0.3F, 1.0F, 0.3F}, 60.0F, 30.0F);
+			light.kind = kind;
+			if (kind == LightKind::Directional) {
+				light.id = 1;
+				frame.lights.clear();
+			}
+			frame.lights.push_back(light);
+			const auto shadowed = Draw(frame);
+			frame.lights.back().casts_shadows = false;
+			const auto open = Draw(frame);
+
+			EXPECT_GT(*std::ranges::max_element(open), 100);
+			int darker = 0;
+			int worst = 0;
+			for (size_t i = 0; i < open.size(); ++i) {
+				darker += open[i] - shadowed[i] > 8 ? 1 : 0;
+				worst = std::max(worst, open[i] - shadowed[i]);
+			}
+			EXPECT_EQ(darker, 0) << "pixels, by up to " << worst;
+		}
+	}
+}
 
 int LargestDifference(const std::vector<int>& a, const std::vector<int>& b) {
 	int largest = 0;

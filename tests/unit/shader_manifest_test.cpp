@@ -108,8 +108,8 @@ TEST(ShaderManifest, AnEntryDeclaresItsOwnTexturesAndParams) {
 	EXPECT_EQ(entry.FindParam("nope"), nullptr);
 }
 
-// The material block starts with the engine's 40 bytes (color, emissive, alpha_cutoff, metallic, roughness); the params
-// follow in name order, each at WGSL's uniform alignment: f32 4, vec2 8, vec3/vec4/color 16.
+// The material block starts with the engine's 48 bytes (color, emissive, alpha_cutoff, metallic, roughness, normal_scale,
+// occlusion_strength); the params follow in name order, each at WGSL's uniform alignment: f32 4, vec2 8, vec3/vec4/color 16.
 TEST(ShaderManifest, ParamsLandAtTheirWgslOffsetsAfterTheEngineFields) {
 	const auto manifest = ParseShaderManifest(nlohmann::json::parse(R"({
 		"shaders": [ {
@@ -126,8 +126,8 @@ TEST(ShaderManifest, ParamsLandAtTheirWgslOffsetsAfterTheEngineFields) {
 
 	ASSERT_TRUE(manifest) << manifest.error();
 	const auto& entry = manifest->shaders[0];
-	EXPECT_EQ(entry.FindParam("a")->offset, 40U);
-	EXPECT_EQ(entry.FindParam("b")->offset, 48U);
+	EXPECT_EQ(entry.FindParam("a")->offset, 48U);
+	EXPECT_EQ(entry.FindParam("b")->offset, 56U);
 	EXPECT_EQ(entry.FindParam("c")->offset, 64U);
 	EXPECT_EQ(entry.FindParam("d")->offset, 76U); // in vec3's last 4 bytes, as WGSL packs it
 	EXPECT_EQ(entry.FindParam("e")->offset, 80U);

@@ -13,7 +13,8 @@ struct Frame {
 	environment_diffuse: array<vec4f, 9>, // rgb: the SH9 environment_diffuse() sums, without the intensity
 	cluster_grid: vec4u,  // tiles across, tiles up, depth slices, point and spot lights kept
 	cluster_slice: vec4f, // a fragment's slice is floor(log(view depth) * x + y)
-	shadow: vec4u,        // x: the directional light's shadow maps, 0 when it casts none; y: 1 to tint by cascade
+	shadow: vec4u,        // x: the directional light's shadow maps, 0 when it casts none; y: 1 to tint by cascade; z: samples
+	                      // a pixel
 	exposure: vec4f,      // x: what the output step multiplies light by
 }
 @group(0) @binding(0) var<uniform> frame: Frame;

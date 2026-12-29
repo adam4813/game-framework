@@ -76,15 +76,19 @@ TEST(PartMaterial, AnEntityAlphaCutoffAboveZeroOverridesThePartsAndZeroKeepsIt) 
 	EXPECT_FLOAT_EQ(MaterialForPart(entity, part).fields.alpha_cutoff, 0.2F);
 }
 
-TEST(PartMaterial, MetallicRoughnessAndEmissiveAreThePartsWhateverTheEntitySets) {
+TEST(PartMaterial, WhatScalesTheMapsAndEmissiveAreThePartsWhateverTheEntitySets) {
 	RenderMaterial entity = Entity();
 	entity.fields.metallic = 0.5F;
 	entity.fields.roughness = 0.5F;
+	entity.fields.normal_scale = 0.5F;
+	entity.fields.occlusion_strength = 0.5F;
 	entity.fields.emissive = kWhite;
 	entity.fields.emissive_strength = 5.0F;
 	RenderMaterial part = Part();
 	part.fields.metallic = 1.0F;
 	part.fields.roughness = 0.0F;
+	part.fields.normal_scale = 2.0F;
+	part.fields.occlusion_strength = 0.25F;
 	part.fields.emissive = {.r = 10, .g = 20, .b = 30, .a = 255};
 	part.fields.emissive_strength = 2.0F;
 
@@ -92,6 +96,8 @@ TEST(PartMaterial, MetallicRoughnessAndEmissiveAreThePartsWhateverTheEntitySets)
 
 	EXPECT_FLOAT_EQ(drawn.fields.metallic, 1.0F);
 	EXPECT_FLOAT_EQ(drawn.fields.roughness, 0.0F);
+	EXPECT_FLOAT_EQ(drawn.fields.normal_scale, 2.0F);
+	EXPECT_FLOAT_EQ(drawn.fields.occlusion_strength, 0.25F);
 	EXPECT_EQ(Channels(drawn.fields.emissive), (std::array{10, 20, 30, 255}));
 	EXPECT_FLOAT_EQ(drawn.fields.emissive_strength, 2.0F);
 }

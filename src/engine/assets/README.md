@@ -124,7 +124,7 @@ material.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world,
 
 - **How a model file splits** — a mesh Asset and an animation-set Asset, both at the file's path (the registry keys by
   type). Each glTF material a part uses is a material Asset at `<file>#material/<name>` (its index when unnamed),
-  holding `render::Material` (base color, metallic, roughness and emissive factors, `doubleSided`,
+  holding `render::Material` (base color, metallic, roughness and emissive factors, normal scale, occlusion strength, `doubleSided`,
   MASK's cutoff), `render::Translucent` for BLEND, and its maps as
   texture Asset Role pairs: base color as `Albedo`, normal as `NormalMap`, metallic-roughness as `OrmMap`,
   emissive as `EmissiveMap`. An occlusion map apart from the metallic-roughness map is

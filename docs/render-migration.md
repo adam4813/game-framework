@@ -968,6 +968,15 @@ New: `Material{.metallic = 1.0F, .roughness = 0.3F, .emissive = {255, 120, 0, 25
 defaults are 0, 0.6, black and 1
 Used by: no game yet.
 
+### `Material::normal_scale`, `occlusion_strength` → new, 1 by default; a glTF file's are drawn (#381)
+
+Old: a file's `normalTexture.scale` and `occlusionTexture.strength` were ignored
+New: both are read into the material Asset; level JSON's `"material"` takes them too
+Used by: no game.
+
+A surface shader's own param can't be called `normal_scale` or `occlusion_strength` any more. A normal map whose normals
+aren't of unit length draws rougher than before: normalize it.
+
 ### glTF metallic, roughness and emissive factors → drawn (#348)
 
 Old: a model's factors were read and dropped

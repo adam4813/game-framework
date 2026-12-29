@@ -384,8 +384,9 @@ it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small 
 (20 and 30; the outer one up to 80). It shines along the entity's forward, -Z, so a script aims it with
 `Transform.rotation` (radians), unless the level gives it a `look_at`. With `casts_shadows` on it casts shadows.
 
-`Material.metallic` and `roughness` go from 0 to 1. `emissive` is a color, `emissive_strength` multiplies it. On a model
-these four come from its file's materials instead (`src/engine/render/README.md`).
+`Material.metallic` and `roughness` go from 0 to 1. `emissive` is a color, `emissive_strength` multiplies it.
+`normal_scale` leans the bumps of a normal map more or less, and `occlusion_strength`, from 0 to 1, is how much of an ORM
+map's occlusion counts; both are 1 by default. On a model these six come from its file's materials instead (`src/engine/render/README.md`).
 
 ### Globals
 

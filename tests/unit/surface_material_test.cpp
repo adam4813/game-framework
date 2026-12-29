@@ -184,6 +184,8 @@ TEST(SurfaceMaterial, TheBlockPacksTheMaterialAndEachParamOrItsDefaultAtItsOffse
 	material.fields.alpha_cutoff = 0.25F;
 	material.fields.metallic = 0.75F;
 	material.fields.roughness = 0.125F;
+	material.fields.normal_scale = 2.0F;
+	material.fields.occlusion_strength = 0.5F;
 	material.fields.emissive = {.r = 0, .g = 51, .b = 255, .a = 255};
 	material.fields.emissive_strength = 10.0F;
 
@@ -199,7 +201,9 @@ TEST(SurfaceMaterial, TheBlockPacksTheMaterialAndEachParamOrItsDefaultAtItsOffse
 	EXPECT_FLOAT_EQ(FloatAt(block, 28), 0.25F);
 	EXPECT_FLOAT_EQ(FloatAt(block, 32), 0.75F);
 	EXPECT_FLOAT_EQ(FloatAt(block, 36), 0.125F);
-	// Params in name order after the engine's 40 bytes: tint (color, aligned to 48), then wind (f32 at 64).
+	EXPECT_FLOAT_EQ(FloatAt(block, 40), 2.0F);
+	EXPECT_FLOAT_EQ(FloatAt(block, 44), 0.5F);
+	// Params in name order after the engine's 48 bytes: tint (color), then wind (f32 at 64).
 	EXPECT_NEAR(FloatAt(block, 48 + 4), 0.0331F, 1e-4F) << "tint is a color too";
 	EXPECT_FLOAT_EQ(FloatAt(block, 48 + 8), 1.0F);
 	EXPECT_FLOAT_EQ(FloatAt(block, 48 + 12), 0.2F) << "alpha isn't encoded";

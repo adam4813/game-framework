@@ -1,6 +1,7 @@
 // Colors that must reach the screen exactly as authored, whatever the exposure and the sample count: unlit surfaces, 3D
 // lines and the clear color. The goldens allow a few levels of difference; these read the pixels back and allow none.
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <format>
 #include <string>
@@ -267,6 +268,148 @@ TEST(ExactColors, AWhiteSurfaceSendsBackAllOfAnEvenEnvironment) {
 	}
 }
 
+// 60 lights spread evenly over the half sphere in front of a rough white metal add up to an even environment's 0.503. All of
+// it comes back: what bounces between the surface's bumps isn't lost.
+TEST(ExactColors, ARoughWhiteMetalSendsBackAllOfItsDirectLight) {
+	const TestGpu* gpu = SharedGpu();
+	ASSERT_NE(gpu, nullptr);
+	RenderFrame frame = FlatFrame();
+	frame.environment.intensity = 0.0F;
+	frame.lights.push_back(
+		{.kind = engine::render::LightKind::Directional, .id = 2, .direction = {0, 0, -1}, .intensity = 0}
+	);
+	constexpr int kLights = 60; // a cluster holds 64
+	constexpr float kFar = 5000.0F;
+	for (int i = 0; i < kLights; ++i) {
+		const float z = (static_cast<float>(i) + 0.5F) / kLights;
+		const float around = static_cast<float>(i) * 2.399963F; // the golden angle
+		const float across = std::sqrt(1.0F - z * z);
+		frame.lights.push_back({
+			.kind = engine::render::LightKind::Point,
+			.id = static_cast<flecs::entity_t>(10 + i),
+			.position = glm::vec3{across * std::cos(around), across * std::sin(around), z} * kFar,
+			.color = kWhite,
+			.intensity = 2.0F * 0.503F / kLights,
+			.range = kFar * 100.0F,
+			.attenuation = {1.0F, 0.0F, 0.0F},
+		});
+	}
+	constexpr int kTile = 64;
+	const std::array<float, 2> roughnesses = {0.7F, 1.0F};
+	for (int i = 0; i < 2; ++i) {
+		const float roughness = roughnesses[static_cast<size_t>(i)];
+		Cover(frame, i * kTile, 0, kTile, {.fields = {.color = kWhite, .metallic = 1.0F, .roughness = roughness}});
+		frame.materials.back().fields.unlit = false;
+	}
+
+	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, kSide, kSide);
+	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
+	const auto drawn = DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const RenderFrame& { return frame; });
+	ASSERT_TRUE(drawn) << drawn.error();
+	for (int i = 0; i < 2; ++i) {
+		const int red = drawn->rgba[(size_t{32} * drawn->width + static_cast<size_t>(i * kTile + 32)) * 4];
+		EXPECT_NEAR(red, 188, 4) << "roughness " << roughnesses[static_cast<size_t>(i)];
+	}
+}
+
+// A polished metal's normal map leans every other texel 30 degrees left or right. Shrunk until they blend, it is a rough
+// surface facing the light, not a polished one with a blinding highlight.
+TEST(ExactColors, BumpsTooSmallToSeeMakeASurfaceRougher) {
+	const TestGpu* gpu = SharedGpu();
+	ASSERT_NE(gpu, nullptr);
+	constexpr int kSize = 64;
+	engine::assets::ImageData bumps{
+		.width = kSize,
+		.height = kSize,
+		.version = 1,
+		.sampler = {.filter = engine::assets::TextureFilter::Mipmapped},
+	};
+	for (int i = 0; i < kSize * kSize; ++i) {
+		const auto lean = static_cast<uint8_t>((i % kSize + i / kSize) % 2 == 0 ? 191 : 64);
+		bumps.rgba.insert(bumps.rgba.end(), {lean, 128, 238, 255});
+	}
+	constexpr flecs::entity_t kTexture = 500;
+	RenderFrame frame = FlatFrame();
+	frame.environment.intensity = 0.0F;
+	frame.lights.push_back(
+		{.kind = engine::render::LightKind::Directional, .id = 2, .direction = {0, 0, -1}, .color = kWhite, .intensity = 0.2F}
+	);
+	frame.assets.push_back({.id = kTexture, .kind = engine::assets::AssetType::Texture, .version = 1, .data = &bumps});
+	Cover(
+		frame,
+		56,
+		56,
+		kSize / 4,
+		{.fields = {.color = kWhite, .metallic = 1.0F, .roughness = 0.1F}, .normal_map = kTexture}
+	);
+	frame.materials.back().fields.unlit = false;
+
+	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, kSide, kSide);
+	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
+	const auto drawn = DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const RenderFrame& { return frame; });
+	ASSERT_TRUE(drawn) << drawn.error();
+	const int red = drawn->rgba[(size_t{64} * drawn->width + 64) * 4];
+	EXPECT_LT(red, 180);
+	EXPECT_GT(red, 60);
+}
+
+// A tile of a 1 x 1 `texel` image as the normal or the ORM map of `material`, lit from the front and all around.
+std::string MappedTile(const Rgba texel, engine::render::RenderMaterial material, const bool orm) {
+	const TestGpu* gpu = SharedGpu();
+	if (gpu == nullptr) return {};
+	const engine::assets::ImageData image{
+		.width = 1,
+		.height = 1,
+		.version = 1,
+		.rgba = {texel.r, texel.g, texel.b, texel.a},
+	};
+	constexpr flecs::entity_t kTexture = 500;
+	(orm ? material.orm_map : material.normal_map) = kTexture;
+	RenderFrame frame = FlatFrame();
+	frame.environment = {.sky = kWhite, .horizon = kWhite, .ground = kWhite, .intensity = orm ? 0.503F : 0.0F};
+	frame.lights.push_back({
+		.kind = engine::render::LightKind::Directional,
+		.id = 2,
+		.direction = {0, 0, -1},
+		.color = kWhite,
+		.intensity = orm ? 0.0F : 0.5F,
+	});
+	frame.assets.push_back({.id = kTexture, .kind = engine::assets::AssetType::Texture, .version = 1, .data = &image});
+	Cover(frame, 0, 0, kSide, material);
+	frame.materials.back().fields.unlit = false;
+	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, kSide, kSide);
+	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
+	const auto drawn = DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const RenderFrame& { return frame; });
+	EXPECT_TRUE(drawn) << drawn.error();
+	return drawn ? PixelAt(*drawn, 64, 64) : std::string{};
+}
+
+TEST(ExactColors, NormalScaleLeansTheMapsNormalsMoreOrLess) {
+	const auto drawn = [](const Rgba texel, const float scale) {
+		return MappedTile(texel, {.fields = {.color = kWhite, .roughness = 1.0F, .normal_scale = scale}}, false);
+	};
+	constexpr Rgba kFlat{128, 128, 255, 255};
+	constexpr Rgba kLeaning{204, 128, 230, 255}; // 0.6 to the side, 0.8 out
+	EXPECT_NE(drawn(kLeaning, 1.0F), drawn(kFlat, 1.0F));
+	EXPECT_EQ(drawn(kLeaning, 0.0F), drawn(kFlat, 1.0F));
+	// Half of it is 0.3 to the side and 0.8 out: 0.351 and 0.936 at unit length.
+	EXPECT_EQ(drawn(kLeaning, 0.5F), drawn({172, 128, 247, 255}, 1.0F));
+}
+
+// Light of 0.503 from everywhere, on a white surface the map says none of it reaches.
+TEST(ExactColors, OcclusionStrengthSaysHowMuchOfTheMapsOcclusionCounts) {
+	const auto drawn = [](const float strength) {
+		return MappedTile(
+			{0, 255, 255, 255},
+			{.fields = {.color = kWhite, .roughness = 1.0F, .occlusion_strength = strength}},
+			true
+		);
+	};
+	EXPECT_EQ(drawn(1.0F), "0,0,0");
+	EXPECT_EQ(drawn(0.5F), "137,137,137"); // half the light
+	EXPECT_EQ(drawn(0.0F), "188,188,188");
+}
+
 // A mirror floor under a black sky, whose normal map tilts it: however it tilts, the white light from below the floor
 // never shows in it.
 TEST(ExactColors, ABentNormalNeverReflectsWhatIsBehindTheSurface) {
@@ -276,7 +419,7 @@ TEST(ExactColors, ABentNormalNeverReflectsWhatIsBehindTheSurface) {
 	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
 	constexpr Rgba kBlack{0, 0, 0, 255};
 	uint32_t version = 0;
-	for (const Rgba bend : {Rgba{230, 128, 200, 255}, {25, 128, 200, 255}, {128, 230, 200, 255}, {128, 25, 200, 255}}) {
+	for (const Rgba bend : {Rgba{230, 128, 203, 255}, {25, 128, 203, 255}, {128, 230, 203, 255}, {128, 25, 203, 255}}) {
 		SCOPED_TRACE(Text(bend));
 		RenderFrame frame = FlatFrame();
 		frame.views[0].view = glm::lookAt(glm::vec3{0.0F, 20.0F, 50.0F}, glm::vec3{0.0F}, glm::vec3{0.0F, 1.0F, 0.0F});

@@ -17,6 +17,8 @@ struct EngineFields {
 	float alpha_cutoff;
 	float metallic;
 	float roughness;
+	float normal_scale;
+	float occlusion_strength;
 };
 static_assert(sizeof(EngineFields) == gfx::kMaterialEngineBytes);
 
@@ -35,6 +37,8 @@ MaterialBlock PackMaterialBlock(
 		.alpha_cutoff = m.alpha_cutoff,
 		.metallic = m.metallic,
 		.roughness = m.roughness,
+		.normal_scale = m.normal_scale,
+		.occlusion_strength = m.occlusion_strength,
 	};
 	std::memcpy(block.data(), &fields, sizeof(fields));
 	if (entry == nullptr) return block;

@@ -36,6 +36,8 @@ RenderMaterial MaterialForPart(const RenderMaterial& entity, const RenderMateria
 				.alpha_cutoff = e.alpha_cutoff > 0.0F ? e.alpha_cutoff : p.alpha_cutoff,
 				.metallic = p.metallic,
 				.roughness = p.roughness,
+				.normal_scale = p.normal_scale,
+				.occlusion_strength = p.occlusion_strength,
 				.emissive = p.emissive,
 				.emissive_strength = p.emissive_strength,
 			},

@@ -34,9 +34,9 @@ inline constexpr std::size_t kMaxOwnFlags = 4;
 inline constexpr std::size_t kMaxMaterialTextures = 7;
 inline constexpr std::size_t kPbrMapCount = 4; // albedo, normal, orm, emissive, in binding order
 // Bytes the material block may fill, and the stride of the material group's array of them, whatever the shader. The
-// engine's color, emissive, alpha_cutoff, metallic and roughness take the first 40.
+// engine's color, emissive, alpha_cutoff, metallic, roughness, normal_scale and occlusion_strength take the first 48.
 inline constexpr uint32_t kMaterialBlockBytes = 256;
-inline constexpr uint32_t kMaterialEngineBytes = 40;
+inline constexpr uint32_t kMaterialEngineBytes = 48;
 
 // A param's WGSL type. Color is a vec4f in 0..1, authored as the engine's colors are, sRGB-encoded [r, g, b, a] in
 // 0..255; the shader reads it linear.
@@ -94,7 +94,8 @@ struct ShaderVariant {
 // Fails, naming the entry, on an entry without a path; more than kMaxOwnFlags flags, or a flag that is no WGSL
 // identifier, repeats, or is the engine's (ALPHA_MASK, UNLIT); more textures than the material group holds, or one
 // that is no identifier, repeats or is a PBR map's name; a param whose name is no identifier or the engine's (color,
-// emissive, alpha_cutoff, metallic, roughness), whose type is unknown or whose default doesn't fit it; or params past kMaterialBlockBytes.
+// emissive, alpha_cutoff, metallic, roughness, normal_scale, occlusion_strength), whose type is unknown or whose default
+// doesn't fit it; or params past kMaterialBlockBytes.
 [[nodiscard]] std::expected<ShaderManifest, std::string> ParseShaderManifest(const nlohmann::json& doc);
 
 // `json` as a value of `param`'s type: a number for f32, a list of 2 to 4 numbers for the vectors, 4 numbers in

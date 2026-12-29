@@ -39,6 +39,8 @@ struct ImportedMaterial {
 	glm::vec4 base_color{1.0F};
 	float metallic{1.0F};
 	float roughness{1.0F};
+	float normal_scale{1.0F};
+	float occlusion_strength{1.0F};
 	glm::vec3 emissive{0.0F};
 	float emissive_strength{1.0F};
 	AlphaMode alpha_mode{AlphaMode::Opaque};

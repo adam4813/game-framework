@@ -238,6 +238,8 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		m.alpha_cutoff = j.value("alpha_cutoff", m.alpha_cutoff);
 		m.metallic = j.value("metallic", m.metallic);
 		m.roughness = j.value("roughness", m.roughness);
+		m.normal_scale = j.value("normal_scale", m.normal_scale);
+		m.occlusion_strength = j.value("occlusion_strength", m.occlusion_strength);
 		m.emissive = JRgba(j, "emissive", m.emissive);
 		m.emissive_strength = j.value("emissive_strength", m.emissive_strength);
 		e.set<Material>(m);
@@ -465,6 +467,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member<float>("alpha_cutoff")
 		.member<float>("metallic")
 		.member<float>("roughness")
+		.member<float>("normal_scale")
+		.member<float>("occlusion_strength")
 		.member<core::Rgba>("emissive")
 		.member<float>("emissive_strength")
 		.add<scripting::ScriptTraversal>(world.component<RenderWith>());

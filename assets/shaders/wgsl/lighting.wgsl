@@ -12,10 +12,13 @@
 // pixel, too bright for the color target.
 const kMinDirectRoughness = 0.089;
 const kDielectricReflectance = 0.04; // what a non-metal reflects head on
+// How far toward the camera a shadow is looked up with MSAA, in pixels.
+const kShadowPixels = 0.5;
 
 // A point of a surface, as every kind of light sees it. Directions are world space and unit length.
 struct LitPoint {
 	position: vec3f,
+	shadow_position: vec3f, // where to look its shadows up (lit_point)
 	geometric: vec3f, // the mesh's own normal, facing the camera's side: what a shadow lookup takes
 	normal: vec3f,    // the shading normal, which a normal map bends
 	view_dir: vec3f,  // toward the camera
@@ -23,19 +26,48 @@ struct LitPoint {
 	specular: vec3f,  // the share reflected head on (F0): a metal's color
 	roughness: f32,
 	occlusion: f32,   // for indirect light only
+	single_bounce: vec2f, // the environment_brdf entry: the reflected share is specular * x + y
+	more_bounces: vec3f,  // what every reflection is multiplied by (lit_point)
 }
 
-fn lit_point(position: vec3f, geometric: vec3f, s: SurfaceOut) -> LitPoint {
+// The way back along the ray through the pixel that shows `position`, unit length.
+fn toward_camera(position: vec3f) -> vec3f {
+	let m = frame.view_proj;
+	let orthographic = all(vec3f(m[0].w, m[1].w, m[2].w) == vec3f(0.0));
+	return select(normalize(frame.eye.xyz - position), -frame.forward.xyz, orthographic);
+}
+
+// With MSAA a pixel on a surface's edge is shaded at its center, which can lie on a part of the surface hidden behind the
+// next one, in that one's shadow. Moved toward the camera, it is back on the visible side. A single sample is the center.
+fn shadow_pixels() -> f32 {
+	return select(0.0, kShadowPixels, frame.shadow.z > 1u);
+}
+
+// `pixel_size`: how far `position` moves from one pixel to the next, both ways added up.
+fn lit_point(position: vec3f, pixel_size: f32, geometric: vec3f, s: SurfaceOut) -> LitPoint {
 	let metallic = saturate(s.metallic);
+	let roughness = saturate(s.roughness);
+	let specular = mix(vec3f(kDielectricReflectance), s.albedo, metallic);
+	let view_dir = normalize(frame.eye.xyz - position);
+
+	let size = vec2f(textureDimensions(environment_brdf));
+	let at = vec2f(saturate(dot(s.normal, view_dir)), roughness);
+	// The table's first and last texels stand for exactly 0 and 1.
+	let entry = textureSampleLevel(environment_brdf, engine_sampler, (at * (size - 1.0) + 0.5) / size, 0.0).xy;
 	return LitPoint(
 		position,
+		position + toward_camera(position) * (shadow_pixels() * pixel_size),
 		geometric,
 		s.normal,
-		normalize(frame.eye.xyz - position),
+		view_dir,
 		s.albedo * (1.0 - metallic),
-		mix(vec3f(kDielectricReflectance), s.albedo, metallic),
-		saturate(s.roughness),
+		specular,
+		roughness,
 		s.occlusion,
+		entry,
+		// The BRDF and its table hold light that bounced once between a rough surface's bumps. This puts back what bounced
+		// on, tinted once more, so a white metal keeps it all.
+		1.0 + specular * (1.0 / (entry.x + entry.y) - 1.0),
 	);
 }
 
@@ -68,7 +100,7 @@ fn direct_light(p: LitPoint, light: ArrivingLight) -> vec3f {
 	let fresnel = p.specular + (1.0 - p.specular) * (grazing2 * grazing2 * grazing);
 	// Fades out a light behind the surface that a bent normal still faces. 1 wherever the two normals are the same.
 	let in_front = saturate(4.0 * dot(p.geometric, light.to_light) / n_dot_l);
-	return (p.diffuse + distribution * visibility * fresnel) * light.color * (n_dot_l * in_front);
+	return (p.diffuse + distribution * visibility * fresnel * p.more_bounces) * light.color * (n_dot_l * in_front);
 }
 
 fn sun_light() -> ArrivingLight {
@@ -111,7 +143,7 @@ fn clustered_lights(p: LitPoint, pixel: vec2f) -> vec3f {
 			var arriving = point_light(light, p.position);
 			// Black outside a spot light's cone, which is all its map holds.
 			if (light.shadow.y > 0u && any(arriving.color > vec3f(0.0))) {
-				arriving.color *= light_shadow(light, p.position, p.geometric).lit;
+				arriving.color *= light_shadow(light, p.shadow_position, p.geometric).lit;
 			}
 			total += direct_light(p, arriving);
 		}
@@ -135,14 +167,9 @@ fn indirect_diffuse(p: LitPoint) -> vec3f {
 	return p.diffuse * environment_diffuse(p.normal) * (frame.environment.x * p.occlusion);
 }
 
-// The share of a light from everywhere that `p` reflects to the camera. The table holds light that bounced once between a
-// rough surface's bumps; the second factor puts back what bounced on, tinted once more, so a white metal keeps it all.
+// The share of a light from everywhere that `p` reflects to the camera.
 fn environment_reflectance(p: LitPoint) -> vec3f {
-	let size = vec2f(textureDimensions(environment_brdf));
-	let at = vec2f(saturate(dot(p.normal, p.view_dir)), p.roughness);
-	// The table's first and last texels stand for exactly 0 and 1.
-	let entry = textureSampleLevel(environment_brdf, engine_sampler, (at * (size - 1.0) + 0.5) / size, 0.0).xy;
-	return (p.specular * entry.x + entry.y) * (1.0 + p.specular * (1.0 / (entry.x + entry.y) - 1.0));
+	return (p.specular * p.single_bounce.x + p.single_bounce.y) * p.more_bounces;
 }
 
 // The environment's light that `p` reflects, `reflectance` of it.
@@ -168,7 +195,7 @@ fn pixel_dither(pixel: vec2f) -> f32 {
 
 // What `p`, drawn at `pixel`, sends to the camera of all the light reaching it.
 fn scene_lighting(p: LitPoint, pixel: vec2f) -> vec3f {
-	let shadow = sun_shadow(p.position, p.geometric, pixel_dither(pixel));
+	let shadow = sun_shadow(p.shadow_position, p.geometric, pixel_dither(pixel));
 	var direct = direct_light(p, sun_light()) * shadow.lit;
 	if (frame.cluster_grid.w > 0u) {
 		direct += clustered_lights(p, pixel);

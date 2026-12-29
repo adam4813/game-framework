@@ -738,7 +738,7 @@ void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, cons
 		.cluster_grid =
 			{kClusterTilesX, kClusterTilesY, kClusterSlices, static_cast<uint32_t>(clusters_.lights.size())},
 		.cluster_slice = {slice_scale, slice_bias, 0.0F, 0.0F},
-		.shadow = {shadows_.Cascades(), frame.settings.color_cascades ? 1U : 0U, 0U, 0U},
+		.shadow = {shadows_.Cascades(), frame.settings.color_cascades ? 1U : 0U, samples_, 0U},
 		.exposure = {ExposureScale(frame.post_process.exposure), 0.0F, 0.0F, 0.0F},
 	};
 	std::ranges::transform(environment_.Diffuse(), uniforms.environment_diffuse.begin(), [](const glm::vec3 c) {

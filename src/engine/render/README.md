@@ -175,8 +175,8 @@ Primitives are drawn as **lit meshes** through the standard surface shader (`ass
   `<file>#material/<name>` (`engine/assets/README.md`), and each part draws with its own under the entity's material
   (`MaterialForPart`, `part_material.hpp`): the entity's `color` multiplies every part's base color; its `Albedo` (and
   other maps) replace every part's; `double_sided` and `unlit` are on when either sets them; `cast_shadow: false` turns
-  shadows off for every part; an `alpha_cutoff` above 0 replaces the part's; metallic, roughness and
-  emissive always come from the part, so the entity's do nothing on a model. A glTF `BLEND` material makes its parts
+  shadows off for every part; an `alpha_cutoff` above 0 replaces the part's; metallic, roughness, `normal_scale`,
+  `occlusion_strength` and emissive always come from the part, so the entity's do nothing on a model. A glTF `BLEND` material makes its parts
   translucent. To change one material of a model, edit its Asset in the level's `"assets"` section; fields left out keep
   the file's values, and the edit shows on every entity drawing that model while its Asset lives, in any scene
   (`engine/level/README.md`, "Editing Assets"):
@@ -235,8 +235,11 @@ Primitives are drawn as **lit meshes** through the standard surface shader (`ass
   its instances, and a renderable reaches its material entity's through `RenderWith`.
   Level JSON names them `"albedo"`, `"normal_map"`, `"orm_map"` and `"emissive_map"`, each `{"path": ...}`, beside
   `"material"`. The standard surface multiplies each map by the material's field: `color`, `roughness` (ORM green),
-  `metallic` (ORM blue), `emissive`. So a metal in an `OrmMap` needs `"metallic": 1.0`, and an `EmissiveMap` an
+  `metallic` (ORM blue), `emissive`; `normal_scale` (1) leans a normal map's bumps more or less, and `occlusion_strength` (1)
+  is how much of the ORM map's occlusion counts, both as in glTF. So a metal in an `OrmMap` needs `"metallic": 1.0`, and an `EmissiveMap` an
   `emissive` that isn't black. ORM red is occlusion, of indirect light only. A normal map is glTF's (green up the image).
+  Its normals must be of unit length: where filtering or a mip blends bumps that disagree the average is shorter, and
+  the standard surface turns that into roughness (`with_unseen_bumps()`), so distant bumps look rough, not polished.
   It uses the mesh's tangents, and derivatives of the UVs where there are none: shapes, runtime meshes, and every
   skinned model, whose tangents aren't posed.
   `UseShader` points a material at its Surface Shader (ADR 0013), a shader Asset for one file
@@ -305,7 +308,8 @@ direction kept out of the surface where a normal map bends it in.
 
 How much is reflected comes from a small table made at start-up (`brdf_table.hpp`), with the light a rough surface's
 bumps pass on put back, and the diffuse part scatters only the rest. So a white surface, metal or not and at any
-roughness, sends back exactly the light of an even environment, and never more. Direct lights have neither correction.
+roughness, sends back exactly the light of an even environment, and never more. Direct lights put the bounced light back
+too, so a rough metal is as bright under them, but their diffuse part isn't cut by what is reflected.
 
 ## Exposure and the tone curve
 
@@ -708,7 +712,7 @@ interface:
   `"pbr_maps": false`, which also leaves out `standard_surface()` (it reads the maps).
 - **Params** (`f32`, `vec2`, `vec3`, `vec4`, `color`; a color is authored in 0..255 and read in 0..1) are members of
   the material block, read as `material.<name>` beside the engine's `material.color`, `emissive` (times its
-  strength), `alpha_cutoff`, `metallic` and `roughness`, whose names a param can't take.
+  strength), `alpha_cutoff`, `metallic`, `roughness`, `normal_scale` and `occlusion_strength`, whose names a param can't take.
 - **Colors are linear** in a shader: the albedo map, material and vertex colors and `color` params arrive converted, and
   `albedo` and `emissive` are linear. The shader's own textures arrive as stored, since they may hold data: pass a color
   one through `srgb_to_linear()`.
