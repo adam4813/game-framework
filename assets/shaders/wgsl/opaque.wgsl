@@ -1,5 +1,6 @@
 // The opaque pass: places each vertex by its draw's transform (and the shader's vertex_offset), then lights the
-// surface() of each fragment. The engine composes it after the variant's flags, the bindings, the contract and the
+// surface() of each fragment. The depth-only pass runs the same vertex stage, with fs_depth_only for a cutout and no
+// fragment stage otherwise. The engine composes it after the variant's flags, the bindings, the contract and the
 // surface shader (gfx's ComposeSurfaceSource).
 #include "lighting.wgsl"
 
@@ -59,4 +60,15 @@ fn fs_main(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> @loca
 	}
 	// Clamped, as an 8-bit target would clamp it, until HDR (phase 3).
 	return saturate(vec4f(color + s.emissive, s.alpha));
+}
+
+// A cutout in the depth-only pass: writes depth where the opaque pass would draw.
+@fragment
+fn fs_depth_only(in: VertexOutput, @builtin(front_facing) front_facing: bool) {
+	load_material(in.material_slot);
+	let normal = normalize(select(-in.normal, in.normal, front_facing));
+	let s = surface(SurfaceIn(in.world_position, normal, in.uv0, vec2f(0.0), in.color, frame.eye.w));
+	if (s.coverage < material.alpha_cutoff) {
+		discard;
+	}
 }

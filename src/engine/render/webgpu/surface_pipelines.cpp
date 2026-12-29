@@ -17,10 +17,19 @@ namespace {
 constexpr uint64_t kWarmUpWaitNs = 5'000'000'000;
 
 #ifdef ENGINE_DEBUG_UI
+const char* PassName(const gfx::PassKind pass) {
+	switch (pass) {
+	case gfx::PassKind::Opaque: return "opaque";
+	case gfx::PassKind::Translucent: return "translucent";
+	case gfx::PassKind::DepthOnly: return "depth-only";
+	}
+	return "unknown";
+}
+
 std::string Describe(const gfx::SurfacePipelineKey& key) {
 	return std::format(
 		"{} pass, {}{}{}{}{}{} samples",
-		key.variant.pass == gfx::PassKind::Translucent ? "translucent" : "opaque",
+		PassName(key.variant.pass),
 		key.variant.alpha_mask ? "ALPHA_MASK, " : "",
 		key.variant.unlit ? "UNLIT, " : "",
 		key.variant.own_flags != 0U ? std::format("own flags {:#x}, ", key.variant.own_flags) : std::string{},

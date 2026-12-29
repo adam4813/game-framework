@@ -216,6 +216,9 @@ std::vector<ShaderVariant> ValidVariants(const ManifestEntry& entry) {
 				}
 			}
 		}
+		for (const bool mask : {false, true}) {
+			variants.push_back({.pass = PassKind::DepthOnly, .alpha_mask = mask, .own_flags = own});
+		}
 	}
 	return variants;
 }

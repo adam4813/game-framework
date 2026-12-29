@@ -135,6 +135,7 @@ Primitives are drawn as **lit meshes** through the standard surface shader (`ass
 Phong (`lighting.wgsl`), the same source on desktop and the web (see "Surface shaders" below).
 
 - **Phong shading** — ambient + one directional light + specular, configured from `AmbientLight` and `DirectionalLight`.
+  With several `DirectionalLight`s, the one with the lowest entity id is used, for shading and for shadows.
 - **Point lights** — a `point_light` entity (`PointLight { color, intensity, constant, linear, quadratic, range }`, all
   optional in level JSON) lights primitives, models (skinned ones too), instanced batches and translucent draws from its
   `WorldTransform` position, on top of the ambient and directional terms. Any number; see "Many point lights" below.
@@ -183,9 +184,14 @@ Phong (`lighting.wgsl`), the same source on desktop and the web (see "Surface sh
   normals with the mesh's own uv0 and color0, in the rigid vertex layout. Any joint count. While `skinning.wgsl` still
   compiles (a browser's) the posed parts are left out (`draws_skipped`); if it fails they stand in their bind pose.
   An animated glTF file with no skin gets a generated rigid one at import (`src/engine/assets/README.md`).
-- **Shadows** — none are drawn yet; shadow maps come in render phase 4 (#151). `DirectionalLight.casts_shadows` and
-  `Material.cast_shadow` already reach the `RenderFrame` for them. `DirectionalLight.shadow_ground_y` and `shadow_color`
-  belonged to raylib's planar shadows: they still load, do nothing, and go in phase 4.
+- **Shadows** — the directional light casts hard-edged shadows onto every lit surface up to 80 m from the camera, from
+  one shadow map (`shadow_views.hpp`, ADR 0014). Whatever has `Material.cast_shadow` on casts, seen by the camera or
+  not: a cutout with its holes, a posed model in its pose, a `vertex_offset` where it moves the surface, and a
+  `Translucent` item as solidly as an opaque one. A single-sided surface facing away from the light casts nothing, as
+  it would draw nothing seen from there. `DirectionalLight.casts_shadows` turns them off, and the default light of a
+  world with none casts none. A shadow dims that light's diffuse and specular only, never the ambient or the point
+  lights. `DirectionalLight.shadow_ground_y` and `shadow_color` belonged to raylib's planar shadows: they still load and
+  do nothing.
 - **Unlit** — `Material.unlit` draws the color exactly as given, skipping the scene light (flat white art, markers,
   tilemaps and sprite sheets). It is independent of `cast_shadow`.
 - **Alpha cutoff** — `Material.alpha_cutoff` (`"alpha_cutoff": 0.5` in a level's `material`) alpha-tests after glTF's
@@ -462,9 +468,10 @@ engine's and each game's) in every flag combination on Dawn's Null device.
 ## Pipeline warm-up
 
 The Renderer keys its surface pipelines by `gfx::SurfacePipelineKey` (shader, pass kind, flags, raster state,
-sample count). Whenever the Frame's asset list changes version (`AssetListVersion`: an Asset added, removed or
-changed, a scene load) or the sample count changes, it derives the pipelines that Frame's draws use (`DeriveWarmUp`:
-each material times the pass kinds, flags and raster states of its draws, off-screen ones included) and starts them
+sample count, depth bias). Whenever the Frame's asset list changes version (`AssetListVersion`: an Asset added, removed or
+changed, a scene load), the sample count changes or the directional light starts or stops casting, it derives the
+pipelines that Frame's draws use (`DeriveWarmUp`: each material times the pass kinds, flags and raster states of its
+draws, off-screen ones included, and the depth-only ones of its shadow casters) and starts them
 with `CreateRenderPipelineAsync`, so they compile in parallel off the Frame's path. Nobody writes the list by hand. A
 draw whose warmed pipeline is still compiling waits for it on desktop (Dawn's `TimedWaitAny`), which is what a scene's
 first Frame does. A draw whose pipeline isn't ready otherwise (never warmed, or still compiling in a browser, which
@@ -483,17 +490,20 @@ once the window is open, and the context destroys it before the window closes. T
 1. **Assets.** Each kind's `AssetCache` diffs `RenderFrame::assets` against the GPU copies (`webgpu_meshes.hpp`,
    `webgpu_textures.hpp`): it uploads what is new, rewrites what is newer, and frees what is gone.
 2. **Skinning**: one compute pass poses the models whose pose moved ("Skinning" above).
-3. **The 3D pass** of `views[0]`, when there is one, into RGBA16F color and reversed-Z depth targets of
-   `RenderSettings.msaa_samples` samples: lighting ("first `DirectionalLight` wins", `MainDirectionalLight`, plus the
+3. **The sun's shadow maps**, a depth-only pass per `SunShadowViews` view into a layer of a `depth32float` array: the
+   items `CollectCasters` keeps, batched by pipeline and mesh. None when the light casts nothing
+   (`RenderStats::shadow_views` is 0).
+4. **The 3D pass** of `views[0]`, when there is one, into RGBA16F color and reversed-Z depth targets of
+   `RenderSettings.msaa_samples` samples: lighting (one `DirectionalLight`, `MainDirectionalLight`, and its shadow, plus the
    clustered point lights), then the opaque items `SplitDrawPasses` keeps, one instanced draw per run that shares a
    pipeline, textures and mesh part; the lines; and the translucent items, farthest first.
-4. **The MSAA resolve**, then the **output step**, which copies the result into the Canvas's letterbox on the window's
+5. **The MSAA resolve**, then the **output step**, which copies the result into the Canvas's letterbox on the window's
    surface.
-5. **The Canvas list** (`canvas`), over it ("The Canvas" below).
-6. **The debug UI** (`debug_ui`, `webgpu_imgui.hpp`) last, over the whole window.
+6. **The Canvas list** (`canvas`), over it ("The Canvas" below).
+7. **The debug UI** (`debug_ui`, `webgpu_imgui.hpp`) last, over the whole window.
 
 Its pipeline cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" above). The pure CPU
-half (`render_passes.hpp`, `asset_cache.hpp`, `light_clusters.hpp`, `pipeline_warm_up.hpp`, `skin_regions.hpp`,
+half (`render_passes.hpp`, `shadow_views.hpp`, `draw_batches.hpp`, `asset_cache.hpp`, `light_clusters.hpp`, `pipeline_warm_up.hpp`, `skin_regions.hpp`,
 `canvas_batch.hpp`) is tested without a GPU; `tests/render_images/` compares what it draws with goldens.
 
 ## The Canvas
@@ -541,6 +551,9 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
   `RecoveringRenderer` that replaces it after a device loss.
 - **render_passes.hpp/cpp** — the Renderer's pure CPU half: the draw projection, the main directional light, and the
   split of the Frame's items into passes (culling, the translucent sort).
+- **shadow_views.hpp/cpp** — the views shadow maps are drawn from, worked out from the camera and the light, and the
+  items that cast into each.
+- **draw_batches.hpp/cpp** — `DrawBatcher`: groups one view's draws into instanced draw calls.
 - **render_settings.hpp/cpp** — the `RenderSettings` singleton and its `config/render.json`.
 - **pipeline_warm_up.hpp/cpp** — the surface pipelines a Frame needs (`DeriveWarmUp`) and the asset list's version.
 - **skin_regions.hpp/cpp** — `SkinRegions`: each posed model's region of the skinning pass's pool, and which

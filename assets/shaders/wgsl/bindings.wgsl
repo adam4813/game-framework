@@ -13,12 +13,13 @@ struct Frame {
 	ambient: vec4f,       // rgb: the ambient color; a: its intensity
 	cluster_grid: vec4u,  // tiles across, tiles up, depth slices, point lights kept
 	cluster_slice: vec4f, // a fragment's slice is floor(log(view depth) * x + y)
+	shadow: vec4u,        // x: the directional light's shadow maps, 0 when it casts none; yzw: spare
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 
-// Group 1, pass. The 9 engine textures belong to passes still to come (shadows, the environment, probes, AO): until
-// then they are 1x1 dummies, so the layout never changes.
-@group(1) @binding(0) var shadow_cascades: texture_depth_2d_array;
+// Group 1, pass. Most of the 9 engine textures belong to passes still to come (the atlas, the environment, probes, AO):
+// until then they are 1x1 dummies, so the layout never changes.
+@group(1) @binding(0) var shadow_cascades: texture_depth_2d_array; // a layer per shadow map of the directional light
 @group(1) @binding(1) var shadow_atlas: texture_depth_2d;
 @group(1) @binding(2) var environment_specular: texture_cube<f32>;
 @group(1) @binding(3) var environment_irradiance: texture_cube<f32>;
@@ -41,6 +42,7 @@ struct PointLight {
 // Per cluster: its first entry in cluster_lights, and how many. x + tiles across * (y + tiles up * slice).
 @group(1) @binding(12) var<storage, read> clusters: array<vec2u>;
 @group(1) @binding(13) var<storage, read> cluster_lights: array<u32>; // indices into point_lights
+// World to clip space (reversed depth) of each layer of shadow_cascades.
 @group(1) @binding(14) var<storage, read> shadow_matrices: array<mat4x4f>;
 
 // Group 3, per draw: indexed by instance_index, so a single draw is instancing with a count of 1.

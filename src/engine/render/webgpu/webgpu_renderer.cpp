@@ -59,8 +59,9 @@ struct FrameUniforms {
 	glm::vec4 ambient{0.0F};
 	glm::uvec4 cluster_grid{0U};
 	glm::vec4 cluster_slice{0.0F};
+	glm::uvec4 shadow{0U};
 };
-static_assert(sizeof(FrameUniforms) == 208, "FrameUniforms follows bindings.wgsl's Frame");
+static_assert(sizeof(FrameUniforms) == 224, "FrameUniforms follows bindings.wgsl's Frame");
 static_assert(sizeof(FrameUniforms) <= gfx::kUniformStride);
 
 // One point light, laid out as bindings.wgsl's PointLight.
@@ -73,6 +74,7 @@ struct PointLightData {
 static_assert(sizeof(PointLightData) == 64);
 
 constexpr uint32_t kNoGroup = UINT32_MAX; // a material DrawGroupOf hasn't looked up this Frame
+constexpr uint32_t kNoInstance = UINT32_MAX; // a DrawItem no view has drawn yet this Frame
 
 constexpr uint64_t kInitialLineVertices = 256;
 
@@ -104,7 +106,8 @@ wgpu::Texture MakeDummy(const wgpu::Device& device, const gfx::EngineTextureKind
 	return device.CreateTexture(&descriptor);
 }
 
-wgpu::TextureView DummyView(const wgpu::Texture& texture, const gfx::EngineTextureKind kind) {
+// `texture` as the pass group binds an engine texture of `kind`.
+wgpu::TextureView EngineTextureView(const wgpu::Texture& texture, const gfx::EngineTextureKind kind) {
 	wgpu::TextureViewDescriptor descriptor;
 	switch (kind) {
 	case gfx::EngineTextureKind::DepthArray: descriptor.dimension = wgpu::TextureViewDimension::e2DArray; break;
@@ -205,21 +208,17 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 	white_ = white_texture.CreateView();
 	dummies_.push_back(white_texture);
 
-	constexpr auto kUniform = wgpu::BufferUsage::Uniform;
 	constexpr auto kStorage = wgpu::BufferUsage::Storage;
-	frameBuffer_ = MakeBuffer(gpu_.device, gfx::kUniformStride, kUniform);
 	lightBuffer_ = MakeBuffer(gpu_.device, sizeof(PointLightData) * kMaxVisibleLights, kStorage);
 	clusterBuffer_ = MakeBuffer(gpu_.device, sizeof(glm::uvec2) * kClusterCount, kStorage);
 	indexBuffer_ = MakeBuffer(gpu_.device, sizeof(uint32_t) * kClusterCount * kMaxLightsPerCluster, kStorage);
 	shadowBuffer_ = MakeBuffer(gpu_.device, sizeof(glm::mat4), kStorage);
 
-	frameGroup_ = MakeGroup(gpu_.device, layouts_.frame, {BufferEntry(0, frameBuffer_, sizeof(FrameUniforms))});
-
-	std::vector<wgpu::BindGroupEntry> pass;
+	std::vector<wgpu::BindGroupEntry>& pass = passEntries_;
 	for (uint32_t i = 0; i < gfx::pass_binding::kTextureCount; ++i) {
 		const gfx::EngineTextureKind kind = gfx::kEngineTextures[i];
 		dummies_.push_back(MakeDummy(gpu_.device, kind));
-		pass.push_back(ViewEntry(i, DummyView(dummies_.back(), kind)));
+		pass.push_back(ViewEntry(i, EngineTextureView(dummies_.back(), kind)));
 	}
 	pass.push_back(SamplerEntry(gfx::pass_binding::kSampler, samplers_.For({.filter = assets::TextureFilter::Linear})));
 	wgpu::SamplerDescriptor shadow;
@@ -230,6 +229,7 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 	pass.push_back(BufferEntry(gfx::pass_binding::kClusterLights, indexBuffer_, indexBuffer_.GetSize()));
 	pass.push_back(BufferEntry(gfx::pass_binding::kShadowMatrices, shadowBuffer_, shadowBuffer_.GetSize()));
 	passGroup_ = MakeGroup(gpu_.device, layouts_.pass, pass);
+	depthPassGroup_ = passGroup_;
 
 	BuildOutputPipeline(shader_dir);
 	BuildLinesShader(shader_dir);
@@ -593,30 +593,30 @@ void WebGpuRenderer::ResizeTargets(const uint32_t width, const uint32_t height, 
 	outputGroup_ = MakeGroup(gpu_.device, outputLayout_, {ViewEntry(0, colorView_)});
 }
 
-void WebGpuRenderer::WarmUp(const RenderFrame& frame) {
+void WebGpuRenderer::WarmUp(const RenderFrame& frame, const bool shadows) {
 	const uint64_t assets = AssetListVersion(frame.assets);
-	if (assets == warmedAssets_ && samples_ == warmedSamples_) return;
+	if (assets == warmedAssets_ && samples_ == warmedSamples_ && shadows == warmedShadows_) return;
 	profiling::Zone _zone{"Renderer::WarmUp"};
 	warmedAssets_ = assets;
 	warmedSamples_ = samples_;
+	warmedShadows_ = shadows;
 	pipelines_->WarmUp(DeriveWarmUp(frame, samples_));
 }
 
-void WebGpuRenderer::WriteFrameUniforms(
-	const RenderFrame& frame,
-	const View& view,
-	const uint32_t width,
-	const uint32_t height
-) {
+void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, const RenderLight& sun) {
+	const uint64_t bytes = (1 + shadowViews_.size()) * gfx::kUniformStride;
+	if (!frameBuffer_ || frameBuffer_.GetSize() < bytes) {
+		frameBuffer_ = MakeBuffer(gpu_.device, GrownSize(bytes, 0), wgpu::BufferUsage::Uniform);
+		frameGroup_ = MakeGroup(gpu_.device, layouts_.frame, {BufferEntry(0, frameBuffer_, sizeof(FrameUniforms))});
+	}
 	const ViewEye eye = EyeOf(view);
-	const RenderLight sun = MainDirectionalLight(frame.lights);
 	const auto [slice_scale, slice_bias] = SliceMapping();
-	const FrameUniforms uniforms{
+	FrameUniforms uniforms{
 		.view_proj = ReversedZProjection(view) * view.view,
 		// Time stays 0 until the RenderFrame carries it, with the surface shaders that read it.
 		.eye = glm::vec4(eye.position, 0.0F),
 		.forward = glm::vec4(eye.forward, 0.0F),
-		.viewport = {0.0F, 0.0F, static_cast<float>(width), static_cast<float>(height)},
+		.viewport = {0.0F, 0.0F, static_cast<float>(width_), static_cast<float>(height_)},
 		.sun_direction = glm::vec4(glm::normalize(sun.direction), 0.0F),
 		.sun_color = ToShaderColor(sun.color, sun.intensity),
 		.sun_shading = {sun.specular_strength, sun.shininess, 0.0F, 0.0F},
@@ -624,8 +624,71 @@ void WebGpuRenderer::WriteFrameUniforms(
 		.cluster_grid =
 			{kClusterTilesX, kClusterTilesY, kClusterSlices, static_cast<uint32_t>(clusters_.lights.size())},
 		.cluster_slice = {slice_scale, slice_bias, 0.0F, 0.0F},
+		.shadow = {static_cast<uint32_t>(shadowViews_.size()), 0U, 0U, 0U},
 	};
-	gpu_.queue.WriteBuffer(frameBuffer_, 0, &uniforms, sizeof(uniforms));
+	uniformData_.assign(bytes, 0);
+	std::memcpy(uniformData_.data(), &uniforms, sizeof(uniforms));
+	for (size_t i = 0; i < shadowViews_.size(); ++i) {
+		uniforms.view_proj = shadowViews_[i].view_proj;
+		std::memcpy(uniformData_.data() + (i + 1) * gfx::kUniformStride, &uniforms, sizeof(uniforms));
+	}
+	gpu_.queue.WriteBuffer(frameBuffer_, 0, uniformData_.data(), bytes);
+}
+
+void WebGpuRenderer::PrepareShadowMaps() {
+	if (shadowViews_.empty()) return; // the shaders skip the lookup
+	if (shadowLayers_.size() != shadowViews_.size()) {
+		const auto layers = static_cast<uint32_t>(shadowViews_.size());
+		const wgpu::TextureDescriptor descriptor{
+			.label = "shadow cascades",
+			.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding,
+			.size = {.width = kSunShadowMapSize, .height = kSunShadowMapSize, .depthOrArrayLayers = layers},
+			.format = gfx::kDepthFormat,
+		};
+		const wgpu::Texture cascades = gpu_.device.CreateTexture(&descriptor);
+		shadowLayers_.clear();
+		for (uint32_t layer = 0; layer < layers; ++layer) {
+			const wgpu::TextureViewDescriptor one{
+				.dimension = wgpu::TextureViewDimension::e2D,
+				.baseArrayLayer = layer,
+				.arrayLayerCount = 1,
+			};
+			shadowLayers_.push_back(cascades.CreateView(&one));
+		}
+		shadowBuffer_ = MakeBuffer(gpu_.device, layers * sizeof(glm::mat4), wgpu::BufferUsage::Storage);
+		passEntries_[gfx::pass_binding::kShadowCascades] = ViewEntry(
+			gfx::pass_binding::kShadowCascades,
+			EngineTextureView(cascades, gfx::EngineTextureKind::DepthArray)
+		);
+		passEntries_[gfx::pass_binding::kShadowMatrices] =
+			BufferEntry(gfx::pass_binding::kShadowMatrices, shadowBuffer_, shadowBuffer_.GetSize());
+		passGroup_ = MakeGroup(gpu_.device, layouts_.pass, passEntries_);
+	}
+	std::vector<glm::mat4> matrices;
+	for (const ShadowView& view : shadowViews_) {
+		matrices.push_back(view.view_proj);
+	}
+	gpu_.queue.WriteBuffer(shadowBuffer_, 0, matrices.data(), matrices.size() * sizeof(glm::mat4));
+}
+
+void WebGpuRenderer::EncodeShadowMaps(const wgpu::CommandEncoder& encoder) {
+	for (uint32_t i = 0; i < shadowViews_.size(); ++i) {
+		const wgpu::RenderPassDepthStencilAttachment depth{
+			.view = shadowLayers_[i],
+			.depthLoadOp = wgpu::LoadOp::Clear,
+			.depthStoreOp = wgpu::StoreOp::Store,
+			.depthClearValue = gfx::kDepthClear,
+		};
+		const wgpu::RenderPassDescriptor descriptor{
+			.label = "sun shadows",
+			.depthStencilAttachment = &depth,
+			.timestampWrites = timer_.TimePass("sun shadows"),
+		};
+		const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
+		DrawSurfaces(pass, shadowRuns_[i], shadowRuns_[i + 1], i + 1, depthPassGroup_);
+		pass.End();
+	}
+	stats_.shadow_views = static_cast<int>(shadowViews_.size());
 }
 
 void WebGpuRenderer::WriteLights() {
@@ -740,32 +803,43 @@ WebGpuRenderer::DrawData WebGpuRenderer::InstanceOf(const glm::mat4& model, cons
 	};
 }
 
-void WebGpuRenderer::OrderByBatch() {
-	// A counting sort: a Frame has few batches however many draws, so this beats comparing and moving the draws.
-	batches_.clear();
-	drawBatch_.clear();
-	for (const SurfaceDraw& draw : draws_) {
-		// Neighbors usually share a batch (extraction walks one table at a time), so the last one saves a lookup.
-		uint32_t* batch = nullptr;
-		if (!drawBatch_.empty() && draw == draws_[drawBatch_.size() - 1]) {
-			batch = drawBatch_.back();
-		}
-		else {
-			batch = &batches_.try_emplace(draw, 0).first->second;
-		}
-		++*batch;
-		drawBatch_.push_back(batch);
+void WebGpuRenderer::CollectItem(const RenderFrame& frame, const uint32_t index, const bool depth_only) {
+	const DrawItem& item = frame.draws[index];
+	if (item.material >= frame.materials.size()) return;
+	const uint32_t material = DrawMaterialOf(frame, item);
+	const RenderMaterial& drawn = drawMaterials_[material];
+	uint32_t group = kNoGroup;
+	if (depth_only && drawn.fields.alpha_cutoff <= 0.0F) {
+		// It reads no texture, so any group of its shader's layout does, and materials don't split the batch.
+		const auto [it, added] = casterGroups_.try_emplace(drawn.surface_shader, kNoGroup);
+		if (added) it->second = DrawGroupOf(material);
+		group = it->second;
 	}
-	uint32_t next = 0;
-	for (uint32_t& batch : batches_ | std::views::values) {
-		const uint32_t count = std::exchange(batch, next); // its count becomes where its first draw goes
-		runs_.push_back({.first = next, .count = count});
-		next += count;
+	else {
+		group = DrawGroupOf(material);
 	}
-	drawOrder_.resize(draws_.size());
-	for (uint32_t i = 0; i < draws_.size(); ++i) {
-		drawOrder_[(*drawBatch_[i])++] = i;
+
+	uint32_t& first = itemInstances_[index];
+	const bool placed = first != kNoInstance;
+	if (!placed) first = static_cast<uint32_t>(instances_.size());
+	uint32_t instance = first;
+	const auto add = [&](SurfaceDraw draw, const glm::mat4& model) {
+		draw.key = depth_only ? DepthOnlyKeyOf(drawn, item, model, 1, kShadowBias)
+							  : SurfaceKeyOf(drawn, item, model, samples_);
+		draw.group = group;
+		draws_.push_back(draw);
+		drawInstances_.push_back(instance++);
+		if (!placed) instances_.push_back(InstanceOf(model, material));
+	};
+	const bool shape =
+		ForEachUnitPart(item, [&](const UnitShape unit, const glm::mat4& model) { add({.shape = unit}, model); });
+	if (shape || item.mesh == 0) return;
+	const SkinRegion posed = PosedRegionOf(frame, item);
+	if (posed.vertex_count > 0 && skinning_ == SkinningState::Pending) {
+		++stats_.draws_skipped; // not posed until the skinning pass's shader is ready
+		return;
 	}
+	add({.mesh = item.mesh, .part = item.part, .posed = posed}, item.transform);
 }
 
 void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
@@ -776,49 +850,25 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 	SplitDrawPasses(frame, frustum, eye.position, passes_);
 	stats_.culled = passes_.culled;
 
-	draws_.clear();
 	drawMaterials_.assign(frame.materials.begin(), frame.materials.end());
 	mergedMaterials_.clear();
 	firstOfGroup_.clear();
 	drawGroups_.clear();
+	casterGroups_.clear();
+	drawInstances_.clear();
 	instances_.clear();
+	itemInstances_.assign(frame.draws.size(), kNoInstance);
 	const auto collect = [&](const uint32_t index) {
-		const DrawItem& item = frame.draws[index];
-		if (item.material >= frame.materials.size()) return;
-		const uint32_t material = DrawMaterialOf(frame, item);
-		const uint32_t group = DrawGroupOf(material);
-		const RenderMaterial& drawn = drawMaterials_[material];
 		const size_t before = draws_.size();
-		const bool shape = ForEachUnitPart(item, [&](const UnitShape unit, const glm::mat4& model) {
-			draws_.push_back({
-				.key = SurfaceKeyOf(drawn, item, model, samples_),
-				.group = group,
-				.shape = unit,
-			});
-			instances_.push_back(InstanceOf(model, material));
-		});
-		if (!shape && item.mesh != 0) {
-			const SkinRegion posed = PosedRegionOf(frame, item);
-			if (posed.vertex_count > 0 && skinning_ == SkinningState::Pending) {
-				++stats_.draws_skipped; // not posed until the skinning pass's shader is ready
-				return;
-			}
-			draws_.push_back({
-				.key = SurfaceKeyOf(drawn, item, item.transform, samples_),
-				.group = group,
-				.mesh = item.mesh,
-				.part = item.part,
-				.posed = posed,
-			});
-			instances_.push_back(InstanceOf(item.transform, material));
-		}
-		BatchedCount(stats_, item.shape) += static_cast<int>(draws_.size() - before);
+		CollectItem(frame, index, false);
+		BatchedCount(stats_, frame.draws[index].shape) += static_cast<int>(draws_.size() - before);
 	};
 	for (const uint32_t index : passes_.opaque) {
 		collect(index);
 	}
 	// Grouped so each run of one pipeline, texture set and shape or mesh part is one instanced draw.
-	OrderByBatch();
+	drawOrder_.clear();
+	batcher_.Append(draws_, 0, drawOrder_, runs_);
 	opaqueRuns_ = runs_.size();
 	const size_t opaque = draws_.size();
 	// Translucent ones keep the back-to-front order: only neighbors that match share a draw.
@@ -835,12 +885,23 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 		}
 	}
 	stats_.batched = static_cast<int>(draws_.size());
+
+	shadowRuns_.assign(1, runs_.size());
+	for (const ShadowView& shadow : shadowViews_) {
+		const auto first = static_cast<uint32_t>(draws_.size());
+		CollectCasters(frame, shadow, casters_);
+		for (const uint32_t index : casters_) {
+			CollectItem(frame, index, true);
+		}
+		batcher_.Append(draws_, first, drawOrder_, runs_);
+		shadowRuns_.push_back(runs_.size());
+	}
 	stats_.group_ms = MillisecondsSince(start);
 	if (draws_.empty()) return;
 
 	drawData_.clear();
 	for (const uint32_t index : drawOrder_) {
-		drawData_.push_back(instances_[index]);
+		drawData_.push_back(instances_[drawInstances_[index]]);
 	}
 	const uint64_t bytes = drawData_.size() * sizeof(DrawData);
 	if (!drawBuffer_ || drawBuffer_.GetSize() < bytes) {
@@ -873,12 +934,18 @@ void WebGpuRenderer::WriteLines(const RenderFrame& frame) {
 	lineVertices_ = static_cast<uint32_t>(vertices.size());
 }
 
-void WebGpuRenderer::DrawSurfaces(const wgpu::RenderPassEncoder& pass, const size_t first, const size_t last) {
+void WebGpuRenderer::DrawSurfaces(
+	const wgpu::RenderPassEncoder& pass,
+	const size_t first,
+	const size_t last,
+	const uint32_t slot,
+	const wgpu::BindGroup& pass_group
+) {
 	if (first == last) return;
 	const auto start = std::chrono::steady_clock::now();
-	const uint32_t no_offset = 0;
-	pass.SetBindGroup(0, frameGroup_, 1, &no_offset);
-	pass.SetBindGroup(1, passGroup_);
+	const auto view_offset = static_cast<uint32_t>(slot * gfx::kUniformStride);
+	pass.SetBindGroup(0, frameGroup_, 1, &view_offset);
+	pass.SetBindGroup(1, pass_group);
 	pass.SetBindGroup(3, drawGroup_);
 
 	const wgpu::RenderPipeline* bound_pipeline = nullptr;
@@ -981,13 +1048,16 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		static_cast<uint32_t>(std::max(viewport_.height, 1)),
 		frame.settings.msaa_samples
 	);
-	WarmUp(frame);
+	const RenderLight sun = MainDirectionalLight(frame.lights); // picked once: it shades and it casts
+	WarmUp(frame, sun.casts_shadows);
 	PrepareSkins(frame); // before CollectDraws, which binds the posed regions
 
 	const View* view = frame.views.empty() ? nullptr : &frame.views.front();
 	draws_.clear();
 	runs_.clear();
 	opaqueRuns_ = 0;
+	shadowViews_.clear();
+	shadowRuns_.assign(1, 0);
 	lineVertices_ = 0;
 	if (view != nullptr) {
 		profiling::Zone _lighting{"Renderer::Lighting"};
@@ -996,7 +1066,9 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		stats_.light_cluster_ms = MillisecondsSince(start);
 		ReportLightClusters(frame.lights, clusters_, stats_, warnedLights_);
 		WriteLights();
-		WriteFrameUniforms(frame, *view, width_, height_);
+		shadowViews_ = SunShadowViews(frame, *view, sun);
+		PrepareShadowMaps();
+		WriteViews(frame, *view, sun);
 		CollectDraws(frame, *view); // merges each model part's material into drawMaterials_
 		WriteMaterials(frame);
 		WriteLines(frame);
@@ -1006,6 +1078,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	timer_.BeginFrame();
 	const wgpu::CommandEncoder encoder = gpu_.device.CreateCommandEncoder();
 	EncodeSkinning(frame, encoder); // once, before every view
+	EncodeShadowMaps(encoder);
 	const bool multisampled = samples_ > 1;
 	{
 		// Opaque, then lines, then translucent, in one pass over the (multisampled) targets.
@@ -1030,9 +1103,9 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
 		if (view != nullptr) {
 			profiling::Zone _draw{"Renderer::Scene"};
-			DrawSurfaces(pass, 0, opaqueRuns_);
+			DrawSurfaces(pass, 0, opaqueRuns_, 0, passGroup_);
 			DrawLines(pass);
-			DrawSurfaces(pass, opaqueRuns_, runs_.size());
+			DrawSurfaces(pass, opaqueRuns_, shadowRuns_.front(), 0, passGroup_);
 		}
 		pass.End();
 	}

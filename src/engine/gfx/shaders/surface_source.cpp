@@ -40,7 +40,9 @@ std::string WithoutComments(const std::string_view text) {
 const char* PassFile(const PassKind pass) {
 	switch (pass) {
 	case PassKind::Opaque:
-	case PassKind::Translucent: return "opaque.wgsl"; // blending and depth write are pipeline state
+	case PassKind::Translucent: // blending and depth write are pipeline state
+	case PassKind::DepthOnly:   // another fragment entry point (fs_depth_only), or none
+		return "opaque.wgsl";
 	}
 	return "opaque.wgsl";
 }

@@ -96,13 +96,15 @@ TEST(EyeOf, TheEyeIsWhereTheViewLooksFrom) {
 
 // ── Lights ──────────────────────────────────────────────────────────────────────────────────────
 
-TEST(MainDirectionalLight, TheFirstDirectionalLightWins) {
-	const std::vector<RenderLight> lights{
-		{.kind = LightKind::Point, .id = 1},
-		{.kind = LightKind::Directional, .id = 2, .intensity = 0.5F},
-		{.kind = LightKind::Directional, .id = 3, .intensity = 2.0F},
-	};
-	EXPECT_EQ(MainDirectionalLight(lights).id, 2U);
+TEST(MainDirectionalLight, TheLowestEntityIdWinsInAnyOrder) {
+	const RenderLight point{.kind = LightKind::Point, .id = 1};
+	const RenderLight low{.kind = LightKind::Directional, .id = 2, .casts_shadows = false};
+	const RenderLight high{.kind = LightKind::Directional, .id = 3, .casts_shadows = true};
+
+	EXPECT_EQ(MainDirectionalLight(std::vector{point, low, high}).id, 2U);
+	const RenderLight sun = MainDirectionalLight(std::vector{high, point, low});
+	EXPECT_EQ(sun.id, 2U);
+	EXPECT_FALSE(sun.casts_shadows) << "the other sun's casts_shadows doesn't count";
 }
 
 TEST(MainDirectionalLight, WithNoneTheDefaultSunShines) {
@@ -111,7 +113,7 @@ TEST(MainDirectionalLight, WithNoneTheDefaultSunShines) {
 	EXPECT_EQ(sun.kind, LightKind::Directional);
 	EXPECT_EQ(sun.direction, glm::vec3(-0.5F, -1.0F, -0.35F));
 	EXPECT_FLOAT_EQ(sun.intensity, 1.0F);
-	EXPECT_TRUE(sun.casts_shadows);
+	EXPECT_FALSE(sun.casts_shadows);
 }
 
 // ── Passes ──────────────────────────────────────────────────────────────────────────────────────

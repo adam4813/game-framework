@@ -6,6 +6,7 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -193,6 +194,54 @@ TEST(Instancing, CubesOfDifferentColorsShareOneDrawCall) {
 	EXPECT_EQ(pixel(25), (std::vector<uint8_t>{255, 0, 0}));
 	EXPECT_EQ(pixel(60), (std::vector<uint8_t>{0, 255, 0}));
 	EXPECT_EQ(pixel(95), (std::vector<uint8_t>{0, 0, 255}));
+	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";
+}
+
+// --- Sun shadows -----------------------------------------------------------------------------------------------------
+
+TEST(SunShadows, OnlyASunThatCastsDrawsAShadowMapAndItsCastersShareADraw) {
+	const TestGpu* gpu = SharedGpu();
+	ASSERT_NE(gpu, nullptr);
+	constexpr int kSide = 64;
+	engine::render::RenderFrame frame;
+	frame.settings.canvas = {kSide, kSide};
+	frame.views.push_back({
+		.id = 1,
+		.view = glm::lookAt(glm::vec3{0.0F, 0.0F, 5.0F}, glm::vec3{0.0F}, glm::vec3{0.0F, 1.0F, 0.0F}),
+		.proj = glm::perspective(glm::radians(60.0F), 1.0F, engine::render::kClipNear, engine::render::kClipFar),
+		.viewport = {0, 0, kSide, kSide},
+	});
+	frame.lights = {
+		{.kind = engine::render::LightKind::Directional, .id = 2, .direction = {0, -1, 0}, .casts_shadows = true}
+	};
+	// Two materials the scene can't draw together (one is unlit), both casting.
+	frame.materials = {{}, {.fields = {.unlit = true}}};
+	for (uint32_t i = 0; i < 2; ++i) {
+		const glm::vec3 center{static_cast<float>(i) * 1.5F, 0.0F, 0.0F};
+		frame.draws.push_back({
+			.shape = engine::render::DrawShape::Cube,
+			.shape_size = glm::vec3{1.0F},
+			.material = i,
+			.transform = glm::translate(glm::mat4{1.0F}, center),
+			.bounds = {.center = center, .radius = 1.0F},
+			.flags = engine::render::draw_flags::kCastsShadow,
+		});
+	}
+	const int errors_before = ErrorCount();
+	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, kSide, kSide);
+	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
+	const auto draw = [&] {
+		renderer.Render(frame);
+		return std::pair{renderer.Stats().shadow_views, renderer.Stats().draw_calls};
+	};
+
+	EXPECT_EQ(draw(), (std::pair{1, 3}));
+
+	frame.lights[0].casts_shadows = false;
+	EXPECT_EQ(draw(), (std::pair{0, 2}));
+
+	frame.lights.clear();
+	EXPECT_EQ(draw(), (std::pair{0, 2}));
 	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";
 }
 

@@ -6,6 +6,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "engine/render/pipeline_warm_up.hpp"
+#include "engine/render/shadow_views.hpp"
 
 // The pipelines a Renderer warms up, derived from a hand-built RenderFrame with no world and no GPU.
 namespace {
@@ -95,6 +96,34 @@ TEST(PipelineWarmUp, TheSampleCountIsPartOfEveryKey) {
 	const auto single = DeriveWarmUp(frame, 1);
 	ASSERT_EQ(single.size(), 1U);
 	EXPECT_EQ(single.front().samples, 1U);
+}
+
+TEST(PipelineWarmUp, CastersOfACastingSunWarmDepthOnlyPipelinesToo) {
+	RenderFrame frame;
+	// Unlit or not, translucent or not, a caster's depth is drawn alike; only the cutout's differs.
+	frame.materials = {{}, {.fields = {.unlit = true}}, {.fields = {.alpha_cutoff = 0.5F}}};
+	frame.draws = {
+		Cube(0, draw_flags::kCastsShadow),
+		Cube(1, draw_flags::kCastsShadow | draw_flags::kTranslucent),
+		Cube(2, draw_flags::kCastsShadow),
+		Cube(0, draw_flags::kDoubleSided), // casts nothing
+	};
+	frame.lights = {{.kind = LightKind::Directional, .id = 1, .casts_shadows = true}};
+	SurfacePipelineKey solid = Key(PassKind::DepthOnly);
+	solid.samples = 1; // the shadow map's, whatever the scene's
+	solid.bias = kShadowBias;
+	SurfacePipelineKey cutout = solid;
+	cutout.variant.alpha_mask = true;
+
+	const auto depth_only_of = [&] {
+		std::vector<SurfacePipelineKey> keys = DeriveWarmUp(frame, kSamples);
+		std::erase_if(keys, [](const auto& key) { return key.variant.pass != PassKind::DepthOnly; });
+		return keys;
+	};
+	EXPECT_EQ(depth_only_of(), (std::vector{solid, cutout}));
+
+	frame.lights[0].casts_shadows = false;
+	EXPECT_TRUE(depth_only_of().empty());
 }
 
 TEST(PipelineWarmUp, ADrawWithNoMaterialWarmsNothing) {

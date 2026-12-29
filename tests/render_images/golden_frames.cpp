@@ -57,12 +57,13 @@ public:
 		});
 	}
 
-	void Sun() {
+	void Sun(const glm::vec3 direction = {-0.5F, -1.0F, -0.35F}, const bool casts_shadows = false) {
 		Frame().lights.push_back({
 			.kind = render::LightKind::Directional,
 			.id = 2,
-			.direction = glm::normalize(glm::vec3{-0.5F, -1.0F, -0.35F}),
+			.direction = glm::normalize(direction),
 			.color = Color(255, 244, 214),
+			.casts_shadows = casts_shadows,
 			.specular_strength = 0.4F,
 			.shininess = 24.0F,
 		});
@@ -217,7 +218,8 @@ public:
 		const uint32_t material,
 		const uint32_t part_material,
 		const flecs::entity_t entity,
-		const uint32_t extra = render::kNoExtra
+		const uint32_t extra = render::kNoExtra,
+		const uint32_t flags = 0
 	) {
 		Frame().draws.push_back(
 			DrawItem{
@@ -226,6 +228,7 @@ public:
 				.material = material,
 				.transform = transform,
 				.bounds = {.center = glm::vec3(transform[3]), .radius = 1.5F},
+				.flags = flags,
 				.entity = entity,
 				.part = part,
 				.extra = extra,
@@ -552,13 +555,83 @@ void SkinnedBend(Builder& b) {
 	b.MeshPart(mesh, 0, Place({0.6F, 0.0F, 0.0F}), material, render::kNoPartMaterial, 2001, pose);
 }
 
+void SunShadows(Builder& b) {
+	b.Camera({0.0F, 5.2F, 5.4F}, {0.0F, 0.2F, 0.2F});
+	b.Sun({-0.45F, -0.8F, 0.75F}, true); // from behind on the right, so shadows fall toward the camera
+	constexpr uint32_t kCasts = render::draw_flags::kCastsShadow;
+	b.Floor({9.0F, 9.0F}, b.Material(Color(190, 190, 195)));
+
+	// Right: a standing cutout checker, whose shadow has its holes.
+	constexpr float kHalf = 0.8F;
+	const flecs::entity_t panel = b.Mesh({
+		{{{-kHalf, 0.0F, 0.0F}, {kHalf, 0.0F, 0.0F}, {kHalf, 2.0F * kHalf, 0.0F}, {-kHalf, 2.0F * kHalf, 0.0F}}},
+	});
+	const uint32_t cutout = b.MaterialOf({
+		.fields = {.color = Color(120, 220, 140), .alpha_cutoff = 0.5F},
+		.albedo = b.Checker(8, 2, assets::TextureFilter::Nearest, 0),
+	});
+	b.MeshPart(
+		panel,
+		0,
+		Place({2.0F, 0.0F, -0.8F}),
+		cutout,
+		render::kNoPartMaterial,
+		2000,
+		render::kNoExtra,
+		kCasts | render::draw_flags::kDoubleSided
+	);
+
+	// Middle: a column bent by the skinning pass, whose shadow bends with it.
+	const flecs::entity_t column = b.ModelMesh(TwoJointColumn());
+	const glm::mat4 tip =
+		glm::rotate(glm::translate(glm::mat4(1.0F), {0.0F, 1.0F, 0.0F}), glm::radians(70.0F), {0.0F, 0.0F, 1.0F});
+	const uint32_t pose = b.Pose(2001, column, {glm::mat4(1.0F), tip}, 1);
+	b.MeshPart(
+		column,
+		0,
+		Place({0.6F, 0.0F, -0.4F}),
+		b.Material(Color(220, 140, 70)),
+		render::kNoPartMaterial,
+		2001,
+		pose,
+		kCasts
+	);
+
+	// Left: a cube on a box, which its shadow falls on.
+	b.Shape(
+		DrawShape::Cube,
+		{1.8F, 0.6F, 1.6F},
+		Place({-2.0F, 0.3F, -0.6F}),
+		b.Material(Color(90, 120, 200)),
+		1.3F,
+		kCasts
+	);
+	b.Shape(
+		DrawShape::Cube,
+		glm::vec3(0.6F),
+		Place({-1.7F, 0.9F, -1.0F}),
+		b.Material(Color(200, 60, 50)),
+		0.6F,
+		kCasts
+	);
+	// Out of view above: only its shadow is in view, at the bottom.
+	b.Shape(
+		DrawShape::Sphere,
+		glm::vec3(0.6F),
+		Place({3.6F, 6.4F, -4.0F}),
+		b.Material(Color(255, 255, 255)),
+		0.6F,
+		kCasts
+	);
+}
+
 // Each golden's builder, by name.
 struct GoldenEntry {
 	std::string_view name;
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 10> kGoldens = {{
+constexpr std::array<GoldenEntry, 11> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -569,6 +642,7 @@ constexpr std::array<GoldenEntry, 10> kGoldens = {{
 	{"lines", Lines, true},
 	{"mesh_overrides", MeshOverrides},
 	{"skinned_bend", SkinnedBend},
+	{"sun_shadows", SunShadows},
 	{"canvas2d", Canvas2D},
 	{"text", Text},
 }};

@@ -34,6 +34,7 @@ inline constexpr uint64_t kUniformStride = 256;
 
 namespace pass_binding {
 inline constexpr uint32_t kTextureCount = 9; // bindings 0 to 8
+inline constexpr uint32_t kShadowCascades = 0;
 inline constexpr uint32_t kSampler = 9;
 inline constexpr uint32_t kShadowSampler = 10;
 inline constexpr uint32_t kPointLights = 11;
@@ -86,11 +87,12 @@ MakeMaterialLayout(const wgpu::Device& device, const SurfaceLayouts& layouts, co
 // stream in its own vertex buffer, in that slot order.
 inline constexpr uint32_t kVertexStreamCount = 4;
 
-// Makes the pipeline `key` names from a compiled surface variant (vs_main and fs_main) on `layout` (its shader's
+// Makes the pipeline `key` names from a compiled surface variant (vs_main, fs_main and fs_depth_only) on `layout` (its shader's
 // MaterialLayout::pipeline, or SurfaceLayouts::pipeline for the standard shader and the fallback), into kColorFormat
-// and kDepthFormat targets of key.samples samples, culled and wound by key.raster. Reversed-Z depth test (greater);
-// the opaque pass writes depth with no blending, the translucent one blends over what's drawn (source alpha) without
-// writing depth.
+// and kDepthFormat targets of key.samples samples, culled and wound by key.raster, its depth moved by key.bias.
+// Reversed-Z depth test (greater); the opaque pass writes depth with no blending, the translucent one blends over what's
+// drawn (source alpha) without writing depth. A depth-only one has no color target, and a fragment stage only with
+// ALPHA_MASK.
 [[nodiscard]] PipelineBuild BuildSurfacePipeline(
 	const Gpu& gpu,
 	const wgpu::PipelineLayout& layout,
