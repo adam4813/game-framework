@@ -1028,7 +1028,7 @@ Used by: no level yet.
 Old: none
 New: `"spot_light": {"color": [255, 235, 200, 255], "intensity": 2.0, "range": 8.0, "inner_angle": 15.0, "outer_angle": 25.0}`,
 all optional, and `"refs": {"look_at": "<entity>"}` to aim it
-Used by: no level yet.
+Used by: Sandbox (`demo.level.json`).
 
 ### `"post_process"` → new, in a level's `"singletons"` (#346)
 
