@@ -125,8 +125,8 @@ void RegisterEnvironmentImageScripts(const flecs::world& world) {
 		 .params = {{.type = ScriptValueType::MakeString(), .by_reference = true, .name = "path"}}},
 		[](const scripting::ScriptCallContext& ctx, const flecs::world& w) {
 			std::string path = ctx.GetArgString(0);
-			const bool resolved = std::filesystem::path{path}.is_absolute()
-								  || path.starts_with(w.get<window::AssetRoot>().path + "/");
+			const bool resolved =
+				std::filesystem::path{path}.is_absolute() || path.starts_with(w.get<window::AssetRoot>().path + "/");
 			if (!resolved) path = assets::ResolveAsset(w, path);
 			assets::UsePath<EnvironmentImage>(w.entity<Environment>(), path);
 		}

@@ -332,7 +332,11 @@ TEST(ExactColors, BumpsTooSmallToSeeMakeASurfaceRougher) {
 	RenderFrame frame = FlatFrame();
 	frame.environment.intensity = 0.0F;
 	frame.lights.push_back(
-		{.kind = engine::render::LightKind::Directional, .id = 2, .direction = {0, 0, -1}, .color = kWhite, .intensity = 0.2F}
+		{.kind = engine::render::LightKind::Directional,
+		 .id = 2,
+		 .direction = {0, 0, -1},
+		 .color = kWhite,
+		 .intensity = 0.2F}
 	);
 	frame.assets.push_back({.id = kTexture, .kind = engine::assets::AssetType::Texture, .version = 1, .data = &bumps});
 	Cover(

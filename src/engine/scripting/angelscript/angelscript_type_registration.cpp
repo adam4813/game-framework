@@ -240,7 +240,8 @@ void AngelScriptBackend::RegisterSingletonType(const flecs::entity component_ent
 	);
 	if (access == SingletonAccess::ReadOnly) return;
 
-	const std::string setter_sig = std::string{"void Set"} + component_name + "(const " + component_name + " &in value)";
+	const std::string setter_sig =
+		std::string{"void Set"} + component_name + "(const " + component_name + " &in value)";
 	engine_->RegisterGlobalFunction(
 		setter_sig.c_str(),
 		asFUNCTION(AngelScriptBackend::SingletonSetGeneric),

@@ -33,15 +33,8 @@ bool IsIdentifier(const std::string_view name) {
 // The PBR maps' names, in binding order: a shader's own textures can't take them.
 constexpr std::array<std::string_view, kPbrMapCount> kPbrMaps{"albedo", "normal", "orm", "emissive"};
 // The engine's Material members: a shader's params can't take these names.
-constexpr std::array<std::string_view, 7> kEngineParams{
-	"color",
-	"emissive",
-	"alpha_cutoff",
-	"metallic",
-	"roughness",
-	"normal_scale",
-	"occlusion_strength"
-};
+constexpr std::array<std::string_view, 7>
+	kEngineParams{"color", "emissive", "alpha_cutoff", "metallic", "roughness", "normal_scale", "occlusion_strength"};
 
 struct ParamTypeInfo {
 	std::string_view name;

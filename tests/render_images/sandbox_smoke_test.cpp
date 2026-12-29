@@ -38,7 +38,10 @@ struct SmokeScene {
 // Fails the test for each script that didn't compile or threw: the engine logs it, disables the script and carries on.
 void ExpectScriptsRun(const flecs::world& world) {
 	world.each([](const flecs::entity e, const engine::scripting::ScriptComponent& script) {
-		EXPECT_EQ(script.error, engine::scripting::ScriptError::None) << e.path().c_str() << ": " << script.error_message;
+		EXPECT_EQ(script.error, engine::scripting::ScriptError::None)
+			<< e.path().c_str()
+			<< ": "
+			<< script.error_message;
 	});
 }
 
