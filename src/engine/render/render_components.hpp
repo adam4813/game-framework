@@ -138,7 +138,7 @@ struct PostProcess {
 };
 // The largest PostProcess::exposure either way: past it the color target's half floats lose the darkest or brightest
 // unlit colors.
-inline constexpr float kMaxExposure = 10.0F;
+inline constexpr float kMaxExposure = 8.0F;
 
 // Directional light (like the sun): parallel rays travelling along `direction`. The one with the lowest entity id
 // drives Phong shading, and casts shadows when its `casts_shadows` is on.
