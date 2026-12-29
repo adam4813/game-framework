@@ -1,15 +1,15 @@
 #include "core_module.hpp"
 
-#include <algorithm>
 #include <cstdint>
+#include <string>
 
 #include <flecs.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include "asset_root.hpp"
 #include "core_types.hpp"
 #include "engine/ecs/ecs.hpp"
-#include "engine/scripting/scripting.hpp"
 
 namespace engine::core {
 
@@ -34,67 +34,10 @@ CoreModule::CoreModule(const flecs::world& world) {
 		.member<std::uint8_t>("b")
 		.member<std::uint8_t>("a");
 
-	scripting::RegisterValueTypeForScripts(world, world.component<glm::vec2>("vec2"));
-	scripting::RegisterValueTypeForScripts(world, world.component<glm::vec3>("vec3"));
-	scripting::RegisterValueTypeForScripts(world, world.component<glm::vec4>("vec4"));
-	scripting::RegisterValueTypeForScripts(world, world.component<glm::quat>("quat"));
-	scripting::RegisterValueTypeForScripts(world, world.component<Rgba>());
+	world.component<AssetRoot>().member<std::string>("path");
+	world.set<AssetRoot>({}); // the working directory, until the WindowModule sets it
 
-	scripting::RegisterObjectConstructorForScripts(
-		world,
-		world.component<glm::vec2>("vec2"),
-		"float x, float y",
-		[](scripting::ScriptCallContext& ctx) {
-			new (ctx.GetObject()) glm::vec2(ctx.GetArgFloat(0), ctx.GetArgFloat(1));
-		}
-	);
-	scripting::RegisterObjectConstructorForScripts(
-		world,
-		world.component<glm::vec3>("vec3"),
-		"float x, float y, float z",
-		[](scripting::ScriptCallContext& ctx) {
-			new (ctx.GetObject()) glm::vec3(ctx.GetArgFloat(0), ctx.GetArgFloat(1), ctx.GetArgFloat(2));
-		}
-	);
-	scripting::RegisterObjectConstructorForScripts(
-		world,
-		world.component<glm::vec4>("vec4"),
-		"float x, float y, float z, float w",
-		[](scripting::ScriptCallContext& ctx) {
-			new (ctx.GetObject())
-				glm::vec4(ctx.GetArgFloat(0), ctx.GetArgFloat(1), ctx.GetArgFloat(2), ctx.GetArgFloat(3));
-		}
-	);
-
-	// Channels are clamped to 0..255.
-	scripting::RegisterObjectConstructorForScripts(
-		world,
-		world.component<Rgba>(),
-		"int r, int g, int b, int a",
-		[](scripting::ScriptCallContext& ctx) {
-			const auto channel = [&ctx](const int index) {
-				return static_cast<std::uint8_t>(std::clamp(ctx.GetArgInt(index), 0, 255));
-			};
-			new (ctx.GetObject()) Rgba{.r = channel(0), .g = channel(1), .b = channel(2), .a = channel(3)};
-		}
-	);
-
-	scripting::RegisterGlobalConstantsForScripts(
-		world,
-		{
-			{.name = "Vec3_Right",
-			 .type = scripting::ScriptValueType::MakeObject(world.component<glm::vec3>()),
-			 .value_str = "vec3(1.0, 0.0, 0.0)"},
-			{.name = "Vec3_Up",
-			 .type = scripting::ScriptValueType::MakeObject(world.component<glm::vec3>()),
-			 .value_str = "vec3(0.0, 1.0, 0.0)"},
-			{.name = "Vec3_Forward",
-			 .type = scripting::ScriptValueType::MakeObject(world.component<glm::vec3>()),
-			 .value_str = "vec3(0.0, 0.0, -1.0)"},
-		}
-	);
-
-	ecs::Log(world).info("[CoreModule] Registered core types and constants");
+	ecs::Log(world).info("[CoreModule] Registered core types");
 }
 
 } // namespace engine::core

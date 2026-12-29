@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "engine/assets/assets.hpp"
+#include "engine/core/core.hpp"
 #include "engine/graph/graph.hpp"
 #include "engine/ui/ui.hpp"
 #include "engine/window/window.hpp"
@@ -117,7 +118,7 @@ void BuildDialogBox(const flecs::world& world) {
 	// Optional portrait panel to the left of the box.
 	if (!line.portrait.empty()) {
 		// A file that fails to load still gets its Asset, with no pixels: show no portrait for it.
-		const flecs::entity texture = assets::LoadTexture(world, assets::ResolveAsset(world, line.portrait));
+		const flecs::entity texture = assets::LoadTexture(world, line.portrait);
 		if (texture.get<assets::ImageData>().width > 0) {
 			std::ignore =
 				ui::CreatePanel(world, {.x = x - kPortraitSize - 16.0F, .y = y, .w = kPortraitSize, .h = kPortraitSize})

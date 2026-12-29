@@ -21,7 +21,7 @@ engine. Hand-authoring `WorldTransform` is error-prone and will be overwritten.
 | `ecs::RngState`                     | ecs       | Deterministic splitmix64 RNG (`Next`, `NextFloat`, `NextRange`, `NextFloatRange`, `Chance`, `WeightedIndex`). |
 | `window::FrameClock`                | window    | `dt`, `time` and `fps` as the Window measured them.                                                           |
 | `window::Canvas`                    | window    | The Canvas `width` and `height`, fixed when the Window opens.                                                 |
-| `window::AssetRoot`                 | window    | The directory asset paths resolve against.                                                                    |
+| `core::AssetRoot`                   | core      | The directory asset paths resolve against.                                                                    |
 | `window::WindowState`               | window    | The window's size in pixels and its focus; the window events are raised on it.                                |
 | `window::WindowSettings`            | window    | Fullscreen and Frame rate a game asks for; applied at the next poll.                                          |
 | `window::QuitRequest`               | window    | Ends the main loop while `wanted`; a `CloseRequested` handler clears it to stay open.                         |

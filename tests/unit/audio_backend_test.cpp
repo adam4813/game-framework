@@ -112,7 +112,7 @@ TEST(AudioBackend, ASoundIsLoadedByItsAssetPath) {
 	);
 
 	EXPECT_EQ(engine::audio::SoundHandleOf(sfx), kHandle);
-	EXPECT_EQ(w.log->loads, std::vector<std::string>{"audio/jump.wav"});
+	EXPECT_EQ(w.log->loads, std::vector<std::string>{"./audio/jump.wav"});
 }
 
 TEST(AudioBackend, AScriptPlaysASoundAtAPitchAndVolume) {

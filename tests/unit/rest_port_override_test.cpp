@@ -4,11 +4,11 @@
 #include <flecs.h>
 #include <gtest/gtest.h>
 
-#include "engine/ecs/flecs_remote.hpp"
+#include "engine/app/flecs_remote.hpp"
 
-using engine::ecs::InitializeRemoteAPI;
-using engine::ecs::kRestPortEnv;
-using engine::ecs::RestPortEnv;
+using engine::InitializeRemoteAPI;
+using engine::kRestPortEnv;
+using engine::RestPortEnv;
 
 namespace {
 

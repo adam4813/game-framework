@@ -245,6 +245,7 @@ Start with the **framework reference** in the `docs/` folder:
 | **[docs/systems-reference.md](docs/systems-reference.md)** | Every system and observer, by module                  |
 | **[docs/scripting-api.md](docs/scripting-api.md)**         | AngelScript integration, component accessors, globals |
 | **[docs/ui.md](docs/ui.md)**                               | Data-driven UI components, layout, interaction        |
+| **[docs/upgrade-guide.md](docs/upgrade-guide.md)**         | What a game changes for each release, old form to new |
 | **[docs/render-migration.md](docs/render-migration.md)**   | Render rework API changes, old form to new            |
 
 Each engine module (e.g., `src/engine/physics/`) includes a `README.md` with deep-dive details.

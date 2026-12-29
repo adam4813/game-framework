@@ -53,11 +53,12 @@ EngineContext::EngineContext(std::unique_ptr<window::Window> window) :
 	// ── Required modules ─────────────────────────────────────────────────────────────────────
 	// These are always imported; they form the foundation all other systems build on.
 
-	// Level and scripting must come first — other modules register level loaders or script components.
+	// Core, level and scripting must come first — the rest use core's types and register level loaders and script
+	// components.
+	world_.import<core::CoreModule>();
 	world_.import<level::LevelModule>();
 	scripting::ScriptingModule::Import<scripting::angelscript::AngelScriptBackend>(world_);
-	world_.import<core::CoreModule>();
-	world_.import<window::WindowModule>(); // before assets: AssetRoot comes from it
+	world_.import<window::WindowModule>(); // before assets: it sets the AssetRoot
 	world_.import<spatial::SpatialModule>();
 	world_.import<scene::SceneManagementModule>();
 	world_.import<assets::AssetModule>();

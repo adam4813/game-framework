@@ -28,7 +28,7 @@ void TranslucentScene::InitializePipeline(const flecs::world& world) {
 
 void TranslucentScene::Load(flecs::world& world) {
 	sceneRoot_ = world.entity("TranslucentSceneRoot");
-	level::LoadLevel(world, assets::ResolveAsset(world, "levels/translucent_demo.level.json"), sceneRoot_);
+	level::LoadLevel(world, "levels/translucent_demo.level.json", sceneRoot_);
 	BuildTranslucentWall(world);
 }
 
@@ -51,21 +51,20 @@ void TranslucentScene::BuildTranslucentWall(const flecs::world& world) {
 			.uvs = {{0.0F, 2.0F}, {2.0F, 2.0F}, {2.0F, 0.0F}, {0.0F, 0.0F}},
 		}
 	);
-	std::ignore =
-		world.entity()
-			.child_of(sceneRoot_)
-			.set_name("TranslucentWall")
-			.set<spatial::Transform>({.position = kWallPosition})
-			.set<render::Material>({
-				.color = {.r = 255, .g = 255, .b = 255, .a = 255},
-				.cast_shadow = false,
-				.unlit = true,
-				.double_sided = true,
-				.alpha_cutoff = 0.5F,
-			})
-			.add<render::Albedo>(assets::LoadTexture(world, assets::ResolveAsset(world, "textures/checker.png")))
-			.add<render::UseMesh>(wallMesh_)
-			.add<render::Translucent>();
+	std::ignore = world.entity()
+					  .child_of(sceneRoot_)
+					  .set_name("TranslucentWall")
+					  .set<spatial::Transform>({.position = kWallPosition})
+					  .set<render::Material>({
+						  .color = {.r = 255, .g = 255, .b = 255, .a = 255},
+						  .cast_shadow = false,
+						  .unlit = true,
+						  .double_sided = true,
+						  .alpha_cutoff = 0.5F,
+					  })
+					  .add<render::Albedo>(assets::LoadTexture(world, "textures/checker.png"))
+					  .add<render::UseMesh>(wallMesh_)
+					  .add<render::Translucent>();
 }
 
 void TranslucentScene::HandleInput(const flecs::world& world, const input::InputState& input) {

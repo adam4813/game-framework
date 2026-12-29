@@ -609,7 +609,7 @@ static void SpawnVillagersFromDoc(
 }
 
 void SpawnVillagers(flecs::world& world, flecs::entity sceneRoot, const WorldData& data, int startVillageTownId) {
-	const std::string path = assets::ResolveAsset(world, "data/villagers.json");
+	const std::string path = core::ResolvePath(world.get<core::AssetRoot>(), "data/villagers.json");
 	if (const auto doc = core::LoadJsonFile(path, "VillagerSystem")) {
 		SpawnVillagersFromDoc(world, sceneRoot, data, startVillageTownId, *doc);
 		return;

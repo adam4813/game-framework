@@ -2,6 +2,7 @@
 
 #include <flecs.h>
 
+#include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "window_backend.hpp"
@@ -34,7 +35,6 @@ void RegisterRequestForScripts(
 WindowModule::WindowModule(const flecs::world& world) {
 	world.component<FrameClock>().member<float>("dt").member<double>("time").member<int>("fps");
 	world.component<Canvas>().member<int>("width").member<int>("height");
-	world.component<AssetRoot>().member<std::string>("path");
 	world.component<WindowState>().member<int>("width").member<int>("height").member<bool>("focused");
 
 	world.component<FrameRateMode>()
@@ -54,7 +54,7 @@ WindowModule::WindowModule(const flecs::world& world) {
 	const Canvas canvas = window.CanvasSize();
 	world.set<FrameClock>({});
 	world.set<Canvas>(canvas);
-	world.set<AssetRoot>({.path = window.AssetDirectory()});
+	world.set<core::AssetRoot>({.path = window.AssetDirectory()});
 	// The window opens at the Canvas size; the first poll reports any difference as an event.
 	world.set<WindowState>({.width = canvas.width, .height = canvas.height});
 	world.set<WindowSettings>({});

@@ -683,7 +683,7 @@ json BuildCppWorld() {
 		.set<engine::physics::CollisionShape>({
 			.type = engine::physics::ShapeType::Mesh,
 			.offset = {0.0F, 0.1F, 0.0F},
-			.mesh_path = engine::assets::ResolveAsset(test_world.World(), "models/cube.glb"),
+			.mesh_path = "models/cube.glb",
 		});
 
 	test_world.World()
@@ -711,28 +711,21 @@ json BuildCppWorld() {
 		.child_of(scene_root)
 		.set_name("TestAudio")
 		.set<engine::audio::SoundEffect>({.playing = false})
-		.add<engine::audio::UseSound>(engine::assets::LoadSound(
-			test_world.World(),
-			engine::assets::ResolveAsset(test_world.World(), "audio/sfx/jump.wav")
-		));
+		.add<engine::audio::UseSound>(engine::assets::LoadSound(test_world.World(), "audio/sfx/jump.wav"));
 
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestMesh")
-		.add<engine::render::UseMesh>(engine::assets::LoadMesh(
-			test_world.World(),
-			engine::assets::ResolveAsset(test_world.World(), "models/cube.glb")
-		));
+		.add<engine::render::UseMesh>(engine::assets::LoadMesh(test_world.World(), "models/cube.glb"));
 
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestAnimated")
-		.add<engine::animation::UseAnimationSet>(engine::assets::LoadAnimationSet(
-			test_world.World(),
-			engine::assets::ResolveAsset(test_world.World(), "models/character.glb")
-		))
+		.add<engine::animation::UseAnimationSet>(
+			engine::assets::LoadAnimationSet(test_world.World(), "models/character.glb")
+		)
 		.set<engine::animation::AnimationPlayer>({
 			.clip = "Walk",
 			.clip_index = -1,
@@ -747,49 +740,30 @@ json BuildCppWorld() {
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestAlbedo")
-		.add<engine::render::Albedo>(engine::assets::LoadTexture(
-			test_world.World(),
-			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
-		))
-		.add<engine::render::NormalMap>(engine::assets::LoadTexture(
-			test_world.World(),
-			engine::assets::ResolveAsset(test_world.World(), "textures/normal.png")
-		))
-		.add<engine::render::OrmMap>(engine::assets::LoadTexture(
-			test_world.World(),
-			engine::assets::ResolveAsset(test_world.World(), "textures/orm.png")
-		))
-		.add<engine::render::EmissiveMap>(engine::assets::LoadTexture(
-			test_world.World(),
-			engine::assets::ResolveAsset(test_world.World(), "textures/emissive.png")
-		));
+		.add<engine::render::Albedo>(engine::assets::LoadTexture(test_world.World(), "textures/checker.png"))
+		.add<engine::render::NormalMap>(engine::assets::LoadTexture(test_world.World(), "textures/normal.png"))
+		.add<engine::render::OrmMap>(engine::assets::LoadTexture(test_world.World(), "textures/orm.png"))
+		.add<engine::render::EmissiveMap>(engine::assets::LoadTexture(test_world.World(), "textures/emissive.png"));
 
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestSurfaceShader")
-		.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(
-			test_world.World(),
-			engine::assets::ResolveAsset(test_world.World(), "shaders/water.wgsl")
-		));
+		.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(test_world.World(), "shaders/water.wgsl"));
 
 	const flecs::entity surface_inputs =
 		test_world.World()
 			.entity()
 			.child_of(scene_root)
 			.set_name("TestSurfaceInputs")
-			.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(
-				test_world.World(),
-				engine::assets::ResolveAsset(test_world.World(), "tests/scene_equivalence/shaders/fixture.wgsl")
-			));
+			.add<engine::render::UseShader>(
+				engine::assets::LoadSurfaceShader(test_world.World(), "tests/scene_equivalence/shaders/fixture.wgsl")
+			);
 	engine::render::SetSurfaceFlag(surface_inputs, "WIND", true);
 	engine::render::SetSurfaceTexture(
 		surface_inputs,
 		"noise",
-		engine::assets::LoadTexture(
-			test_world.World(),
-			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
-		)
+		engine::assets::LoadTexture(test_world.World(), "textures/checker.png")
 	);
 	engine::render::SetSurfaceParam(surface_inputs, "tint", {1.0F, 0.0F, 0.0F, 1.0F});
 	engine::render::SetSurfaceParam(surface_inputs, "wind", {0.5F, 0.0F, 0.0F, 0.0F});
@@ -800,20 +774,14 @@ json BuildCppWorld() {
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestFont")
-		.add<engine::font::UseFont>(engine::font::LoadFont(
-			test_world.World(),
-			engine::assets::ResolveAsset(test_world.World(), "fonts/display.ttf")
-		));
+		.add<engine::font::UseFont>(engine::font::LoadFont(test_world.World(), "fonts/display.ttf"));
 
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
 		.set_name("TestMusic")
 		.set<engine::audio::Music>({.loop = true})
-		.add<engine::audio::UseMusic>(engine::assets::LoadMusic(
-			test_world.World(),
-			engine::assets::ResolveAsset(test_world.World(), "audio/music/theme.ogg")
-		));
+		.add<engine::audio::UseMusic>(engine::assets::LoadMusic(test_world.World(), "audio/music/theme.ogg"));
 
 	test_world.World().entity().child_of(scene_root).set_name("TestTilemapRegistry").set<engine::tilemap::TileSet>({});
 
@@ -822,7 +790,7 @@ json BuildCppWorld() {
 										.child_of(scene_root)
 										.set_name("TestTilemapAtlas")
 										.set<engine::render::SpriteAtlas>({
-											.texture_path = "./textures/tileset.png",
+											.texture_path = "textures/tileset.png",
 											.image_width_px = 128,
 											.image_height_px = 128,
 										})
@@ -882,10 +850,7 @@ json BuildCppWorld() {
 			.border_thickness = 2.0F,
 			.roundness = 0.1F,
 		})
-		.add<engine::ui::PanelTexture>(engine::assets::LoadTexture(
-			test_world.World(),
-			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
-		));
+		.add<engine::ui::PanelTexture>(engine::assets::LoadTexture(test_world.World(), "textures/checker.png"));
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
@@ -901,14 +866,8 @@ json BuildCppWorld() {
 			.text_color = {.r = 220, .g = 225, .b = 220, .a = 255},
 			.roundness = 0.25F,
 		})
-		.add<engine::ui::ButtonTexture>(engine::assets::LoadTexture(
-			test_world.World(),
-			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
-		))
-		.add<engine::ui::ButtonIcon>(engine::assets::LoadTexture(
-			test_world.World(),
-			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
-		));
+		.add<engine::ui::ButtonTexture>(engine::assets::LoadTexture(test_world.World(), "textures/checker.png"))
+		.add<engine::ui::ButtonIcon>(engine::assets::LoadTexture(test_world.World(), "textures/checker.png"));
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
@@ -946,10 +905,7 @@ json BuildCppWorld() {
 			.source = {.x = 32.0F, .y = 0.0F, .w = 32.0F, .h = 32.0F},
 			.tint = {.r = 255, .g = 128, .b = 64, .a = 200},
 		})
-		.add<engine::ui::ImageTexture>(engine::assets::LoadTexture(
-			test_world.World(),
-			engine::assets::ResolveAsset(test_world.World(), "textures/checker.png")
-		));
+		.add<engine::ui::ImageTexture>(engine::assets::LoadTexture(test_world.World(), "textures/checker.png"));
 	test_world.World()
 		.entity()
 		.child_of(scene_root)

@@ -8,7 +8,9 @@ module: it registers no components or systems.
 - **app.hpp / app.cpp** — `App`, built from an `EngineContext*`. `Tick()` runs one frame; `PostTick()` runs the deferred
   tasks.
 - **deferred_task_queue.hpp** — `DeferredTaskQueue`, a FIFO of `std::function<void()>`. `EngineContext` owns one.
-
+- **flecs_remote.hpp / flecs_remote.cpp** — `InitializeRemoteAPI`, which starts the REST server the Flecs Explorer,
+  `tools/flecs-api.js` and the `flecs_*` MCP tools talk to. `RunApp` calls it. Desktop only: the REST server needs TCP
+  sockets, so it is compiled out under `__EMSCRIPTEN__`.
 - **run_app.hpp / run_app.cpp** — `RunApp(AppConfig, setup)`, the whole Game Target entry point.
 
 ## Entry point
@@ -84,3 +86,29 @@ world.get<EngineContextRef>().ptr->GetDeferredTaskQueue().Enqueue([this]() { Set
 ## Systems registered
 
 None.
+
+## Remote API
+
+```cpp
+#include "engine/app/flecs_remote.hpp"
+
+// Serve on 27750, or on FLECS_REST_PORT when it is set, so several game instances can run side by side.
+engine::InitializeRemoteAPI(world);
+
+// A game's own port, still overridable by FLECS_REST_PORT.
+engine::InitializeRemoteAPI(world, 27751);
+
+// Two worlds in one process (say a client and an integrated server): FLECS_REST_PORT can name only one port, so let it
+// override one world and serve the other on its given port whatever the variable says.
+engine::InitializeRemoteAPI(client_world, 27750);
+engine::InitializeRemoteAPI(server_world, 27760, engine::RestPortEnv::Ignore);
+```
+
+A `FLECS_REST_PORT` that isn't a port number (1–65535) is ignored with a warning, and the given port is used.
+
+Configure with `-DENABLE_REST_API=OFF` to compile the server out: CMake defines `ENGINE_NO_REST_API`, and
+`InitializeRemoteAPI` then only logs that the API is off, so games call it unconditionally. `kRestApiEnabled` says which
+build this is. CI's game artifacts (`build-games.yml`) build this way, so a shipped game opens no debug port.
+
+`InitializeRemoteAPI` also imports `flecs::stats` for the Explorer, but disables the stats addon's pipeline monitors:
+they assert when a scene switch leaves a scene's custom pipeline inactive, and nothing here reads pipeline stats.

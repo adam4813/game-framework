@@ -60,7 +60,7 @@ void RaycastScene::InitializePipeline(const flecs::world& world) {
 
 void RaycastScene::Load(flecs::world& world) {
 	sceneRoot_ = world.entity("RaycastSceneRoot");
-	level::LoadLevel(world, assets::ResolveAsset(world, "levels/raycast_demo.level.json"), sceneRoot_);
+	level::LoadLevel(world, "levels/raycast_demo.level.json", sceneRoot_);
 	world.set<RaycastDemo>({});
 	sweepTime_ = 0.0F;
 	marker_ = world.entity("RaycastHitMarker")

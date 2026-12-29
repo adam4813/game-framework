@@ -33,7 +33,7 @@ Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes
 
 ```cpp
 // The texture Asset for a path: made on first use (the file decoded on the CPU), the same entity after that.
-const flecs::entity texture = engine::assets::LoadTexture(world, engine::assets::ResolveAsset(world, "textures/x.png"));
+const flecs::entity texture = engine::assets::LoadTexture(world, "textures/x.png");
 material.add<engine::render::Albedo>(texture);
 
 // Or in one call; an empty path removes the role.
@@ -53,7 +53,7 @@ const auto& image = texture.get<engine::assets::ImageData>(); // width, height, 
   Prefab instances inherit them, and a renderable reaches its material entity's through
   `RenderWith`. `Use<Role>(user, asset)` adds the pair, or removes the role for an invalid asset.
   A role names its loader once, as `static constexpr auto kLoad = &assets::LoadTexture;`: `UsePath<Role>(user, path)`
-  and the script methods load through it. `scripting::RegisterAssetRoleForScripts<Role>(world, "Name")` gives a role its
+  and the script methods load through it. `assets::RegisterAssetRoleForScripts<Role>(world, "Name")` gives a role its
   `Get<Name>` / `Set<Name>` methods on the script `Entity`.
 - **Refcount.** Every role's pairs run the same two callbacks (`CountAssetUser` / `ReleaseAssetUser`), which keep
   `AssetUsers::count`; an inherited pair adds no user. Zero adds the `AssetUnused` tag, and `DestroyUnusedAssets`

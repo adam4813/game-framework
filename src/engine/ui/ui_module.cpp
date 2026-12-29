@@ -26,7 +26,7 @@ namespace {
 template<typename Role>
 void RegisterTextureRole(const flecs::world& world, const std::string& name) {
 	assets::RegisterAssetRole<Role>(world);
-	scripting::RegisterAssetRoleForScripts<Role>(world, name);
+	assets::RegisterAssetRoleForScripts<Role>(world, name);
 }
 
 void RegisterTextureRoles(const flecs::world& world) {

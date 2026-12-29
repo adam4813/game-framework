@@ -15,7 +15,7 @@ namespace engine::level {
 // instantiate a JSON level into the world.
 class LevelModule {
 public:
-	explicit LevelModule(const flecs::world& world);
+	explicit LevelModule(flecs::world& world);
 };
 
 // Register (or overwrite) a loader for a component name. `name` must match the JSON key used under
@@ -50,7 +50,7 @@ void RegisterTag(const flecs::world& world, const std::string_view name) {
 	RegisterComponentLoader(world, name, [](const flecs::entity e, const nlohmann::json&) { e.add<Tag>(); });
 }
 
-// Parse a level JSON file and instantiate its singletons + entity tree into the world. Missing
+// Parse the level JSON file at asset path `path` (core::ResolvePath) and instantiate its singletons + entity tree into the world. Missing
 // files or a malformed document are logged and abort the load; unknown component names are logged
 // and skipped. When `parent` is set, every top-level entity in the level is created as its child
 // (so a scene can own the whole tree under one root and tear it down with a single destruct).

@@ -1,12 +1,13 @@
 #include "scripting_module.hpp"
 
+#include "core_type_scripts.hpp"
 #include "script_component.hpp"
 
 #include <spdlog/spdlog.h>
 
 #include <nlohmann/json.hpp>
 
-#include "engine/assets/assets.hpp"
+#include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
 
@@ -109,6 +110,10 @@ ScriptingModule::ScriptingModule(flecs::world& world) {
 		}
 	}
 
+	// Before any other module binds a type: their signatures and constants name vec3, Rgba and the like.
+	world.import<core::CoreModule>();
+	RegisterCoreTypesForScripts(world);
+
 	// IMPORTANT: ScriptComponent is intentionally NOT registered with
 	// RegisterComponentForScripts. PreTick and Tick change the real world at once (immediate systems),
 	// so if a script could call RemoveScriptComponent() on itself it would create a use-after-free
@@ -133,10 +138,11 @@ ScriptingModule::ScriptingModule(flecs::world& world) {
 			const flecs::entity host = entity.parent();
 
 			if (!sc.source_path.empty()) {
-				sc.instance.Reset(backend->CreateInstanceFromFile(sc.source_path, host));
+				const std::string file = core::ResolvePath(w.get<core::AssetRoot>(), sc.source_path);
+				sc.instance.Reset(backend->CreateInstanceFromFile(file, host));
 				if (!sc.instance) {
 					sc.error = ScriptError::CompileFailed;
-					sc.error_message = "Failed to compile script from file '" + sc.source_path + "'";
+					sc.error_message = "Failed to compile script from file '" + file + "'";
 					ecs::Log(w).error("[ScriptingModule] {}", sc.error_message);
 				}
 			}
@@ -170,7 +176,7 @@ ScriptingModule::ScriptingModule(flecs::world& world) {
 
 	// === Level loader ===
 	level::RegisterComponentLoader(world, "script", [](const flecs::entity e, const nlohmann::json& j) {
-		e.set<ScriptComponent>({.source_path = assets::ResolveAsset(e.world(), j.value("source", std::string{}))});
+		e.set<ScriptComponent>({.source_path = j.value("source", std::string{})});
 	});
 
 	// RegisterObservers(world);

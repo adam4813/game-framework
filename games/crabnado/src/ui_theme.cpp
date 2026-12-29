@@ -20,7 +20,7 @@ constexpr core::Rgba kBackdropColor{.r = 4, .g = 18, .b = 34, .a = 215};
 } // namespace
 
 void ApplyUiTheme(const flecs::world& world) {
-	font::SetDefaultFont(world, font::LoadFont(world, assets::ResolveAsset(world, constants::kUiFontPath)));
+	font::SetDefaultFont(world, font::LoadFont(world, constants::kUiFontPath));
 
 	auto& config = world.get_mut<ui::UIConfig>();
 	config.button = {

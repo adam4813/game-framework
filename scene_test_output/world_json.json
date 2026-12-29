@@ -725,7 +725,7 @@
     "TestShape": {
       "components": {
         "CollisionShape": {
-          "mesh_path": "./models/cube.glb",
+          "mesh_path": "models/cube.glb",
           "offset": {
             "x": 0,
             "y": 0.1000000015,
@@ -1059,7 +1059,7 @@
         "SpriteAtlas": {
           "image_height_px": 128,
           "image_width_px": 128,
-          "texture_path": "./textures/tileset.png"
+          "texture_path": "textures/tileset.png"
         }
       },
       "name": "TestTilemapAtlas",

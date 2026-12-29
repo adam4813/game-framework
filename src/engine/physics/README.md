@@ -102,10 +102,9 @@ node's transform applied (so a multi-node `.glb` comes out assembled):
 "collision_shape": { "type": "mesh", "mesh_path": "models/room.glb" }
 ```
 
-- `mesh_path` is read only when `type` is `mesh`. Level JSON resolves it against the asset directory with
-  `assets::ResolveAsset` (`engine/assets/assets.hpp`, the same call the level's `mesh` key uses), so a level can use the same
-  string for `mesh` and `collision_shape`. C++ and script authors pass a path in the form `ResolveAsset` produces; the
-  collider does not resolve it again.
+- `mesh_path` is read only when `type` is `mesh`. It is an asset path, like the level's
+  `mesh`: relative to the `AssetRoot`, or absolute. The mesh Asset's loader resolves it, so level JSON, C++ and scripts
+  all write the same string.
 - **Static bodies only.** A mesh on a dynamic or kinematic body logs an error and creates no body.
 - A missing or unreadable file, or one with zero triangles, logs one error naming the entity and path and creates no
   body. A `convex_hull` shape has no vertex source yet, so it logs instead of becoming a box.

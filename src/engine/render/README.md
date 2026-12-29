@@ -49,7 +49,7 @@ In C++, the same pattern:
 auto mat = world.entity("Material::Floor")
     .child_of(sceneRoot)
     .set<render::Material>({.color = {235, 240, 235, 255}, .cast_shadow = false})
-    .add<render::Albedo>(assets::LoadTexture(world, assets::ResolveAsset(world, "textures/checker.png")));
+    .add<render::Albedo>(assets::LoadTexture(world, "textures/checker.png"));
 
 // Declare what the object renders with
 floor.set<render::CubePrimitive>({.size = {1.0F, 1.0F, 1.0F}})
@@ -879,7 +879,7 @@ e.set<engine::render::CubePrimitive>({.size = {1.0F, 1.0F, 1.0F}});
 // e.set<engine::render::SpherePrimitive>({.radius = 0.5F});
 // e.set<engine::render::QuadPrimitive>({.size = {2.0F, 2.0F}});
 // e.set<engine::render::CapsulePrimitive>({.radius = 0.5F, .height = 1.0F});
-// e.add<engine::render::UseMesh>(engine::assets::LoadMesh(world, dataDir + "/models/ball.glb"));
+// e.add<engine::render::UseMesh>(engine::assets::LoadMesh(world, "models/ball.glb"));
 
 // Create a material entity (child of scene root for auto-cleanup)
 auto mat = world.entity("Material::MyObject")
@@ -887,8 +887,8 @@ auto mat = world.entity("Material::MyObject")
     .set<engine::render::Material>({.color = {200, 120, 60, 255}, .cast_shadow = true});
 
 // Optional: diffuse texture and/or surface shader on the material entity
-engine::assets::UsePath<engine::render::Albedo>(mat, dataDir + "/textures/checker.png");
-// mat.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world, dataDir + "/shaders/water.wgsl"));
+engine::assets::UsePath<engine::render::Albedo>(mat, "textures/checker.png");
+// mat.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world, "shaders/water.wgsl"));
 
 // Link the renderable to its material
 e.add<engine::render::RenderWith>(mat);

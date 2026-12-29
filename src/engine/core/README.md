@@ -6,8 +6,10 @@ Flecs module registering foundational types, math types, and value types used th
 
 - **core_types.hpp** — Plain-data types: `Rect` (axis-aligned rectangle), `Rgba` (8-bit RGBA color).
 - **core_module.hpp** — `CoreModule` class declaration (Flecs module entry point).
-- **core_module.cpp** — Constructor: reflects core types and math types for the Flecs Explorer, registers value types
-  and components with the scripting backend, and registers constructors and global constants.
+- **core_module.cpp** — Constructor: reflects core types and math types for the Flecs Explorer. The scripting module
+  exposes them to scripts (`scripting/core_type_scripts.cpp`): core includes no engine folder but `ecs`.
+- **asset_root.hpp** — `AssetRoot`, the directory asset paths resolve against (the WindowModule sets it), and
+  `ResolvePath(root, path)`, which needs no world: the Load functions call it, and so does code that opens a file itself.
 - **environment.hpp/.cpp** — `ReadEnv`: an environment variable's value, or nullopt when unset.
 - **json_util.hpp** — `LoadJsonFile`, `LoadJsonDirectory` and the `J*` field parsers (`JVec3`, `JRgba`, ...).
 - **json_file_ref.hpp/.cpp** — File References: `kFileRefSigil`, `IsFileRef`, `LoadFileRef`, `LoadJsonFileResolved`.

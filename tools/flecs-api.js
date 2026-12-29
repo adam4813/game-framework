@@ -1,7 +1,7 @@
 /**
  * flecs-api.js — cross-platform helpers for the Flecs Remote (REST) API.
  *
- * The engine starts the Flecs Remote API automatically (see engine/ecs/flecs_remote and the
+ * The engine starts the Flecs Remote API automatically (see engine/app/flecs_remote and the
  * project AI instructions); it listens on http://localhost:27750, or on the port in FLECS_REST_PORT
  * when the game was launched with it (this client reads the same variable). This module wraps the REST
  * endpoints that are useful when inspecting or driving a running game from an agent or the

@@ -101,7 +101,6 @@ void NoiseScene::BuildUI(const flecs::world& world) {
 	const auto& canvas = world.get<window::Canvas>();
 	const auto sw = static_cast<float>(canvas.width);
 	const auto sh = static_cast<float>(canvas.height);
-	const std::string assetDir = world.get<window::AssetRoot>().path;
 
 	uiRoot_ = world.entity("NoiseSceneUI");
 	uiRoot_.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = sw, .h = sh}});
@@ -161,7 +160,7 @@ void NoiseScene::BuildUI(const flecs::world& world) {
 			const std::string script_name = "NoiseAlgoScript_" + key;
 			world.entity(script_name.c_str())
 				.child_of(btn)
-				.set<scripting::ScriptComponent>({.source_path = assetDir + "/scripts/noise_algo_" + key + ".as"});
+				.set<scripting::ScriptComponent>({.source_path = "scripts/noise_algo_" + key + ".as"});
 		}
 		ax += bw + 8.0F;
 	}

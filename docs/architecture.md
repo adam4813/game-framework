@@ -20,14 +20,15 @@ world.set<ecs::RngState>({});                          // deterministic RNG (spl
 
 ### Module import order (this order matters)
 
-The constructor imports modules in dependency order. Scripting is **imported first** — all other modules register their
-components for scripting from inside their constructors, so the backend must be live before they import. Core reflected
-math types (`vec2`, `vec3`, `Rgba`, `Transform`, `WorldTransform`) are also registered before any module that references
-them, at construction time (not inside an observer) so the structural changes are not deferred.
+The constructor imports modules in dependency order. Core is imported first: it reflects the
+types every other module's components use (`vec2`, `vec3`, `Rgba`) and depends on no module. Level and scripting follow,
+before the rest, which register their level loaders and script bindings from inside their constructors (ADR 0003).
+Scripting exposes core's types itself. Reflection happens at construction time (not inside an observer) so the
+structural changes are not deferred.
 
 For the complete module order, see `src/engine/engine_context.cpp`.
 
-`ecs::InitializeRemoteAPI(world)` is called last on desktop (the Flecs REST API needs TCP sockets, which browsers lack,
+`InitializeRemoteAPI(world)` is called last on desktop (the Flecs REST API needs TCP sockets, which browsers lack,
 so it is compiled out under `__EMSCRIPTEN__`). A build configured with `-DENABLE_REST_API=OFF` defines `ENGINE_NO_REST_API`,
 which makes the call a no-op; CI's game artifacts build that way.
 

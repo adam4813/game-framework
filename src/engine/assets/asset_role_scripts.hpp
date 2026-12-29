@@ -5,19 +5,18 @@
 
 #include <flecs.h>
 
-#include "engine/assets/assets.hpp"
+#include "assets_module.hpp"
 #include "engine/ecs/ecs.hpp"
-#include "script_context.hpp"
-#include "scripting_module.hpp"
+#include "engine/scripting/scripting.hpp"
 
-namespace engine::scripting {
+namespace engine::assets {
 
 namespace detail {
 
 // The entity that holds an Asset Role for the method's receiver: what `HolderOf` finds, else the receiver itself.
 template<auto HolderOf>
-[[nodiscard]] flecs::entity RoleHolder(const ScriptCallContext& ctx) {
-	const flecs::entity receiver = ScriptReceiver(ctx);
+[[nodiscard]] flecs::entity RoleHolder(const scripting::ScriptCallContext& ctx) {
+	const flecs::entity receiver = scripting::ScriptReceiver(ctx);
 	if constexpr (!std::is_null_pointer_v<decltype(HolderOf)>) {
 		const flecs::entity holder = receiver.is_valid() ? HolderOf(receiver) : flecs::entity{};
 		return holder.is_valid() ? holder : receiver;
@@ -45,42 +44,42 @@ template<auto HolderOf>
 // RenderWith names and whether or not it has the Role yet.
 template<typename Role, auto HolderOf = nullptr>
 void RegisterAssetRoleForScripts(const flecs::world& world, const std::string& name) {
-	RegisterEntityMethodForScripts(
+	scripting::RegisterEntityMethodForScripts(
 		world,
-		{.name = "Get" + name, .return_type = ScriptValueType::MakeString(), .params = {}, .is_const = true},
-		[](ScriptCallContext& ctx) {
+		{.name = "Get" + name, .return_type = scripting::ScriptValueType::MakeString(), .params = {}, .is_const = true},
+		[](scripting::ScriptCallContext& ctx) {
 			const flecs::entity holder = detail::RoleHolder<HolderOf>(ctx);
-			ctx.SetReturnString(holder.is_valid() ? assets::PathOf<Role>(holder) : std::string{});
+			ctx.SetReturnString(holder.is_valid() ? PathOf<Role>(holder) : std::string{});
 		}
 	);
-	RegisterEntityMethodForScripts(
+	scripting::RegisterEntityMethodForScripts(
 		world,
 		{.name = "Set" + name,
-		 .return_type = ScriptValueType::MakeVoid(),
-		 .params = {{.type = ScriptValueType::MakeString(), .by_reference = true, .name = "path"}}},
-		[](ScriptCallContext& ctx) {
+		 .return_type = scripting::ScriptValueType::MakeVoid(),
+		 .params = {{.type = scripting::ScriptValueType::MakeString(), .by_reference = true, .name = "path"}}},
+		[](scripting::ScriptCallContext& ctx) {
 			const flecs::entity holder = detail::RoleHolder<HolderOf>(ctx);
 			if (holder.is_valid()) {
-				assets::UsePath<Role>(holder, ctx.GetArgString(0));
+				UsePath<Role>(holder, ctx.GetArgString(0));
 			}
 		}
 	);
-	RegisterEntityMethodForScripts(
+	scripting::RegisterEntityMethodForScripts(
 		world,
 		{.name = "Set" + name,
-		 .return_type = ScriptValueType::MakeVoid(),
+		 .return_type = scripting::ScriptValueType::MakeVoid(),
 		 .params =
-			 {{.type = ScriptValueType::MakeObject(world.component<ScriptEntityRef>()),
+			 {{.type = scripting::ScriptValueType::MakeObject(world.component<scripting::ScriptEntityRef>()),
 			   .by_reference = false,
 			   .name = "asset"}}},
-		[](ScriptCallContext& ctx) {
+		[](scripting::ScriptCallContext& ctx) {
 			const flecs::entity holder = detail::RoleHolder<HolderOf>(ctx);
 			if (!holder.is_valid()) {
 				return;
 			}
-			const flecs::entity asset = ScriptEntityArg(ctx, 0);
+			const flecs::entity asset = scripting::ScriptEntityArg(ctx, 0);
 			// On a stage, an Asset made in the same batch doesn't have its AssetKind yet.
-			if (asset.is_valid() && !asset.has<assets::AssetKind>() && !asset.world().is_stage()) {
+			if (asset.is_valid() && !asset.has<AssetKind>() && !asset.world().is_stage()) {
 				ecs::Log(asset.world())
 					.warn(
 						"[Script] '{}' is not an Asset, so '{}' can't use it",
@@ -89,9 +88,9 @@ void RegisterAssetRoleForScripts(const flecs::world& world, const std::string& n
 					);
 				return;
 			}
-			assets::Use<Role>(holder, asset);
+			Use<Role>(holder, asset);
 		}
 	);
 }
 
-} // namespace engine::scripting
+} // namespace engine::assets

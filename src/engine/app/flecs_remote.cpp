@@ -8,14 +8,14 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/core/core.hpp"
-#include "world_logger.hpp"
+#include "engine/ecs/ecs.hpp"
 
-namespace engine::ecs {
+namespace engine {
 
 #if defined(ENGINE_NO_REST_API)
 
 void InitializeRemoteAPI(flecs::world& world, int /*default_rest_port*/, RestPortEnv /*port_env*/) {
-	Log(world).info("[FlecsRemote] REST API compiled out (ENGINE_NO_REST_API)");
+	ecs::Log(world).info("[FlecsRemote] REST API compiled out (ENGINE_NO_REST_API)");
 }
 
 #else
@@ -42,7 +42,7 @@ int ResolveRestPort(const int fallback) {
 
 void InitializeRemoteAPI(flecs::world& world, const int default_rest_port, const RestPortEnv port_env) {
 	const int rest_port = port_env == RestPortEnv::Honor ? ResolveRestPort(default_rest_port) : default_rest_port;
-	Log(world).info("[FlecsRemote] REST API on port {}", rest_port);
+	ecs::Log(world).info("[FlecsRemote] REST API on port {}", rest_port);
 	world.import<flecs::stats>();
 
 	// The stats addon installs a pipeline monitor that calls ecs_pipeline_stats_get() every frame for
@@ -71,4 +71,4 @@ void InitializeRemoteAPI(flecs::world& world, const int default_rest_port, const
 
 #endif // ENGINE_NO_REST_API
 
-} // namespace engine::ecs
+} // namespace engine

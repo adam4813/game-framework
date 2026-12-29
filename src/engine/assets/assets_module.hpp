@@ -9,7 +9,6 @@
 #include <flecs.h>
 
 #include "assets_components.hpp"
-#include "engine/window/window.hpp"
 
 namespace engine::assets {
 
@@ -17,8 +16,11 @@ namespace engine::assets {
 // shader, sound and music Assets (ADR 0012).
 class AssetModule {
 public:
-	explicit AssetModule(const flecs::world& world);
+	explicit AssetModule(flecs::world& world);
 };
+
+// Every path here is an asset path: relative to the AssetRoot, or absolute (core::ResolvePath). The Asset is shared by, and
+// its AssetPath holds, the resolved path.
 
 // The texture Asset for `path`: the one already loaded for that path, or a new one under the `assets` root holding the
 // file decoded on the CPU (ImageData). A file that fails to load still gets its Asset, with no pixels, so the path
@@ -72,13 +74,13 @@ void ReadSurfaceInterface(flecs::entity shader);
 
 // The path Asset of `type` for `path`, for a module that owns an Asset kind (the font module's LoadFont): the live
 // one already made for that path, or a new one under the `assets` root, with AssetKind, AssetPath and AssetUsers,
-// that `fill` gives its CPU data. An empty path, or a world with no AssetModule, makes none. The Load functions above
+// that `fill` gives its CPU data from `file`, the resolved path (core::ResolvePath). An empty path, or a world with no AssetModule, makes none. The Load functions above
 // use it.
 [[nodiscard]] flecs::entity LoadPathAsset(
 	const flecs::world& world,
 	AssetType type,
 	std::string_view path,
-	const std::function<void(flecs::entity)>& fill
+	const std::function<void(flecs::entity, const std::string& file)>& fill
 );
 
 // The live path Asset of `type` for `path`, without making one: invalid when none is loaded. A level's "assets" section
@@ -160,16 +162,6 @@ template<typename Role>
 	const flecs::entity asset = user.template target<Role>();
 	const auto* path = asset.is_valid() ? asset.template try_get<AssetPath>() : nullptr;
 	return path != nullptr ? path->path : std::string{};
-}
-
-// Resolve a relative asset path to an absolute path by prefixing the AssetRoot.
-// Empty paths stay empty. Centralizes asset path resolution to avoid duplicating the pattern
-// across data loaders (level, tilemap) and scene setup code.
-[[nodiscard]] inline std::string ResolveAsset(const flecs::world& world, const std::string_view rel) {
-	if (rel.empty()) {
-		return {};
-	}
-	return world.get<window::AssetRoot>().path + "/" + std::string{rel};
 }
 
 } // namespace engine::assets

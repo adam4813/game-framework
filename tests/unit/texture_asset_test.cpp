@@ -173,7 +173,7 @@ TEST(TextureAsset, AMissingFileIsStillOneAssetForItsPathWithNoPixels) {
 	const auto e = w.World().entity().add<Albedo>(LoadTexture(w.World(), "missing/nothing.png"));
 
 	const flecs::entity texture = e.target<Albedo>();
-	EXPECT_EQ(texture.get<AssetPath>().path, "missing/nothing.png");
+	EXPECT_EQ(texture.get<AssetPath>().path, "./missing/nothing.png");
 	EXPECT_EQ(texture.get<ImageData>().width, 0);
 	EXPECT_EQ(LoadTexture(w.World(), "missing/nothing.png"), texture);
 }
@@ -189,6 +189,19 @@ TEST(TextureAsset, APrefabsTextureIsInheritedByItsInstances) {
 	const auto instance = w.World().entity().is_a(prefab);
 
 	EXPECT_EQ(instance.target<Albedo>(), prefab.target<Albedo>());
+}
+
+TEST(TextureAsset, ARelativePathAndItsResolvedPathShareOneTexture) {
+	const TextureWorld w;
+	const flecs::entity texture = LoadTexture(w.World(), "missing/nothing.png");
+	const std::string resolved = texture.get<AssetPath>().path;
+
+	EXPECT_EQ(resolved, "./missing/nothing.png");
+	EXPECT_EQ(LoadTexture(w.World(), resolved), texture);
+	EXPECT_EQ(
+		engine::assets::FindPathAsset(w.World(), engine::assets::AssetType::Texture, "missing/nothing.png"),
+		texture
+	);
 }
 
 TEST(TextureAsset, UsePathAddsThePairAndAnEmptyPathRemovesIt) {
@@ -290,9 +303,9 @@ TEST(TextureScript, TheOtherMaterialRolesReachTheMaterialToo) {
 		}
 	)");
 
-	EXPECT_EQ(w.cube.get<AlbedoProbe>().path, "normal.png orm.png glow.png water.wgsl");
-	EXPECT_EQ(w.material.target<NormalMap>().get<AssetPath>().path, "normal.png");
-	EXPECT_EQ(w.material.target<engine::render::UseShader>().get<AssetPath>().path, "water.wgsl");
+	EXPECT_EQ(w.cube.get<AlbedoProbe>().path, "./normal.png ./orm.png ./glow.png ./water.wgsl");
+	EXPECT_EQ(w.material.target<NormalMap>().get<AssetPath>().path, "./normal.png");
+	EXPECT_EQ(w.material.target<engine::render::UseShader>().get<AssetPath>().path, "./water.wgsl");
 	EXPECT_FALSE(w.cube.has<NormalMap>(flecs::Wildcard));
 }
 

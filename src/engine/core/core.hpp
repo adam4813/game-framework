@@ -1,5 +1,6 @@
 #pragma once
 
+#include "asset_root.hpp"
 #include "colors.hpp"
 #include "core_module.hpp"
 #include "core_types.hpp"

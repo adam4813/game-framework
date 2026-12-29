@@ -10,12 +10,12 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/app/app.hpp"
+#include "engine/app/flecs_remote.hpp"
 #include "engine/audio/audio.hpp"
 #include "engine/audio/miniaudio/miniaudio_audio.hpp"
 #include "engine/core/core.hpp"
 #include "engine/debug/debug.hpp"
 #include "engine/debug/imgui/imgui_debug_ui.hpp"
-#include "engine/ecs/flecs_remote.hpp"
 #include "engine/engine_context.hpp"
 #include "engine/gfx/gfx.hpp"
 #include "engine/profiling/profiling_trace.hpp"
@@ -181,10 +181,10 @@ int RunApp(const AppConfig& config, const std::function<void(flecs::world&)>& se
 #if !defined(__EMSCRIPTEN__)
 	// REST API requires TCP sockets, which browsers don't offer.
 	if (config.rest_port) {
-		ecs::InitializeRemoteAPI(world, *config.rest_port);
+		InitializeRemoteAPI(world, *config.rest_port);
 	}
 	else {
-		ecs::InitializeRemoteAPI(world);
+		InitializeRemoteAPI(world);
 	}
 	if (config.worker_threads > 0) {
 		world.set_threads(config.worker_threads);

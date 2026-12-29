@@ -9,6 +9,7 @@
 #include "animation_components.hpp"
 #include "animation_playback.hpp"
 #include "engine/assets/assets.hpp"
+#include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
 #include "engine/scene/scene.hpp"
@@ -34,11 +35,11 @@ AnimationModule::AnimationModule(const flecs::world& world) {
 
 	// === Scripting ===
 	scripting::RegisterComponentForScripts(world, world.component<AnimationPlayer>());
-	scripting::RegisterAssetRoleForScripts<UseAnimationSet>(world, "AnimationSet");
+	assets::RegisterAssetRoleForScripts<UseAnimationSet>(world, "AnimationSet");
 
 	// === Level loaders ===
 	level::RegisterComponentLoader(world, "skeletal_animation_set", [](const flecs::entity e, const nlohmann::json& j) {
-		assets::UsePath<UseAnimationSet>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
+		assets::UsePath<UseAnimationSet>(e, j.value("path", std::string{}));
 	});
 	level::RegisterComponentLoader(world, "animation", [](const flecs::entity e, const nlohmann::json& j) {
 		AnimationPlayer p{};

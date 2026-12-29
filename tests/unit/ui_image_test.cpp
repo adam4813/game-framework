@@ -306,7 +306,7 @@ TEST(UiTextureScript, ScriptsPointAnElementsTexturesAtPathsAndReadThemBack) {
 	w.Step(3);
 
 	const TextureProbe& probe = element.get<TextureProbe>();
-	EXPECT_EQ(probe.image, "ui/atlas.png");
+	EXPECT_EQ(probe.image, "./ui/atlas.png");
 	EXPECT_EQ(probe.icon, ""); // the empty path removed it
 	EXPECT_TRUE(element.has<ImageTexture>(flecs::Wildcard));
 	EXPECT_FALSE(element.has<engine::ui::ButtonIcon>(flecs::Wildcard));

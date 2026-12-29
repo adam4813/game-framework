@@ -124,11 +124,7 @@ void RegisterEnvironmentImageScripts(const flecs::world& world) {
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {{.type = ScriptValueType::MakeString(), .by_reference = true, .name = "path"}}},
 		[](const scripting::ScriptCallContext& ctx, const flecs::world& w) {
-			std::string path = ctx.GetArgString(0);
-			const bool resolved =
-				std::filesystem::path{path}.is_absolute() || path.starts_with(w.get<window::AssetRoot>().path + "/");
-			if (!resolved) path = assets::ResolveAsset(w, path);
-			assets::UsePath<EnvironmentImage>(w.entity<Environment>(), path);
+			assets::UsePath<EnvironmentImage>(w.entity<Environment>(), ctx.GetArgString(0));
 		}
 	);
 }
@@ -161,7 +157,7 @@ Projection ParseProjection(const flecs::entity e, const std::string& name) {
 template<typename Role>
 void RegisterMapLoader(const flecs::world& world, const std::string_view key) {
 	level::RegisterComponentLoader(world, key, [](const flecs::entity e, const json& j) {
-		assets::UsePath<Role>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
+		assets::UsePath<Role>(e, j.value("path", std::string{}));
 	});
 }
 
@@ -222,7 +218,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		e.set<CapsulePrimitive>({.radius = j.value("radius", 0.5F), .height = j.value("height", 1.0F)});
 	});
 	level::RegisterComponentLoader(world, "mesh", [](const flecs::entity e, const json& j) {
-		assets::UsePath<UseMesh>(e, assets::ResolveAsset(e.world(), j.value("path", std::string{})));
+		assets::UsePath<UseMesh>(e, j.value("path", std::string{}));
 	});
 	level::RegisterTag<Translucent>(world, "translucent");
 	level::RegisterTag<Hidden>(world, "hidden");
@@ -246,7 +242,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 	});
 	// A level's "assets" section edits a model's material Assets, named "<file>#material/<name>" (#149 section 5).
 	level::SetAssetFinder(world, [](const flecs::world& w, const std::string_view path) {
-		return assets::FindPathAsset(w, assets::AssetType::Material, assets::ResolveAsset(w, path));
+		return assets::FindPathAsset(w, assets::AssetType::Material, path);
 	});
 	RegisterMapLoader<Albedo>(world, "albedo");
 	RegisterMapLoader<NormalMap>(world, "normal_map");
@@ -283,10 +279,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		environment.rotation = j.value("rotation", environment.rotation);
 		environment.draw_background = j.value("draw_background", environment.draw_background);
 		w.set<Environment>(environment);
-		assets::UsePath<EnvironmentImage>(
-			w.entity<Environment>(),
-			assets::ResolveAsset(w, j.value("image", std::string{}))
-		);
+		assets::UsePath<EnvironmentImage>(w.entity<Environment>(), j.value("image", std::string{}));
 	});
 
 	level::RegisterSingletonLoader(world, "post_process", [](const flecs::world& w, const json& j) {
@@ -314,7 +307,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 
 	level::RegisterComponentLoader(world, "sprite_atlas", [](const flecs::entity e, const json& j) {
 		SpriteAtlas sa{};
-		sa.texture_path = assets::ResolveAsset(e.world(), j.value("texture_path", std::string{}));
+		sa.texture_path = j.value("texture_path", std::string{});
 		sa.image_width_px = j.value("image_width_px", 1U);
 		sa.image_height_px = j.value("image_height_px", 1U);
 		ecs::Log(e.world())
@@ -377,7 +370,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member<int32_t>("shadow_atlas_size")
 		.member<int32_t>("max_shadowed_lights")
 		.member<bool>("depth_prepass");
-	world.set<RenderSettings>(LoadRenderSettings(world.get<window::AssetRoot>().path));
+	world.set<RenderSettings>(LoadRenderSettings(world.get<core::AssetRoot>().path));
 
 	// === Asset Roles ===
 	assets::RegisterAssetRole<Albedo>(world);
@@ -507,13 +500,13 @@ RenderModule::RenderModule(const flecs::world& world) {
 
 	// === Asset Roles on Entity: string Get<name>() and Set<name>(path or Asset) ===
 	// A material's roles act on the entity the renderer draws the material from (MaterialSourceOf).
-	scripting::RegisterAssetRoleForScripts<Albedo, MaterialSourceOf>(world, "Albedo");
-	scripting::RegisterAssetRoleForScripts<NormalMap, MaterialSourceOf>(world, "NormalMap");
-	scripting::RegisterAssetRoleForScripts<OrmMap, MaterialSourceOf>(world, "OrmMap");
-	scripting::RegisterAssetRoleForScripts<EmissiveMap, MaterialSourceOf>(world, "EmissiveMap");
-	scripting::RegisterAssetRoleForScripts<UseShader, MaterialSourceOf>(world, "SurfaceShader");
+	assets::RegisterAssetRoleForScripts<Albedo, MaterialSourceOf>(world, "Albedo");
+	assets::RegisterAssetRoleForScripts<NormalMap, MaterialSourceOf>(world, "NormalMap");
+	assets::RegisterAssetRoleForScripts<OrmMap, MaterialSourceOf>(world, "OrmMap");
+	assets::RegisterAssetRoleForScripts<EmissiveMap, MaterialSourceOf>(world, "EmissiveMap");
+	assets::RegisterAssetRoleForScripts<UseShader, MaterialSourceOf>(world, "SurfaceShader");
 	RegisterSurfaceInputScripts(world);
-	scripting::RegisterAssetRoleForScripts<UseMesh>(world, "Mesh");
+	assets::RegisterAssetRoleForScripts<UseMesh>(world, "Mesh");
 
 	// === Script global: DrawLine3D(const vec3 &in from, const vec3 &in to, const Rgba &in color) ===
 	// Pushes onto the LineQueue, so a script's Tick draws a depth-tested line this frame (see LineQueue).
