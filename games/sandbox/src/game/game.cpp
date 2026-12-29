@@ -41,7 +41,7 @@ GameModule::GameModule(flecs::world& world) {
 	RegisterMetaSaveExample(world);
 
 	// Register the default button click sound.
-	ui::SetDefaultClickSound(world, core::ResolveAsset(world, "audio/sfx/click.wav"));
+	ui::SetDefaultClickSound(world, "audio/sfx/click.wav");
 
 	{
 		const auto titleScene = std::make_shared<TitleScene>();

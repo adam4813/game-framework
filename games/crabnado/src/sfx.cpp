@@ -43,14 +43,13 @@ void LoadSfx(const flecs::world& world) {
 	SfxBank bank;
 	for (size_t i = 0; i < kFiles.size(); ++i) {
 		// Never destroyed: its pair keeps the sound, and so the handle, for the app's lifetime.
-		const flecs::entity holder = world.entity().add<audio::UseSound>(
-			assets::LoadSound(world, core::ResolveAsset(world, std::string{"audio/crabnado/"} + kFiles[i]))
-		);
+		const flecs::entity holder =
+			world.entity().add<audio::UseSound>(assets::LoadSound(world, std::string{"audio/crabnado/"} + kFiles[i]));
 		bank.handles[i] = audio::SoundHandleOf(holder);
 	}
 	world.component<SfxBank>();
 	world.set<SfxBank>(bank);
-	ui::SetDefaultClickSound(world, core::ResolveAsset(world, "audio/crabnado/claw_click.wav"));
+	ui::SetDefaultClickSound(world, "audio/crabnado/claw_click.wav");
 }
 
 std::optional<Sfx> FindSfx(const std::string_view name) {

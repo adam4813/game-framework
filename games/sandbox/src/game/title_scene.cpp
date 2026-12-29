@@ -24,7 +24,6 @@ void TitleScene::Load(flecs::world& world) {
 	const auto& canvas = world.get<window::Canvas>();
 	const auto w = static_cast<float>(canvas.width);
 	const auto h = static_cast<float>(canvas.height);
-	const std::string assetDir = world.get<core::AssetRoot>().path;
 
 	// Root container spanning the screen; children are positioned in absolute screen coordinates.
 	uiRoot_ = world.entity("TitleUI");
@@ -150,7 +149,7 @@ void TitleScene::Load(flecs::world& world) {
 								  .child_of(uiRoot_);
 	world.entity("ButtonClickDemoScript")
 		.child_of(scriptButton)
-		.set<scripting::ScriptComponent>({.source_path = assetDir + "/scripts/button_click_demo.as"});
+		.set<scripting::ScriptComponent>({.source_path = "scripts/button_click_demo.as"});
 
 	// === Widget showcase panel (progress bar, spinner, scrollable list) ===
 	const auto panel = ui::CreatePanel(
@@ -170,9 +169,7 @@ void TitleScene::Load(flecs::world& world) {
 		ui::CreateProgressBar(world, {.x = w - 320.0F, .y = h / 2.0F - 125.0F, .w = 260.0F, .h = 26.0F}, {})
 			.set_name("DemoProgress")
 			.child_of(panel);
-	world.entity("UIDemoScript")
-		.child_of(bar)
-		.set<scripting::ScriptComponent>({.source_path = assetDir + "/scripts/ui_demo.as"});
+	world.entity("UIDemoScript").child_of(bar).set<scripting::ScriptComponent>({.source_path = "scripts/ui_demo.as"});
 
 	// Loading spinner + label.
 	std::ignore =
@@ -206,7 +203,7 @@ void TitleScene::Load(flecs::world& world) {
 	// UI data-binding demo authored entirely in JSON (see assets/levels/ui_widgets_demo.level.json):
 	// a closed Modal of data-bound widgets, opened by this button and dismissed by clicking outside.
 	// The modal entity is looked up under uiRoot_ at click time.
-	std::ignore = level::LoadLevel(world, core::ResolveAsset(world, "levels/ui_widgets_demo.level.json"), uiRoot_);
+	std::ignore = level::LoadLevel(world, "levels/ui_widgets_demo.level.json", uiRoot_);
 	std::ignore =
 		ui::CreateButton(
 			world,
@@ -228,7 +225,7 @@ void TitleScene::Load(flecs::world& world) {
 	world.entity("UIFactoryDemoHost")
 		.child_of(uiRoot_)
 		.set<ui::UIRect>({{.x = 0.0F, .y = 0.0F, .w = w, .h = h}})
-		.set<scripting::ScriptComponent>({.source_path = assetDir + "/scripts/ui_factory_demo.as"});
+		.set<scripting::ScriptComponent>({.source_path = "scripts/ui_factory_demo.as"});
 
 	// Settings modal (volume, mutes, fullscreen), opened by a button.
 	const flecs::entity settingsModal = settings::BuildSettingsModal(world, uiRoot_, w, h);

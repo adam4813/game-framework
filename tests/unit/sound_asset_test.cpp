@@ -201,9 +201,9 @@ TEST(AudioScript, ScriptsPointAnEntityAtASoundAndATrackAndReadThemBack) {
 		engine::fixed_step::RunFrame(w.World(), kDt);
 	}
 
-	EXPECT_EQ(e.get<AudioProbe>().sound, "audio/jump.wav");
+	EXPECT_EQ(e.get<AudioProbe>().sound, "./audio/jump.wav");
 	EXPECT_EQ(e.get<AudioProbe>().removed, "");
-	EXPECT_EQ(e.get<AudioProbe>().track, "audio/theme.ogg");
+	EXPECT_EQ(e.get<AudioProbe>().track, "./audio/theme.ogg");
 	EXPECT_FALSE(e.has<UseSound>(flecs::Wildcard));
 	EXPECT_EQ(engine::audio::MusicHandleOf(e), kMusicHandle);
 }

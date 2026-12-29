@@ -151,7 +151,7 @@ std::string FormatStat(const float value) {
 }
 
 flecs::entity LoadIcon(const flecs::world& world, const std::string_view path) {
-	return assets::LoadTexture(world, core::ResolveAsset(world, path));
+	return assets::LoadTexture(world, path);
 }
 
 } // namespace
@@ -173,7 +173,7 @@ void ArenaScene::Load(flecs::world& world) {
 	music_ = world.entity("Music")
 				 .child_of(sceneRoot_)
 				 .set<audio::Music>({.loop = true, .volume = constants::kMusicVolume})
-				 .add<audio::UseMusic>(assets::LoadMusic(world, core::ResolveAsset(world, "audio/crabnado/music.ogg")));
+				 .add<audio::UseMusic>(assets::LoadMusic(world, "audio/crabnado/music.ogg"));
 	horde_ = world.entity().child_of(sceneRoot_);
 	ResetCampaignScripts(world, sceneRoot_);
 	ResetCaptain(world);
@@ -662,9 +662,7 @@ void ArenaScene::UpdateResults(const flecs::world& world) const {
 		std::ignore = world.entity("GameOverMusic")
 						  .child_of(sceneRoot_)
 						  .set<audio::Music>({.loop = true, .volume = constants::kGameOverMusicVolume})
-						  .add<audio::UseMusic>(
-							  assets::LoadMusic(world, core::ResolveAsset(world, "audio/crabnado/gameover.ogg"))
-						  );
+						  .add<audio::UseMusic>(assets::LoadMusic(world, "audio/crabnado/gameover.ogg"));
 	}
 	if (!ended) {
 		return;

@@ -53,7 +53,7 @@ void RegisterTilemapLevelLoaders(const flecs::world& world) {
 		e.set<TileSet>(tile_set);
 	});
 	level::RegisterComponentLoader(world, "tilemap_spec", [](const flecs::entity e, const json& j) {
-		const std::string map_path = core::ResolveAsset(e.world(), j.value("map", std::string{}));
+		const std::string map_path = core::ResolvePath(e.world().get<core::AssetRoot>(), j.value("map", std::string{}));
 
 		const auto spec = ParseTilemapSpec(map_path);
 		if (!spec) {

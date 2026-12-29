@@ -133,7 +133,7 @@ void LoadShaderComponent(const flecs::entity material, const nlohmann::json& j) 
 			NameOf(material)
 		);
 	}
-	const std::string path = core::ResolveAsset(world, j.value("path", std::string{}));
+	const std::string path = j.value("path", std::string{});
 	// A new Asset reads its interface as it's made; one loaded before reads it again, the manifest may have changed.
 	const bool loaded_before = assets::FindPathAsset(world, assets::AssetType::Shader, path).is_valid();
 	assets::UsePath<UseShader>(material, path);
@@ -172,8 +172,7 @@ void LoadShaderComponent(const flecs::entity material, const nlohmann::json& j) 
 			const std::string file_path = file.is_string() ? file.get<std::string>() : std::string{};
 			const bool known = std::ranges::find(surface->entry.textures, name) != surface->entry.textures.end();
 			// An unknown name is logged without loading its file.
-			const flecs::entity texture =
-				known ? assets::LoadTexture(world, core::ResolveAsset(world, file_path)) : flecs::entity{};
+			const flecs::entity texture = known ? assets::LoadTexture(world, file_path) : flecs::entity{};
 			SetSurfaceTexture(material, name, texture);
 		}
 	}

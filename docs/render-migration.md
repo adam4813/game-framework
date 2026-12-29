@@ -193,7 +193,7 @@ and `wind.cpp` take a `Platform&`; give them the world (or the font Asset) to me
 ### `Platform::SetTextFont` → `font::SetDefaultFont` (#218)
 
 Old: `platform->SetTextFont(core::ResolveAsset(world, constants::kUiFontPath))`
-New: `font::SetDefaultFont(world, font::LoadFont(world, core::ResolveAsset(world, constants::kUiFontPath)))`
+New: `font::SetDefaultFont(world, font::LoadFont(world, constants::kUiFontPath))`
 Used by: Crabnado (`ui_theme.cpp`).
 
 The font is an Asset (`font::FontMetrics`, `assets::AssetPath`) kept alive by the default-font pair; it returns no
@@ -262,7 +262,7 @@ Used by: no game script.
 ### `assets::LoadShader(world, stages)` → `assets::LoadSurfaceShader(world, path)` (#220)
 
 Old: `assets::LoadShader(world, {{.type = "vertex", .path = "a.vs"}, {.type = "fragment", .path = "a.fs"}})`
-New: `assets::LoadSurfaceShader(world, core::ResolveAsset(world, "shaders/a.wgsl"))` for a material's own look, or
+New: `assets::LoadSurfaceShader(world, "shaders/a.wgsl")` for a material's own look, or
 no shader at all for an engine look: set `Material.unlit` and `Material.alpha_cutoff` instead (see Shaders)
 Used by: Sandbox (`TranslucentScene`, migrated in #220).
 
@@ -402,10 +402,10 @@ Used by: Crabnado.
 A system still times itself with `it.delta_time()`. A headless world's `time` now advances 1/60 s for each `App::Tick`;
 it used to stay 0. Its `fps` reads 60, not 0.
 
-### `Platform::AssetDirectory` → `core::ResolveAsset`, or `core::AssetRoot` (#226)
+### `Platform::AssetDirectory` → `core::ResolvePath`, or `core::AssetRoot` (#226)
 
 Old: `platform->AssetDirectory() + "/levels/x.json"`
-New: `core::ResolveAsset(world, "levels/x.json")`, or `world.get<core::AssetRoot>().path` for the directory itself
+New: `core::ResolvePath(world.get<core::AssetRoot>(), "levels/x.json")`, or `world.get<core::AssetRoot>().path` for the directory itself
 Used by: Crabnado, Farm, Football.
 
 ### `Platform::SetFullscreen` / `IsFullscreen` → `window::WindowSettings::fullscreen` (#226)

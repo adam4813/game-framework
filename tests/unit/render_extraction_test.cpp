@@ -56,7 +56,7 @@ struct ExtractionWorld : test_support::EngineWorld {
 
 	// The texture Asset a level's "path": `path` names.
 	[[nodiscard]] flecs::entity_t Texture(const std::string& path) const {
-		return engine::assets::LoadTexture(World(), engine::core::ResolveAsset(World(), path)).id();
+		return engine::assets::LoadTexture(World(), path).id();
 	}
 
 	[[nodiscard]] flecs::entity Cube(const glm::vec3 position = {0, 0, 0}) const {
@@ -360,11 +360,11 @@ TEST(RenderExtraction, AnEntitysOwnMapsReplaceEveryPartsFromLevelJsonAndFromAScr
 		.child_of(w.World().lookup("Scripted"))
 		.set<engine::scripting::ScriptComponent>(
 			{.inline_source = "void Tick(Entity self, float dt) { self.SetNormalMap(\""
-							  + engine::core::ResolveAsset(w.World(), "n.png")
+							  + engine::core::ResolvePath(w.World().get<engine::core::AssetRoot>(), "n.png")
 							  + "\"); self.SetOrmMap(\""
-							  + engine::core::ResolveAsset(w.World(), "o.png")
+							  + engine::core::ResolvePath(w.World().get<engine::core::AssetRoot>(), "o.png")
 							  + "\"); self.SetEmissiveMap(\""
-							  + engine::core::ResolveAsset(w.World(), "e.png")
+							  + engine::core::ResolvePath(w.World().get<engine::core::AssetRoot>(), "e.png")
 							  + "\"); }"}
 		);
 
@@ -570,7 +570,7 @@ TEST(RenderExtraction, AssetsListEveryLiveAssetAndDropADestroyedOne) {
 	ASSERT_NE(shader_asset, nullptr);
 	EXPECT_EQ(shader_asset->kind, engine::assets::AssetType::Shader);
 	ASSERT_NE(shader_asset->path, nullptr);
-	EXPECT_EQ(*shader_asset->path, "shaders/water.wgsl");
+	EXPECT_EQ(*shader_asset->path, "./shaders/water.wgsl");
 
 	image.destruct();
 	w.Step();

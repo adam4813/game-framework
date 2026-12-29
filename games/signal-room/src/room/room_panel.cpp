@@ -35,7 +35,8 @@ constexpr float kMaxJobSeconds = 20.0F;
 std::vector<std::string> ListShiftFiles(const flecs::world& world) {
 	std::vector<std::string> paths;
 	std::error_code ec;
-	for (const auto& entry : std::filesystem::directory_iterator{core::ResolveAsset(world, kShiftDirectory), ec}) {
+	for (const auto& entry :
+		 std::filesystem::directory_iterator{core::ResolvePath(world.get<core::AssetRoot>(), kShiftDirectory), ec}) {
 		if (entry.is_regular_file() && entry.path().extension() == ".json") {
 			paths.push_back(std::format("{}/{}", kShiftDirectory, entry.path().filename().string()));
 		}

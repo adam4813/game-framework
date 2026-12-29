@@ -16,8 +16,11 @@ namespace engine::assets {
 // shader, sound and music Assets (ADR 0012).
 class AssetModule {
 public:
-	explicit AssetModule(const flecs::world& world);
+	explicit AssetModule(flecs::world& world);
 };
+
+// Every path here is an asset path: relative to the AssetRoot, or absolute (core::ResolvePath). The Asset is shared by, and
+// its AssetPath holds, the resolved path.
 
 // The texture Asset for `path`: the one already loaded for that path, or a new one under the `assets` root holding the
 // file decoded on the CPU (ImageData). A file that fails to load still gets its Asset, with no pixels, so the path
@@ -71,13 +74,13 @@ void ReadSurfaceInterface(flecs::entity shader);
 
 // The path Asset of `type` for `path`, for a module that owns an Asset kind (the font module's LoadFont): the live
 // one already made for that path, or a new one under the `assets` root, with AssetKind, AssetPath and AssetUsers,
-// that `fill` gives its CPU data. An empty path, or a world with no AssetModule, makes none. The Load functions above
+// that `fill` gives its CPU data from `file`, the resolved path (core::ResolvePath). An empty path, or a world with no AssetModule, makes none. The Load functions above
 // use it.
 [[nodiscard]] flecs::entity LoadPathAsset(
 	const flecs::world& world,
 	AssetType type,
 	std::string_view path,
-	const std::function<void(flecs::entity)>& fill
+	const std::function<void(flecs::entity, const std::string& file)>& fill
 );
 
 // The live path Asset of `type` for `path`, without making one: invalid when none is loaded. A level's "assets" section

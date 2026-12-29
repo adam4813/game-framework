@@ -36,7 +36,7 @@ ImageAsset(const flecs::world& world, const std::string_view file, const Importe
 		return LoadTexture(world, image.path);
 	}
 	const std::string path = ImagePath(file, index);
-	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture) {
+	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture, const std::string&) {
 		std::optional<DecodedImage> decoded = DecodeImageBytes(image.bytes);
 		if (!decoded) {
 			ecs::Log(world).warn("[AssetModule] Can't decode image '{}'", path);
@@ -59,7 +59,7 @@ flecs::entity OrmAsset(
 		return ImageAsset(world, file, model, index);
 	}
 	const std::string path = ImagePath(file, index) + "/metallic_roughness";
-	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture) {
+	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture, const std::string&) {
 		const ImportedImage& image = model.images[static_cast<size_t>(index)];
 		std::optional<DecodedImage> decoded =
 			image.path.empty() ? DecodeImageBytes(image.bytes) : DecodeImageFile(image.path);
@@ -95,7 +95,7 @@ flecs::entity MaterialAsset(
 	const ImportedMaterial& material
 ) {
 	const std::string path = std::string{file} + "#material/" + material.name;
-	return LoadPathAsset(world, AssetType::Material, path, [&](const flecs::entity asset) {
+	return LoadPathAsset(world, AssetType::Material, path, [&](const flecs::entity asset, const std::string&) {
 		asset.set<render::Material>({
 			.color = FactorColor(material.base_color),
 			.double_sided = material.double_sided,
@@ -134,17 +134,17 @@ void LogWarnings(const flecs::world& world, const std::string_view path, const s
 } // namespace
 
 flecs::entity LoadMesh(const flecs::world& world, const std::string_view path) {
-	return LoadPathAsset(world, AssetType::Mesh, path, [&](const flecs::entity mesh) {
-		auto imported = ImportGltfModel(std::string{path});
+	return LoadPathAsset(world, AssetType::Mesh, path, [&](const flecs::entity mesh, const std::string& file) {
+		auto imported = ImportGltfModel(file);
 		if (!imported) {
 			ecs::Log(world).warn("[AssetModule] No mesh: {}", imported.error());
 			mesh.set<MeshBounds>({}).set<MeshParts>({});
 			return;
 		}
 		ImportedModel& model = *imported;
-		LogWarnings(world, path, model.warnings);
+		LogWarnings(world, file, model.warnings);
 		if (model.mesh.indices.empty()) {
-			ecs::Log(world).warn("[AssetModule] No triangles read from model '{}'", path);
+			ecs::Log(world).warn("[AssetModule] No triangles read from model '{}'", file);
 		}
 
 		if (ecs::IsRegistered<render::Material>(world)) {
@@ -154,7 +154,7 @@ flecs::entity LoadMesh(const flecs::world& world, const std::string_view path) {
 				if (index < 0) continue;
 				flecs::entity& material = materials[static_cast<size_t>(index)];
 				if (!material) {
-					material = MaterialAsset(world, path, model, model.materials[static_cast<size_t>(index)]);
+					material = MaterialAsset(world, file, model, model.materials[static_cast<size_t>(index)]);
 					mesh.add<PartMaterial>(material);
 				}
 				model.parts.parts[i].material = material.id();
@@ -167,16 +167,16 @@ flecs::entity LoadMesh(const flecs::world& world, const std::string_view path) {
 }
 
 flecs::entity LoadAnimationSet(const flecs::world& world, const std::string_view path) {
-	return LoadPathAsset(world, AssetType::Animation, path, [&](const flecs::entity set) {
-		auto imported = ImportGltfClips(std::string{path});
+	return LoadPathAsset(world, AssetType::Animation, path, [&](const flecs::entity set, const std::string& file) {
+		auto imported = ImportGltfClips(file);
 		if (!imported) {
 			ecs::Log(world).warn("[AssetModule] No animation clips: {}", imported.error());
 			set.set<AnimationClips>({});
 			return;
 		}
-		LogWarnings(world, path, imported->warnings);
+		LogWarnings(world, file, imported->warnings);
 		if (imported->clips.empty()) {
-			ecs::Log(world).warn("[AssetModule] No animation clips read from '{}'", path);
+			ecs::Log(world).warn("[AssetModule] No animation clips read from '{}'", file);
 		}
 		set.set<AnimationClips>({std::move(imported->clips)});
 	});

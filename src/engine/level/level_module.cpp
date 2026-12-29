@@ -270,7 +270,8 @@ int LoadLevelDocument(
 
 } // namespace
 
-LevelModule::LevelModule(const flecs::world& world) {
+LevelModule::LevelModule(flecs::world& world) {
+	world.import<core::CoreModule>(); // the AssetRoot paths resolve against
 	world.component<LevelRegistry>();
 	world.set<LevelRegistry>({});
 
@@ -325,13 +326,14 @@ int LoadLevel(const flecs::world& world, const std::string_view path, const flec
 		return -1;
 	}
 
-	const auto doc_opt = core::LoadJsonFile(path, "Level");
+	const std::string file = core::ResolvePath(world.get<core::AssetRoot>(), path);
+	const auto doc_opt = core::LoadJsonFile(file, "Level");
 	if (!doc_opt) {
 		return -1;
 	}
-	const auto base_dir = fs::path{path}.lexically_normal().parent_path();
-	const int count = LoadLevelDocument(world, *doc_opt, parent, base_dir, fs::path{path});
-	ecs::Log(world).info("[Level] Loaded '{}' ({} top-level entities)", path, count);
+	const auto base_dir = fs::path{file}.lexically_normal().parent_path();
+	const int count = LoadLevelDocument(world, *doc_opt, parent, base_dir, fs::path{file});
+	ecs::Log(world).info("[Level] Loaded '{}' ({} top-level entities)", file, count);
 	return count;
 }
 

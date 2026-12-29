@@ -39,7 +39,7 @@ AnimationModule::AnimationModule(const flecs::world& world) {
 
 	// === Level loaders ===
 	level::RegisterComponentLoader(world, "skeletal_animation_set", [](const flecs::entity e, const nlohmann::json& j) {
-		assets::UsePath<UseAnimationSet>(e, core::ResolveAsset(e.world(), j.value("path", std::string{})));
+		assets::UsePath<UseAnimationSet>(e, j.value("path", std::string{}));
 	});
 	level::RegisterComponentLoader(world, "animation", [](const flecs::entity e, const nlohmann::json& j) {
 		AnimationPlayer p{};

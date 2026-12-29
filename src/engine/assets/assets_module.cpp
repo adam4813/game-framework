@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/ecs/opaque_containers.hpp"
 #include "image_file.hpp"
@@ -40,22 +41,20 @@ flecs::entity LoadPathAsset(
 	const flecs::world& world,
 	const AssetType type,
 	const std::string_view path,
-	const std::function<void(flecs::entity)>& fill
+	const std::function<void(flecs::entity, const std::string& file)>& fill
 ) {
 	if (path.empty() || !ecs::HasSingleton<AssetRegistry>(world)) {
 		return {};
 	}
-	const std::string key = MakeKey(type, path);
+	const std::string file = core::ResolvePath(world.get<core::AssetRoot>(), path);
+	const std::string key = MakeKey(type, file);
 	const auto& registry = world.get<AssetRegistry>();
 	if (const auto it = registry.entities.find(key); it != registry.entities.end() && world.is_alive(it->second)) {
 		return world.entity(it->second);
 	}
-	const flecs::entity asset = world.entity()
-									.child_of(registry.root)
-									.set<AssetKind>({type})
-									.set<AssetPath>({std::string{path}})
-									.set<AssetUsers>({});
-	fill(asset);
+	const flecs::entity asset =
+		world.entity().child_of(registry.root).set<AssetKind>({type}).set<AssetPath>({file}).set<AssetUsers>({});
+	fill(asset, file);
 	world.get_mut<AssetRegistry>().entities[key] = asset.id();
 	return asset;
 }
@@ -65,7 +64,7 @@ flecs::entity FindPathAsset(const flecs::world& world, const AssetType type, con
 		return {};
 	}
 	const auto& registry = world.get<AssetRegistry>();
-	const auto it = registry.entities.find(MakeKey(type, path));
+	const auto it = registry.entities.find(MakeKey(type, core::ResolvePath(world.get<core::AssetRoot>(), path)));
 	return it != registry.entities.end() && world.is_alive(it->second) ? world.entity(it->second) : flecs::entity{};
 }
 
@@ -77,7 +76,8 @@ flecs::entity NewRuntimeAsset(const flecs::world& world, const AssetType type) {
 	return asset;
 }
 
-AssetModule::AssetModule(const flecs::world& world) {
+AssetModule::AssetModule(flecs::world& world) {
+	world.import<core::CoreModule>(); // the AssetRoot paths resolve against
 	world.component<AssetRegistry>();
 	world.component<AssetRole>();
 	world.component<AssetType>()
@@ -176,10 +176,10 @@ AssetModule::AssetModule(const flecs::world& world) {
 }
 
 flecs::entity LoadTexture(const flecs::world& world, const std::string_view path) {
-	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture) {
-		std::optional<DecodedImage> decoded = DecodeImageFile(path);
+	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture, const std::string& file) {
+		std::optional<DecodedImage> decoded = DecodeImageFile(file);
 		if (!decoded) {
-			ecs::Log(world).warn("[AssetModule] Failed to load texture '{}'", path);
+			ecs::Log(world).warn("[AssetModule] Failed to load texture '{}'", file);
 		}
 		texture.set<ImageData>(FileImageData(std::move(decoded)));
 	});
@@ -229,8 +229,8 @@ void ReadSurfaceInterfaceAt(const flecs::entity shader, const std::string_view p
 } // namespace
 
 flecs::entity LoadSurfaceShader(const flecs::world& world, const std::string_view path) {
-	return LoadPathAsset(world, AssetType::Shader, path, [path](const flecs::entity shader) {
-		ReadSurfaceInterfaceAt(shader, path);
+	return LoadPathAsset(world, AssetType::Shader, path, [](const flecs::entity shader, const std::string& file) {
+		ReadSurfaceInterfaceAt(shader, file);
 	});
 }
 
@@ -255,11 +255,11 @@ flecs::entity SurfaceTextureRole(const flecs::world& world, const std::string_vi
 }
 
 flecs::entity LoadSound(const flecs::world& world, const std::string_view path) {
-	return LoadPathAsset(world, AssetType::Sound, path, [](flecs::entity) {});
+	return LoadPathAsset(world, AssetType::Sound, path, [](flecs::entity, const std::string&) {});
 }
 
 flecs::entity LoadMusic(const flecs::world& world, const std::string_view path) {
-	return LoadPathAsset(world, AssetType::Music, path, [](flecs::entity) {});
+	return LoadPathAsset(world, AssetType::Music, path, [](flecs::entity, const std::string&) {});
 }
 
 flecs::entity CreateImage(

@@ -60,7 +60,7 @@ struct NineSlice {
 // with assets::RegisterAssetRole, so each pair counts as one user of its texture. The texture's size is its
 // assets::ImageData, known headless. Level JSON names each by path, as the "texture" field of its component.
 //
-//   assets::UsePath<ui::ImageTexture>(icon, core::ResolveAsset(world, "textures/x.png"));
+//   assets::UsePath<ui::ImageTexture>(icon, "textures/x.png");
 //   panel.add<ui::PanelTexture>(assets::CreateImage(world, w, h, rgba)); // a runtime image its maker destroys
 
 // A Panel's background, in place of its solid fill.

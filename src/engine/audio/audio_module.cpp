@@ -47,7 +47,7 @@ AudioModule::AudioModule(const flecs::world& world) {
 			.min_gap = j.value("min_gap", 0.0F),
 			.pitch_spread = j.value("pitch_spread", 0.0F),
 		});
-		assets::UsePath<UseSound>(e, core::ResolveAsset(e.world(), j.value("path", std::string{})));
+		assets::UsePath<UseSound>(e, j.value("path", std::string{}));
 		if (const std::string name = j.value("name", std::string{e.name().c_str()}); !name.empty()) {
 			e.world().get_mut<AudioPlayState>().named_sounds[name] = e.id();
 		}
@@ -57,7 +57,7 @@ AudioModule::AudioModule(const flecs::world& world) {
 			.loop = j.value("loop", false),
 			.volume = j.value("volume", 1.0F),
 		});
-		assets::UsePath<UseMusic>(e, core::ResolveAsset(e.world(), j.value("path", std::string{})));
+		assets::UsePath<UseMusic>(e, j.value("path", std::string{}));
 	});
 
 	// === Handle observers ===

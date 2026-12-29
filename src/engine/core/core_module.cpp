@@ -35,6 +35,7 @@ CoreModule::CoreModule(const flecs::world& world) {
 		.member<std::uint8_t>("a");
 
 	world.component<AssetRoot>().member<std::string>("path");
+	world.set<AssetRoot>({}); // the working directory, until the WindowModule sets it
 
 	ecs::Log(world).info("[CoreModule] Registered core types");
 }

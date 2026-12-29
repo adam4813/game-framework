@@ -43,7 +43,7 @@ void TilemapScene::Load(flecs::world& world) {
 
 	world.entity("TileCallbackDemoScript")
 		.child_of(tilemap_entity_)
-		.set<scripting::ScriptComponent>({.source_path = core::ResolveAsset(world, "scripts/tile_callback_demo.as")});
+		.set<scripting::ScriptComponent>({.source_path = "scripts/tile_callback_demo.as"});
 
 	// The Elder conversation is built and triggered from script through the engine dialog module's
 	// script API. The script is a child of the tilemap so GetTileSet() resolves, and the tree it
@@ -51,7 +51,7 @@ void TilemapScene::Load(flecs::world& world) {
 	world.entity()
 		.child_of(tilemap_entity_)
 		.set_name("TilemapDialogScript")
-		.set<scripting::ScriptComponent>({.source_path = core::ResolveAsset(world, "scripts/tilemap_dialog.as")});
+		.set<scripting::ScriptComponent>({.source_path = "scripts/tilemap_dialog.as"});
 
 	SetupPlayer(world);
 	SetupNPCs(world);
@@ -133,7 +133,7 @@ void TilemapScene::RegisterInputSystems(const flecs::world& world) const {
 void TilemapScene::SetupTilemap(const flecs::world& world) {
 	// Load the tilemap entity (and all NPC/registry entities) from a single level JSON. Scene Load
 	// runs undeferred, so refs are resolved before we inject C++ callbacks and explicitly bake the tilemap.
-	level::LoadLevel(world, core::ResolveAsset(world, "levels/tilemap_map.level.json"), sceneRoot_);
+	level::LoadLevel(world, "levels/tilemap_map.level.json", sceneRoot_);
 	tilemap_entity_ = sceneRoot_.lookup("Tilemap");
 	if (!tilemap_entity_.is_valid()) {
 		spdlog::error("[TilemapScene] 'Tilemap' entity not found after level load");
@@ -180,7 +180,7 @@ void TilemapScene::SetupPlayer(const flecs::world& world) const {
 	// single-destruct teardown. GridMover is default-state: the movement system seeds its origin
 	// from the authored Transform, so no runtime positions need to be computed here. Runs after
 	// SetupTilemap so the grid scale that the authored spawn assumes (0.5) is already in place.
-	level::LoadLevel(world, core::ResolveAsset(world, "levels/tilemap_player.level.json"), sceneRoot_);
+	level::LoadLevel(world, "levels/tilemap_player.level.json", sceneRoot_);
 }
 
 void TilemapScene::SetupNPCs(const flecs::world& world) const {

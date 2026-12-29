@@ -33,7 +33,7 @@ Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes
 
 ```cpp
 // The texture Asset for a path: made on first use (the file decoded on the CPU), the same entity after that.
-const flecs::entity texture = engine::assets::LoadTexture(world, engine::core::ResolveAsset(world, "textures/x.png"));
+const flecs::entity texture = engine::assets::LoadTexture(world, "textures/x.png");
 material.add<engine::render::Albedo>(texture);
 
 // Or in one call; an empty path removes the role.

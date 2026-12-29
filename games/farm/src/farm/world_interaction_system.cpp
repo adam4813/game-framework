@@ -21,7 +21,7 @@ namespace game::farm {
 void LoadCropRegistry(flecs::world& world) {
 	CropRegistry registry;
 
-	const std::string path = core::ResolveAsset(world, "data/crops.json");
+	const std::string path = core::ResolvePath(world.get<core::AssetRoot>(), "data/crops.json");
 	const auto j = core::LoadJsonFile(path, "CropRegistry");
 	if (j) {
 		for (const auto& crop : j->at("crops")) {

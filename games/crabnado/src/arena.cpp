@@ -297,7 +297,7 @@ void RegisterArena(const flecs::world& world) {
 }
 
 void BuildArena(const flecs::world& world, const flecs::entity parent, const std::span<const RockCircle> keepClear) {
-	if (level::LoadLevel(world, core::ResolveAsset(world, kArenaLevel), parent) < 0) {
+	if (level::LoadLevel(world, kArenaLevel, parent) < 0) {
 		spdlog::error("[Arena] Could not load {}", kArenaLevel);
 		return;
 	}

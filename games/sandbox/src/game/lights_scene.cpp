@@ -78,7 +78,7 @@ void LightsScene::InitializePipeline(const flecs::world& world) {
 
 void LightsScene::Load(flecs::world& world) {
 	sceneRoot_ = world.entity("LightsSceneRoot");
-	level::LoadLevel(world, core::ResolveAsset(world, "levels/lights_demo.level.json"), sceneRoot_);
+	level::LoadLevel(world, "levels/lights_demo.level.json", sceneRoot_);
 	world.set<LightsDemo>({});
 	applied_ = {};
 	frameTimes_ = {};

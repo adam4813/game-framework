@@ -44,7 +44,7 @@ WorldGenParams CanonicalFarmParams() {
 
 BuildingCatalog LoadFarmBuildingCatalog(const flecs::world& world) {
 	BuildingCatalog catalog = DefaultBuildingCatalog();
-	const std::string path = core::ResolveAsset(world, "data/buildings.json");
+	const std::string path = core::ResolvePath(world.get<core::AssetRoot>(), "data/buildings.json");
 	if (const auto doc = core::LoadJsonFile(path, "BuildingCatalog")) {
 		if (BuildingCatalog loaded = ParseBuildingCatalog(*doc); !loaded.defs.empty()) {
 			catalog = std::move(loaded);
@@ -55,7 +55,7 @@ BuildingCatalog LoadFarmBuildingCatalog(const flecs::world& world) {
 
 CreatureCatalog LoadFarmCreatureCatalog(const flecs::world& world) {
 	CreatureCatalog catalog = DefaultCreatureCatalog();
-	const std::string path = core::ResolveAsset(world, "data/creatures.json");
+	const std::string path = core::ResolvePath(world.get<core::AssetRoot>(), "data/creatures.json");
 	if (const auto doc = core::LoadJsonFile(path, "CreatureCatalog")) {
 		if (CreatureCatalog loaded = ParseCreatureCatalog(*doc); !loaded.defs.empty()) {
 			catalog = std::move(loaded);
@@ -65,7 +65,7 @@ CreatureCatalog LoadFarmCreatureCatalog(const flecs::world& world) {
 }
 
 TownStyleTable LoadFarmTownStyles(const flecs::world& world) {
-	const std::string path = core::ResolveAsset(world, "data/town_styles.json");
+	const std::string path = core::ResolvePath(world.get<core::AssetRoot>(), "data/town_styles.json");
 	if (const auto doc = core::LoadJsonFile(path, "TownStyleTable")) {
 		return ParseTownStyleTable(*doc);
 	}

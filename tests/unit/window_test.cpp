@@ -1,6 +1,7 @@
 // The Window: what a headless world reads with no setup, the settings a game writes, and the events raised after the
 // poll.
 
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <utility>
@@ -100,7 +101,10 @@ TEST(HeadlessWindow, PollFrameThenRunFrameIsOneTick) {
 TEST(HeadlessWindow, AnAssetPathResolvesAgainstTheGivenDirectory) {
 	const engine::EngineContext ctx{std::make_unique<Window>("/srv/game/assets")};
 
-	EXPECT_EQ(engine::core::ResolveAsset(*ctx.GetWorld(), "models/room.glb"), "/srv/game/assets/models/room.glb");
+	EXPECT_EQ(
+		engine::core::ResolvePath(ctx.GetWorld()->get<engine::core::AssetRoot>(), "models/room.glb"),
+		"/srv/game/assets/models/room.glb"
+	);
 }
 
 TEST(HeadlessWindow, AWorldLoadsALevelFileByAssetPath) {
@@ -112,11 +116,44 @@ TEST(HeadlessWindow, AWorldLoadsALevelFileByAssetPath) {
 	engine::EngineContext ctx{std::make_unique<Window>(assets.Path().generic_string())};
 	auto& world = *ctx.GetWorld();
 
-	ASSERT_EQ(engine::level::LoadLevel(world, engine::core::ResolveAsset(world, "levels/beacon.json")), 1);
+	ASSERT_EQ(engine::level::LoadLevel(world, "levels/beacon.json"), 1);
 
 	const auto beacon = world.lookup("Beacon");
 	ASSERT_TRUE(beacon.is_valid());
 	EXPECT_EQ(beacon.get<engine::spatial::Transform>().position, glm::vec3(1.0F, 2.0F, 3.0F));
+}
+
+TEST(HeadlessWindow, AWorldRunsAScriptFileByAssetPath) {
+	const TempDirectory assets{"window_test_script"};
+	assets.Write("scripts/mark.as", "void OnInit(Entity self) {}");
+	engine::EngineContext ctx{std::make_unique<Window>(assets.Path().generic_string())};
+	const engine::App app{&ctx};
+	const auto host = ctx.GetWorld()->entity();
+	const auto script = ctx.GetWorld()->entity().child_of(host).set<engine::scripting::ScriptComponent>(
+		{.source_path = "scripts/mark.as"}
+	);
+
+	app.Tick();
+
+	EXPECT_EQ(script.get<engine::scripting::ScriptComponent>().error_message, "");
+	EXPECT_TRUE(script.get<engine::scripting::ScriptComponent>().initialized);
+}
+
+TEST(ResolvePath, PutsARelativePathUnderTheRootAndKeepsEveryOther) {
+	const AssetRoot root{.path = "/srv/game/assets"};
+	const std::string absolute = (std::filesystem::temp_directory_path() / "x.png").string();
+
+	EXPECT_EQ(engine::core::ResolvePath(root, "ui/x.png"), "/srv/game/assets/ui/x.png");
+	EXPECT_EQ(engine::core::ResolvePath(root, "/srv/game/assets/ui/x.png"), "/srv/game/assets/ui/x.png");
+	EXPECT_EQ(engine::core::ResolvePath(root, absolute), absolute);
+	EXPECT_EQ(engine::core::ResolvePath(root, ""), "");
+}
+
+TEST(ResolvePath, ResolvingTwiceChangesNothingUnderTheDefaultRoot) {
+	const std::string once = engine::core::ResolvePath(AssetRoot{}, "ui/x.png");
+
+	EXPECT_EQ(once, "./ui/x.png");
+	EXPECT_EQ(engine::core::ResolvePath(AssetRoot{}, once), once);
 }
 
 // ── Settings ──

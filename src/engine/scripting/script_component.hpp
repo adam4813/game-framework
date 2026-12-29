@@ -115,7 +115,7 @@ enum class ScriptError : uint8_t {
 // failures during compilation or execution so callers can detect issues; a script with an
 // error is never called again.
 struct ScriptComponent {
-	std::string source_path;   // path on disk (empty when using inline source)
+	std::string source_path;   // asset path (core::ResolvePath); empty when using inline source
 	std::string inline_source; // raw script text (empty when using a file path)
 
 	ScriptInstanceSlot instance;          // backend-owned; direct dispatch target; never shared by copies

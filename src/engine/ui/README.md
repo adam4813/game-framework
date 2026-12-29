@@ -116,7 +116,7 @@ auto& theme = world.get_mut<ui::UIConfig>();
 theme.button = {.font_size = 26.0F, .normal = coral, .border_color = navy, .roundness = 0.4F, .border_thickness = 4.0F};
 theme.modal_panel = {.color = sand, .border_color = navy, .border_thickness = 5.0F, .roundness = 0.08F};
 theme.label_color = navy;
-font::SetDefaultFont(world, font::LoadFont(world, core::ResolveAsset(world, "fonts/my_game/Display.ttf")));
+font::SetDefaultFont(world, font::LoadFont(world, "fonts/my_game/Display.ttf"));
 ```
 
 > **Queued writes:** a scene's `Tick()` and a UI callback work on a stage, so component writes queue until
@@ -185,7 +185,7 @@ A UI texture is an image Asset (`engine/assets`), named by an Asset Role pair on
 | `ButtonIcon`    | `Button`, as its icon                               | `"button": {"icon": {"texture": ...}}` | `GetButtonIcon` / `SetButtonIcon` |
 
 ```cpp
-assets::UsePath<ui::ImageTexture>(icon, core::ResolveAsset(world, "ui/icons.png")); // "" removes it
+assets::UsePath<ui::ImageTexture>(icon, "ui/icons.png"); // "" removes it
 panel.add<ui::PanelTexture>(assets::CreateImage(world, w, h, rgba)); // a runtime image: its maker destroys it
 ```
 

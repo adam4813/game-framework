@@ -138,10 +138,11 @@ ScriptingModule::ScriptingModule(flecs::world& world) {
 			const flecs::entity host = entity.parent();
 
 			if (!sc.source_path.empty()) {
-				sc.instance.Reset(backend->CreateInstanceFromFile(sc.source_path, host));
+				const std::string file = core::ResolvePath(w.get<core::AssetRoot>(), sc.source_path);
+				sc.instance.Reset(backend->CreateInstanceFromFile(file, host));
 				if (!sc.instance) {
 					sc.error = ScriptError::CompileFailed;
-					sc.error_message = "Failed to compile script from file '" + sc.source_path + "'";
+					sc.error_message = "Failed to compile script from file '" + file + "'";
 					ecs::Log(w).error("[ScriptingModule] {}", sc.error_message);
 				}
 			}
@@ -175,7 +176,7 @@ ScriptingModule::ScriptingModule(flecs::world& world) {
 
 	// === Level loader ===
 	level::RegisterComponentLoader(world, "script", [](const flecs::entity e, const nlohmann::json& j) {
-		e.set<ScriptComponent>({.source_path = core::ResolveAsset(e.world(), j.value("source", std::string{}))});
+		e.set<ScriptComponent>({.source_path = j.value("source", std::string{})});
 	});
 
 	// RegisterObservers(world);

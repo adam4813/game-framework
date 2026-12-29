@@ -84,7 +84,7 @@ FontModule::FontModule(const flecs::world& world) {
 	DefaultFontHolder(world).add<UseFont>(engine_font);
 
 	level::RegisterComponentLoader(world, "font", [](const flecs::entity e, const nlohmann::json& j) {
-		assets::UsePath<UseFont>(e, core::ResolveAsset(e.world(), j.value("path", std::string{})));
+		assets::UsePath<UseFont>(e, j.value("path", std::string{}));
 	});
 
 	assets::RegisterAssetRoleForScripts<UseFont>(world, "Font");
@@ -120,13 +120,18 @@ std::vector<uint8_t> ReadFontFile(const std::string_view path) {
 }
 
 flecs::entity LoadFont(const flecs::world& world, const std::string_view path) {
-	return assets::LoadPathAsset(world, assets::AssetType::Font, path, [&](const flecs::entity font) {
-		std::optional<FontMetrics> metrics = ReadFontMetrics(ReadFontFile(path));
-		if (!metrics) {
-			ecs::Log(world).warn("[FontModule] Failed to load font '{}'", path);
+	return assets::LoadPathAsset(
+		world,
+		assets::AssetType::Font,
+		path,
+		[&](const flecs::entity font, const std::string& file) {
+			std::optional<FontMetrics> metrics = ReadFontMetrics(ReadFontFile(file));
+			if (!metrics) {
+				ecs::Log(world).warn("[FontModule] Failed to load font '{}'", file);
+			}
+			font.set<FontMetrics>(std::move(metrics).value_or(FontMetrics{}));
 		}
-		font.set<FontMetrics>(std::move(metrics).value_or(FontMetrics{}));
-	});
+	);
 }
 
 flecs::entity DefaultFontOf(const flecs::world& world) {

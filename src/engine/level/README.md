@@ -146,7 +146,7 @@ engine::level::RegisterComponentLoader(world, "my_component", [](flecs::entity e
 });
 
 // Instantiate a level file into the world (optionally under a parent entity)
-auto level_root = engine::level::LoadLevel(world, engine::core::ResolveAsset(world, "levels/demo.level.json"));
+auto level_root = engine::level::LoadLevel(world, "levels/demo.level.json");
 // or:
 auto under_scene = engine::level::LoadLevel(world, path, parent_entity);
 ```

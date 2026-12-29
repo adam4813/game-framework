@@ -50,11 +50,7 @@ public:
 	}
 
 	[[nodiscard]] flecs::entity Texture(const std::string& relative) const {
-		return engine::assets::FindPathAsset(
-			World(),
-			engine::assets::AssetType::Texture,
-			engine::core::ResolveAsset(World(), relative)
-		);
+		return engine::assets::FindPathAsset(World(), engine::assets::AssetType::Texture, relative);
 	}
 
 private:

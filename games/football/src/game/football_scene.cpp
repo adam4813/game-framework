@@ -172,7 +172,7 @@ void FootballScene::Load(flecs::world& world) {
 	// Each phase's UI is destroyed before the next one is built, which would free the textures it showed: a holder under
 	// systemsRoot_ keeps every one loaded for the scene's lifetime.
 	const auto load = [&](const std::string_view path) {
-		const auto texture = assets::LoadTexture(world, core::ResolveAsset(world, path));
+		const auto texture = assets::LoadTexture(world, path);
 		std::ignore = world.entity().child_of(systemsRoot_).add<ui::PanelTexture>(texture);
 		return texture;
 	};
