@@ -529,17 +529,8 @@ void FalseColor(Builder& b) {
 		.projection = render::Projection::Orthographic,
 		.viewport = {0, 0, static_cast<int>(kWidth), static_cast<int>(kHeight)},
 	});
-	// Constant environment light only, so a step's light is its color times this.
-	b.Sun();
-	frame.lights.back().intensity = 0.0F;
-	b.Environment(render::Environment::Constant(Color(255, 255, 255), light_at(kBrightestStop - 1.0F)));
-
-	// The range is wider than one 8-bit color holds, so the vertex and the material color share it.
-	const auto byte_of = [](const float linear) {
-		return static_cast<uint8_t>(std::lround(core::LinearToSrgb(linear) * 255.0F));
-	};
+	// Each step is black and gives off its light, so nothing else adds to it.
 	std::vector<std::array<glm::vec3, 4>> quads;
-	std::vector<glm::vec4> vertex_colors;
 	std::vector<uint32_t> materials;
 	for (const bool blue : {false, true}) {
 		const float top = blue ? 0.0F : kHalfHeight;
@@ -548,17 +539,19 @@ void FalseColor(Builder& b) {
 			const float left = static_cast<float>(i) * kStepWidth - kHalfWidth;
 			const float right = left + kStepWidth;
 			quads.push_back({{{left, bottom, 0}, {right, bottom, 0}, {right, top, 0}, {left, top, 0}}});
-			const float share = std::exp2(-0.5F * static_cast<float>(kSteps - 1 - i));
-			const uint8_t vertex = byte_of(std::sqrt(share));
-			const uint8_t rest = byte_of(share / core::SrgbToLinear(static_cast<float>(vertex) / 255.0F));
-			vertex_colors.emplace_back(glm::vec3(static_cast<float>(vertex) / 255.0F), 1.0F);
-			materials.push_back(b.Material(blue ? Color(0, 0, rest) : Color(rest, rest, rest)));
+			materials.push_back(b.MaterialOf({
+				.fields = {
+					.color = Color(0, 0, 0),
+					.unlit = true,
+					.emissive = blue ? Color(0, 0, 255) : Color(255, 255, 255),
+					.emissive_strength = light_at(kBrightestStop - 1.0F - 0.5F * static_cast<float>(kSteps - 1 - i)),
+				},
+			}));
 		}
 	}
-	const flecs::entity_t mesh = b.Mesh(quads, vertex_colors);
-	const uint32_t white = b.Material(Color(255, 255, 255));
+	const flecs::entity_t mesh = b.Mesh(quads);
 	for (uint32_t part = 0; part < quads.size(); ++part) {
-		b.MeshPart(mesh, part, glm::mat4(1.0F), white, materials[part], 1);
+		b.MeshPart(mesh, part, glm::mat4(1.0F), materials[part], render::kNoPartMaterial, 1);
 		frame.draws.back().bounds.radius = kWidth;
 	}
 }
@@ -768,19 +761,17 @@ void BrightEdge(Builder& b) {
 	b.Shape(DrawShape::Sphere, glm::vec3(0.02F), Place({0.9F, -0.3F, 0.0F}), white, 0.02F);
 }
 
-// Spheres rougher from left to right and more metallic from bottom to top, under the sun, a point light and the environment.
-void PbrSpheres(Builder& b) {
+// Spheres of `color`, rougher from left to right and more metallic from bottom to top.
+void SphereGrid(Builder& b, const core::Rgba color) {
 	constexpr int kColumns = 5;
 	constexpr int kRows = 3;
 	constexpr float kSpacing = 0.52F;
 	b.Camera({0.0F, 0.0F, 3.2F}, {0.0F, 0.0F, 0.0F});
-	b.Sun({-0.4F, -0.6F, -1.0F});
-	b.PointLight({-1.6F, -0.6F, 1.2F}, Color(90, 150, 255), 6.0F);
 	for (int row = 0; row < kRows; ++row) {
 		for (int column = 0; column < kColumns; ++column) {
 			const uint32_t material = b.MaterialOf({
 				.fields = {
-					.color = Color(230, 150, 70),
+					.color = color,
 					.metallic = static_cast<float>(row) / (kRows - 1),
 					.roughness = static_cast<float>(column) / (kColumns - 1),
 				},
@@ -793,6 +784,26 @@ void PbrSpheres(Builder& b) {
 			b.Shape(DrawShape::Sphere, glm::vec3(0.23F), Place(at), material, 0.23F);
 		}
 	}
+}
+
+// The sphere grid under the sun, a point light and the environment.
+void PbrSpheres(Builder& b) {
+	b.Sun({-0.4F, -0.6F, -1.0F});
+	b.PointLight({-1.6F, -0.6F, 1.2F}, Color(90, 150, 255), 6.0F);
+	SphereGrid(b, Color(230, 150, 70));
+}
+
+// The same grid under a strong gradient alone: the horizon's edge is sharp in a smooth metal and blurs with roughness.
+void EnvironmentReflections(Builder& b) {
+	b.Sun();
+	b.Frame().lights.back().intensity = 0.0F;
+	b.Environment({
+		.sky = Color(255, 170, 60),
+		.horizon = Color(20, 30, 60),
+		.ground = Color(60, 200, 255),
+		.intensity = 1.0F,
+	});
+	SphereGrid(b, Color(230, 230, 230));
 }
 
 // A dome bulging out of a flat square, as a glTF normal map: green points up the image.
@@ -922,7 +933,7 @@ struct GoldenEntry {
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 20> kGoldens = {{
+constexpr std::array<GoldenEntry, 21> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -943,6 +954,7 @@ constexpr std::array<GoldenEntry, 20> kGoldens = {{
 	{"orm_map", OrmMapped},
 	{"emissive_map", EmissiveMapped},
 	{"environment_gradient", EnvironmentGradient},
+	{"environment_reflections", EnvironmentReflections},
 	{"canvas2d", Canvas2D},
 	{"text", Text},
 }};

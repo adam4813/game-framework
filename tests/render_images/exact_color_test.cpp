@@ -19,6 +19,7 @@ using engine::render::DrawShape;
 using engine::render::RenderFrame;
 
 constexpr int kSide = 128; // pixels, and world units across the view
+constexpr Rgba kWhite{255, 255, 255, 255};
 
 // Every value of every channel over i in 0..255, each channel in another order.
 Rgba Swatch(const int i) {
@@ -181,6 +182,83 @@ TEST(ExactColors, EmissiveLightGoesPastWhiteAndAddsToAnUnlitColor) {
 	ASSERT_TRUE(drawn) << drawn.error();
 	EXPECT_EQ(PixelAt(*drawn, 16, 16), "165,165,165") << "lit";
 	EXPECT_EQ(PixelAt(*drawn, 80, 16), "165,90,0") << "unlit";
+}
+
+// Light of 0.503 from everywhere comes back whole from a white surface, metal or not, smooth or rough: 188 on the screen.
+TEST(ExactColors, AWhiteSurfaceSendsBackAllOfAnEvenEnvironment) {
+	const TestGpu* gpu = SharedGpu();
+	ASSERT_NE(gpu, nullptr);
+	RenderFrame frame = FlatFrame();
+	frame.environment = {.sky = kWhite, .horizon = kWhite, .ground = kWhite, .intensity = 0.503F};
+	frame.lights.push_back(
+		{.kind = engine::render::LightKind::Directional, .id = 2, .direction = {0, 0, -1}, .intensity = 0}
+	);
+	constexpr int kTile = 32;
+	for (int i = 0; i < 8; ++i) {
+		const float metallic = i < 4 ? 0.0F : 1.0F;
+		const float roughness = static_cast<float>(i % 4) / 3.0F;
+		Cover(
+			frame,
+			i % 4 * kTile,
+			i / 4 * kTile,
+			kTile,
+			{.fields = {.color = kWhite, .metallic = metallic, .roughness = roughness}}
+		);
+		frame.materials.back().fields.unlit = false;
+	}
+
+	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, kSide, kSide);
+	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
+	const auto drawn = DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const RenderFrame& { return frame; });
+	ASSERT_TRUE(drawn) << drawn.error();
+	for (int i = 0; i < 8; ++i) {
+		EXPECT_EQ(PixelAt(*drawn, i % 4 * kTile + 16, i / 4 * kTile + 16), "188,188,188") << "tile " << i;
+	}
+}
+
+// A mirror floor under a black sky, whose normal map tilts it: however it tilts, the white light from below the floor
+// never shows in it.
+TEST(ExactColors, ABentNormalNeverReflectsWhatIsBehindTheSurface) {
+	const TestGpu* gpu = SharedGpu();
+	ASSERT_NE(gpu, nullptr);
+	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, kSide, kSide);
+	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
+	constexpr Rgba kBlack{0, 0, 0, 255};
+	uint32_t version = 0;
+	for (const Rgba bend : {Rgba{230, 128, 200, 255}, {25, 128, 200, 255}, {128, 230, 200, 255}, {128, 25, 200, 255}}) {
+		SCOPED_TRACE(Text(bend));
+		RenderFrame frame = FlatFrame();
+		frame.views[0].view = glm::lookAt(glm::vec3{0.0F, 20.0F, 50.0F}, glm::vec3{0.0F}, glm::vec3{0.0F, 1.0F, 0.0F});
+		frame.environment = {.sky = kBlack, .horizon = kBlack, .ground = kWhite, .intensity = 1.0F};
+		frame.lights.push_back(
+			{.kind = engine::render::LightKind::Directional, .id = 2, .direction = {0, -1, 0}, .intensity = 0}
+		);
+		const engine::assets::ImageData image{
+			.width = 1,
+			.height = 1,
+			.version = ++version,
+			.rgba = {bend.r, bend.g, bend.b, bend.a},
+		};
+		constexpr flecs::entity_t kTexture = 500;
+		frame.assets.push_back(
+			{.id = kTexture, .kind = engine::assets::AssetType::Texture, .version = version, .data = &image}
+		);
+		Cover(
+			frame,
+			32,
+			32,
+			64,
+			{.fields = {.color = kWhite, .metallic = 1.0F, .roughness = 0.0F}, .normal_map = kTexture}
+		);
+		frame.materials.back().fields.unlit = false;
+		frame.draws.back().shape_size = {64.0F, 1.0F, 64.0F};
+
+		const auto drawn =
+			DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const RenderFrame& { return frame; });
+		ASSERT_TRUE(drawn) << drawn.error();
+		// Not quite 0: the cube's texels at the horizon blend a little of the ground in.
+		EXPECT_LE(drawn->rgba[(size_t{64} * drawn->width + 64) * 4], 16);
+	}
 }
 
 // The same image Asset, drawn a quarter of its size: a material averages its light, the 2D list its stored values.

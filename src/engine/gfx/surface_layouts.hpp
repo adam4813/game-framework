@@ -14,7 +14,7 @@
 // and gfx::MaterialDeclarations declare the same bindings; change them together.
 //
 //   0  frame/view   one uniform buffer holding every view, picked by dynamic offset
-//   1  pass         the 9 engine textures (1x1 dummies until their passes come), 2 samplers, and storage for the point
+//   1  pass         the 9 engine textures (1x1 dummies where their pass hasn't come), 2 samplers, and storage for the point
 //                   lights, the cluster ranges, the cluster light indices and the shadow matrices
 //   2  material     one layout per surface shader, generated from its shaders.json entry (MakeMaterialLayout): its
 //                   storage buffer of material blocks (kMaterialBlockBytes apart), then a texture and sampler per PBR
@@ -36,6 +36,8 @@ namespace pass_binding {
 inline constexpr uint32_t kTextureCount = 9; // bindings 0 to 8
 inline constexpr uint32_t kShadowCascades = 0;
 inline constexpr uint32_t kShadowAtlas = 1;
+inline constexpr uint32_t kEnvironmentSpecular = 2;
+inline constexpr uint32_t kEnvironmentBrdf = 4;
 inline constexpr uint32_t kSampler = 9;
 inline constexpr uint32_t kShadowSampler = 10;
 inline constexpr uint32_t kPointLights = 11;
@@ -54,7 +56,7 @@ inline constexpr EngineTextureKind kEngineTextures[pass_binding::kTextureCount] 
 	EngineTextureKind::DepthArray, // shadow cascades
 	EngineTextureKind::Depth,      // shadow atlas
 	EngineTextureKind::Cube,       // environment: specular
-	EngineTextureKind::Cube,       // environment: irradiance
+	EngineTextureKind::Cube,       // environment: irradiance (spare: diffuse is SH9)
 	EngineTextureKind::Color2D,    // environment: BRDF table
 	EngineTextureKind::Color3D,    // probes: irradiance
 	EngineTextureKind::Color3D,    // probes: distance

@@ -638,7 +638,8 @@ Used by: every game with a 3D scene.
 
 Nothing to change in code. A matte surface keeps its brightness: intensity 1 still shows a white surface facing the
 light as 1. Highlights differ: at the default roughness of 0.6 they are wider, and strongest at grazing angles. Set
-`roughness` nearer 1 for a flat look, or lower for a shiny one. A `metallic` of 1 is dark away from its highlights for now.
+`roughness` nearer 1 for a flat look, or lower for a shiny one. A `metallic` surface shows its
+highlights and what it reflects of the environment (#351).
 
 ### `render::AmbientLight` → removed when its scene is left (#346); now `render::Environment` (#350)
 
@@ -666,6 +667,16 @@ Used by: Sandbox, Signal Room (both migrated in #350).
 
 The old key only logs `Unknown singleton`, and the level gets the default light. A color left out gets the default color, so
 give all three.
+
+### Surfaces reflect the `Environment` → small changes everywhere, large ones on metals (#351)
+
+Old: the environment lit diffuse surfaces only, so a metal was black away from its highlights
+New: every lit surface reflects it, sharply at a low `roughness` and blurred at a high one
+Used by: every game with a 3D scene.
+
+Nothing to change in code. Non-metals change little: dark colors and grazing angles get a slightly paler sheen, and
+white is as bright as before. For less of it, raise `roughness`. Changing an `Environment`'s colors or `rotation`
+every Frame refilters the reflections every Frame; changing its `intensity` is free.
 
 ### Building a game in its own repository: `ENGINE_RENDERER`, the `*-webgpu` presets and the wasm triplet → removed (#301)
 

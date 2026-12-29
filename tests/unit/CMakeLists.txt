@@ -173,6 +173,11 @@ add_engine_test(tone_curve_test
     tone_curve_test.cpp
 )
 
+# The BRDF table: how much of the environment a surface reflects
+add_engine_test(brdf_table_test
+    brdf_table_test.cpp
+)
+
 # Environment light: the SH9 of a sky, horizon and ground gradient
 add_engine_test(environment_light_test
     environment_light_test.cpp
