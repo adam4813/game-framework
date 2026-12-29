@@ -34,7 +34,7 @@ void BindSession(const flecs::world& world, const int slot, const bool load) {
 } // namespace
 
 void FarmTitleScene::InitializePipeline(const flecs::world& world) {
-	BuildPipelines(world, {.excluded_tag = world.id<scene::GameScene>(), .pausable = false});
+	BuildPipelines(world, {.excluded_tag = world.id<ecs::GameScene>(), .pausable = false});
 }
 
 void FarmTitleScene::Load(flecs::world& world) {

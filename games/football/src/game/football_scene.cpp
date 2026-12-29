@@ -156,7 +156,7 @@ flecs::entity FootballScene::Btn(
 }
 
 void FootballScene::InitializePipeline(const flecs::world& world) {
-	BuildPipelines(world, {.excluded_tag = world.id<scene::MenuScene>(), .pausable = false});
+	BuildPipelines(world, {.excluded_tag = world.id<ecs::MenuScene>(), .pausable = false});
 }
 
 void FootballScene::Load(flecs::world& world) {

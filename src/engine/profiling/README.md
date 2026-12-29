@@ -99,7 +99,7 @@ profiling::RegisterStatsEmitter(world, "RenderStatsPlot",
     [](const flecs::world& w, profiling::ProfileStats& stats) {
         const auto& rs = w.get<render::RenderStats>();
         stats.Plot("RenderModule", "render.fps", static_cast<int64_t>(rs.fps));
-    }).add<scene::GameScene>();   // optional: scope to a scene
+    }).add<ecs::GameScene>();   // optional: scope to a scene
 ```
 
 ## Systems

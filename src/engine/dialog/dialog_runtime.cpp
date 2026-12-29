@@ -5,7 +5,6 @@
 
 #include "engine/ecs/ecs.hpp"
 #include "engine/graph/graph.hpp"
-#include "engine/scene/scene.hpp"
 
 #include "dialog_components.hpp"
 
@@ -37,7 +36,7 @@ namespace {
 }
 
 void Finish(const flecs::world& world, const flecs::entity runner) {
-	world.remove<scene::Paused>();
+	world.remove<ecs::Paused>();
 	world.remove<DialogActive>(); // OnRemove observer tears down the UI box
 	if (runner.is_valid()) world.entity(runner).destruct();
 }
@@ -120,7 +119,7 @@ flecs::entity StartDialog(const flecs::world& world, const flecs::entity root, c
 		return {};
 	}
 	const flecs::entity runner = world.entity().set<DialogRunner>({.root = root, .current = root, .actor = actor});
-	world.add<scene::Paused>();
+	world.add<ecs::Paused>();
 	StepRunner(world, runner, root, actor, root);
 	return runner;
 }

@@ -139,8 +139,8 @@ namespace engine::<name> {
   world.set<MyState>({});
 
   // (3) Systems — see the flecs-systems skill for the correct API.
-  // Scope with a mode tag on the returned system entity: .add<scene::GameScene>() (gameplay scenes)
-  // or .add<scene::MenuScene>() (menu scenes). A system for one scene only is created in that scene's
+  // Scope with a mode tag on the returned system entity: .add<ecs::GameScene>() (gameplay scenes)
+  // or .add<ecs::MenuScene>() (menu scenes). A system for one scene only is created in that scene's
   // Load() with .child_of(sceneRoot). Never put a scene's identity tag on a system.
   // Use a single .kind(phase) for ordering — never chain two .kind() calls (the second
   // overwrites the first). Pick the phase:
@@ -156,7 +156,7 @@ namespace engine::<name> {
     })
     .add<ecs::Pausable>()          // omit if this system should keep running while paused; a fixed-dt simulation
                                    // system adds ecs::FixedStep instead (engine/fixed_step/README.md)
-    .add<scene::GameScene>();      // or scene::MenuScene; omit to run in every scene
+    .add<ecs::GameScene>();      // or ecs::MenuScene; omit to run in every scene
 
   spdlog::info("[<Name>Module] Registered <name> systems with Flecs");
 }

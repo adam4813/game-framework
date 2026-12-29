@@ -1,0 +1,15 @@
+#pragma once
+
+namespace engine::ecs {
+
+// Mode tags on a *system*: the kind of scene it runs in. A scene's pipelines leave out the other kind
+// (`SceneBase::BuildPipelines`), and a system with neither runs in every scene. They say nothing about which scene is
+// active: a scene's identity is its own tag (`scene::RegisterScene<Tag>`).
+struct GameScene {}; // gameplay scenes, not menus
+struct MenuScene {}; // menu and overlay scenes only
+
+// On the world (`world.add<ecs::Paused>()`): the active scene is paused. The scene module swaps in the pipeline without
+// the Pausable systems, and the fixed step runs no Ticks.
+struct Paused {};
+
+} // namespace engine::ecs

@@ -188,7 +188,7 @@ void RegisterInfested(const flecs::world& world) {
 		.kind(flecs::OnUpdate)
 		.run([](flecs::iter& it) { StepInfested(it.stage()); })
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 } // namespace crabnado

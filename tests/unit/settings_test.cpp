@@ -272,7 +272,7 @@ TEST_F(SettingsTest, MusicFollowsTheSettingWhilePaused) {
 	const auto track = w.World().entity().set<engine::audio::Music>({}).add<engine::audio::UseMusic>(
 		engine::assets::LoadMusic(w.World(), "theme.ogg")
 	);
-	w.World().add<engine::scene::Paused>();
+	w.World().add<engine::ecs::Paused>();
 
 	w.World().set<settings::AudioSettings>({.music_volume = 0.3F});
 	engine::fixed_step::RunFrame(w.World(), kDt);

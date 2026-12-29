@@ -13,7 +13,7 @@ using namespace engine;
 namespace game {
 
 void TitleScene::InitializePipeline(const flecs::world& world) {
-	BuildPipelines(world, {.excluded_tag = world.id<scene::GameScene>(), .pausable = false});
+	BuildPipelines(world, {.excluded_tag = world.id<ecs::GameScene>(), .pausable = false});
 }
 
 void TitleScene::Load(flecs::world& world) {

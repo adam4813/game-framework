@@ -7,7 +7,7 @@
 namespace engine::scene {
 
 void SceneBase::InitializePipeline(const flecs::world& world) {
-	BuildPipelines(world, {.excluded_tag = world.id<MenuScene>(), .pausable = true});
+	BuildPipelines(world, {.excluded_tag = world.id<ecs::MenuScene>(), .pausable = true});
 }
 
 void SceneBase::BuildPipelines(const flecs::world& world, const PipelineOptions& options) {

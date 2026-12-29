@@ -67,7 +67,7 @@ world.system("FaultDebugPanel").kind(flecs::OnUpdate).run([](const flecs::iter& 
 		if (ui.Button("Force jam")) { /* ... */ }
 	}
 	ui.EndPanel(); // always, even when BeginPanel returned false
-}).add<scene::GameScene>(); // optional: gameplay scenes only (or create it under a scene root in Load())
+}).add<ecs::GameScene>(); // optional: gameplay scenes only (or create it under a scene root in Load())
 ```
 
 Besides text, buttons, checkboxes, sliders and input fields, it has tree nodes (`TreeNode` / `TreePop`),

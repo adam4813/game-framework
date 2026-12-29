@@ -26,13 +26,13 @@ public:
 // entity, capturing its id, and null-checking each frame — a producer just writes its measurements
 // into the supplied ProfileStats. The entity is flushed automatically by ProfilerFlush.
 //
-// Returns the system entity so the caller can scope it, e.g. `.add<scene::GameScene>()`.
+// Returns the system entity so the caller can scope it, e.g. `.add<ecs::GameScene>()`.
 //
 //   profiling::RegisterStatsEmitter(world, "RenderStatsPlot",
 //       [](const flecs::world& w, profiling::ProfileStats& stats) {
 //           const auto& rs = w.get<render::RenderStats>();
 //           stats.Plot("RenderModule", "render.fps", static_cast<int64_t>(rs.fps));
-//       }).add<scene::GameScene>();
+//       }).add<ecs::GameScene>();
 flecs::entity RegisterStatsEmitter(
 	const flecs::world& world,
 	const char* system_name,

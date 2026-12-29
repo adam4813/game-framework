@@ -71,7 +71,7 @@ world.system<BehaviorTree, core::Blackboard>("BTExecution")
 		TickBTNode(bt.tree, bt.tree.root, it.entity(i), bb, reg, it.delta_time(), bt.node_statuses);
 	})
 	.add<ecs::Pausable>()       // simulation: stops while paused
-	.add<scene::GameScene>();   // runs in gameplay scenes, not menus
+	.add<ecs::GameScene>();   // runs in gameplay scenes, not menus
 ```
 
 - **`each()` for per-entity work; `run()` for singleton or global work.** A `run()` callback is called once per
@@ -140,7 +140,7 @@ Tags on the system entity pick which pipelines run it (`engine/ecs/pipelines.hpp
 | `ecs::Pausable` | Per-Frame simulation; the paused pipeline drops it (ADR 0004). Input, render, UI, audio, debug omit it. |
 | `ecs::FixedStep` | Runs on the fixed Tick, not per Frame (ADR 0008). No `Pausable`: pause stops the whole fixed step. |
 | `ecs::FrameSample` | Samples input once per Frame before the Ticks; runs in every scene, paused or not. |
-| `scene::GameScene` / `scene::MenuScene` | Module-registered system that runs in every gameplay / every menu scene. |
+| `ecs::GameScene` / `ecs::MenuScene` | Module-registered system that runs in every gameplay / every menu scene. |
 | `.child_of(sceneRoot)` | System a scene's `Load()` creates; runs in that scene only and dies with its root. |
 
 An untagged, unparented system runs in every scene. A scene's identity tag (`ArenaSceneTag`) never goes on a system.

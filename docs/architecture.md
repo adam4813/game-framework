@@ -218,17 +218,17 @@ Pausing is **data**, not a branch in every system. A system that advances the si
 "paused" pipeline that filters those systems out (`SceneBase::BuildPipelines`, also the default):
 
 ```cpp
-BuildPipelines(world, {.excluded_tag = world.id<scene::MenuScene>(), .pausable = true});
+BuildPipelines(world, {.excluded_tag = world.id<ecs::MenuScene>(), .pausable = true});
 ```
 
-Pause also stops the whole fixed step: while `scene::Paused` is on the world no Tick runs, so FixedStep systems need no
+Pause also stops the whole fixed step: while `ecs::Paused` is on the world no Tick runs, so FixedStep systems need no
 `Pausable`.
 
 Toggling pause is a world tag:
 
 ```cpp
-world.add<engine::scene::Paused>();     // switch active scene to its paused pipeline
-world.remove<engine::scene::Paused>();  // restore the running pipeline
+world.add<engine::ecs::Paused>();     // switch active scene to its paused pipeline
+world.remove<engine::ecs::Paused>();  // restore the running pipeline
 ```
 
 The scene-management module observes `Paused` (`OnAdd`/`OnRemove`) and calls

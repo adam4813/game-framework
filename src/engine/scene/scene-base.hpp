@@ -26,11 +26,11 @@ public:
 
 	// Initializes and creates the scene's pipelines. Called when the scene component is added.
 	//
-	// The default is a gameplay scene: it excludes the MenuScene systems and is pausable (see BuildPipelines). A menu
+	// The default is a gameplay scene: it excludes the ecs::MenuScene systems and is pausable (see BuildPipelines). A menu
 	// scene overrides it with one line:
 	//
 	//   void InitializePipeline(const flecs::world& world) override {
-	//       BuildPipelines(world, {.excluded_tag = world.id<GameScene>(), .pausable = false});
+	//       BuildPipelines(world, {.excluded_tag = world.id<ecs::GameScene>(), .pausable = false});
 	//   }
 	//
 	// A scene whose "paused" means something else overrides it and assigns pipeline_, pausedPipeline_ and
@@ -80,8 +80,8 @@ public:
 protected:
 	// The mode filter a scene's pipelines share.
 	struct PipelineOptions {
-		// The mode tag whose systems this scene leaves out: `world.id<MenuScene>()` for a gameplay scene,
-		// `world.id<GameScene>()` for a menu.
+		// The mode tag whose systems this scene leaves out: `world.id<ecs::MenuScene>()` for a gameplay scene,
+		// `world.id<ecs::GameScene>()` for a menu.
 		flecs::entity_t excluded_tag = 0;
 		// Whether the scene has Pausable systems, so it needs a paused Frame pipeline.
 		bool pausable = false;

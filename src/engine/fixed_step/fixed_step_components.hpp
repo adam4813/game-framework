@@ -13,7 +13,7 @@ struct FixedStepConfig {
 	// The most Ticks one Frame runs. Time beyond them is dropped (and logged at debug level), so a long stall
 	// doesn't make the next Frame run ever more Ticks to catch up.
 	int max_catch_up_ticks{4};
-	// Keep Ticking while scene::Paused is set. Off by default: a paused world runs no Tick. Turn it on in a shared
+	// Keep Ticking while ecs::Paused is set. Off by default: a paused world runs no Tick. Turn it on in a shared
 	// world (an online Client) where a pause menu covers one Player and must not freeze the simulation. It changes
 	// nothing else about pause: Pausable systems still drop out of the Frame pipeline, and the accumulator and Tick
 	// counter run as they do unpaused, so un-pausing causes no catch-up burst.

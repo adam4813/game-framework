@@ -10,8 +10,7 @@
 namespace engine::fixed_step {
 
 FixedStepModule::FixedStepModule(const flecs::world& world) {
-	world.component<ecs::FixedStep>();
-	world.component<ecs::FrameSample>();
+	ecs::RegisterPipelineTags(world);
 	world.component<FixedStepPipelines>();
 
 	world.component<FixedStepConfig>()

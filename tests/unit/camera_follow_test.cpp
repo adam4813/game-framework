@@ -57,7 +57,7 @@ TEST(CameraFollow, TheCameraSeesTheTargetsPositionFromTheSameFrame) {
 		.each([target](const flecs::entity e, Transform& t) {
 			if (e == target) t.position.x += 1.0F;
 		})
-		.add<engine::scene::GameScene>();
+		.add<engine::ecs::GameScene>();
 	for (int frame = 1; frame <= 5; ++frame) {
 		w.Step(1);
 		EXPECT_FLOAT_EQ(cam.get<Transform>().position.x, static_cast<float>(frame)) << "frame " << frame;

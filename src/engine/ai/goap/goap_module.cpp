@@ -12,7 +12,6 @@
 #include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
-#include "engine/scene/scene.hpp"
 #include "engine/scripting/scripting.hpp"
 
 #include "goap_components.hpp"
@@ -202,7 +201,7 @@ GOAPModule::GOAPModule(const flecs::world& world) {
 						  }
 					  })
 					  .add<ecs::Pausable>()
-					  .add<scene::GameScene>();
+					  .add<ecs::GameScene>();
 
 	std::ignore = world.system<GOAPAgent>("GOAPExecutor")
 					  .kind(flecs::OnUpdate)
@@ -248,7 +247,7 @@ GOAPModule::GOAPModule(const flecs::world& world) {
 						  }
 					  })
 					  .add<ecs::Pausable>()
-					  .add<scene::GameScene>();
+					  .add<ecs::GameScene>();
 
 	ecs::Log(world).info("[GOAPModule] Registered GOAP planner and executor systems");
 }

@@ -69,7 +69,7 @@ void TilemapScene::Load(flecs::world& world) {
 						   SetupPathfindingStressTest(it.stage());
 					   })
 					   .add<ecs::Pausable>()
-					   .add<scene::GameScene>();
+					   .add<ecs::GameScene>();
 	spawner.child_of(sceneRoot_);
 
 	world.get<EngineContextRef>().ptr->GetDeferredTaskQueue().Enqueue([this]() { SetupPathfindingAgent(); });
@@ -97,13 +97,13 @@ void TilemapScene::Unload(flecs::world& world) {
 	pauseModal_ = flecs::entity{};
 
 	// Clear pause state when unloading the scene
-	world.remove<scene::Paused>();
+	world.remove<ecs::Paused>();
 }
 
 void TilemapScene::Tick(const flecs::world& world, float) {
 	// Per-frame logic
 	// Toggle pause modal visibility based on pause state
-	const bool paused = world.has<scene::Paused>();
+	const bool paused = world.has<ecs::Paused>();
 	if (pauseModal_ && pauseModal_.has<ui::Modal>()) {
 		// Only write when the value actually changes: get_mut dirty-marks the component and notifies
 		// OnSet observers every frame otherwise, for a discrete pause/unpause state.
@@ -115,11 +115,11 @@ void TilemapScene::Tick(const flecs::world& world, float) {
 
 void TilemapScene::HandleInput(const flecs::world& world, const input::InputState& input) {
 	if (input.keys[input::KeyCode::Escape].pressed) {
-		if (world.has<scene::Paused>()) {
-			world.remove<scene::Paused>();
+		if (world.has<ecs::Paused>()) {
+			world.remove<ecs::Paused>();
 		}
 		else {
-			world.add<scene::Paused>();
+			world.add<ecs::Paused>();
 		}
 	}
 }
@@ -265,7 +265,7 @@ void TilemapScene::SetupNPCs(const flecs::world& world) const {
 											}
 										})
 										.add<ecs::Pausable>()
-										.add<scene::GameScene>();
+										.add<ecs::GameScene>();
 	fsmConditionUpdate.child_of(sceneRoot_);
 
 	const auto utilityContextUpdate =
@@ -277,7 +277,7 @@ void TilemapScene::SetupNPCs(const flecs::world& world) const {
 				utilityAgent.context["calm"] = 1.0F - boredom;
 			})
 			.add<ecs::Pausable>()
-			.add<scene::GameScene>();
+			.add<ecs::GameScene>();
 	utilityContextUpdate.child_of(sceneRoot_);
 
 	// NPC entities (BtWandererNPC, FsmWandererNPC, UtilityWandererNPC) are already loaded from
@@ -414,7 +414,7 @@ void TilemapScene::SetupPathfindingAgent() {
 				e.enable<pathfinding::PathRequest>();
 			})
 			.add<ecs::Pausable>()
-			.add<scene::GameScene>();
+			.add<ecs::GameScene>();
 	waypoint_cycle_sys.child_of(sceneRoot_);
 }
 
@@ -491,7 +491,7 @@ void TilemapScene::BuildUI(const flecs::world& world) {
 			"Paused",
 			"",
 			{
-				{.label = "Resume", .on_click = [](const flecs::entity& e) { e.world().remove<scene::Paused>(); }},
+				{.label = "Resume", .on_click = [](const flecs::entity& e) { e.world().remove<ecs::Paused>(); }},
 				{.label = "Quit to Title",
 				 .on_click = [](const flecs::entity& e) { scene::ActivateScene<TitleSceneTag>(e.world()); }},
 			}

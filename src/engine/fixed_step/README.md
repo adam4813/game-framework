@@ -57,7 +57,7 @@ world.system<const Thrust, Velocity>("ShipThrust")
     .kind(flecs::OnUpdate)
     .each([](flecs::iter& it, size_t, const Thrust& t, Velocity& v) { v.linear += t.force * it.delta_time(); })
     .add<engine::ecs::FixedStep>()
-    .add<engine::scene::GameScene>();
+    .add<engine::ecs::GameScene>();
 ```
 
 - **Simulation goes on the Tick; presentation stays per Frame.** The Framework's physics (forces, impulses, velocity
@@ -71,11 +71,11 @@ world.system<const Thrust, Velocity>("ShipThrust")
 
 A scene builds its Frame pipeline, paused pipeline and fixed-step pipeline from one mode filter, so a gameplay-only
 simulation system stays out of a menu and no pipeline can miss the filter (see `SceneBase::BuildPipelines`). The
-default `InitializePipeline` is a gameplay scene (excludes `scene::MenuScene`, pausable); a menu overrides it:
+default `InitializePipeline` is a gameplay scene (excludes `ecs::MenuScene`, pausable); a menu overrides it:
 
 ```cpp
 void InitializePipeline(const flecs::world& world) override {
-	BuildPipelines(world, {.excluded_tag = world.id<scene::GameScene>(), .pausable = false});
+	BuildPipelines(world, {.excluded_tag = world.id<ecs::GameScene>(), .pausable = false});
 }
 ```
 
@@ -86,7 +86,7 @@ one built none.
 
 ## Pause
 
-Pause is data (ADR 0004). With `scene::Paused` on the world, `RunFrame` runs no Tick, the accumulator doesn't fill
+Pause is data (ADR 0004). With `ecs::Paused` on the world, `RunFrame` runs no Tick, the accumulator doesn't fill
 (paused time isn't saved up for when the world resumes) and the counter stops. The sample and the Frame pipeline (the
 scene's paused pipeline) keep running, so the pause menu works.
 

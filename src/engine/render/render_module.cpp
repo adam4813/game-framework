@@ -608,7 +608,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 						  local.position = FollowPosition(follow, local.position, target_wt->position, it.delta_time());
 						  spatial::ComposeWorldTransform(local, nullptr, world_transform);
 					  })
-					  .add<scene::GameScene>()
+					  .add<ecs::GameScene>()
 					  .add<ecs::Pausable>();
 
 	// Skinned models posed on the CPU once per Frame, after AdvanceAnimation, for extraction to copy.
@@ -686,7 +686,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 					stats.Plot("RenderModule", std::format("gpu/{}", pass), ms);
 				}
 			}
-		).add<scene::GameScene>();
+		).add<ecs::GameScene>();
 
 	ecs::Log(world).info("[RenderModule] Registered render systems with Flecs");
 }

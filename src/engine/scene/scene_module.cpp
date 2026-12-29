@@ -16,29 +16,23 @@
 namespace engine::scene {
 
 SceneManagementModule::SceneManagementModule(const flecs::world& world) {
+	ecs::RegisterPipelineTags(world);
 	world.component<SceneComponent>();
-	world.component<GameScene>();
-	world.component<MenuScene>();
 	// Single-active is enforced procedurally in ActivateScene.
 	world.component<Active>();
-	world.component<Paused>();
 
 	// PauseScene() / ResumeScene() — scene control from scripts.
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		{.name = "PauseScene", .return_type = scripting::ScriptValueType::MakeVoid(), .params = {}},
-		[](scripting::ScriptCallContext&, const flecs::world& w) { w.add<Paused>(); }
+		[](scripting::ScriptCallContext&, const flecs::world& w) { w.add<ecs::Paused>(); }
 	);
 
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		{.name = "ResumeScene", .return_type = scripting::ScriptValueType::MakeVoid(), .params = {}},
-		[](scripting::ScriptCallContext&, const flecs::world& w) { w.remove<Paused>(); }
+		[](scripting::ScriptCallContext&, const flecs::world& w) { w.remove<ecs::Paused>(); }
 	);
-
-	// Register mode/filter tags. Identity tags are defined and registered by each concrete scene.
-	world.component<GameScene>();
-	world.component<MenuScene>();
 
 	// OnUI runs after all flecs::OnStore systems — 2D overlays always composite on top of 3D. OnUIFlush follows it, so
 	// the 2D list is drawn once everything in OnUI has pushed onto it.
@@ -95,14 +89,14 @@ void SceneManagementModule::RegisterSceneObservers(const flecs::world& world) {
 			}
 		});
 
-	// Pausing is event-driven: adding/removing the Paused tag on the world swaps the active
+	// Pausing is event-driven: adding/removing the ecs::Paused tag on the world swaps the active
 	// scene's pipeline. The paused pipeline excludes engine::ecs::Pausable systems, so the
 	// simulation halts while input, rendering, audio and the pause menu keep running.
 	const auto active_scenes = world.query_builder<const SceneComponent>().with<Active>().build();
-	world.observer<Paused>("OnPauseStateChanged")
+	world.observer<ecs::Paused>("OnPauseStateChanged")
 		.event(flecs::OnAdd)
 		.event(flecs::OnRemove)
-		.each([active_scenes](const flecs::iter& it, size_t, Paused) {
+		.each([active_scenes](const flecs::iter& it, size_t, ecs::Paused) {
 			const bool paused = it.event() == flecs::OnAdd;
 			const auto world = it.world(); // a stage can't set the pipeline
 			active_scenes.each([&](const flecs::entity&, const SceneComponent& scene_comp) {

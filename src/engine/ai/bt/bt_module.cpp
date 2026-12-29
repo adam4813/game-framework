@@ -8,7 +8,6 @@
 #include "engine/ecs/ecs.hpp"
 #include "engine/graph/graph.hpp"
 #include "engine/level/level.hpp"
-#include "engine/scene/scene.hpp"
 #include "engine/scripting/scripting.hpp"
 
 #include "bt_components.hpp"
@@ -205,7 +204,7 @@ BTModule::BTModule(flecs::world& world) {
 					TickBTNode(bt.tree, bt.tree.root, it.entity(i), bb, reg, it.delta_time(), bt.node_statuses);
 			})
 			.add<ecs::Pausable>()
-			.add<scene::GameScene>();
+			.add<ecs::GameScene>();
 
 	ecs::Log(world).info("[BTModule] Registered Behavior Tree systems");
 }

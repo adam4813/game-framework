@@ -196,7 +196,7 @@ void RegisterTitleBackdrop(const flecs::world& world) {
 			transform.position = sway.origin + sway.amplitude * glm::vec3{std::sin(angle), 0.0F, std::cos(angle)};
 			transform.rotation.y += sway.spin * it.delta_time();
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	world.system<TitleBob, spatial::Transform>("TitleBob")
 		.kind(flecs::OnUpdate)
@@ -204,7 +204,7 @@ void RegisterTitleBackdrop(const flecs::world& world) {
 			bob.phase += kSwellRate * it.delta_time();
 			transform.position.y = bob.rest + kSwellHeight * std::sin(bob.phase);
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	world.system<const TitleBreeze, spatial::Transform>("TitleBreezeMove")
 		.kind(flecs::OnUpdate)
@@ -214,7 +214,7 @@ void RegisterTitleBackdrop(const flecs::world& world) {
 				transform.position.x -= 2.0F * kOceanReach;
 			}
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// The crab faces +z at yaw 0, so it heads along (sin yaw, cos yaw), steering for the crabnado as that sways.
 	world.system<TitleScurry, spatial::Transform>("TitleScurry")
@@ -238,7 +238,7 @@ void RegisterTitleBackdrop(const flecs::world& world) {
 			transform.position.y = CrabGround(distance) + onLand * kScurryHop * std::abs(std::sin(step));
 			transform.rotation.z = kScurryRoll * std::sin(step) * std::min(speed / kScurrySpeed, 1.0F);
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	world.system<TitlePan, spatial::Transform>("TitlePan")
 		.kind(flecs::OnUpdate)
@@ -250,7 +250,7 @@ void RegisterTitleBackdrop(const flecs::world& world) {
 				focus.get_mut<spatial::Transform>().position = kFocusRest + (kFocusPanned - kFocusRest) * t;
 			}
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 void BuildTitleBackdrop(const flecs::world& world, const flecs::entity parent) {

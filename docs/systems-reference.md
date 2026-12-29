@@ -4,7 +4,7 @@ Every registered Flecs **system** and **observer**, grouped by module, with its 
 This is the authoritative "what runs when" map; see each module README for behavioural detail.
 
 Legend — **Scope**: `all` = untagged (runs in every scene pipeline); `GameScene` = tagged
-`.add<scene::GameScene>()`, so it runs in any scene pipeline that does not exclude it — the Game scene **and** the
+`.add<ecs::GameScene>()`, so it runs in any scene pipeline that does not exclude it — the Game scene **and** the
 Tilemap scene (which only excludes `MenuScene`), not only the game scene. **Observers are not pipeline-filtered**: they
 fire on component/structural changes regardless of the active scene, so their scope is always `—`. **Pausable**: ✔
 carries `ecs::Pausable` (stops while paused), ✘ keeps running, **Tick** carries `ecs::FixedStep`: the fixed step runs it

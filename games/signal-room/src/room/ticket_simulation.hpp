@@ -15,7 +15,7 @@ namespace signal_room {
 void StartShiftWindow(const flecs::world& world, const Shift& shift);
 
 // Move the Shift to `phase` and raise ShiftPhaseChanged. Briefing and Ended pause the Room's simulation
-// (the world's scene::Paused tag); Running resumes it. Needs the ShiftWindow singleton.
+// (the world's ecs::Paused tag); Running resumes it. Needs the ShiftWindow singleton.
 void SetShiftPhase(const flecs::world& world, ShiftPhase phase);
 
 // The hard stop now (the debug panel's End Shift): as when the Window runs out, unless already Ended.

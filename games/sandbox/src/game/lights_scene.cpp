@@ -73,7 +73,7 @@ void LightsScene::RegisterComponents(const flecs::world& world) {
 }
 
 void LightsScene::InitializePipeline(const flecs::world& world) {
-	BuildPipelines(world, {.excluded_tag = world.id<scene::MenuScene>(), .pausable = false});
+	BuildPipelines(world, {.excluded_tag = world.id<ecs::MenuScene>(), .pausable = false});
 }
 
 void LightsScene::Load(flecs::world& world) {

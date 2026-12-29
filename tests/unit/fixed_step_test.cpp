@@ -107,7 +107,7 @@ TEST(FixedStep, TheCounterCountsOnlyTicksThatRan) {
 
 TEST(FixedStep, APausedFrameRunsNoTicksButStillRunsTheFrame) {
 	FixedStepWorld w;
-	w.world.add<engine::scene::Paused>();
+	w.world.add<engine::ecs::Paused>();
 	RunFrame(w.world, 3.0F * kTick);
 
 	EXPECT_EQ(w.State().tick, 0U);
@@ -115,7 +115,7 @@ TEST(FixedStep, APausedFrameRunsNoTicksButStillRunsTheFrame) {
 	EXPECT_EQ(w.frames, 1);
 
 	// Paused time isn't saved up for when the world resumes.
-	w.world.remove<engine::scene::Paused>();
+	w.world.remove<engine::ecs::Paused>();
 	RunFrame(w.world, 0.5F * kTick);
 	EXPECT_EQ(w.State().tick, 0U);
 }
@@ -162,7 +162,7 @@ struct MenuTestScene {};
 class MenuLikeScene final : public engine::scene::SceneBase {
 public:
 	void InitializePipeline(const flecs::world& world) override {
-		BuildPipelines(world, {.excluded_tag = world.id<engine::scene::GameScene>(), .pausable = false});
+		BuildPipelines(world, {.excluded_tag = world.id<engine::ecs::GameScene>(), .pausable = false});
 	}
 };
 
@@ -189,7 +189,7 @@ void AddCountingSystem(const FixedStepWorld& w, int& count, const bool fixed_ste
 TEST(FixedStep, ATickRunsOnlyTheActiveScenesFixedStepSystems) {
 	FixedStepWorld w;
 	int gameplay_ticks = 0;
-	AddCountingSystem<engine::scene::GameScene>(w, gameplay_ticks, true);
+	AddCountingSystem<engine::ecs::GameScene>(w, gameplay_ticks, true);
 	engine::scene::RegisterScene<MenuTestScene>(w.world, std::make_shared<MenuLikeScene>());
 	engine::scene::ActivateScene<MenuTestScene>(w.world);
 
@@ -203,8 +203,8 @@ TEST(FixedStep, AGameSceneTickRunsItsGameplayFixedStepSystemsButNotTheMenuOnes) 
 	FixedStepWorld w;
 	int gameplay_ticks = 0;
 	int menu_ticks = 0;
-	AddCountingSystem<engine::scene::GameScene>(w, gameplay_ticks, true);
-	AddCountingSystem<engine::scene::MenuScene>(w, menu_ticks, true);
+	AddCountingSystem<engine::ecs::GameScene>(w, gameplay_ticks, true);
+	AddCountingSystem<engine::ecs::MenuScene>(w, menu_ticks, true);
 	engine::scene::RegisterScene<GameTestScene>(w.world, std::make_shared<GameLikeScene>());
 	engine::scene::ActivateScene<GameTestScene>(w.world);
 
@@ -219,9 +219,9 @@ TEST(FixedStep, TheDefaultPipelinesExcludeMenuSystemsAndThePausedOneExcludesPaus
 	int menu_frames = 0;
 	int game_frames = 0;
 	int pausable_frames = 0;
-	AddCountingSystem<engine::scene::MenuScene>(w, menu_frames, false);
-	AddCountingSystem<engine::scene::GameScene>(w, game_frames, false);
-	AddCountingSystem<engine::scene::GameScene>(w, pausable_frames, false, true);
+	AddCountingSystem<engine::ecs::MenuScene>(w, menu_frames, false);
+	AddCountingSystem<engine::ecs::GameScene>(w, game_frames, false);
+	AddCountingSystem<engine::ecs::GameScene>(w, pausable_frames, false, true);
 	engine::scene::RegisterScene<GameTestScene>(w.world, std::make_shared<GameLikeScene>());
 	engine::scene::ActivateScene<GameTestScene>(w.world);
 
@@ -230,7 +230,7 @@ TEST(FixedStep, TheDefaultPipelinesExcludeMenuSystemsAndThePausedOneExcludesPaus
 	EXPECT_EQ(game_frames, 1);
 	EXPECT_EQ(pausable_frames, 1);
 
-	w.world.add<engine::scene::Paused>();
+	w.world.add<engine::ecs::Paused>();
 	RunFrame(w.world, kTick);
 	EXPECT_EQ(menu_frames, 0);
 	EXPECT_EQ(game_frames, 2);
@@ -240,7 +240,7 @@ TEST(FixedStep, TheDefaultPipelinesExcludeMenuSystemsAndThePausedOneExcludesPaus
 TEST(FixedStep, WithRunWhilePausedAPausedFrameStillRunsTicksAtTheFixedRate) {
 	FixedStepWorld w;
 	w.world.set<FixedStepConfig>({.run_while_paused = true});
-	w.world.add<engine::scene::Paused>();
+	w.world.add<engine::ecs::Paused>();
 	RunFrame(w.world, 3.0F * kTick);
 
 	EXPECT_EQ(w.State().tick, 3U);
@@ -251,9 +251,9 @@ TEST(FixedStep, WithRunWhilePausedAPausedFrameStillRunsTicksAtTheFixedRate) {
 TEST(FixedStep, WithRunWhilePausedUnpausingRunsNoCatchUpBurst) {
 	FixedStepWorld w;
 	w.world.set<FixedStepConfig>({.run_while_paused = true});
-	w.world.add<engine::scene::Paused>();
+	w.world.add<engine::ecs::Paused>();
 	RunFrame(w.world, 2.0F * kTick);
-	w.world.remove<engine::scene::Paused>();
+	w.world.remove<engine::ecs::Paused>();
 	RunFrame(w.world, kTick);
 
 	EXPECT_EQ(w.State().tick, 3U);
@@ -263,13 +263,13 @@ TEST(FixedStep, WithRunWhilePausedPausableFrameSystemsStillStop) {
 	FixedStepWorld w;
 	int pausable_frames = 0;
 	int ticks = 0;
-	AddCountingSystem<engine::scene::GameScene>(w, pausable_frames, false, true);
-	AddCountingSystem<engine::scene::GameScene>(w, ticks, true);
+	AddCountingSystem<engine::ecs::GameScene>(w, pausable_frames, false, true);
+	AddCountingSystem<engine::ecs::GameScene>(w, ticks, true);
 	w.world.set<FixedStepConfig>({.run_while_paused = true});
 	engine::scene::RegisterScene<GameTestScene>(w.world, std::make_shared<GameLikeScene>());
 	engine::scene::ActivateScene<GameTestScene>(w.world);
 
-	w.world.add<engine::scene::Paused>();
+	w.world.add<engine::ecs::Paused>();
 	RunFrame(w.world, kTick);
 	EXPECT_EQ(pausable_frames, 0);
 	EXPECT_EQ(ticks, 1);
@@ -317,7 +317,7 @@ TEST(FixedStep, PhysicsHoldsStillWhilePaused) {
 	RunFrame(w.world, kTick);
 	const float before = w.CrateY();
 
-	w.world.add<engine::scene::Paused>();
+	w.world.add<engine::ecs::Paused>();
 	for (int frame = 0; frame < 10; ++frame) {
 		RunFrame(w.world, kTick);
 	}

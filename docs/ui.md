@@ -58,7 +58,7 @@ using namespace engine;
 
 ui::CreatePrompt(world, {cx - 200, cy - 130, 400, 240}, "Paused", "",
     {
-        {.label = "Resume", .on_click = [](flecs::entity e){ e.world().remove<scene::Paused>(); }},
+        {.label = "Resume", .on_click = [](flecs::entity e){ e.world().remove<ecs::Paused>(); }},
         {.label = "Quit",   .on_click = [](flecs::entity){ /* ... */ }},
     });
 

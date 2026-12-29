@@ -10,7 +10,6 @@
 #include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
-#include "engine/scene/scene.hpp"
 #include "engine/scripting/scripting.hpp"
 
 #include "fsm_components.hpp"
@@ -114,7 +113,7 @@ FSMModule::FSMModule(const flecs::world& world) {
 						  }
 					  })
 					  .add<ecs::Pausable>()
-					  .add<scene::GameScene>();
+					  .add<ecs::GameScene>();
 
 	ecs::Log(world).info("[FSMModule] Registered FSM update system");
 }

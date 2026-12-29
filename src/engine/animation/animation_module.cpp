@@ -12,7 +12,6 @@
 #include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
-#include "engine/scene/scene.hpp"
 #include "engine/scripting/scripting.hpp"
 
 namespace engine::animation {
@@ -78,7 +77,7 @@ AnimationModule::AnimationModule(const flecs::world& world) {
 			player.clip_index = static_cast<int>(index);
 			player.clip_duration = clips[static_cast<size_t>(index)].duration;
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// === SYSTEM: AdvanceAnimation ===
 	// Headless playback: knows nothing of meshes, so any Animation Kind's bound players advance here.
@@ -96,7 +95,7 @@ AnimationModule::AnimationModule(const flecs::world& world) {
 			entity.add<UnboundAnimationWarned>();
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	ecs::Log(world).info("[AnimationModule] Registered animation systems with Flecs");
 }

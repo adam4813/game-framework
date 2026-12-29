@@ -361,8 +361,8 @@ class FlecsClient {
 		return {restored: pollId};
 	}
 
-	// Resolve the Paused tag's component entity ("#<id>"). Registered lazily under the scene
-	// module, so it is addressed by id rather than a hard-coded path.
+	// Resolve the Paused tag's component entity ("#<id>"). Addressed by id, so a move
+	// of the tag (engine.ecs.Paused) doesn't break the tool.
 	async pausedTagId() {
 		const ids = await this.resolveEntityIds("flecs.core.Component", ["Paused"]);
 		return ids["Paused"] || null;
@@ -377,7 +377,7 @@ class FlecsClient {
 	}
 
 	// Pause or resume the active scene by adding/removing the Paused tag on its own singleton
-	// entity — the REST equivalent of world.add<scene::Paused>() / world.remove<...>(). The
+	// entity — the REST equivalent of world.add<ecs::Paused>() / world.remove<...>(). The
 	// scene-management observer reacts and swaps the pipeline, so this mirrors pressing ESC.
 	async setPaused(paused) {
 		const id = await this.pausedTagId();

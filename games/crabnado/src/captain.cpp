@@ -581,13 +581,13 @@ void RegisterCaptain(const flecs::world& world) {
 			StepCaptain(it.stage(), it.entity(i), transform, it.delta_time());
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	world.system("CaptainTwins")
 		.kind(flecs::OnUpdate)
 		.run([](flecs::iter& it) { StepCaptainStage(it.stage(), it.delta_time()); })
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 } // namespace crabnado

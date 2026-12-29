@@ -16,7 +16,7 @@ constexpr float kRowH = 58.0F;
 } // namespace
 
 void SynthScene::InitializePipeline(const flecs::world& world) {
-	BuildPipelines(world, {.excluded_tag = world.id<scene::GameScene>(), .pausable = false});
+	BuildPipelines(world, {.excluded_tag = world.id<ecs::GameScene>(), .pausable = false});
 }
 
 void SynthScene::Load(flecs::world& world) {
