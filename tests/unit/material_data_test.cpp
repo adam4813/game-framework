@@ -43,18 +43,22 @@ TEST(MaterialData, MetallicRoughnessAndEmissiveLoadFromLevelJson) {
 	const test_support::EngineWorld w;
 	engine::level::LoadLevelFromSource(w.World(), R"({"entities": [
 		{"name": "Lamp", "components": {"material": {
-			"metallic": 0.5, "roughness": 0.25, "emissive": [255, 120, 0, 255], "emissive_strength": 8.0}}},
+			"metallic": 0.5, "roughness": 0.25, "normal_scale": 2.0, "occlusion_strength": 0.5, "emissive": [255, 120, 0, 255], "emissive_strength": 8.0}}},
 		{"name": "Stone", "components": {"material": {}}}
 	]})");
 
 	const auto& lamp = w.World().lookup("Lamp").get<Material>();
 	EXPECT_FLOAT_EQ(lamp.metallic, 0.5F);
 	EXPECT_FLOAT_EQ(lamp.roughness, 0.25F);
+	EXPECT_FLOAT_EQ(lamp.normal_scale, 2.0F);
+	EXPECT_FLOAT_EQ(lamp.occlusion_strength, 0.5F);
 	EXPECT_EQ(lamp.emissive.g, 120);
 	EXPECT_FLOAT_EQ(lamp.emissive_strength, 8.0F);
 	const auto& stone = w.World().lookup("Stone").get<Material>();
 	EXPECT_FLOAT_EQ(stone.metallic, 0.0F);
 	EXPECT_FLOAT_EQ(stone.roughness, 0.6F);
+	EXPECT_FLOAT_EQ(stone.normal_scale, 1.0F);
+	EXPECT_FLOAT_EQ(stone.occlusion_strength, 1.0F);
 	EXPECT_EQ(stone.emissive.r + stone.emissive.g + stone.emissive.b, 0);
 	EXPECT_FLOAT_EQ(stone.emissive_strength, 1.0F);
 }

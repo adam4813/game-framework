@@ -142,7 +142,7 @@ The engine's WGSL is in the root assets' `shaders/wgsl/`, beside its manifest, `
 are in its own assets, beside its own `shaders.json`. A manifest lists each surface shader with its own flags (at most
 4), textures (3 beside the PBR maps, 7 with `"pbr_maps": false`) and params (`f32`, `vec2` to `vec4`, `color`, with
 defaults; `ManifestParam::offset` is each one's place in the material block, after the engine's `color`,
-`emissive`, `alpha_cutoff`, `metallic` and `roughness`). `MaterialDeclarations` generates the material group from an entry, so a file reads `tex_<name>`,
+`emissive`, `alpha_cutoff`, `metallic`, `roughness`, `normal_scale` and `occlusion_strength`). `MaterialDeclarations` generates the material group from an entry, so a file reads `tex_<name>`,
 `samp_<name>` and `material.<name>` and never names a binding; `ValidVariants` gives every combination with the engine's flags
 (`ALPHA_MASK`, `UNLIT`) for each pass kind: opaque and translucent, 4 each, and depth-only, 2 (`UNLIT` changes nothing
 in it). Translucent keeps `ALPHA_MASK`, so a

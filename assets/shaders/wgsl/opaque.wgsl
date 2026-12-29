@@ -71,6 +71,7 @@ fn surface_in(in: VertexOutput, front_facing: bool) -> SurfaceIn {
 fn fs_main(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> @location(0) vec4f {
 	load_material(in.material_slot);
 	let point = surface_in(in, front_facing);
+	let pixel_size = length(dpdx(point.position)) + length(dpdy(point.position));
 	let s = surface(point);
 	if (ALPHA_MASK && s.coverage < material.alpha_cutoff) {
 		discard;
@@ -79,7 +80,7 @@ fn fs_main(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> @loca
 	if (UNLIT) {
 		color = inverse_tone_map(s.albedo, frame.exposure.x); // reaches the screen as authored
 	} else {
-		color = scene_lighting(lit_point(point.position, point.normal, s), in.clip.xy);
+		color = scene_lighting(lit_point(point.position, pixel_size, point.normal, s), in.clip.xy);
 	}
 	return vec4f(min(color + s.emissive, vec3f(kBrightest)), saturate(s.alpha));
 }

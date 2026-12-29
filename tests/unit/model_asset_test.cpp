@@ -133,7 +133,7 @@ struct MaterialModelWorld : test_support::EngineWorld {
 				  R"("textures":[{"source":0},{"source":1}],)"
 				  R"("materials":[{"name":"Bark","pbrMetallicRoughness":{"baseColorFactor":[1,0,0.5,1],)"
 				  R"("metallicFactor":0.25,"roughnessFactor":0.5,"baseColorTexture":{"index":0}},)"
-				  R"("normalTexture":{"index":1},"emissiveFactor":[0.5,0,0],)"
+				  R"("normalTexture":{"index":1,"scale":0.5},"occlusionTexture":{"index":1,"strength":0.25},"emissiveFactor":[0.5,0,0],)"
 				  R"("extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":4}},"doubleSided":true},{}])"
 		);
 		path = file.string();
@@ -162,6 +162,8 @@ TEST(MeshAsset, EachMaterialIsAnAssetAtTheFilesMaterialPathHeldByTheMesh) {
 	EXPECT_TRUE(bark.get<Material>().double_sided);
 	EXPECT_FLOAT_EQ(bark.get<Material>().metallic, 0.25F);
 	EXPECT_FLOAT_EQ(bark.get<Material>().roughness, 0.5F);
+	EXPECT_FLOAT_EQ(bark.get<Material>().normal_scale, 0.5F);
+	EXPECT_FLOAT_EQ(bark.get<Material>().occlusion_strength, 0.25F);
 	EXPECT_EQ(bark.get<Material>().emissive.r, 188) << "half the light, sRGB-encoded";
 	EXPECT_EQ(bark.get<Material>().emissive.g, 0);
 	EXPECT_FLOAT_EQ(bark.get<Material>().emissive_strength, 4.0F);
@@ -169,6 +171,8 @@ TEST(MeshAsset, EachMaterialIsAnAssetAtTheFilesMaterialPathHeldByTheMesh) {
 	EXPECT_FALSE(unnamed.get<Material>().double_sided);
 	EXPECT_FLOAT_EQ(unnamed.get<Material>().metallic, 1.0F);
 	EXPECT_FLOAT_EQ(unnamed.get<Material>().roughness, 1.0F);
+	EXPECT_FLOAT_EQ(unnamed.get<Material>().normal_scale, 1.0F);
+	EXPECT_FLOAT_EQ(unnamed.get<Material>().occlusion_strength, 1.0F);
 }
 
 TEST(MeshAsset, AnEmbeddedImageIsATextureAtTheFilesImagePath) {

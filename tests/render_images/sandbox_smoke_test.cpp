@@ -1,6 +1,6 @@
 // Sandbox smoke tests on the WebGPU Renderer: each scene loads in a headless world, draws kFrames Frames offscreen on
-// the software adapter, raises no WebGPU error and leaves an image that isn't black. Not compared with goldens: the
-// scenes move with game time and logic, which goldens leave out (#149, section 10).
+// the software adapter, raises no WebGPU error, stops no script and leaves an image that isn't black. Not compared with
+// goldens: the scenes move with game time and logic, which goldens leave out (#149, section 10).
 #include <array>
 #include <memory>
 #include <string>
@@ -34,6 +34,16 @@ struct SmokeScene {
 	std::string_view name;
 	void (*activate)(const flecs::world&);
 };
+
+// Fails the test for each script that didn't compile or threw: the engine logs it, disables the script and carries on.
+void ExpectScriptsRun(const flecs::world& world) {
+	world.each([](const flecs::entity e, const engine::scripting::ScriptComponent& script) {
+		EXPECT_EQ(script.error, engine::scripting::ScriptError::None)
+			<< e.path().c_str()
+			<< ": "
+			<< script.error_message;
+	});
+}
 
 // Activates the scene unless it already is: the Game module starts on Title.
 template<typename Tag>
@@ -84,6 +94,7 @@ TEST_P(SandboxSmoke, DrawsWithoutErrorsAndNotBlack) {
 	ASSERT_TRUE(image) << image.error();
 	KeepActual(std::string("smoke_") + std::string(GetParam().name), *image);
 
+	ExpectScriptsRun(world.World());
 	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";
 	EXPECT_GE(LitShare(*image, kBlack), kMinLitShare) << GetParam().name << " drew a black image";
 }

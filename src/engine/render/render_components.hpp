@@ -93,6 +93,10 @@ struct Material {
 	float metallic{0.0F};
 	// 0 is a mirror, 1 is chalk: how wide and dim the highlights are.
 	float roughness{0.6F};
+	// How far a NormalMap leans the surface: 0 is flat, 1 as the map has it. As glTF's normalTexture.scale.
+	float normal_scale{1.0F};
+	// How much of an OrmMap's occlusion counts, from 0, none, to 1, all. As glTF's occlusionTexture.strength.
+	float occlusion_strength{1.0F};
 	// Light the surface gives off, added to what it reflects and, on an unlit surface, to its color. It lights nothing
 	// around it. `emissive`'s alpha is ignored; a strength above 1 makes it brighter than white.
 	core::Rgba emissive{.r = 0, .g = 0, .b = 0, .a = 255};

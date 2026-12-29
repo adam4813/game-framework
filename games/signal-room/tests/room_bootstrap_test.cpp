@@ -9,6 +9,7 @@
 #include "engine/input/input.hpp"
 #include "room/room_components.hpp"
 #include "room_harness.hpp"
+#include "temp_directory.hpp"
 
 namespace KeyCode = engine::input::KeyCode;
 using engine::input::InputState;
@@ -41,23 +42,11 @@ TEST(RoomBootstrap, ShiftNamingAMissingLayoutFailsWithThatPath) {
 	EXPECT_FALSE(room.World().has<FloorGrid>());
 }
 
-// Scratch directory under the system temp dir, removed when the test ends (pass or fail).
-struct ScratchDir {
-	std::filesystem::path path;
-	explicit ScratchDir(const std::string_view name) : path(std::filesystem::temp_directory_path() / name) {
-		std::filesystem::remove_all(path);
-		std::filesystem::create_directories(path);
-	}
-	~ScratchDir() {
-		std::error_code ec;
-		std::filesystem::remove_all(path, ec);
-	}
-};
-
 TEST(RoomBootstrap, ReloadRereadsTheLayoutFromDisk) {
-	const ScratchDir dir{"signal_room_reload_test"};
-	const auto layoutPath = (dir.path / "reload.layout.json").generic_string();
-	const auto shiftPath = (dir.path / "reload.shift.json").generic_string();
+	const test_support::TempDirectory dir{"signal_room_reload_test"};
+	std::filesystem::create_directories(dir.Path());
+	const auto layoutPath = (dir.Path() / "reload.layout.json").generic_string();
+	const auto shiftPath = (dir.Path() / "reload.shift.json").generic_string();
 	const auto writeLayout = [&](const int width) {
 		std::ofstream{layoutPath} << std::format(
 			R"({{"singletons": {{"floor_grid": {{"width": {}, "height": 4, "cell_size": 1.0}}}}}})",

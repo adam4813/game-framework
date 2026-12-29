@@ -4,4 +4,5 @@
 // This file is the list of add-ons scripts have; see README.md ("Add-ons") before adding one.
 
 #include <angelscript/scriptarray/scriptarray.cpp>
+#include <angelscript/scriptmath/scriptmath.cpp>
 #include <angelscript/scriptstdstring/scriptstdstring.cpp>

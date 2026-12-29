@@ -92,7 +92,7 @@ public:
 	void DestroyInstance(IScriptInstance* instance) override;
 	void RegisterValueType(flecs::entity type_entity) override;
 	void RegisterComponentType(flecs::entity component_entity) override;
-	void RegisterSingletonType(flecs::entity component_entity) override;
+	void RegisterSingletonType(flecs::entity component_entity, SingletonAccess access) override;
 	void RegisterComponentMethod(
 		flecs::entity component_entity,
 		const ScriptMethodSignature& sig,
@@ -124,6 +124,7 @@ private:
 	static void ComponentSetGeneric(asIScriptGeneric* gen);
 	static void ComponentHasGeneric(asIScriptGeneric* gen);
 	static void SingletonGetGeneric(asIScriptGeneric* gen);
+	static void SingletonSetGeneric(asIScriptGeneric* gen);
 	static void ComponentMethodGeneric(asIScriptGeneric* gen);
 	static void GlobalFunctionGeneric(asIScriptGeneric* gen);
 	static void CallbackFunctionGeneric(asIScriptGeneric* gen);

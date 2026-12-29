@@ -11,6 +11,7 @@
 
 #include "engine/engine.hpp"
 #include "engine/save/file/file_save_store.hpp"
+#include "temp_directory.hpp"
 
 namespace {
 
@@ -112,16 +113,9 @@ struct SettingsWorld {
 
 class SettingsTest : public testing::Test {
 protected:
-	void SetUp() override {
-		dir = std::filesystem::temp_directory_path() / ("settings_test_" + std::to_string(counter++));
-		std::filesystem::remove_all(dir);
-	}
-	void TearDown() override { std::filesystem::remove_all(dir); }
+	[[nodiscard]] SettingsWorld Make() const { return SettingsWorld{dir.Path()}; }
 
-	[[nodiscard]] SettingsWorld Make() const { return SettingsWorld{dir}; }
-
-	std::filesystem::path dir;
-	static inline int counter = 0;
+	test_support::TempDirectory dir{"settings_test"};
 };
 
 TEST_F(SettingsTest, EverySectionRoundTripsThroughASaveSlot) {

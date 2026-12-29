@@ -283,6 +283,8 @@ inline constexpr std::string_view kTestSceneJson = R"json(
           "alpha_cutoff": 0.5,
           "metallic": 0.75,
           "roughness": 0.25,
+          "normal_scale": 0.5,
+          "occlusion_strength": 0.75,
           "emissive": [255, 120, 0, 255],
           "emissive_strength": 4.0
         }
@@ -838,6 +840,8 @@ void OnInit(Entity self) {
     mat.alpha_cutoff = 0.5f;
     mat.metallic = 0.75f;
     mat.roughness = 0.25f;
+    mat.normal_scale = 0.5f;
+    mat.occlusion_strength = 0.75f;
     mat.emissive = MakeRgba(255, 120, 0, 255);
     mat.emissive_strength = 4.0f;
 

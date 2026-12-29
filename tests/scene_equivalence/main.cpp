@@ -651,6 +651,8 @@ json BuildCppWorld() {
 			.alpha_cutoff = 0.5F,
 			.metallic = 0.75F,
 			.roughness = 0.25F,
+			.normal_scale = 0.5F,
+			.occlusion_strength = 0.75F,
 			.emissive = {.r = 255, .g = 120, .b = 0, .a = 255},
 			.emissive_strength = 4.0F,
 		});

@@ -255,6 +255,7 @@ void RegisterTitleBackdrop(const flecs::world& world) {
 
 void BuildTitleBackdrop(const flecs::world& world, const flecs::entity parent) {
 	world.set<render::Environment>(render::Environment::Constant({.r = 160, .g = 170, .b = 190, .a = 255}, 0.55F));
+	world.set<render::PostProcess>({.exposure = 0.5F});
 	std::ignore = world.entity("Sun").child_of(parent).set<render::DirectionalLight>({});
 
 	const flecs::entity focus = world.entity("Focus").child_of(parent).set<spatial::Transform>({.position = kFocusRest});

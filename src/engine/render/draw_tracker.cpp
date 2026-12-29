@@ -182,6 +182,7 @@ DrawTracker::CastMaterialOf(const RenderFrame& frame, const DrawItem& item, cons
 		if (material.surface_shader != 0) {
 			add(uint64_t{std::bit_cast<uint32_t>(fields.color)}, uint64_t{std::bit_cast<uint32_t>(fields.emissive)});
 			add(fields.metallic, fields.roughness, fields.emissive_strength);
+			add(fields.normal_scale, fields.occlusion_strength);
 			add(uint64_t{fields.unlit}, uint64_t{material.own_flags});
 			for (const flecs::entity_t map : {material.normal_map, material.orm_map, material.emissive_map}) {
 				add_texture(map);

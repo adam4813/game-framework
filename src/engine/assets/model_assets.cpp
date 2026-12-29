@@ -102,6 +102,8 @@ flecs::entity MaterialAsset(
 			.alpha_cutoff = material.alpha_mode == AlphaMode::Mask ? material.alpha_cutoff : 0.0F,
 			.metallic = material.metallic,
 			.roughness = material.roughness,
+			.normal_scale = material.normal_scale,
+			.occlusion_strength = material.occlusion_strength,
 			.emissive = FactorColor({material.emissive, 1.0F}),
 			.emissive_strength = material.emissive_strength,
 		});

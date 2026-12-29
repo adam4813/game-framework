@@ -706,22 +706,15 @@ Used by: no game.
 Nothing to change. An `.hdr` decodes into `assets::ImageData::light` with `rgba` empty, so code that reads `rgba` must
 check its size. As a material's or UI element's texture it logs one error and draws untextured.
 
-### Each game's lighting → a retune, best done once after phase 4 (#355)
+### Each game's lighting → a retune (#355, done in #381)
 
 Old: light numbers chosen for the raylib renderer
-New: the starting points below. The exposures and Farm's bloom were tried on the running games against their raylib shots
-Used by: Crabnado, Signal Room, Farm. Football is all 2D and looks the same.
+New: an `exposure` in the scene's `PostProcess`: 0.5 for Crabnado's title, 0.35 for its arena, 0.3 for Signal Room. Farm's
+world turns `bloom` off, which lifted the black parts of its sprites to gray
+Used by: no game any more. Football is all 2D and looks the same.
 
-- **Crabnado, title**: sand and sea are dimmer. `PostProcess::exposure` 0.5 brings the sea back. The sand stays more
-  orange, since its yellow came from clipping: change its color if you want that.
-- **Crabnado, arena**: the sea is a little darker and grayer, and the rocks lost their highlight. `exposure` 0.35, and try a
-  `roughness` under 0.6 on the rocks. The rain and the fence now glow; lower `bloom` if that's too much.
-- **Signal Room**: the room is about 10% darker. `"post_process": {"exposure": 0.3}` in `bunker.layout.json`'s `"singletons"`
-  matches the old floor and desks. Furniture now shadows other furniture, which needs no change.
-- **Farm, world**: `bloom` lifts the black parts of the ruins to dark gray. `PostProcess::bloom` 0 brings back the old colors.
-
-Where shadows look black, give the `Environment` a higher `intensity` and a bluer `sky`, as Sandbox's
-`translucent_demo.level.json` does.
+For a game in its own repository, start from an `exposure` near those. Where shadows look black, give the `Environment` a
+higher `intensity` and a bluer `sky`, as Sandbox's `translucent_demo.level.json` does.
 
 ### Building a game in its own repository: `ENGINE_RENDERER`, the `*-webgpu` presets and the wasm triplet → removed (#301)
 
@@ -967,6 +960,15 @@ Old: none
 New: `Material{.metallic = 1.0F, .roughness = 0.3F, .emissive = {255, 120, 0, 255}, .emissive_strength = 4.0F}`; the
 defaults are 0, 0.6, black and 1
 Used by: no game yet.
+
+### `Material::normal_scale`, `occlusion_strength` → new, 1 by default; a glTF file's are drawn (#381)
+
+Old: a file's `normalTexture.scale` and `occlusionTexture.strength` were ignored
+New: both are read into the material Asset; level JSON's `"material"` takes them too
+Used by: no game.
+
+A surface shader's own param can't be called `normal_scale` or `occlusion_strength` any more. A normal map whose normals
+aren't of unit length draws rougher than before: normalize it.
 
 ### glTF metallic, roughness and emissive factors → drawn (#348)
 
