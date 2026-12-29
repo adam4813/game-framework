@@ -408,21 +408,18 @@ slices, exponential in depth from 2 m to 250 m, with the first and last slices c
 The lights, the cluster ranges and the light indices go up as storage buffers, which `lighting.wgsl` reads.
 
 **Cost.** `RenderStats` and the `render.lights.*` profiler plots hold the light counts, the dropped counts and the CPU
-time of the cluster build. Frame times of the sandbox's Many Lights scene at 1280x720, measured 2026-11-23 on the raylib
-renderer, which this one replaced (its own, against raylib's, are on #149):
+time of the cluster build. Frame times of the sandbox's Many Lights scene:
 
-| Lights in view | Desktop (RTX 3080 Ti, uncapped) | Web (SwiftShader, so all on the CPU) |
-|---|---|---|
-| 4 | 0.55-0.71 ms | 36.4 ms |
-| 64 | 0.57-0.74 ms | 43.9 ms |
-| 256 | 0.65-0.82 ms | 73.7 ms |
-| 512 | 0.76-0.95 ms | 113.4 ms |
-| 256, plus 2000 out of view | 0.69-0.85 ms | 74.0 ms |
+| Lights in view | Whole Frame, desktop (RTX 3080 Ti, 1280x720, uncapped) |
+|---|---|
+| 4 | 0.57 ms |
+| 64 | 0.60 ms |
+| 256 | 0.70 ms |
+| 512 | 0.85 ms |
+| 256, plus 2000 out of view | 1.14 ms |
 
-The desktop column is the whole Frame over two runs, which differ by about 0.15 ms; within a run the 2000 lights out of
-view add 0.02 to 0.04 ms of CPU (culling them and their markers). The web build in a GPU-backed browser on the same
-machine holds the page's 16.7 ms at every count. The cluster build takes about 0.1 ms for 256 lights and 0.2 to 0.3 ms
-for 512.
+Two runs agree within 0.01 ms (2026-12-29). Chrome on the same machine holds the page's 16.7 ms at every count. The
+cluster build takes about 0.1 ms for 256 lights and 0.2 to 0.3 ms for 512.
 
 Sandbox example: `LightsScene` (`games/sandbox/src/game/lights_scene.cpp`,
 `games/sandbox/assets/levels/lights_demo.level.json`).
