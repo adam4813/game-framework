@@ -24,12 +24,13 @@ inline constexpr uint32_t kAtlasCells = 16;
 // Whether any of the Frame's lights may draw shadow maps, seen by the camera or not.
 [[nodiscard]] bool AnyLightCasts(const RenderFrame& frame);
 
-// The lights that get shadow maps, most important first, at most `budget`: the spot lights with casts_shadows whose
-// range reaches what `camera` sees, in the order SortLightsByImportance keeps lights in.
+// The lights that get shadow maps, most important first, at most `budget`: the point and spot lights with
+// casts_shadows whose range reaches what `camera` sees, in the order SortLightsByImportance keeps lights in.
 [[nodiscard]] std::vector<RenderLight>
 PickShadowedLights(std::span<const RenderLight> lights, const View& camera, uint32_t budget);
 
-// How a light's tiles are shaped: `count` squares, each `cells` cells a side.
+// How a light's tiles are shaped: `count` squares, each `cells` cells a side. A spot light has one, a point light one for
+// each of its kCubeFaces views.
 struct TileShape {
 	uint32_t cells{1};
 	uint32_t count{1};
@@ -81,7 +82,7 @@ struct LocalShadow {
 };
 
 // The Frame's local shadow maps as `camera` ranks its lights, at the size and budget the Frame's settings say. A light's
-// tiles follow each other. `atlas` is the last Frame's, brought up to date.
+// tiles follow each other, a point light's in the order of its faces. `atlas` is the last Frame's, brought up to date.
 [[nodiscard]] std::vector<LocalShadow> LocalShadows(const RenderFrame& frame, const View& camera, ShadowAtlas& atlas);
 
 } // namespace engine::render

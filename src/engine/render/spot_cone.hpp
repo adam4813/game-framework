@@ -40,7 +40,7 @@ struct ConeFade {
 	return {.scale = scale, .offset = -outer * scale};
 }
 
-// `light` without its cone: the PointLight with its color, attenuation and range.
+// `light` without its cone: the PointLight with its other fields.
 [[nodiscard]] inline PointLight WithoutCone(const SpotLight& light) {
 	return {
 		.color = light.color,
@@ -49,6 +49,7 @@ struct ConeFade {
 		.linear = light.linear,
 		.quadratic = light.quadratic,
 		.range = light.range,
+		.casts_shadows = light.casts_shadows,
 	};
 }
 

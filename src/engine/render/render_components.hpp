@@ -194,7 +194,7 @@ struct DirectionalLight {
 // directional terms. Attenuation is 1 / (constant + linear*d + quadratic*d^2); the defaults fade out over about
 // 50 m. `range` is where the light ends: it falls off smoothly to zero there, and nothing farther is lit or pays for
 // the light. 0 derives it from the other terms (EffectiveRange). A scene can hold any number; the frame's budgets are
-// kMaxVisibleLights and kMaxLightsPerCluster (light_clusters.hpp). No shadows.
+// kMaxVisibleLights and kMaxLightsPerCluster (light_clusters.hpp).
 struct PointLight {
 	core::Rgba color{.r = 255, .g = 255, .b = 255, .a = 255};
 	float intensity{1.0F};
@@ -202,6 +202,7 @@ struct PointLight {
 	float linear{0.09F};
 	float quadratic{0.032F};
 	float range{0.0F};
+	bool casts_shadows{false}; // as many as RenderSettings::max_shadowed_lights do at once; six maps each
 };
 
 // A PointLight that shines only in a cone along the entity's WorldTransform forward (-Z), or toward its LookAt target.

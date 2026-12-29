@@ -21,7 +21,7 @@ struct Frame {
 // Group 1, pass. Of the 9 engine textures, the probes and AO belong to passes still to come, and environment_irradiance is
 // spare (diffuse is SH9): they are 1x1 dummies, so the layout never changes.
 @group(1) @binding(0) var shadow_cascades: texture_depth_2d_array; // a layer per shadow map of the directional light
-@group(1) @binding(1) var shadow_atlas: texture_depth_2d; // a square tile per shadow map of a spot light
+@group(1) @binding(1) var shadow_atlas: texture_depth_2d; // a square tile per shadow map of a point or spot light
 @group(1) @binding(2) var environment_specular: texture_cube<f32>; // a mip per roughness, 0 to 1
 @group(1) @binding(3) var environment_irradiance: texture_cube<f32>;
 @group(1) @binding(4) var environment_brdf: texture_2d<f32>; // render/brdf_table.hpp
@@ -38,7 +38,7 @@ struct PointLight {
 	color: vec4f,          // rgb: color; a: intensity
 	falloff: vec4f,        // constant, linear and quadratic attenuation; w: the cone fade's offset, 1 for a point light
 	cone: vec4f,           // xyz: the way a spot light shines (unit length); w: the cone fade's scale, 0 for a point light
-	shadow: vec4u,         // x: its first shadow map in shadow_maps; y: how many it has, 0 when it casts none
+	shadow: vec4u,         // x: its first shadow map in shadow_maps; y: how many: 0 (no shadows), 1, or a point light's 6
 }
 @group(1) @binding(11) var<storage, read> point_lights: array<PointLight>;
 // Per cluster: its first entry in cluster_lights, and how many. x + tiles across * (y + tiles up * slice).

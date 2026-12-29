@@ -147,6 +147,7 @@ Light ReadPlacedLight(const json& j) {
 	light.linear = j.value("linear", light.linear);
 	light.quadratic = j.value("quadratic", light.quadratic);
 	light.range = j.value("range", light.range);
+	light.casts_shadows = j.value("casts_shadows", light.casts_shadows);
 	return light;
 }
 
@@ -240,7 +241,6 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		auto sl = ReadPlacedLight<SpotLight>(j);
 		sl.inner_angle = j.value("inner_angle", sl.inner_angle);
 		sl.outer_angle = j.value("outer_angle", sl.outer_angle);
-		sl.casts_shadows = j.value("casts_shadows", sl.casts_shadows);
 		e.set<SpotLight>(sl);
 	});
 
@@ -415,7 +415,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member<float>("constant")
 		.member<float>("linear")
 		.member<float>("quadratic")
-		.member<float>("range");
+		.member<float>("range")
+		.member<bool>("casts_shadows");
 	world.component<SpotLight>()
 		.member<core::Rgba>("color")
 		.member<float>("intensity")

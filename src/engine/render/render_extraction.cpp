@@ -459,6 +459,7 @@ PlacedLight(const LightKind kind, const flecs::entity e, const PointLight& pl, c
 		.intensity = pl.intensity,
 		.range = EffectiveRange(pl),
 		.attenuation = {pl.constant, pl.linear, pl.quadratic},
+		.casts_shadows = pl.casts_shadows,
 	};
 }
 
@@ -492,7 +493,6 @@ void RegisterLightExtraction(const flecs::world& world) {
 				RenderLight light = PlacedLight(LightKind::Spot, e, WithoutCone(sl), wt);
 				light.direction = LightDirection(e, wt);
 				light.cone = EffectiveCone(sl);
-				light.casts_shadows = sl.casts_shadows;
 				frame.lights.push_back(light);
 			});
 		})

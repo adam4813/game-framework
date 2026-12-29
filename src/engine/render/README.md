@@ -152,10 +152,11 @@ Primitives are drawn as **lit meshes** through the standard surface shader (`ass
   `"material": {"metallic": 1.0, "roughness": 0.3, "emissive": [255, 120, 0, 255], "emissive_strength": 4.0}`.
   Emissive lights nothing around it. A metal scatters no light: away from its highlights it
   shows what it reflects of the `Environment`.
-- **Point lights** — a `point_light` entity (`PointLight { color, intensity, constant, linear, quadratic, range }`, all
+- **Point lights** — a `point_light` entity
+  (`PointLight { color, intensity, constant, linear, quadratic, range, casts_shadows }`, all
   optional in level JSON) lights primitives, models (skinned ones too), instanced batches and translucent draws from its
   `WorldTransform` position, on top of the environment and directional terms. Any number; see "Many point lights" below.
-  Point lights cast no shadows; spot lights can ("Spot lights").
+  It casts shadows with `casts_shadows` on; see "Point and spot light shadows" below.
 - **Spot lights** — a `spot_light` entity (`SpotLight`): a point light that shines only in a cone. See "Spot lights" below.
 - **Loaded models** — a `mesh` entity is one `DrawItem` per sub-mesh, and the Renderer draws all copies of a sub-mesh
   that share a texture and material flags in one instanced draw. Tint is per instance, so
@@ -401,7 +402,7 @@ the default terms, and never more than 1000 m (`EffectiveRange`, `point_light_ra
 ### Spot lights
 
 A `SpotLight` has a `PointLight`'s fields plus `inner_angle` (20), `outer_angle` (30) and `casts_shadows` (false;
-"Spot light shadows" below). It shines along its `WorldTransform` forward, -Z, so its rotation and its parents' aim it, or
+"Point and spot light shadows" below). It shines along its `WorldTransform` forward, -Z, so its rotation and its parents' aim it, or
 toward its `look_at` target. A parent's scale doesn't change the cone.
 
 ```json
@@ -423,29 +424,41 @@ angles give a hard edge.
 Spot lights share the point lights' clusters and budgets, listed by the sphere of their `range`: a narrow cone costs
 what a point light of that range does.
 
-### Spot light shadows
+### Point and spot light shadows
 
 With `casts_shadows` on, whatever has `Material.cast_shadow` on dims that light behind it, as with the sun's shadows.
-Each casting light has a map in one texture, the shadow atlas (`shadow_atlas.hpp`, ADR 0014):
+A spot light has a map, a point light six, one for each side of a cube around it, all in one texture, the shadow atlas
+(`shadow_atlas.hpp`, ADR 0014):
 
-- At most `RenderSettings.max_shadowed_lights` (8) lights in view cast at once, picked in the order the budgets below
+- At most `RenderSettings.max_shadowed_lights` (8) lights in view cast at once, a point light counting as one,
+  picked in the order the budgets below
   keep lights (`PickShadowedLights`). The others shine without shadows.
-- The first 6 get a map a quarter of the atlas wide, the others an eighth: 1024 and 512 texels on desktop, half that on
-  the web. A light keeps its place until it moves to the other size, when its edges turn sharper or softer.
-- A map covers the cone, so **a wide cone's shadows are blurry**: at an `outer_angle` of 30 a texel of a 1024 map is
+- The first 6 maps are a quarter of the atlas wide, the next 18 an eighth, the rest a sixteenth: 1024, 512 and 256 texels
+  on desktop, half that on the web. All six of a point light's are one size, so only the most important light has the
+  largest. A light keeps its place until it moves to another size, when its edges turn sharper or softer.
+- A spot light's map covers the cone, so **a wide cone's shadows are blurry**:
+  at an `outer_angle` of 30 a texel of a 1024 map is
   1 mm wide for each meter from the light, at 80 it is 11 mm. Things only a few texels high lose their shadows, so keep
-  a shadowed light's `outer_angle` under 60.
+  a shadowed light's `outer_angle` under 60. A point light's six each cover 90 degrees across, 2 mm for each meter.
 - A caster within 5 cm of the light (`kLightNear`) casts nothing. One around the light, such as a closed lamp, blocks it:
   turn its `cast_shadow` off.
 - Every map is drawn again each Frame. With no shadowed light in view there is no pass, and no atlas until the first.
 
-**Cost.** The Cube scene (desktop, RTX 3080 Ti, 1280x720, uncapped, 2026-12-29), whose GPU row is `shadow atlas`:
+**Cost.** The Cube scene (desktop, RTX 3080 Ti, 1280x720, uncapped, 2026-12-29), alone and with its stress
+test's 20,000 cubes, set to cast for this (they normally don't) and within reach of nearly every light. The GPU row is
+`shadow atlas`:
 
-| Shadowed spot lights | Whole Frame | Whole Frame, 20,000 more draws | Grouping and culling on the CPU, 20,000 more | Atlas on the GPU, 20,000 more |
+| Shadowed lights | Whole Frame | Whole Frame, 20,000 casters | Culling and grouping on the CPU, 20,000 casters | Atlas on the GPU, 20,000 casters |
 |---|---|---|---|---|
-| 0 | 0.78 ms | 5.48 ms | 1.60 ms | none |
-| 1 | 0.80 ms | 5.53 ms | 1.61 ms | below 0.01 ms |
-| 8 | 0.85 ms | 5.91 ms | 1.70 ms | 0.02 ms |
+| none | 0.80 ms | 13.3 ms | 5.4 ms | none |
+| 1 spot light | 0.80 ms | 13.5 ms | 5.4 ms | 0.03 ms |
+| 8 spot lights | 0.85 ms | 15.0 ms | 6.3 ms | 0.12 ms |
+| 1 point light | 0.87 ms | 15.4 ms | 6.8 ms | 0.15 ms |
+| 8 point lights | 1.06 ms | 26.6 ms | 13.2 ms | 1.07 ms |
+
+The CPU pays for every caster in every map, so with many casters **give shadowed point lights a short `range`**: what is
+out of its reach costs next to nothing. Chrome took 0.95 ms without, 0.99 ms with 1 and 1.12 ms with 8 point lights, and
+15.3, 17.9 and 35.6 ms with the 20,000 casters.
 
 ### Budgets and cost
 
@@ -620,8 +633,8 @@ for the whole game, not per level. Extraction copies it into `RenderFrame::setti
 | `msaa_samples` | MSAA samples per pixel of the 3D targets: 1 (off) or 4 (the default). Any other value draws with 4. |
 | `shadow_cascades` | Shadow maps the directional light's shadows are split over by distance, 1 to 4 (the default). Each draws its casters again. |
 | `shadow_map_size` | Texels along each side of one, 256 to 4096. 2048 by default, 1024 on the web. Memory is 4 bytes a texel: 64 MB for four of 2048. |
-| `shadow_atlas_size` | Texels along each side of the texture the spot lights' shadow maps share, 1024 to 8192 (the most every WebGPU device takes). 4096 by default, 2048 on the web: 64 MB and 16 MB, taken when the first spot light casts. |
-| `max_shadowed_lights` | Spot lights that cast shadows at once, 0 to 16. 8 by default. |
+| `shadow_atlas_size` | Texels along each side of the texture the point and spot lights' shadow maps share, 1024 to 8192 (the most every WebGPU device takes). 4096 by default, 2048 on the web: 64 MB and 16 MB, taken when the first of them casts. |
+| `max_shadowed_lights` | Point and spot lights that cast shadows at once, 0 to 16. 8 by default. |
 | `depth_prepass` | Draws every opaque surface's depth first, so each pixel is shaded once, for what shows. The picture is the same. Off by default: Sandbox's light table and Cube stress ran slower with it. It can pay off where costly surfaces hide each other. |
 
 Set it three ways:
@@ -647,9 +660,11 @@ field:
 
 - `color_cascades` tints every lit surface by the cascade its shadow is read from: red is the nearest, then green, blue
   and yellow. A uniform switches it, so it compiles no pipelines.
-- `draw_frustums` outlines the box each cascade holds, in the same colors, and the pyramid each spot light's map holds,
-  in the light's color. The camera is inside the nearest cascades, so look for their far edges.
-- `show_atlas` shows the spot lights' shadow atlas in the panel: brighter is nearer the light, blue is where nothing
+- `draw_frustums` outlines the box each cascade holds, in the same colors, the pyramid each spot light's map holds,
+  in the light's color, and a small cube around each point light, whose sides are what its six maps look through.
+  The camera is inside the nearest cascades, so look for their far edges.
+- `show_atlas` shows the point and spot lights' shadow atlas in the panel: brighter is nearer the light,
+  blue is where nothing
   casts. The picture is made only while the panel shows it.
 
 The GPU Timings panel lists what drawing the maps costs as two rows, `sun shadows` and `shadow atlas`.
@@ -722,7 +737,8 @@ once the window is open, and the context destroys it before the window closes. T
 3. **The environment filter**, only when the environment changed ("Environment light" above).
 4. **The sun's shadow maps**, a depth-only pass per `SunShadowViews` view, one for each cascade, into a layer of a
    `depth32float` array: the items `CollectCasters` keeps, batched by pipeline and mesh. None when the light casts nothing.
-   Then the spot lights' (`LocalShadows`), a tile each, in one pass over the shadow atlas. `RenderStats::shadow_views`
+   Then the point and spot lights' (`LocalShadows`), a tile per map, in one pass over the shadow atlas.
+   `RenderStats::shadow_views`
    counts both.
 5. **The depth prepass**, only with `RenderSettings.depth_prepass`: the depth of the opaque items, at the 3D pass's sample
    count. The 3D pass then loads that depth and shades an opaque item only where it is at that very depth (compare
@@ -792,9 +808,11 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
   `RecoveringRenderer` that replaces it after a device loss.
 - **render_passes.hpp/cpp** — the Renderer's pure CPU half: the draw projection, the main directional light, and the
   split of the Frame's items into passes (culling, the translucent sort).
-- **shadow_views.hpp/cpp** — the views shadow maps are drawn from (the sun's cascades, a spot light's cone), worked out
+- **shadow_views.hpp/cpp** — the views shadow maps are drawn from (the sun's cascades, a spot light's cone, a point
+  light's six faces), worked out
   from the camera and the light, and the items that cast into each.
-- **shadow_atlas.hpp/cpp** — which spot lights get shadow maps (`PickShadowedLights`) and where they lie (`ShadowAtlas`).
+- **shadow_atlas.hpp/cpp** — which point and spot lights get shadow maps (`PickShadowedLights`) and where
+  they lie (`ShadowAtlas`).
 - **shadow_debug.hpp/cpp** — the `ShadowDebug` singleton and the outlines of what the shadow maps hold ("Shadow debug views").
 - **draw_batches.hpp/cpp** — `DrawBatcher`: groups one view's draws into instanced draw calls.
 - **environment_light.hpp/cpp** — the `Environment` gradient's definition and its diffuse light, as SH9.

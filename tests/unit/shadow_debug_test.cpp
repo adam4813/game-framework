@@ -72,4 +72,23 @@ TEST(ShadowDebug, AShadowedSpotLightsFrustumIsOutlinedInItsColor) {
 	EXPECT_TRUE(w.World().get<RenderFrame>().lines.empty());
 }
 
+TEST(ShadowDebug, APointLightsSixFacesAreOneSmallCube) {
+	test_support::EngineWorld w;
+	w.World()
+		.entity("Camera")
+		.set<engine::spatial::Transform>({.position = {0.0F, 2.0F, 8.0F}})
+		.set<engine::render::Camera>({});
+	w.World()
+		.entity("Lamp")
+		.set<engine::spatial::Transform>({.position = {1.0F, 2.0F, 0.0F}})
+		.set<engine::render::PointLight>({.range = 20.0F, .casts_shadows = true});
+	w.World().set<ShadowDebug>({.draw_frustums = true});
+	w.Step();
+	const auto& frame = w.World().get<RenderFrame>();
+	EXPECT_EQ(frame.lines.size(), kBoxEdges + 8); // and a line to each corner
+	for (const Line3D& line : frame.lines) {
+		EXPECT_LE(glm::distance(line.to, glm::vec3(1.0F, 2.0F, 0.0F)), 1.0F);
+	}
+}
+
 } // namespace

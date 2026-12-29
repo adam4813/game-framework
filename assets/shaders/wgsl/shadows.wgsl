@@ -105,8 +105,7 @@ fn tile_lit(tile: vec4f, uv: vec2f, depth: f32) -> f32 {
 	return lit;
 }
 
-// A spot light's shadow at a world-space point of a surface facing `normal` (as sun_shadow's), from its map
-// shadow_maps[index].
+// The shadow in the atlas's map shadow_maps[index] at a world-space point of a surface facing `normal` (as sun_shadow's).
 fn local_shadow(index: u32, position: vec3f, normal: vec3f) -> ShadowLookup {
 	let map = shadow_maps[index];
 	let m = map.view_proj;
@@ -120,6 +119,28 @@ fn local_shadow(index: u32, position: vec3f, normal: vec3f) -> ShadowLookup {
 	}
 	let at = clip.xyz / clip.w;
 	return ShadowLookup(true, tile_lit(map.tile, at.xy * vec2f(0.5, -0.5) + 0.5, at.z), index);
+}
+
+// The cube face a direction goes through: +X, -X, +Y, -Y, +Z, -Z (render::PointShadowView).
+fn cube_face(direction: vec3f) -> u32 {
+	let size = abs(direction);
+	if (size.x >= size.y && size.x >= size.z) {
+		return select(0u, 1u, direction.x < 0.0);
+	}
+	if (size.y >= size.z) {
+		return select(2u, 3u, direction.y < 0.0);
+	}
+	return select(4u, 5u, direction.z < 0.0);
+}
+
+// The shadow of `light`, which has maps, at a world-space point of a surface facing `normal` (as sun_shadow's). A point
+// light's face is picked before the lookup moves the point: the face's border holds wherever that and the filter reach.
+fn light_shadow(light: PointLight, position: vec3f, normal: vec3f) -> ShadowLookup {
+	var index = light.shadow.x;
+	if (light.shadow.y > 1u) {
+		index += cube_face(position - light.position_range.xyz);
+	}
+	return local_shadow(index, position, normal);
 }
 
 // The tint that shows which cascade a lookup read (render::CascadeColor).

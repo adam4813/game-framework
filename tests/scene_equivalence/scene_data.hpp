@@ -58,7 +58,8 @@ inline constexpr std::string_view kTestSceneJson = R"json(
           "constant": 1.0,
           "linear": 0.14,
           "quadratic": 0.07,
-          "range": 12.5
+          "range": 12.5,
+          "casts_shadows": true
         }
       }
     },
@@ -690,6 +691,7 @@ void OnInit(Entity self) {
     pl.linear = 0.14f;
     pl.quadratic = 0.07f;
     pl.range = 12.5f;
+    pl.casts_shadows = true;
 
     Entity slight = CreateNamedEntity("TestSpotLight");
     Transform@ slt = slight.AddTransform();

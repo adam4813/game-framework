@@ -42,6 +42,24 @@ void AppendFrustum(const ShadowView& view, const core::Rgba color, std::vector<L
 	}
 }
 
+void AppendCubeFaces(const RenderLight& light, std::vector<Line3D>& lines) {
+	const float half = std::min(kCubeOutline, light.range);
+	const auto corner = [&](const uint32_t i) {
+		const glm::vec3 side{
+			(i & 1U) != 0U ? half : -half,
+			(i & 2U) != 0U ? half : -half,
+			(i & 4U) != 0U ? half : -half
+		};
+		return light.position + side;
+	};
+	for (uint32_t i = 0; i < 8; ++i) {
+		lines.push_back({.from = light.position, .to = corner(i), .color = light.color});
+		for (const uint32_t axis : {1U, 2U, 4U}) {
+			if ((i & axis) == 0U) lines.push_back({.from = corner(i), .to = corner(i | axis), .color = light.color});
+		}
+	}
+}
+
 void RegisterShadowDebug(const flecs::world& world) {
 	world.component<ShadowDebug>()
 		.member<bool>("color_cascades")
@@ -57,12 +75,16 @@ void RegisterShadowDebug(const flecs::world& world) {
 			AppendFrustum(views[layer], CascadeColor(layer), frame.lines);
 		}
 		ShadowAtlas atlas; // where a tile lies doesn't change its view
+		flecs::entity_t last = 0;
 		for (const LocalShadow& shadow : LocalShadows(frame, frame.views.front(), atlas)) {
-			AppendFrustum(
-				shadow.view,
-				std::ranges::find(frame.lights, shadow.light, &RenderLight::id)->color,
-				frame.lines
-			);
+			const RenderLight& light = *std::ranges::find(frame.lights, shadow.light, &RenderLight::id);
+			if (light.kind == LightKind::Spot) {
+				AppendFrustum(shadow.view, light.color, frame.lines);
+			}
+			else if (light.id != last) {
+				AppendCubeFaces(light, frame.lines); // once for its six tiles
+			}
+			last = light.id;
 		}
 	});
 }

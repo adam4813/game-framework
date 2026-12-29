@@ -18,7 +18,7 @@ namespace engine::debug {
 
 // The pictures the Renderer makes for the debug UI, each only while a panel shows it.
 enum class DebugImage : uint8_t {
-	ShadowAtlas = 1, // the spot lights' shadow maps: bright is near the light, blue is empty
+	ShadowAtlas = 1, // the point and spot lights' shadow maps: bright is near the light, blue is empty
 };
 
 // Immediate-mode debug UI (tuning panels, debug buttons, editors). Game code draws through this

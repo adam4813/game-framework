@@ -823,6 +823,39 @@ void SpotShadow(Builder& b) {
 	b.Frame().lights.back().casts_shadows = true;
 }
 
+// A lamp in the middle of an open-fronted room with something on every side of it: shadows on both walls, the back, the
+// ceiling and the floor, the floor before it too, running unbroken from one cube face to the next.
+void PointShadow(Builder& b) {
+	constexpr uint32_t kCasts = render::draw_flags::kCastsShadow;
+	b.Camera({0.37F, 1.93F, 5.6F}, {0.06F, 1.12F, 0.0F}); // off center, so no edge runs along a row of pixels
+	// With MSAA a pixel on a crease is shaded at its center, which can lie behind the next wall: adapters differ there.
+	b.Frame().settings.msaa_samples = 1;
+	b.Sun();
+	b.Frame().lights.back().intensity = 0.1F;
+	const uint32_t gray = b.Material(Color(200, 200, 200));
+	const auto box = [&](const glm::vec3 center, const glm::vec3 size, const uint32_t material) {
+		b.Shape(DrawShape::Cube, size, Place(center), material, glm::length(size) * 0.5F, kCasts);
+	};
+	box({0.0F, -0.05F, 0.8F}, {4.2F, 0.1F, 5.0F}, gray);
+	box({0.0F, 2.45F, 0.0F}, {4.2F, 0.1F, 3.4F}, gray);
+	// The walls run into each other and into the floor and ceiling: no two of their sides lie in one plane.
+	box({-2.05F, 1.2F, 0.0F}, {0.1F, 2.44F, 3.44F}, gray);
+	box({2.05F, 1.2F, 0.0F}, {0.1F, 2.44F, 3.44F}, gray);
+	box({0.0F, 1.2F, -1.75F}, {4.14F, 2.46F, 0.1F}, gray);
+	const uint32_t red = b.Material(Color(200, 90, 60));
+	const glm::vec3 lamp{0.0F, 1.2F, 0.0F};
+	for (const float side : {-1.0F, 1.0F}) {
+		box(lamp + glm::vec3{0.7F * side, 0.0F, 0.0F}, {0.06F, 0.7F, 0.12F}, red);
+		box(lamp + glm::vec3{0.0F, 0.6F * side, 0.0F}, {0.7F, 0.06F, 0.12F}, red);
+		box(lamp + glm::vec3{0.0F, 0.0F, 0.7F * side}, {0.12F, 0.7F, 0.06F}, red);
+		// Toward a corner of the cube, and across an edge.
+		box(lamp + glm::vec3{0.45F * side, -0.45F, 0.45F}, glm::vec3(0.12F), red);
+		box(lamp + glm::vec3{0.5F * side, 0.5F, -0.2F}, {0.1F, 0.1F, 0.4F}, red);
+	}
+	b.PointLight(lamp, Color(255, 225, 180), 8.0F);
+	b.Frame().lights.back().casts_shadows = true;
+}
+
 // Spheres of `color`, rougher from left to right and more metallic from bottom to top.
 void SphereGrid(Builder& b, const core::Rgba color) {
 	constexpr int kColumns = 5;
@@ -1037,7 +1070,7 @@ struct GoldenEntry {
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 27> kGoldens = {{
+constexpr std::array<GoldenEntry, 28> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -1050,6 +1083,7 @@ constexpr std::array<GoldenEntry, 27> kGoldens = {{
 	{"skinned_bend", SkinnedBend},
 	{"sun_shadows", SunShadows},
 	{"spot_shadow", SpotShadow},
+	{"point_shadow", PointShadow},
 	{"shadow_pcf_edge", ShadowPcfEdge},
 	{"shadow_cascade_band", ShadowCascadeBand},
 	{"bright_edge", BrightEdge},
