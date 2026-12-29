@@ -68,7 +68,7 @@ bool Overlap(const AtlasTile& a, const AtlasTile& b) {
 size_t ExpectApart(const ShadowAtlas& atlas, const std::vector<RenderLight>& lights, const uint32_t atlas_size) {
 	std::vector<AtlasTile> all;
 	for (const RenderLight& light : lights) {
-		const auto tiles = atlas.TilesOf(light.id, atlas_size);
+		const auto tiles = atlas.TilesOf(light.Key(), atlas_size);
 		EXPECT_FALSE(tiles.empty()) << "light " << light.id;
 		all.insert(all.end(), tiles.begin(), tiles.end());
 	}
@@ -124,7 +124,7 @@ TEST(ShadowAtlas, TileSizesFallByRankOnDesktopAndWeb) {
 	atlas.Assign(lights, shapes);
 	for (const auto& [atlas_size, first, second] : {std::array{4096U, 1024U, 512U}, {2048U, 512U, 256U}}) {
 		for (size_t i = 0; i < lights.size(); ++i) {
-			const auto tiles = atlas.TilesOf(lights[i].id, atlas_size);
+			const auto tiles = atlas.TilesOf(lights[i].Key(), atlas_size);
 			ASSERT_EQ(tiles.size(), 1U);
 			EXPECT_EQ(tiles[0].size, i < 6 ? first : second) << "rank " << i;
 		}
@@ -197,7 +197,7 @@ TEST(ShadowAtlas, ALightKeepsItsTileUntilItsBandChanges) {
 	ShadowAtlas atlas;
 	atlas.Assign(lights, TileShapes(lights));
 	const auto place = [&](const flecs::entity_t id) {
-		const auto tiles = atlas.TilesOf(id, 4096);
+		const auto tiles = atlas.TilesOf({id, LightKind::Spot}, 4096);
 		return tiles.empty() ? glm::uvec3{UINT32_MAX} : glm::uvec3{tiles[0].x, tiles[0].y, tiles[0].size};
 	};
 	const auto third = place(3);
@@ -213,7 +213,7 @@ TEST(ShadowAtlas, ALightKeepsItsTileUntilItsBandChanges) {
 	EXPECT_EQ(place(3), third);
 	EXPECT_EQ(place(8), eighth);
 	EXPECT_EQ(place(7).z, 1024U);
-	EXPECT_TRUE(atlas.TilesOf(5, 4096).empty());
+	EXPECT_TRUE(atlas.TilesOf({5, LightKind::Spot}, 4096).empty());
 }
 
 // --- The Frame's tiles -----------------------------------------------------------------------------------------------
@@ -227,16 +227,16 @@ TEST(LocalShadows, FollowTheLightsByIdAsTheyGoStopCastingOrFallOutOfTheBudget) {
 	const auto lights = [&] {
 		IdList ids;
 		for (const LocalShadow& shadow : LocalShadows(frame, Camera(), atlas)) {
-			ids.push_back(shadow.light);
+			ids.push_back(shadow.light.id);
 		}
 		return ids;
 	};
 	EXPECT_EQ(lights(), (IdList{1, 2}));
-	const AtlasTile second = atlas.TilesOf(2, 4096).at(0);
+	const AtlasTile second = atlas.TilesOf({2, LightKind::Spot}, 4096).at(0);
 
 	frame.lights[0].casts_shadows = false;
 	EXPECT_EQ(lights(), (IdList{2, 3}));
-	EXPECT_EQ(atlas.TilesOf(2, 4096).at(0).x, second.x) << "it keeps its tile";
+	EXPECT_EQ(atlas.TilesOf({2, LightKind::Spot}, 4096).at(0).x, second.x) << "it keeps its tile";
 
 	frame.lights[2].intensity = 100.0F;
 	frame.settings.max_shadowed_lights = 1;
@@ -244,7 +244,7 @@ TEST(LocalShadows, FollowTheLightsByIdAsTheyGoStopCastingOrFallOutOfTheBudget) {
 
 	frame.lights.clear();
 	EXPECT_TRUE(lights().empty());
-	EXPECT_TRUE(atlas.TilesOf(3, 4096).empty());
+	EXPECT_TRUE(atlas.TilesOf({3, LightKind::Spot}, 4096).empty());
 }
 
 TEST(LocalShadows, APointLightHasSixTilesAndCountsOnce) {
@@ -256,12 +256,33 @@ TEST(LocalShadows, APointLightHasSixTilesAndCountsOnce) {
 	const auto shadows = LocalShadows(frame, Camera(), atlas);
 	ASSERT_EQ(shadows.size(), 2 * kCubeFaces);
 	for (uint32_t i = 0; i < shadows.size(); ++i) {
-		EXPECT_EQ(shadows[i].light, 1 + i / kCubeFaces) << "a light's tiles follow each other";
+		EXPECT_EQ(shadows[i].light.id, 1 + i / kCubeFaces) << "a light's tiles follow each other";
 	}
 	ExpectApart(atlas, {frame.lights[0], frame.lights[1]}, 4096);
 	frame.lights[0].casts_shadows = false;
 	frame.lights[1].range = 0.0F;
 	EXPECT_EQ(LocalShadows(frame, Camera(), atlas).size(), kCubeFaces);
+}
+
+// One entity's PointLight and SpotLight share its id. Whichever comes first in the Frame, they rank the same.
+TEST(LocalShadows, APointAndASpotLightOnOneEntityHaveTheirOwnTiles) {
+	RenderFrame frame;
+	frame.settings.shadow_atlas_size = 4096;
+	frame.lights = {Point(1, {0.0F, 0.0F, -3.0F}), Spot(1, {0.0F, 0.0F, -3.0F})};
+	ShadowAtlas atlas;
+	const auto shadows = LocalShadows(frame, Camera(), atlas);
+	ASSERT_EQ(shadows.size(), kCubeFaces + 1);
+	for (size_t i = 0; i < shadows.size(); ++i) {
+		for (size_t j = 0; j < i; ++j) {
+			EXPECT_FALSE(Overlap(shadows[i].tile, shadows[j].tile)) << i << " and " << j;
+		}
+	}
+	std::ranges::reverse(frame.lights);
+	const auto again = LocalShadows(frame, Camera(), atlas);
+	ASSERT_EQ(again.size(), shadows.size());
+	for (size_t i = 0; i < shadows.size(); ++i) {
+		EXPECT_EQ(again[i].tile, shadows[i].tile) << i;
+	}
 }
 
 // What a lookup at `at` (relative to the light) reaches: the point moved by the normal offset, then the filter.

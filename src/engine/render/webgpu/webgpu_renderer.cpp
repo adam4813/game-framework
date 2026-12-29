@@ -21,6 +21,7 @@
 #include "engine/render/material_block.hpp"
 #include "engine/render/part_material.hpp"
 #include "engine/render/tone_curve.hpp"
+#include "load_shader.hpp"
 
 namespace engine::render {
 
@@ -67,16 +68,6 @@ struct PointLightData {
 	glm::uvec4 shadow{0U};
 };
 static_assert(sizeof(PointLightData) == 80);
-
-// One shadow map, laid out as bindings.wgsl's ShadowMap.
-struct ShadowMapData {
-	glm::mat4 view_proj;
-	float texel;
-	float depth;
-	glm::vec2 padding{0.0F};
-	glm::vec4 tile{0.0F};
-};
-static_assert(sizeof(ShadowMapData) == 96);
 
 constexpr uint32_t kNoGroup = UINT32_MAX; // a material DrawGroupOf hasn't looked up this Frame
 constexpr uint32_t kNoInstance = UINT32_MAX; // a DrawItem no view has drawn yet this Frame
@@ -229,7 +220,7 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 		layouts_(gfx::MakeSurfaceLayouts(gpu_.device)), samplers_(gpu_.device),
 		environment_(gpu_, asset_dir / gfx::kEngineShaderDir),
 		sky_(gpu_, asset_dir / gfx::kEngineShaderDir, environment_.Cube()),
-		bloom_(gpu_, asset_dir / gfx::kEngineShaderDir), shadowClear_(gpu_, asset_dir / gfx::kEngineShaderDir)
+		bloom_(gpu_, asset_dir / gfx::kEngineShaderDir), shadows_(gpu_, asset_dir / gfx::kEngineShaderDir)
 #ifdef ENGINE_DEBUG_UI
 		,
 		atlasView_(gpu_, asset_dir / gfx::kEngineShaderDir)
@@ -285,7 +276,6 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 	lightBuffer_ = MakeBuffer(gpu_.device, sizeof(PointLightData) * kMaxVisibleLights, kStorage);
 	clusterBuffer_ = MakeBuffer(gpu_.device, sizeof(glm::uvec2) * kClusterCount, kStorage);
 	indexBuffer_ = MakeBuffer(gpu_.device, sizeof(uint32_t) * kClusterCount * kMaxLightsPerCluster, kStorage);
-	shadowBuffer_ = MakeBuffer(gpu_.device, sizeof(ShadowMapData), kStorage);
 
 	std::vector<wgpu::BindGroupEntry>& pass = passEntries_;
 	for (uint32_t i = 0; i < gfx::pass_binding::kTextureCount; ++i) {
@@ -310,7 +300,8 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 	pass.push_back(BufferEntry(gfx::pass_binding::kPointLights, lightBuffer_, lightBuffer_.GetSize()));
 	pass.push_back(BufferEntry(gfx::pass_binding::kClusters, clusterBuffer_, clusterBuffer_.GetSize()));
 	pass.push_back(BufferEntry(gfx::pass_binding::kClusterLights, indexBuffer_, indexBuffer_.GetSize()));
-	pass.push_back(BufferEntry(gfx::pass_binding::kShadowMaps, shadowBuffer_, shadowBuffer_.GetSize()));
+	pass.push_back({.binding = gfx::pass_binding::kShadowMaps});
+	shadows_.Bind(pass);
 	passGroup_ = MakeGroup(gpu_.device, layouts_.pass, pass);
 	depthPassGroup_ = passGroup_;
 
@@ -325,15 +316,10 @@ void WebGpuRenderer::BuildLinesShader(const std::filesystem::path& shader_dir) {
 	const wgpu::PipelineLayoutDescriptor layout{.bindGroupLayoutCount = 1, .bindGroupLayouts = &layouts_.frame};
 	linesLayout_ = gpu_.device.CreatePipelineLayout(&layout);
 
-	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shader_dir / gfx::kLinesShaderFile); !loaded) {
-		spdlog::error("[render] {}; no 3D lines show", loaded.error());
-		return;
-	}
-	linesShader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kLinesShaderFile);
+	linesShader_ = LoadShader(gpu_, shader_dir, gfx::kLinesShaderFile, "no 3D lines show");
 }
 
-const wgpu::RenderPipeline* WebGpuRenderer::LinesPipeline() {
+const gfx::PipelineBuild* WebGpuRenderer::LinesPipeline() {
 	if (linesShader_ == nullptr || linesShader_->Poll(gpu_.instance) == gfx::BuildState::Failed) return nullptr;
 	auto [it, added] = linesPipelines_.try_emplace(samples_);
 	if (added) {
@@ -374,7 +360,7 @@ const wgpu::RenderPipeline* WebGpuRenderer::LinesPipeline() {
 		it->second = gfx::PipelineBuild(gpu_, descriptor, "lines");
 	}
 	it->second.Poll(gpu_.instance);
-	return it->second.Usable() ? &it->second.Pipeline() : nullptr;
+	return it->second.Usable() ? &it->second : nullptr;
 }
 
 void WebGpuRenderer::BuildSkinning(const std::filesystem::path& shader_dir) {
@@ -393,13 +379,8 @@ void WebGpuRenderer::BuildSkinning(const std::filesystem::path& shader_dir) {
 	const wgpu::PipelineLayoutDescriptor layout{.bindGroupLayoutCount = 1, .bindGroupLayouts = &skinningLayout_};
 	skinningPipelineLayout_ = gpu_.device.CreatePipelineLayout(&layout);
 
-	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shader_dir / gfx::kSkinningShaderFile); !loaded) {
-		spdlog::error("[render] {}; skinned models stand in their bind pose", loaded.error());
-		skinning_ = SkinningState::Failed;
-		return;
-	}
-	skinningShader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kSkinningShaderFile);
+	skinningShader_ = LoadShader(gpu_, shader_dir, gfx::kSkinningShaderFile, "skinned models stand in their bind pose");
+	if (skinningShader_ == nullptr) skinning_ = SkinningState::Failed;
 }
 
 void WebGpuRenderer::UpdateSkinningState() {
@@ -412,13 +393,17 @@ void WebGpuRenderer::UpdateSkinningState() {
 		return;
 	case gfx::BuildState::Ready: break;
 	}
-	wgpu::ComputePipelineDescriptor descriptor;
-	descriptor.label = "skinning";
-	descriptor.layout = skinningPipelineLayout_;
-	descriptor.compute.module = skinningShader_->Module();
-	descriptor.compute.entryPoint = "cs_main";
-	skinningPipeline_ = gpu_.device.CreateComputePipeline(&descriptor);
-	skinning_ = SkinningState::Ready;
+	if (!skinningPipeline_) {
+		wgpu::ComputePipelineDescriptor descriptor;
+		descriptor.label = "skinning";
+		descriptor.layout = skinningPipelineLayout_;
+		descriptor.compute.module = skinningShader_->Module();
+		descriptor.compute.entryPoint = "cs_main";
+		skinningPipeline_.emplace(gpu_, descriptor, "skinning");
+	}
+	const gfx::BuildState state = skinningPipeline_->Poll(gpu_.instance);
+	if (state == gfx::BuildState::Pending) return;
+	skinning_ = state == gfx::BuildState::Ready ? SkinningState::Ready : SkinningState::Failed;
 }
 
 const wgpu::BindGroup& WebGpuRenderer::SkinGroup(const flecs::entity_t mesh, const GpuMesh& gpu_mesh) {
@@ -513,7 +498,7 @@ void WebGpuRenderer::EncodeSkinning(const RenderFrame& frame, const wgpu::Comman
 	if (skinJobs_.empty()) return;
 	const wgpu::ComputePassDescriptor descriptor{.label = "skinning", .timestampWrites = timer_.TimePass("skinning")};
 	const wgpu::ComputePassEncoder pass = encoder.BeginComputePass(&descriptor);
-	pass.SetPipeline(skinningPipeline_);
+	pass.SetPipeline(skinningPipeline_->ComputePipeline());
 	for (size_t i = 0; i < skinJobs_.size(); ++i) {
 		const SkinJob& job = skinJobs_[i];
 		const flecs::entity_t mesh = frame.skins[job.skin].mesh;
@@ -552,12 +537,7 @@ void WebGpuRenderer::BuildOutputPipeline(const std::filesystem::path& shader_dir
 	}
 	outputBuffer_ = MakeBuffer(gpu_.device, sizeof(OutputUniforms), wgpu::BufferUsage::Uniform);
 
-	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shader_dir / gfx::kOutputShaderFile); !loaded) {
-		spdlog::error("[render] {}; nothing 3D shows", loaded.error());
-		return;
-	}
-	outputShader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kOutputShaderFile);
+	outputShader_ = LoadShader(gpu_, shader_dir, gfx::kOutputShaderFile, "nothing 3D shows");
 }
 
 gfx::BuildState WebGpuRenderer::PollOutput(OutputStep& step) {
@@ -660,7 +640,7 @@ void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 	// shader changed, is rebuilt when next drawn.
 	if (pipelines_->Sync(frame.assets)) {
 		changed = true;
-		tracker_.InvalidateAll(); // it doesn't compare shaders
+		shadows_.InvalidateAll();
 	}
 	if (changed) {
 		materialGroups_.clear();
@@ -738,7 +718,7 @@ void WebGpuRenderer::WarmUp(const RenderFrame& frame) {
 }
 
 void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, const RenderLight& sun) {
-	const uint64_t bytes = (1 + shadowViews_.size()) * kViewStride;
+	const uint64_t bytes = (1 + shadows_.Maps().size()) * kViewStride;
 	if (!frameBuffer_ || frameBuffer_.GetSize() < bytes) {
 		frameBuffer_ = MakeBuffer(gpu_.device, GrownSize(bytes, 0), wgpu::BufferUsage::Uniform);
 		frameGroup_ = MakeGroup(gpu_.device, layouts_.frame, {BufferEntry(0, frameBuffer_, sizeof(FrameUniforms))});
@@ -758,7 +738,7 @@ void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, cons
 		.cluster_grid =
 			{kClusterTilesX, kClusterTilesY, kClusterSlices, static_cast<uint32_t>(clusters_.lights.size())},
 		.cluster_slice = {slice_scale, slice_bias, 0.0F, 0.0F},
-		.shadow = {cascades_, frame.settings.color_cascades ? 1U : 0U, 0U, 0U},
+		.shadow = {shadows_.Cascades(), frame.settings.color_cascades ? 1U : 0U, 0U, 0U},
 		.exposure = {ExposureScale(frame.post_process.exposure), 0.0F, 0.0F, 0.0F},
 	};
 	std::ranges::transform(environment_.Diffuse(), uniforms.environment_diffuse.begin(), [](const glm::vec3 c) {
@@ -766,142 +746,22 @@ void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, cons
 	});
 	uniformData_.assign(bytes, 0);
 	std::memcpy(uniformData_.data(), &uniforms, sizeof(uniforms));
-	for (size_t i = 0; i < shadowViews_.size(); ++i) {
-		uniforms.view_proj = shadowViews_[i].view_proj;
-		std::memcpy(uniformData_.data() + (i + 1) * kViewStride, &uniforms, sizeof(uniforms));
+	uint8_t* block = uniformData_.data();
+	for (const ShadowMap& map : shadows_.Maps()) {
+		uniforms.view_proj = map.shadow.view.view_proj;
+		block += kViewStride;
+		std::memcpy(block, &uniforms, sizeof(uniforms));
 	}
 	gpu_.queue.WriteBuffer(frameBuffer_, 0, uniformData_.data(), bytes);
 }
 
-void WebGpuRenderer::PrepareShadowMaps(const RenderFrame& frame, const View& view, const RenderLight& sun) {
-	shadowViews_ = SunShadowViews(frame, view, sun);
-	cascades_ = static_cast<uint32_t>(shadowViews_.size());
-	localShadows_ = LocalShadows(frame, view, atlas_);
-	for (const LocalShadow& shadow : localShadows_) {
-		shadowViews_.push_back(shadow.view);
-	}
-	if (shadowViews_.empty()) return; // the shaders skip the lookup
-
-	bool rebind = false;
-	if (const uint32_t size = frame.settings.shadow_map_size;
-		cascades_ > 0 && (shadowLayers_.size() != cascades_ || shadowMapSize_ != size)) {
-		rebind = true;
-		shadowMapSize_ = size;
-		const uint32_t layers = cascades_;
-		const wgpu::TextureDescriptor descriptor{
-			.label = "shadow cascades",
-			.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding,
-			.size = {.width = size, .height = size, .depthOrArrayLayers = layers},
-			.format = gfx::kDepthFormat,
-		};
-		const wgpu::Texture cascades = gpu_.device.CreateTexture(&descriptor);
-		shadowLayers_.clear();
-		for (uint32_t layer = 0; layer < layers; ++layer) {
-			const wgpu::TextureViewDescriptor one{
-				.dimension = wgpu::TextureViewDimension::e2D,
-				.baseArrayLayer = layer,
-				.arrayLayerCount = 1,
-			};
-			shadowLayers_.push_back(cascades.CreateView(&one));
-		}
-		passEntries_[gfx::pass_binding::kShadowCascades] = ViewEntry(
-			gfx::pass_binding::kShadowCascades,
-			EngineTextureView(cascades, gfx::EngineTextureKind::DepthArray)
-		);
-	}
-	if (const uint32_t size = frame.settings.shadow_atlas_size; !localShadows_.empty() && shadowAtlasSize_ != size) {
-		rebind = true;
-		shadowAtlasSize_ = size;
-		const wgpu::TextureDescriptor descriptor{
-			.label = "shadow atlas",
-			.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding,
-			.size = {.width = size, .height = size},
-			.format = gfx::kDepthFormat,
-		};
-		shadowAtlas_ = gpu_.device.CreateTexture(&descriptor).CreateView();
-		tileCache_.Clear();
-		passEntries_[gfx::pass_binding::kShadowAtlas] = ViewEntry(gfx::pass_binding::kShadowAtlas, shadowAtlas_);
-	}
-	std::vector<ShadowMapData> maps;
-	for (const ShadowView& map : shadowViews_) {
-		maps.push_back({.view_proj = map.view_proj, .texel = map.texel, .depth = map.depth});
-	}
-	for (size_t i = 0; i < localShadows_.size(); ++i) {
-		const AtlasTile& tile = localShadows_[i].tile;
-		maps[cascades_ + i].tile = {tile.x, tile.y, tile.size, 0.0F};
-	}
-	if (const uint64_t bytes = maps.size() * sizeof(ShadowMapData); shadowBuffer_.GetSize() < bytes) {
-		rebind = true;
-		shadowBuffer_ = MakeBuffer(gpu_.device, GrownSize(bytes, 0), wgpu::BufferUsage::Storage);
-		passEntries_[gfx::pass_binding::kShadowMaps] =
-			BufferEntry(gfx::pass_binding::kShadowMaps, shadowBuffer_, shadowBuffer_.GetSize());
-	}
-	if (rebind) passGroup_ = MakeGroup(gpu_.device, layouts_.pass, passEntries_);
-	gpu_.queue.WriteBuffer(shadowBuffer_, 0, maps.data(), maps.size() * sizeof(ShadowMapData));
-}
-
-void WebGpuRenderer::FindStaleTiles(const RenderFrame& frame) {
-	// With no tile there is nothing to compare for. The atlas isn't drawn to either, so what the tracker saw last is
-	// still what the tiles hold.
-	if (localShadows_.empty()) return;
-	profiling::Zone _zone{"Renderer::FindStaleTiles"};
-	const auto start = std::chrono::steady_clock::now();
-	if (!shadowClear_.Ready()) tileCache_.Clear(); // only the whole atlas can be cleared
-	const DrawChanges& changes =
-		tracker_.Diff(frame, [this](const flecs::entity_t shader) { return pipelines_->MovesVertices(shader); });
-	staleTiles_ = tileCache_.Stale(localShadows_, frame, changes);
-	stats_.shadow_tiles_drawn = static_cast<int>(staleTiles_.size());
-	stats_.shadow_track_ms = MillisecondsSince(start);
-}
-
 void WebGpuRenderer::EncodeShadowMaps(const wgpu::CommandEncoder& encoder) {
-	for (uint32_t i = 0; i < cascades_; ++i) {
-		const wgpu::RenderPassDepthStencilAttachment depth{
-			.view = shadowLayers_[i],
-			.depthLoadOp = wgpu::LoadOp::Clear,
-			.depthStoreOp = wgpu::StoreOp::Store,
-			.depthClearValue = gfx::kDepthClear,
-		};
-		const wgpu::RenderPassDescriptor descriptor{
-			.label = "sun shadows",
-			.depthStencilAttachment = &depth,
-			.timestampWrites = timer_.TimePass("sun shadows", i, cascades_),
-		};
-		const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
-		DrawSurfaces(pass, shadowRuns_[i], shadowRuns_[i + 1], i + 1, depthPassGroup_);
-		pass.End();
-	}
-	stats_.shadow_views = static_cast<int>(shadowViews_.size());
-}
-
-void WebGpuRenderer::EncodeShadowAtlas(const wgpu::CommandEncoder& encoder) {
-	if (staleTiles_.empty()) return;
-	const bool all = staleTiles_.size() == localShadows_.size();
-	const wgpu::RenderPassDepthStencilAttachment depth{
-		.view = shadowAtlas_,
-		.depthLoadOp = all ? wgpu::LoadOp::Clear : wgpu::LoadOp::Load,
-		.depthStoreOp = wgpu::StoreOp::Store,
-		.depthClearValue = gfx::kDepthClear,
-	};
-	const wgpu::RenderPassDescriptor descriptor{
-		.label = "shadow atlas",
-		.depthStencilAttachment = &depth,
-		.timestampWrites = timer_.TimePass("shadow atlas"),
-	};
-	const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
-	for (uint32_t i = 0; i < staleTiles_.size(); ++i) {
-		const auto [x, y, size] = localShadows_[staleTiles_[i]].tile;
-		const auto side = static_cast<float>(size);
-		pass.SetViewport(static_cast<float>(x), static_cast<float>(y), side, side, 0.0F, 1.0F);
-		pass.SetScissorRect(x, y, size, size);
-		if (!all) shadowClear_.Draw(pass);
-		const uint32_t run = cascades_ + i;
-		const uint32_t slot = cascades_ + staleTiles_[i] + 1;
+	const auto draw = [this](const wgpu::RenderPassEncoder& pass, ShadowMap& map, const uint32_t index) {
 		const int skipped = stats_.draws_skipped;
-		DrawSurfaces(pass, shadowRuns_[run], shadowRuns_[run + 1], slot, depthPassGroup_);
-		if (stats_.draws_skipped != skipped) tileWhole_[i] = false;
-	}
-	pass.End();
+		DrawSurfaces(pass, map.first_run, map.last_run, index + 1, DrawFor::ShadowMap);
+		if (stats_.draws_skipped != skipped) map.whole = false;
+	};
+	shadows_.Encode(encoder, timer_, draw);
 }
 
 void WebGpuRenderer::EncodeDepthPrepass(const wgpu::CommandEncoder& encoder) {
@@ -917,7 +777,7 @@ void WebGpuRenderer::EncodeDepthPrepass(const wgpu::CommandEncoder& encoder) {
 		.timestampWrites = timer_.TimePass("depth prepass"),
 	};
 	const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
-	DrawSurfaces(pass, 0, opaqueRuns_, 0, passGroup_, true);
+	DrawSurfaces(pass, 0, opaqueRuns_, 0, DrawFor::Prepass);
 	pass.End();
 }
 
@@ -927,14 +787,12 @@ void WebGpuRenderer::WriteLights() {
 	lights.reserve(clusters_.lights.size());
 	for (const RenderLight& light : clusters_.lights) {
 		const ConeFade fade = light.kind == LightKind::Spot ? ConeFadeOf(light.cone) : ConeFade{};
-		const auto tile = std::ranges::find(localShadows_, light.id, &LocalShadow::light);
-		const auto tiles = static_cast<uint32_t>(std::ranges::count(localShadows_, light.id, &LocalShadow::light));
 		lights.push_back({
 			.position_range = glm::vec4(light.position, light.range),
 			.color = glm::vec4(core::ToLinear(light.color), light.intensity),
 			.falloff = glm::vec4(light.attenuation, fade.offset),
 			.cone = glm::vec4(light.direction, fade.scale),
-			.shadow = {cascades_ + static_cast<uint32_t>(tile - localShadows_.begin()), tiles, 0U, 0U},
+			.shadow = glm::uvec4(shadows_.MapsOf(light.Key()), 0U, 0U),
 		});
 	}
 	gpu_.queue.WriteBuffer(lightBuffer_, 0, lights.data(), lights.size() * sizeof(PointLightData));
@@ -1038,11 +896,12 @@ WebGpuRenderer::DrawData WebGpuRenderer::InstanceOf(const glm::mat4& model, cons
 	};
 }
 
-void WebGpuRenderer::CollectItem(const RenderFrame& frame, const uint32_t index, const bool shadow_caster) {
+void WebGpuRenderer::CollectItem(const RenderFrame& frame, const uint32_t index, const DrawFor purpose) {
 	const DrawItem& item = frame.draws[index];
 	if (item.material >= frame.materials.size()) return;
 	const uint32_t material = DrawMaterialOf(frame, item);
 	const RenderMaterial& drawn = drawMaterials_[material];
+	const bool shadow_caster = purpose == DrawFor::ShadowMap;
 	uint32_t group = kNoGroup;
 	if (shadow_caster && drawn.fields.alpha_cutoff <= 0.0F) {
 		// It reads no texture, so any group of its shader's layout does, and materials don't split the batch.
@@ -1095,7 +954,7 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 	itemInstances_.assign(frame.draws.size(), kNoInstance);
 	const auto collect = [&](const uint32_t index) {
 		const size_t before = draws_.size();
-		CollectItem(frame, index, false);
+		CollectItem(frame, index, DrawFor::Scene);
 		BatchedCount(stats_, frame.draws[index].shape) += static_cast<int>(draws_.size() - before);
 	};
 	for (const uint32_t index : passes_.opaque) {
@@ -1121,23 +980,18 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 	}
 	stats_.batched = static_cast<int>(draws_.size());
 
-	shadowRuns_.assign(1, runs_.size());
-	casterViews_.assign(shadowViews_.begin(), shadowViews_.begin() + cascades_);
-	for (const uint32_t tile : staleTiles_) {
-		casterViews_.push_back(localShadows_[tile].view);
-	}
-	CollectCasters(frame, casterViews_, casters_);
-	tileWhole_.clear();
-	for (size_t view = 0; view < casters_.size(); ++view) {
+	sceneRuns_ = runs_.size();
+	shadows_.CollectCasters(frame, [&](ShadowMap& map, const std::span<const uint32_t> casters) {
 		const int skipped = stats_.draws_skipped;
 		const auto first = static_cast<uint32_t>(draws_.size());
-		for (const uint32_t index : casters_[view]) {
-			CollectItem(frame, index, true);
+		for (const uint32_t index : casters) {
+			CollectItem(frame, index, DrawFor::ShadowMap);
 		}
-		if (view >= cascades_) tileWhole_.push_back(stats_.draws_skipped == skipped);
+		map.whole = stats_.draws_skipped == skipped;
+		map.first_run = runs_.size();
 		batcher_.Append(draws_, first, drawOrder_, runs_);
-		shadowRuns_.push_back(runs_.size());
-	}
+		map.last_run = runs_.size();
+	});
 	stats_.group_ms = MillisecondsSince(start);
 	if (draws_.empty()) return;
 
@@ -1181,14 +1035,13 @@ void WebGpuRenderer::DrawSurfaces(
 	const size_t first,
 	const size_t last,
 	const uint32_t slot,
-	const wgpu::BindGroup& pass_group,
-	const bool prepass
+	const DrawFor purpose
 ) {
 	if (first == last) return;
 	const auto start = std::chrono::steady_clock::now();
 	const auto view_offset = static_cast<uint32_t>(slot * kViewStride);
 	pass.SetBindGroup(0, frameGroup_, 1, &view_offset);
-	pass.SetBindGroup(1, pass_group);
+	pass.SetBindGroup(1, purpose == DrawFor::ShadowMap ? depthPassGroup_ : passGroup_);
 	pass.SetBindGroup(3, drawGroup_);
 
 	const wgpu::RenderPipeline* bound_pipeline = nullptr;
@@ -1218,9 +1071,8 @@ void WebGpuRenderer::DrawSurfaces(
 			continue; // a mesh not uploaded yet, or one with no triangles: nothing to draw
 		}
 
-		if (const auto* build = pipelines_->Get(prepass ? PrepassKeyOf(head.key) : head.key)) {
-			pipelinesSettled_ = pipelinesSettled_ && build->State() == gfx::BuildState::Ready;
-			const wgpu::RenderPipeline* pipeline = &build->Pipeline();
+		if (const auto* build = pipelines_->Get(purpose == DrawFor::Prepass ? PrepassKeyOf(head.key) : head.key)) {
+			const wgpu::RenderPipeline* pipeline = &Use(*build);
 			if (pipeline != bound_pipeline) {
 				pass.SetPipeline(*pipeline);
 				bound_pipeline = pipeline;
@@ -1256,13 +1108,20 @@ void WebGpuRenderer::DrawSurfaces(
 	stats_.draw_ms += MillisecondsSince(start);
 }
 
+const wgpu::RenderPipeline& WebGpuRenderer::Use(const gfx::PipelineBuild& build) {
+	pipelinesSettled_ = pipelinesSettled_ && build.State() == gfx::BuildState::Ready;
+	return build.Pipeline();
+}
+
 void WebGpuRenderer::DrawSky(
 	const wgpu::RenderPassEncoder& pass,
 	const View& view,
 	const RenderEnvironment& environment
 ) {
 	// A cube never filtered is black: the clear color shows until it is.
-	if (environment_.Filled() && sky_.Draw(pass, view, environment.intensity, samples_)) {
+	const gfx::PipelineBuild* pipeline = environment_.Filled() ? sky_.Pipeline(samples_) : nullptr;
+	if (pipeline != nullptr) {
+		sky_.Draw(pass, Use(*pipeline), view, environment.intensity);
 		++stats_.draw_calls;
 	}
 	else {
@@ -1272,13 +1131,13 @@ void WebGpuRenderer::DrawSky(
 
 void WebGpuRenderer::DrawLines(const wgpu::RenderPassEncoder& pass) {
 	if (lineVertices_ == 0) return;
-	const wgpu::RenderPipeline* pipeline = LinesPipeline();
+	const gfx::PipelineBuild* pipeline = LinesPipeline();
 	if (pipeline == nullptr) {
 		++stats_.draws_skipped;
 		return;
 	}
 	const uint32_t no_offset = 0;
-	pass.SetPipeline(*pipeline);
+	pass.SetPipeline(Use(*pipeline));
 	pass.SetBindGroup(0, frameGroup_, 1, &no_offset);
 	pass.SetVertexBuffer(0, lineBuffer_, 0, uint64_t{lineVertices_} * sizeof(LineVertex));
 	pass.Draw(lineVertices_);
@@ -1316,12 +1175,9 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	draws_.clear();
 	runs_.clear();
 	opaqueRuns_ = 0;
-	shadowViews_.clear();
-	localShadows_.clear();
-	staleTiles_.clear();
+	sceneRuns_ = 0;
+	shadows_.Clear();
 	pipelinesSettled_ = true;
-	cascades_ = 0;
-	shadowRuns_.assign(1, 0);
 	lineVertices_ = 0;
 	if (view != nullptr) {
 		profiling::Zone _lighting{"Renderer::Lighting"};
@@ -1329,8 +1185,11 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		BuildLightClusters(frame.lights, MakeClusterView(*view), clusters_);
 		stats_.light_cluster_ms = MillisecondsSince(start);
 		ReportLightClusters(frame.lights, clusters_, stats_, warnedLights_);
-		PrepareShadowMaps(frame, *view, sun);
-		FindStaleTiles(frame);
+		const auto moves_vertices = [this](const flecs::entity_t shader) { return pipelines_->MovesVertices(shader); };
+		if (shadows_.Prepare(frame, *view, sun, moves_vertices, stats_)) {
+			shadows_.Bind(passEntries_);
+			passGroup_ = MakeGroup(gpu_.device, layouts_.pass, passEntries_);
+		}
 		WriteLights();
 		WriteViews(frame, *view, sun);
 		CollectDraws(frame, *view); // merges each model part's material into drawMaterials_
@@ -1361,7 +1220,6 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		if (!environment_.Holds(frame.environment)) ++stats_.draws_skipped;
 	}
 	EncodeShadowMaps(encoder);
-	EncodeShadowAtlas(encoder);
 	const bool prepassed = frame.settings.depth_prepass && opaqueRuns_ > 0;
 	if (prepassed) EncodeDepthPrepass(encoder);
 	{
@@ -1388,18 +1246,18 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
 		if (view != nullptr) {
 			profiling::Zone _draw{"Renderer::Scene"};
-			DrawSurfaces(pass, 0, opaqueRuns_, 0, passGroup_);
+			DrawSurfaces(pass, 0, opaqueRuns_, 0, DrawFor::Scene);
 			// Before the lines, which blend with it.
 			if (frame.environment.draw_background) DrawSky(pass, *view, frame.environment);
 			DrawLines(pass);
-			DrawSurfaces(pass, opaqueRuns_, shadowRuns_.front(), 0, passGroup_);
+			DrawSurfaces(pass, opaqueRuns_, sceneRuns_, 0, DrawFor::Scene);
 		}
 		pass.End();
 	}
 	if (blooms) bloom_.Encode(encoder, timer_, exposure);
 #ifdef ENGINE_DEBUG_UI
 	if (WebGpuImGui::Shows(frame.debug_ui, debug::DebugImage::ShadowAtlas)) {
-		atlasView_.Draw(encoder, localShadows_.empty() ? nullptr : shadowAtlas_);
+		atlasView_.Draw(encoder, shadows_.Atlas());
 	}
 #endif
 	{
@@ -1455,9 +1313,12 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	const wgpu::CommandBuffer commands = encoder.Finish();
 	gpu_.queue.Submit(1, &commands);
 	timer_.Submitted();
-	// One refused pipeline voids the whole Frame's commands, the tiles' too.
-	for (size_t i = 0; pipelinesSettled_ && i < staleTiles_.size(); ++i) {
-		if (tileWhole_[i]) tileCache_.Drawn(localShadows_[staleTiles_[i]]);
+	// One refused pipeline voids the whole Frame's commands: the tiles' and the environment's passes too.
+	if (pipelinesSettled_) {
+		shadows_.Submitted();
+	}
+	else if (stats_.environment_filtered) {
+		environment_.Discard();
 	}
 }
 

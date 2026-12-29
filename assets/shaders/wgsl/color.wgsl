@@ -14,6 +14,7 @@ const kToneMapKnee = 0.76;
 const kToneMapRoom = 1.0 - kToneMapKnee;
 const kToneMapWhite = 0.997;
 // The brightest a pass writes: past what the color target's half floats hold is infinity, which the curve can't map.
+// assets::kBrightestLight is the same limit for an image's light: change them together.
 const kBrightest = 65000.0;
 
 fn tone_map(color: vec3f, desaturation: f32) -> vec3f {

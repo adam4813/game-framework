@@ -4,13 +4,14 @@
 #include <array>
 #include <bit>
 #include <cstring>
+#include <string>
 #include <utility>
 
 #include <glm/gtc/packing.hpp>
 #include <glm/vec4.hpp>
-#include <spdlog/spdlog.h>
 
-#include "engine/core/srgb.hpp"
+#include "engine/core/core.hpp"
+#include "load_shader.hpp"
 
 namespace engine::render {
 
@@ -137,16 +138,11 @@ EnvironmentFilter::EnvironmentFilter(const gfx::Gpu& gpu, const std::filesystem:
 		AddStep(filterPipeline_, CubeMips(source_, 0, kSourceMips), cube_, mip, roughness);
 	}
 
-	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shader_dir / gfx::kEnvironmentShaderFile); !loaded) {
-		spdlog::error("[render] {}; surfaces reflect no environment", loaded.error());
-		return;
-	}
-	shader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kEnvironmentShaderFile);
+	shader_ = LoadShader(gpu_, shader_dir, gfx::kEnvironmentShaderFile, "surfaces reflect no environment");
 }
 
 void EnvironmentFilter::AddStep(
-	const wgpu::RenderPipeline& pipeline,
+	const gfx::PipelineBuild& pipeline,
 	const wgpu::TextureView& read,
 	const wgpu::Texture& written,
 	const uint32_t mip,
@@ -209,10 +205,7 @@ void EnvironmentFilter::Sync(const RenderEnvironment& environment, const assets:
 	diffuse_ = image_ != 0 ? ImageDiffuse(smallImage_, environment.rotation) : GradientDiffuse(environment);
 }
 
-bool EnvironmentFilter::Compiling() {
-	if (ready_ || shader_ == nullptr) return false;
-	const gfx::BuildState state = shader_->Poll(gpu_.instance);
-	if (state != gfx::BuildState::Ready) return state == gfx::BuildState::Pending;
+void EnvironmentFilter::MakePipelines() {
 	const auto make = [this](const char* entry_point) {
 		const wgpu::ColorTargetState target{.format = kFormat};
 		const wgpu::FragmentState fragment{
@@ -227,13 +220,24 @@ bool EnvironmentFilter::Compiling() {
 		descriptor.vertex.module = shader_->Module();
 		descriptor.vertex.entryPoint = "vs_main";
 		descriptor.fragment = &fragment;
-		return gpu_.device.CreateRenderPipeline(&descriptor);
+		return gfx::PipelineBuild(gpu_, descriptor, std::string("environment ") + entry_point);
 	};
 	sourcePipeline_ = make("fs_source");
 	downsamplePipeline_ = make("fs_downsample");
 	filterPipeline_ = make("fs_filter");
-	ready_ = true;
-	return false;
+}
+
+gfx::BuildState EnvironmentFilter::Poll() {
+	if (shader_ == nullptr) return gfx::BuildState::Failed;
+	if (const auto state = shader_->Poll(gpu_.instance); state != gfx::BuildState::Ready) return state;
+	if (!started_) MakePipelines();
+	started_ = true;
+	gfx::BuildState all = gfx::BuildState::Ready;
+	for (gfx::PipelineBuild* pipeline : {&sourcePipeline_, &downsamplePipeline_, &filterPipeline_}) {
+		const gfx::BuildState state = pipeline->Poll(gpu_.instance);
+		if (state != gfx::BuildState::Ready) all = state;
+	}
+	return all;
 }
 
 bool EnvironmentFilter::Encode(
@@ -241,7 +245,7 @@ bool EnvironmentFilter::Encode(
 	const wgpu::CommandEncoder& encoder,
 	gfx::GpuTimer& timer
 ) {
-	if (Holds(environment) || Compiling() || !ready_) return false;
+	if (Holds(environment) || Poll() != gfx::BuildState::Ready) return false;
 	version_ = environment.version;
 
 	std::vector<uint8_t> blocks(steps_.size() * gfx::kUniformStride);
@@ -278,7 +282,7 @@ bool EnvironmentFilter::Encode(
 				.timestampWrites = timer.TimePass("environment", index++, passes),
 			};
 			const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
-			pass.SetPipeline(*step.pipeline);
+			pass.SetPipeline(step.pipeline->Pipeline());
 			pass.SetBindGroup(0, step.group);
 			pass.Draw(3, 1, 0, face);
 			pass.End();

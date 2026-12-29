@@ -5,10 +5,9 @@
 #include <cstddef>
 #include <tuple>
 
-#include <spdlog/spdlog.h>
-
 #include "engine/font/font.hpp"
 #include "engine/profiling/profiling.hpp"
+#include "load_shader.hpp"
 
 namespace engine::render {
 
@@ -106,12 +105,7 @@ WebGpuCanvas::WebGpuCanvas(
 	const wgpu::BindGroupDescriptor group{.layout = surfaceLayout_, .entryCount = 1, .entries = &entry};
 	surfaceGroup_ = gpu_.device.CreateBindGroup(&group);
 
-	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shader_dir / gfx::kCanvasShaderFile); !loaded) {
-		spdlog::error("[render] {}; nothing 2D shows", loaded.error());
-		return;
-	}
-	shader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kCanvasShaderFile);
+	shader_ = LoadShader(gpu_, shader_dir, gfx::kCanvasShaderFile, "nothing 2D shows");
 }
 
 bool WebGpuCanvas::Compiling() {
@@ -156,8 +150,7 @@ const wgpu::RenderPipeline* WebGpuCanvas::Pipeline() {
 		descriptor.fragment = &fragment;
 		pipeline_.emplace(gpu_, descriptor, "canvas");
 	}
-	pipeline_->Poll(gpu_.instance);
-	return pipeline_->Usable() ? &pipeline_->Pipeline() : nullptr;
+	return pipeline_->Poll(gpu_.instance) == gfx::BuildState::Ready ? &pipeline_->Pipeline() : nullptr;
 }
 
 void WebGpuCanvas::Prepare(

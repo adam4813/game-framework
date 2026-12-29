@@ -279,7 +279,7 @@ doesn't reach aren't black. In a level's `"singletons"`:
 An `image` takes the gradient's place:
 
 ```json
-"environment": {"image": "textures/environment/test_sky.hdr", "intensity": 1.0, "rotation": 1.5, "draw_background": true}
+"environment": {"image": "textures/environment/evening.hdr", "intensity": 1.0, "rotation": 1.5, "draw_background": true}
 ```
 
 - It's an equirectangular Radiance `.hdr`: its middle is ahead (-z) and its right half to the right (+x). `rotation` turns
@@ -309,7 +309,8 @@ roughness, sends back exactly the light of an even environment, and never more. 
 
 ## Exposure and the tone curve
 
-`PostProcess` is a reflected world singleton each level authors, in its `"singletons"` (or in code or a script):
+`PostProcess` is a reflected world singleton each level authors, in its `"singletons"` (or in C++; scripts can't reach
+it or the `Environment` yet):
 
 ```json
 "post_process": {"exposure": 0.5, "tone_desaturation": 0.0, "bloom": 0.04}
@@ -444,7 +445,9 @@ A spot light has a map, a point light six, one for each side of a cube around it
   turn its `cast_shadow` off.
 - A map is drawn again only when something in it changed: a caster came, went or moved (what shapes its shadow counts,
   such as its mesh, pose or cutout texture), or the light moved or took another place in the atlas. Its color and
-  `intensity` don't count, so a flickering torch is free. `RenderStats::shadow_tiles_drawn` ("light tiles redrawn" in
+  `intensity` don't count, so a flickering torch is free. Without an authored `range` its range changes with the
+  intensity; the maps then reach to the next power of two in meters, and are drawn again only when the range crosses
+  one. `RenderStats::shadow_tiles_drawn` ("light tiles redrawn" in
   System Stats) says how many were: 0 while nothing moves. A caster whose surface shader has a `vertex_offset` redraws
   the maps it is in every Frame. With no shadowed light in view nothing is compared or drawn, and there is no atlas until
   the first.
@@ -823,7 +826,7 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
 - **spot_cone.hpp** — the cone a `SpotLight` is drawn with, and how it fades.
 - **line_queue.hpp** — `Line3D` and the `LineQueue` singleton.
 - **renderer.hpp** — the `Renderer` interface; **webgpu/** — the `WebGpuRenderer` (`webgpu_renderer.hpp`: the Frame's
-  passes), its `SurfacePipelines`, `EnvironmentFilter`, `Sky`, `Bloom`, `ShadowAtlasView`, `WebGpuCanvas`, `WebGpuImGui`, mesh and texture uploads, and the
+  passes), its `SurfacePipelines`, `EnvironmentFilter`, `Sky`, `Bloom`, `ShadowMaps`, `ShadowAtlasView`, `WebGpuCanvas`, `WebGpuImGui`, mesh and texture uploads, and the
   `RecoveringRenderer` that replaces it after a device loss.
 - **render_passes.hpp/cpp** — the Renderer's pure CPU half: the draw projection, the main directional light, and the
   split of the Frame's items into passes (culling, the translucent sort).

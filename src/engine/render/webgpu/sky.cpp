@@ -5,7 +5,8 @@
 #include <glm/mat3x3.hpp>
 #include <glm/matrix.hpp>
 #include <glm/vec4.hpp>
-#include <spdlog/spdlog.h>
+
+#include "load_shader.hpp"
 
 namespace engine::render {
 
@@ -61,15 +62,10 @@ Sky::Sky(const gfx::Gpu& gpu, const std::filesystem::path& shader_dir, const wgp
 	};
 	group_ = gpu_.device.CreateBindGroup(&descriptor);
 
-	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shader_dir / gfx::kSkyShaderFile); !loaded) {
-		spdlog::error("[render] {}; no sky shows", loaded.error());
-		return;
-	}
-	shader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kSkyShaderFile);
+	shader_ = LoadShader(gpu_, shader_dir, gfx::kSkyShaderFile, "no sky shows");
 }
 
-const wgpu::RenderPipeline* Sky::Pipeline(const uint32_t samples) {
+const gfx::PipelineBuild* Sky::Pipeline(const uint32_t samples) {
 	if (shader_ == nullptr || shader_->Poll(gpu_.instance) != gfx::BuildState::Ready) return nullptr;
 	auto [it, added] = pipelines_.try_emplace(samples);
 	if (added) {
@@ -96,12 +92,15 @@ const wgpu::RenderPipeline* Sky::Pipeline(const uint32_t samples) {
 		it->second = gfx::PipelineBuild(gpu_, descriptor, "sky");
 	}
 	it->second.Poll(gpu_.instance);
-	return it->second.Usable() ? &it->second.Pipeline() : nullptr;
+	return it->second.Usable() ? &it->second : nullptr;
 }
 
-bool Sky::Draw(const wgpu::RenderPassEncoder& pass, const View& view, const float intensity, const uint32_t samples) {
-	const wgpu::RenderPipeline* pipeline = Pipeline(samples);
-	if (pipeline == nullptr) return false;
+void Sky::Draw(
+	const wgpu::RenderPassEncoder& pass,
+	const wgpu::RenderPipeline& pipeline,
+	const View& view,
+	const float intensity
+) {
 	const glm::mat3 axes = glm::transpose(glm::mat3(view.view)); // the camera's right, up and back
 	const bool parallel = view.projection == Projection::Orthographic;
 	const SkyUniforms uniforms{
@@ -110,10 +109,9 @@ bool Sky::Draw(const wgpu::RenderPassEncoder& pass, const View& view, const floa
 		.up = glm::vec4(parallel ? glm::vec3{0.0F} : axes[1] / view.proj[1][1], 0.0F),
 	};
 	gpu_.queue.WriteBuffer(uniforms_, 0, &uniforms, sizeof(uniforms));
-	pass.SetPipeline(*pipeline);
+	pass.SetPipeline(pipeline);
 	pass.SetBindGroup(0, group_);
 	pass.Draw(3);
-	return true;
 }
 
 } // namespace engine::render

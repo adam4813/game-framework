@@ -22,10 +22,10 @@ public:
 	Bloom(const Bloom&) = delete;
 	Bloom& operator=(const Bloom&) = delete;
 
-	// Whether bloom.wgsl is still compiling. Polls it without waiting.
-	[[nodiscard]] bool Compiling();
-	// Makes the textures for `color`, a target of this size and sample count, unless they are there. False when the
-	// shader is still compiling or failed: this Frame has no bloom.
+	// Whether bloom.wgsl or its pipelines are still being made. Polls them without waiting.
+	[[nodiscard]] bool Compiling() { return Poll() == gfx::BuildState::Pending; }
+	// Makes the textures for `color`, a target of this size and sample count, unless they are there. False when it's
+	// still Compiling or that failed: this Frame has no bloom.
 	bool Prepare(const wgpu::TextureView& color, uint32_t width, uint32_t height, uint32_t samples);
 	// Frees the textures.
 	void Release();
@@ -41,16 +41,19 @@ public:
 	[[nodiscard]] const wgpu::BindGroupLayout& GroupLayout() const { return groupLayout_; }
 
 private:
+	void MakePipelines();
+	// Failed when any of it did.
+	gfx::BuildState Poll();
 	[[nodiscard]] wgpu::BindGroup MakeGroup(const wgpu::TextureView& read) const;
 
 	gfx::Gpu gpu_;
 	std::unique_ptr<gfx::ShaderBuild> shader_;
-	bool ready_{false}; // the pipelines exist
+	bool started_{false}; // the pipelines are made, which waits for the shader
 	wgpu::BindGroupLayout groupLayout_;
 	wgpu::PipelineLayout layout_;
-	wgpu::RenderPipeline firstPipeline_;
-	wgpu::RenderPipeline downPipeline_;
-	wgpu::RenderPipeline upPipeline_;
+	gfx::PipelineBuild firstPipeline_;
+	gfx::PipelineBuild downPipeline_;
+	gfx::PipelineBuild upPipeline_;
 	wgpu::Sampler sampler_;
 	wgpu::Buffer params_;
 	wgpu::BindGroup standIn_;

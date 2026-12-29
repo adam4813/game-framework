@@ -1,4 +1,5 @@
-// Writes assets/textures/environment/test_sky.hdr, the engine's test image for an Environment: node tools/make_test_sky.mjs
+// Writes assets/textures/environment/test_sky.hdr beside it, the image tests' image for an Environment:
+// node tests/render_images/make_test_sky.mjs
 // Its four sides differ, so a turned or mirrored one shows: the sun ahead to the right, red to the left, green to the
 // right, dark behind.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -7,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const width = 64;
 const height = 32;
-const file = join(dirname(fileURLToPath(import.meta.url)), '../assets/textures/environment/test_sky.hdr');
+const file = join(dirname(fileURLToPath(import.meta.url)), 'assets/textures/environment/test_sky.hdr');
 
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const radians = (degrees) => (degrees * Math.PI) / 180;

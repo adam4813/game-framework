@@ -75,16 +75,16 @@ void RegisterShadowDebug(const flecs::world& world) {
 			AppendFrustum(views[layer], CascadeColor(layer), frame.lines);
 		}
 		ShadowAtlas atlas; // where a tile lies doesn't change its view
-		flecs::entity_t last = 0;
+		LightKey last;
 		for (const LocalShadow& shadow : LocalShadows(frame, frame.views.front(), atlas)) {
-			const RenderLight& light = *std::ranges::find(frame.lights, shadow.light, &RenderLight::id);
+			const RenderLight& light = *std::ranges::find(frame.lights, shadow.light, &RenderLight::Key);
 			if (light.kind == LightKind::Spot) {
 				AppendFrustum(shadow.view, light.color, frame.lines);
 			}
-			else if (light.id != last) {
+			else if (shadow.light != last) {
 				AppendCubeFaces(light, frame.lines); // once for its six tiles
 			}
-			last = light.id;
+			last = shadow.light;
 		}
 	});
 }

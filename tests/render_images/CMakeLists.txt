@@ -1,7 +1,8 @@
 # render_image_test: the image tests (README.md). Golden Frames and Sandbox smoke tests drawn by the WebGPU Renderer on a
 # software adapter. Its own main reads the image tests' flags (--update-goldens, --adapter=...), so it isn't an
 # add_engine_test; it registers with CTest and engine_tests the same way. Sandbox's scene sources are compiled in, and
-# setup_game_target layers Sandbox's assets over the root ones beside the exe (in the preload bundle on the web).
+# setup_game_target layers Sandbox's assets and the tests' own over the root ones beside the exe (in the
+# preload bundle on the web).
 
 if (NOT TARGET GTest::gtest)
     find_package(GTest CONFIG REQUIRED)
@@ -24,7 +25,9 @@ add_executable(render_image_test
     test_gpu.cpp
     ${SANDBOX_SCENE_SOURCES}
 )
-setup_game_target(render_image_test EXTRA_ASSETS "${CMAKE_SOURCE_DIR}/games/sandbox/assets")
+setup_game_target(render_image_test EXTRA_ASSETS
+    "${CMAKE_SOURCE_DIR}/games/sandbox/assets"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets")
 target_include_directories(render_image_test PRIVATE
     "${CMAKE_SOURCE_DIR}/tests/support"
     "${CMAKE_SOURCE_DIR}/games/sandbox/src")

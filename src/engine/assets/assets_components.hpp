@@ -89,6 +89,10 @@ struct TextureSampler {
 	bool operator==(const TextureSampler&) const = default;
 };
 
+// The brightest a texel of an .hdr file gets: about what a half float holds, which is what the GPU is given. color.wgsl's
+// kBrightest is the same limit for what a pass writes: change them together.
+inline constexpr float kBrightestLight = 65000.0F;
+
 // An image Asset's pixels on the CPU: RGBA8, row by row from the top, width * height * 4 bytes. Empty (0 x 0) when
 // its file failed to load. Writing the pixels and bumping `version` is how a runtime image changes (UpdateImage); the
 // drawing side uploads a version it hasn't seen. `sampler` is how the image is read: a file texture is Mipmapped, a
@@ -97,7 +101,6 @@ struct TextureSampler {
 //
 // A Radiance .hdr file's pixels are in `light` instead, and `rgba` is empty: linear light, 0 to kBrightestLight. Only an
 // Environment reads those (render::EnvironmentImage); anything else draws as if it had no texture.
-inline constexpr float kBrightestLight = 65000.0F; // what a half float holds, which is what the GPU gets
 struct ImageData {
 	int width{0};
 	int height{0};

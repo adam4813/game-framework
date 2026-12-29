@@ -58,17 +58,17 @@ public:
 	void Assign(std::span<const RenderLight> picked, std::span<const TileShape> shapes);
 
 	// The tiles of `light` in an atlas of `atlas_size` texels a side; none when the last Assign didn't hold it.
-	[[nodiscard]] std::vector<AtlasTile> TilesOf(flecs::entity_t light, uint32_t atlas_size) const;
+	[[nodiscard]] std::vector<AtlasTile> TilesOf(LightKey light, uint32_t atlas_size) const;
 
 private:
 	struct Placed {
-		flecs::entity_t light{0};
+		LightKey light;
 		TileShape shape;
 		std::vector<glm::uvec2> tiles; // each one's first cell
 	};
 
 	// Takes cells for one more light; false when they don't fit.
-	bool Place(flecs::entity_t light, TileShape shape);
+	bool Place(LightKey light, TileShape shape);
 	void Mark(const Placed& placed, bool taken);
 
 	std::vector<Placed> placed_;
@@ -77,7 +77,7 @@ private:
 
 // One tile to draw and look up.
 struct LocalShadow {
-	flecs::entity_t light{0};
+	LightKey light;
 	AtlasTile tile;
 	ShadowView view;
 };

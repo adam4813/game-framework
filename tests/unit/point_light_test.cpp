@@ -33,6 +33,17 @@ TEST(PointLightRange, AnUnsetRangeIsWhereTheLightFallsToOne256th) {
 	EXPECT_NEAR(EffectiveRange({.constant = 1.0F, .linear = 1.0F, .quadratic = 0.0F}), 255.0F, 0.01F);
 }
 
+TEST(PointLightRange, ShadowsReachAtLeastAsFarAsTheLight) {
+	for (float intensity = 0.005F; intensity < 100'000.0F; intensity *= 1.1F) {
+		const float range = EffectiveRange({.intensity = intensity});
+		const float reach = engine::render::ShadowRange({.intensity = intensity});
+		EXPECT_GE(reach, range) << "intensity " << intensity;
+		EXPECT_LE(reach, 2.0F * range) << "intensity " << intensity;
+	}
+	EXPECT_FLOAT_EQ(engine::render::ShadowRange({.range = 6.5F}), 6.5F);
+	EXPECT_FLOAT_EQ(engine::render::ShadowRange({.intensity = 0.0F}), 0.0F);
+}
+
 TEST(PointLightRange, ADefaultLightDerivesARangePastItsVisibleFade) { EXPECT_NEAR(EffectiveRange({}), 87.9F, 0.1F); }
 
 TEST(PointLightRange, ALightThatNeverFadesIsCapped) {

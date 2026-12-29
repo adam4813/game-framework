@@ -15,7 +15,7 @@
 //
 //   0  frame/view   one uniform buffer holding every view, picked by dynamic offset
 //   1  pass         the 9 engine textures (1x1 dummies where their pass hasn't come), 2 samplers, and storage for the point
-//                   lights, the cluster ranges, the cluster light indices and the shadow matrices
+//                   lights, the cluster ranges, the cluster light indices and the shadow maps
 //   2  material     one layout per surface shader, generated from its shaders.json entry (MakeMaterialLayout): its
 //                   storage buffer of material blocks (kMaterialBlockBytes apart), then a texture and sampler per PBR
 //                   map (unless "pbr_maps" is off) and per texture of its own, up to 7

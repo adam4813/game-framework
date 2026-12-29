@@ -2,7 +2,7 @@
 
 #include <utility>
 
-#include <spdlog/spdlog.h>
+#include "load_shader.hpp"
 
 namespace engine::render {
 
@@ -33,12 +33,7 @@ void ShadowAtlasView::Make() {
 	const wgpu::BindGroupLayoutDescriptor layout{.entryCount = 1, .entries = &atlas};
 	groupLayout_ = gpu_.device.CreateBindGroupLayout(&layout);
 
-	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shaderDir_ / gfx::kShadowAtlasViewShaderFile); !loaded) {
-		spdlog::error("[render] {}; the shadow atlas view stays black", loaded.error());
-		return;
-	}
-	shader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kShadowAtlasViewShaderFile);
+	shader_ = LoadShader(gpu_, shaderDir_, gfx::kShadowAtlasViewShaderFile, "the shadow atlas view stays black");
 }
 
 void ShadowAtlasView::Draw(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& atlas) {
@@ -61,7 +56,7 @@ void ShadowAtlasView::Draw(const wgpu::CommandEncoder& encoder, const wgpu::Text
 		descriptor.fragment = &fragment;
 		pipeline_ = gfx::PipelineBuild(gpu_, descriptor, "shadow atlas view");
 	}
-	if (started_) pipeline_.Poll(gpu_.instance);
+	const bool ready = started_ && pipeline_.Poll(gpu_.instance) == gfx::BuildState::Ready;
 
 	const wgpu::RenderPassColorAttachment color{
 		.view = picture_,
@@ -75,7 +70,7 @@ void ShadowAtlasView::Draw(const wgpu::CommandEncoder& encoder, const wgpu::Text
 		.colorAttachments = &color,
 	};
 	const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
-	if (atlas && started_ && pipeline_.Usable()) {
+	if (atlas && ready) {
 		const wgpu::BindGroupEntry entry{.binding = 0, .textureView = atlas};
 		const wgpu::BindGroupDescriptor group{.layout = groupLayout_, .entryCount = 1, .entries = &entry};
 		pass.SetPipeline(pipeline_.Pipeline());

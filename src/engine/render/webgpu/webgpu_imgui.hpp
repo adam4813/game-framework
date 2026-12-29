@@ -2,7 +2,7 @@
 
 #include <webgpu/webgpu_cpp.h>
 
-#include "engine/debug/debug_ui_backend.hpp"
+#include "engine/debug/debug.hpp"
 
 struct ImDrawData;
 

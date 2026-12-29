@@ -32,26 +32,31 @@ public:
 	void Sync(const RenderEnvironment& environment, const assets::ImageData* image);
 	// The diffuse light of the environment last synced, at intensity 1.
 	[[nodiscard]] const DiffuseSh& Diffuse() const { return diffuse_; }
-	// Whether environment.wgsl is still compiling. Polls it without waiting.
-	[[nodiscard]] bool Compiling();
+	// Whether environment.wgsl or its pipelines are still being made. Polls them without waiting.
+	[[nodiscard]] bool Compiling() { return Poll() == gfx::BuildState::Pending; }
 	// Whether the cube holds an environment at all.
 	[[nodiscard]] bool Filled() const { return version_.has_value(); }
 	// Whether the cube holds `environment`.
 	[[nodiscard]] bool Holds(const RenderEnvironment& environment) const { return version_ == environment.version; }
-	// Records the passes when the cube doesn't hold `environment` and the shader is ready. True when it did.
+	// Records the passes when the cube doesn't hold `environment` and the pipelines are ready. True when it did.
 	bool Encode(const RenderEnvironment& environment, const wgpu::CommandEncoder& encoder, gfx::GpuTimer& timer);
+	// The passes last recorded may never run, so the next Encode records them again.
+	void Discard() { version_.reset(); }
 
 private:
+	void MakePipelines();
+	// Failed when any of it did.
+	gfx::BuildState Poll();
 	// Draws one mip of the source or the cube, all six faces.
 	struct Step {
-		const wgpu::RenderPipeline* pipeline;
+		const gfx::PipelineBuild* pipeline;
 		wgpu::BindGroup group;
 		std::array<wgpu::TextureView, 6> faces;
 		uint32_t size; // the mip's side in texels
 		float roughness{0.0F};
 	};
 	void AddStep(
-		const wgpu::RenderPipeline& pipeline,
+		const gfx::PipelineBuild& pipeline,
 		const wgpu::TextureView& read,
 		const wgpu::Texture& written,
 		uint32_t mip,
@@ -62,12 +67,12 @@ private:
 
 	gfx::Gpu gpu_;
 	std::unique_ptr<gfx::ShaderBuild> shader_;
-	bool ready_{false}; // the pipelines exist
+	bool started_{false}; // the pipelines are made, which waits for the shader
 	wgpu::BindGroupLayout groupLayout_;
 	wgpu::PipelineLayout layout_;
-	wgpu::RenderPipeline sourcePipeline_;
-	wgpu::RenderPipeline downsamplePipeline_;
-	wgpu::RenderPipeline filterPipeline_;
+	gfx::PipelineBuild sourcePipeline_;
+	gfx::PipelineBuild downsamplePipeline_;
+	gfx::PipelineBuild filterPipeline_;
 	wgpu::Sampler sampler_;
 	wgpu::Buffer params_;  // a block per step
 	wgpu::Texture source_; // the environment unblurred, with plain averaged mips

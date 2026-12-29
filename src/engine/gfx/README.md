@@ -141,8 +141,8 @@ phase, so they aren't in the key. The Renderer's pipeline cache and warm-up are 
 The engine's WGSL is in the root assets' `shaders/wgsl/`, beside its manifest, `shaders.json`; a game's surface shaders
 are in its own assets, beside its own `shaders.json`. A manifest lists each surface shader with its own flags (at most
 4), textures (3 beside the PBR maps, 7 with `"pbr_maps": false`) and params (`f32`, `vec2` to `vec4`, `color`, with
-defaults; `ManifestParam::offset` is each one's place in the material block, after the engine's `color` and
-`alpha_cutoff`). `MaterialDeclarations` generates the material group from an entry, so a file reads `tex_<name>`,
+defaults; `ManifestParam::offset` is each one's place in the material block, after the engine's `color`,
+`emissive`, `alpha_cutoff`, `metallic` and `roughness`). `MaterialDeclarations` generates the material group from an entry, so a file reads `tex_<name>`,
 `samp_<name>` and `material.<name>` and never names a binding; `ValidVariants` gives every combination with the engine's flags
 (`ALPHA_MASK`, `UNLIT`) for each pass kind: opaque and translucent, 4 each, and depth-only, 2 (`UNLIT` changes nothing
 in it). Translucent keeps `ALPHA_MASK`, so a
@@ -155,7 +155,8 @@ land exactly where opaque's do: `vs_main` alone, or with `fs_depth_only` for a c
 
 `ShaderBuild` compiles a source and reads its compilation info. `PipelineBuild` makes a pipeline one of two ways
 (`PipelineMode`): `Sync` (`CreateRenderPipeline` in an error scope), whose pipeline a draw can use at once, or `Async`
-(`CreateRenderPipelineAsync`), whose pipeline exists once it is `Ready`; `Usable()` says which applies. Both are checked
+(`CreateRenderPipelineAsync`), whose pipeline exists once it is `Ready`; `Usable()` says which applies. A compute
+pipeline is always `Sync`. One refused pipeline voids the whole submission that used it, so most steps wait for `Ready`. Both are checked
 with `WaitAny` at a timeout of 0, so nothing waits: Dawn answers at once, a browser a Frame or so later (`Pending` until
 then). A compile error is logged as `[gfx] <file>:<line>:<column>: <message>`, the line found
 through the source's line map; the build is `Failed`, and the Renderer draws what used it with the fallback, magenta.

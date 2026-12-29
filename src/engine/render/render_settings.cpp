@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <format>
+#include <string>
 #include <string_view>
 
 #include <nlohmann/json.hpp>
@@ -37,14 +39,19 @@ struct SettingField {
 	std::string_view name;
 	int32_t RenderSettings::* value;
 	uint32_t (*drawn_as)(int32_t requested);
-	std::string_view range;
+	std::string range;
 };
+
+std::string Range(const int32_t least, const int32_t most) { return std::format("{} to {}", least, most); }
 const std::array<SettingField, 5> kFields{{
-	{"msaa_samples", &RenderSettings::msaa_samples, MsaaSamples, "1 or 4"},
-	{"shadow_cascades", &RenderSettings::shadow_cascades, ShadowCascades, "1 to 4"},
-	{"shadow_map_size", &RenderSettings::shadow_map_size, ShadowMapSize, "256 to 4096"},
-	{"shadow_atlas_size", &RenderSettings::shadow_atlas_size, ShadowAtlasSize, "1024 to 8192"},
-	{"max_shadowed_lights", &RenderSettings::max_shadowed_lights, ShadowedLights, "0 to 16"},
+	{"msaa_samples", &RenderSettings::msaa_samples, MsaaSamples, std::format("{} or {}", kMsaaOff, kMsaaSamples)},
+	{"shadow_cascades", &RenderSettings::shadow_cascades, ShadowCascades, Range(1, kMaxShadowCascades)},
+	{"shadow_map_size", &RenderSettings::shadow_map_size, ShadowMapSize, Range(kMinShadowMapSize, kMaxShadowMapSize)},
+	{"shadow_atlas_size",
+	 &RenderSettings::shadow_atlas_size,
+	 ShadowAtlasSize,
+	 Range(kMinShadowAtlasSize, kMaxShadowAtlasSize)},
+	{"max_shadowed_lights", &RenderSettings::max_shadowed_lights, ShadowedLights, Range(0, kMaxShadowedLights)},
 }};
 
 } // namespace

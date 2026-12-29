@@ -18,13 +18,14 @@ public:
 	// `cube` is the environment, the same texture for good.
 	Sky(const gfx::Gpu& gpu, const std::filesystem::path& shader_dir, const wgpu::Texture& cube);
 
-	// Draws it as `view` sees it, into a pass on the scene's targets of `samples` samples a pixel, wherever nothing has
-	// been drawn. False when the shader is still compiling or failed: the clear color stays.
-	bool Draw(const wgpu::RenderPassEncoder& pass, const View& view, float intensity, uint32_t samples);
+	// The pipeline to Draw with on targets of `samples` samples a pixel, which the device may yet refuse. Null when the
+	// shader is still compiling or either failed.
+	[[nodiscard]] const gfx::PipelineBuild* Pipeline(uint32_t samples);
+	// Draws it as `view` sees it, into a pass on the scene's targets, wherever nothing has been drawn.
+	void
+	Draw(const wgpu::RenderPassEncoder& pass, const wgpu::RenderPipeline& pipeline, const View& view, float intensity);
 
 private:
-	[[nodiscard]] const wgpu::RenderPipeline* Pipeline(uint32_t samples);
-
 	gfx::Gpu gpu_;
 	std::unique_ptr<gfx::ShaderBuild> shader_;
 	wgpu::PipelineLayout layout_;

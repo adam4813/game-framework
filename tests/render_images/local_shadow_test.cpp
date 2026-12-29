@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -258,6 +259,26 @@ TEST_F(LocalShadowImages, LightsThatGoStopCastingOrFallOutOfTheBudgetLeaveNothin
 	EXPECT_GT(LargestDifference(kept[0], kept[4]), 50) << "the shadows show";
 }
 
+// An entity can have a PointLight and a SpotLight: each keeps its own maps, as if on two entities.
+TEST_F(LocalShadowImages, APointAndASpotLightOnOneEntityKeepTheirShadowsApart) {
+	for (const auto& [point_casts, spot_casts] : {std::pair{true, true}, {true, false}, {false, true}}) {
+		SCOPED_TRACE(testing::Message() << "point casts " << point_casts << ", spot casts " << spot_casts);
+		RenderFrame frame = FloorFrame(12.0F);
+		frame.lights.push_back(Spot(2, {-2.0F, 3.0F, 0.0F}, {-1.0F, 0.0F, 0.0F}, 40.0F, 8.0F));
+		frame.lights.back().kind = LightKind::Point;
+		frame.lights.back().intensity = 0.5F;
+		frame.lights.back().casts_shadows = point_casts;
+		frame.lights.push_back(Spot(3, {-2.0F, 3.0F, 0.0F}, {-1.0F, 0.0F, 0.0F}, 40.0F, 8.0F));
+		frame.lights.back().casts_shadows = spot_casts;
+		AddBox(frame, {-1.0F, 1.0F, 0.0F}, glm::vec3{0.6F});
+		const auto apart = Draw(frame);
+		frame.lights.back().id = 2;
+		Restart();
+		EXPECT_EQ(LargestDifference(Draw(frame), apart), 0);
+		EXPECT_EQ(renderer_->Stats().shadow_views, (point_casts ? 6 : 0) + (spot_casts ? 1 : 0));
+	}
+}
+
 // Tiles are kept from Frame to Frame, so each kind of change has to reach them: every Frame draws as a Renderer that saw
 // none before it does, to the last bit.
 TEST_F(LocalShadowImages, KeptTilesShowWhatDrawingThemAgainWould) {
@@ -456,6 +477,48 @@ TEST_F(LocalShadowImages, AReloadedShaderReachesKeptTiles) {
 	EXPECT_GT(LargestDifference(gone, whole), 50);
 	Restart();
 	EXPECT_EQ(LargestDifference(Draw(frame), gone), 0);
+}
+
+// A pipeline the device refuses voids every pass of the Frame that first used it, also ones that drew a tile or filled
+// the environment's cube. A browser says so only after that Frame, by when neither must count as drawn.
+TEST_F(LocalShadowImages, WhatAFrameTheDeviceRefusedDrewIsDrawnAgain) {
+	const test_support::TempDirectory dir("local_shadow_refused");
+	std::filesystem::copy(GetOptions().assets, dir.Path(), std::filesystem::copy_options::recursive);
+	// It compiles, but nothing can write whole numbers into the scene's target.
+	dir.Write(
+		"shaders/wgsl/sky.wgsl",
+		"@group(0) @binding(0) var<uniform> sky: vec4f;\n"
+		"@vertex fn vs_main() -> @builtin(position) vec4f { return sky; }\n"
+		"@fragment fn fs_main() -> @location(0) vec4u { return vec4u(1u); }\n"
+	);
+	renderer_ = std::make_unique<WebGpuRenderer>(gpu_->gpu, *surface_, dir.Path());
+
+	RenderFrame frame = FloorFrame(6.0F);
+	frame.environment.draw_background = false;
+	frame.draws[0].entity = 10;
+	frame.lights.push_back(Spot(2, {0.0F, 3.0F, 0.0F}, {0.0F, 0.0F, 0.0F}, 35.0F, 8.0F));
+	AddBox(frame, {1.0F, 1.0F, 0.0F}, glm::vec3{0.6F});
+	frame.draws.back().entity = 11;
+	for (int i = 0; i < 1000 && (i == 0 || renderer_->Stats().shadow_tiles_drawn > 0); ++i) {
+		Draw(frame);
+		PumpGpu(gpu_->gpu);
+	}
+
+	frame.draws[1].transform = glm::translate(glm::mat4{1.0F}, {-1.0F, 1.0F, 0.0F});
+	frame.draws[1].bounds.center.x = -1.0F;
+	frame.environment.draw_background = true;
+	frame.environment.sky = {255, 60, 40, 255};
+	frame.environment.intensity = 1.0F;
+	++frame.environment.version;
+	renderer_->Render(frame);
+	EXPECT_EQ(renderer_->Stats().shadow_tiles_drawn, 1);
+	PumpGpu(gpu_->gpu);
+	errors_ = ErrorCount(); // the refused Frame's
+
+	frame.environment.draw_background = false;
+	const auto kept = Draw(frame);
+	Restart();
+	EXPECT_EQ(LargestDifference(Draw(frame), kept), 0);
 }
 
 // A point light over a plane 1 m away, which sees the cube corners on that side of the light, at (+-1, +-1), the four

@@ -1,16 +1,11 @@
 #include "shadow_clear.hpp"
 
-#include <spdlog/spdlog.h>
+#include "load_shader.hpp"
 
 namespace engine::render {
 
 ShadowClear::ShadowClear(const gfx::Gpu& gpu, const std::filesystem::path& shader_dir) : gpu_(gpu) {
-	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shader_dir / gfx::kShadowClearShaderFile); !loaded) {
-		spdlog::error("[render] {}; every shadow map is drawn each Frame", loaded.error());
-		return;
-	}
-	shader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kShadowClearShaderFile);
+	shader_ = LoadShader(gpu_, shader_dir, gfx::kShadowClearShaderFile, "every shadow map is drawn each Frame");
 }
 
 bool ShadowClear::Ready() {

@@ -43,7 +43,8 @@ private:
 // path; its pipeline exists only once the build is Ready.
 enum class PipelineMode : uint8_t { Sync, Async };
 
-// A render pipeline being made. Failed when the device refused it (the message is logged once under `label`).
+// A pipeline being made. Failed when the device refused it (the message is logged once under `label`). A submission that
+// uses a pipeline the device refuses is void as a whole.
 class PipelineBuild {
 public:
 	PipelineBuild() = default; // nothing built: Failed
@@ -53,6 +54,7 @@ public:
 		std::string_view label,
 		PipelineMode mode = PipelineMode::Sync
 	);
+	PipelineBuild(const Gpu& gpu, const wgpu::ComputePipelineDescriptor& descriptor, std::string_view label); // Sync
 
 	BuildState Poll(const wgpu::Instance& instance);
 	// Waits up to `timeout_ns` for a Pending build where the GPU can wait (Gpu::timed_wait); polls where it can't.
@@ -62,10 +64,14 @@ public:
 	// Whether a draw may use Pipeline() now: a Sync build unless it Failed, an Async one once Ready.
 	[[nodiscard]] bool Usable() const;
 	[[nodiscard]] const wgpu::RenderPipeline& Pipeline() const;
+	[[nodiscard]] const wgpu::ComputePipeline& ComputePipeline() const;
 
 	struct Result;
 
 private:
+	// Ends the error scope the pipeline was made in, which answers whether the device accepted it.
+	void PopScope(const Gpu& gpu, std::string_view label);
+
 	PipelineMode mode_{PipelineMode::Sync};
 	wgpu::Future future_{};
 	std::shared_ptr<Result> result_;

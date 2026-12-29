@@ -4,7 +4,7 @@
 
 #include <glm/glm.hpp>
 
-#include "engine/core/srgb.hpp"
+#include "engine/core/core.hpp"
 
 namespace engine::render {
 

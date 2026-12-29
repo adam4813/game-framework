@@ -40,7 +40,7 @@ namespace engine::render {
 
 // Every surface pipeline the Frame's draws use: each material times the pass kinds, flags and raster states of its
 // draws, the depth prepass's when the Frame's settings turn it on, and the shadow maps' depth-only ones of its casters
-// when the main directional light casts, sorted, each once.
+// when any light casts, sorted, each once.
 // Off-screen draws count (extraction never culls), so turning the camera needs none new. A draw whose material index is
 // out of range needs none.
 [[nodiscard]] std::vector<gfx::SurfacePipelineKey> DeriveWarmUp(const RenderFrame& frame, uint32_t samples);

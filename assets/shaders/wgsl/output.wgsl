@@ -46,7 +46,7 @@ fn texel_at(uv: vec2f, size: vec2u) -> vec2u {
 }
 
 // The false-color exposure view: the color of the band the light's brightest channel falls in, in stops from middle gray.
-// The render README lists the bands: change them together.
+// The render README and the False color tooltip (system_stats_panel.cpp) list the bands: change them together.
 fn false_color(light: vec3f) -> vec3f {
 	var edges = array<f32, 8>(-6.0, -4.0, -2.0, -0.5, 0.5, 2.0, 4.0, 6.0);
 	var colors = array<vec3f, 9>( // sRGB, 0..255

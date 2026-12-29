@@ -69,7 +69,7 @@ struct LightClusters {
 };
 
 // Fills `order` with the indices into `lights` of every point or spot light that gives light (non-zero intensity, a range above
-// 0), most important first: intensity over squared distance to `eye`, ties broken by `id`. Over the unculled list, so
+// 0), most important first: intensity over squared distance to `eye`, ties broken by Key(). Over the unculled list, so
 // the same lights and eye always give the same order whatever order the lights come in, and a still view never flickers.
 // The one importance order every light budget picks from (ADR 0009).
 void SortLightsByImportance(std::span<const RenderLight> lights, glm::vec3 eye, std::vector<uint32_t>& order);

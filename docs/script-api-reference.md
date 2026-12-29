@@ -369,6 +369,9 @@ body is built.
 `Camera`, `CameraFollow`, `CubePrimitive`, `SpherePrimitive`, `QuadPrimitive`, `CapsulePrimitive`,
 `Environment`, `PostProcess`, `DirectionalLight`, `PointLight`, `SpotLight`, `Material`, `SpriteAtlas`, `AnimationPlayer`
 
+`Environment` and `PostProcess` are world singletons, not on any entity a script gets, and there is no global function to
+read or write them yet: author them in the level's `"singletons"`.
+
 `PointLight.range` is where the light ends, in world units; it falls off smoothly to zero there. 0 (the default) derives
 it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small range when a scene has many. With
 `casts_shadows` on it casts shadows; as with any light, the most important few in view do at once.

@@ -8,6 +8,7 @@
 
 #include "engine/render/render_passes.hpp"
 #include "engine/render/shadow_tile_cache.hpp"
+#include "engine_world.hpp"
 
 // Which tiles are drawn again, over a hand-built Frame's lights, atlas and casters: no GPU.
 namespace {
@@ -125,6 +126,32 @@ TEST(ShadowTileCache, OnlyWhatShapesALightsMapsRedrawsThem) {
 	s.frame.lights[0].intensity = 11.0F; // a flicker
 	s.frame.lights[1].color = {.r = 255, .g = 0, .b = 0, .a = 255};
 	EXPECT_EQ(s.Draw(), Tiles{});
+}
+
+// A light with no authored range gets one from its intensity, so its maps have to outlast small changes to it.
+TEST(ShadowTileCache, AFlickeringLampWithNoAuthoredRangeKeepsItsTiles) {
+	test_support::EngineWorld w;
+	w.World().entity("Camera").set<engine::spatial::Transform>({.position = {0.0F, 2.0F, 8.0F}}).set<Camera>({});
+	const auto lamp =
+		w.World().entity("Lamp").set<engine::spatial::Transform>({}).set<PointLight>({.casts_shadows = true});
+	ShadowAtlas atlas;
+	DrawTracker tracker;
+	ShadowTileCache cache;
+	const auto draw = [&] {
+		w.Step();
+		const auto& frame = w.World().get<RenderFrame>();
+		const auto shadows = LocalShadows(frame, frame.views.front(), atlas);
+		const Tiles stale = cache.Stale(shadows, frame, tracker.Diff(frame, [](flecs::entity_t) { return false; }));
+		for (const uint32_t tile : stale) {
+			cache.Drawn(shadows[tile]);
+		}
+		return stale.size();
+	};
+	EXPECT_EQ(draw(), kCubeFaces);
+	for (const float intensity : {1.2F, 0.8F, 1.1F, 0.95F}) {
+		lamp.get_mut<PointLight>().intensity = intensity;
+		EXPECT_EQ(draw(), 0U) << "intensity " << intensity;
+	}
 }
 
 TEST(ShadowTileCache, AnotherPlaceOrSizeInTheAtlasRedraws) {
