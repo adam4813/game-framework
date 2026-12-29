@@ -14,11 +14,11 @@ namespace game {
 
 namespace {
 
-// The see-through wall: an upright quad between the camera and its focus, half opaque through its vertex alpha.
+// The see-through wall: an upright quad between the camera and its focus, its opacity in its vertex alpha.
 constexpr float kWallHalfWidth = 1.6F;
 constexpr float kWallHeight = 3.0F;
 constexpr glm::vec3 kWallPosition{0.0F, 0.0F, -1.5F};
-constexpr float kWallOpacity = 0.5F;
+constexpr float kWallOpacity = 0.35F;
 
 } // namespace
 
