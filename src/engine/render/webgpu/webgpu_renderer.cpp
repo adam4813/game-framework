@@ -15,6 +15,7 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/profiling/profiling.hpp"
+#include "engine/render/environment_light.hpp"
 #include "engine/render/frustum.hpp"
 #include "engine/render/material_block.hpp"
 #include "engine/render/part_material.hpp"
@@ -44,14 +45,17 @@ struct FrameUniforms {
 	glm::vec4 viewport{0.0F};
 	glm::vec4 sun_direction{0.0F};
 	glm::vec4 sun_color{0.0F};
-	glm::vec4 ambient{0.0F};
+	glm::vec4 environment{0.0F};
+	std::array<glm::vec4, std::tuple_size_v<DiffuseSh>> environment_diffuse{};
 	glm::uvec4 cluster_grid{0U};
 	glm::vec4 cluster_slice{0.0F};
 	glm::uvec4 shadow{0U};
 	glm::vec4 exposure{0.0F};
 };
-static_assert(sizeof(FrameUniforms) == 224, "FrameUniforms follows bindings.wgsl's Frame");
-static_assert(sizeof(FrameUniforms) <= gfx::kUniformStride);
+static_assert(sizeof(FrameUniforms) == 368, "FrameUniforms follows bindings.wgsl's Frame");
+// Bytes between two views' FrameUniforms: a multiple of the dynamic offset alignment.
+constexpr uint64_t kViewStride = 2 * gfx::kUniformStride;
+static_assert(sizeof(FrameUniforms) <= kViewStride);
 
 // One point light, laid out as bindings.wgsl's PointLight.
 struct PointLightData {
@@ -662,7 +666,7 @@ void WebGpuRenderer::WarmUp(const RenderFrame& frame, const bool shadows) {
 }
 
 void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, const RenderLight& sun) {
-	const uint64_t bytes = (1 + shadowViews_.size()) * gfx::kUniformStride;
+	const uint64_t bytes = (1 + shadowViews_.size()) * kViewStride;
 	if (!frameBuffer_ || frameBuffer_.GetSize() < bytes) {
 		frameBuffer_ = MakeBuffer(gpu_.device, GrownSize(bytes, 0), wgpu::BufferUsage::Uniform);
 		frameGroup_ = MakeGroup(gpu_.device, layouts_.frame, {BufferEntry(0, frameBuffer_, sizeof(FrameUniforms))});
@@ -677,18 +681,23 @@ void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, cons
 		.viewport = {0.0F, 0.0F, static_cast<float>(width_), static_cast<float>(height_)},
 		.sun_direction = glm::vec4(glm::normalize(sun.direction), 0.0F),
 		.sun_color = glm::vec4(core::ToLinear(sun.color), sun.intensity),
-		.ambient = glm::vec4(core::ToLinear(frame.environment.ambient_color), frame.environment.ambient_intensity),
+		.environment = {frame.environment.intensity, 0.0F, 0.0F, 0.0F},
 		.cluster_grid =
 			{kClusterTilesX, kClusterTilesY, kClusterSlices, static_cast<uint32_t>(clusters_.lights.size())},
 		.cluster_slice = {slice_scale, slice_bias, 0.0F, 0.0F},
 		.shadow = {static_cast<uint32_t>(shadowViews_.size()), frame.settings.color_cascades ? 1U : 0U, 0U, 0U},
 		.exposure = {ExposureScale(frame.post_process.exposure), 0.0F, 0.0F, 0.0F},
 	};
+	std::ranges::transform(
+		GradientDiffuse(frame.environment),
+		uniforms.environment_diffuse.begin(),
+		[](const glm::vec3 c) { return glm::vec4(c, 0.0F); }
+	);
 	uniformData_.assign(bytes, 0);
 	std::memcpy(uniformData_.data(), &uniforms, sizeof(uniforms));
 	for (size_t i = 0; i < shadowViews_.size(); ++i) {
 		uniforms.view_proj = shadowViews_[i].view_proj;
-		std::memcpy(uniformData_.data() + (i + 1) * gfx::kUniformStride, &uniforms, sizeof(uniforms));
+		std::memcpy(uniformData_.data() + (i + 1) * kViewStride, &uniforms, sizeof(uniforms));
 	}
 	gpu_.queue.WriteBuffer(frameBuffer_, 0, uniformData_.data(), bytes);
 }
@@ -1004,7 +1013,7 @@ void WebGpuRenderer::DrawSurfaces(
 ) {
 	if (first == last) return;
 	const auto start = std::chrono::steady_clock::now();
-	const auto view_offset = static_cast<uint32_t>(slot * gfx::kUniformStride);
+	const auto view_offset = static_cast<uint32_t>(slot * kViewStride);
 	pass.SetBindGroup(0, frameGroup_, 1, &view_offset);
 	pass.SetBindGroup(1, pass_group);
 	pass.SetBindGroup(3, drawGroup_);

@@ -43,7 +43,7 @@
  *   node flecs-api.js entity FallingCube.CubeJumpScript
  *   node flecs-api.js add    "#768" engine.scene.SceneManagementModule.Active
  *   node flecs-api.js remove "#765" engine.scene.SceneManagementModule.Active
- *   node flecs-api.js set engine.render.RenderModule.AmbientLight '{"intensity":0.8}'      // singleton value
+ *   node flecs-api.js set engine.render.RenderModule.Environment '{"intensity":0.8}'      // singleton value
  *   node flecs-api.js set engine.spatial.SpatialModule.Transform '{"position":{"x":1,"y":0,"z":2}}' Player  // one entity
  *   node flecs-api.js switch-scene Cube        // switch by scene identity name (preferred)
  *   node flecs-api.js switch-scene "#807"      // ...or by raw runtime id

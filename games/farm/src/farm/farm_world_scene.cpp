@@ -92,7 +92,7 @@ std::string_view PhaseName(const DayPhase p) {
 
 void FarmWorldScene::Load(flecs::world& world) {
 	sceneRoot_ = world.entity("FarmWorldSceneRoot");
-	world.set<render::AmbientLight>({.color = {.r = 180, .g = 180, .b = 200, .a = 255}, .intensity = 0.5F});
+	world.set<render::Environment>(render::Environment::Constant({.r = 180, .g = 180, .b = 200, .a = 255}, 0.5F));
 
 	// Clean up any stale farm tile entities left from a previous session.
 	{

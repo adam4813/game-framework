@@ -37,7 +37,7 @@ void TilemapScene::Load(flecs::world& world) {
 	world.dim(MAX_NPC_COUNT);
 	spawned_npc_count_ = 0;
 
-	world.set<render::AmbientLight>({.color = {.r = 180, .g = 180, .b = 200, .a = 255}, .intensity = 0.5F});
+	world.set<render::Environment>(render::Environment::Constant({.r = 180, .g = 180, .b = 200, .a = 255}, 0.5F));
 
 	SetupTilemap(world);
 

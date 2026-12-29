@@ -137,22 +137,22 @@ Primitives are drawn as **lit meshes** through the standard surface shader (`ass
 - **Linear light** — every authored color (an `Rgba`, a vertex color, an albedo map) is sRGB-encoded. The Renderer
   converts them to linear light, adds the lights up with no upper limit, and brings the sum to the screen through a
   tone curve ("Exposure and the tone curve" below).
-- **Shading** — physically based (GGX, Smith, Schlick) for the one `DirectionalLight` and the point lights, plus the flat
-  `AmbientLight`. Direct and indirect light are separate sums (`direct_light()`; `indirect_diffuse()` and
+- **Shading** — physically based (GGX, Smith, Schlick) for the one `DirectionalLight` and the point lights, plus the
+  `Environment` ("Environment light" below). Direct and indirect light are separate sums (`direct_light()`; `indirect_diffuse()` and
   `indirect_specular()`), and a surface shader's `occlusion` dims the indirect one only. With several
   `DirectionalLight`s, the one with the lowest entity id is used, for shading and for shadows.
 - **What an intensity means** — a light of intensity 1 makes a white, rough, non-metal surface facing it show as 1 (white,
   before the tone curve). So the diffuse term is the albedo, **not** divided by pi, and the specular term is
-  multiplied by pi to match. In physical units an intensity of 1 is an irradiance of pi. There is no global light scale. Ambient light of intensity 1 also shows on a white surface as 1.
+  multiplied by pi to match. In physical units an intensity of 1 is an irradiance of pi. There is no global light scale. A white `Environment` of intensity 1 also shows on a white surface as 1.
 - **Materials** — `Material.metallic` (0 by default) and `roughness` (0.6) set how a lit surface reflects;
   `emissive` (a color, black by default) times `emissive_strength` (1) is light it gives off, added to an unlit
   surface too, and brighter than white above a strength of 1. In a level:
   `"material": {"metallic": 1.0, "roughness": 0.3, "emissive": [255, 120, 0, 255], "emissive_strength": 4.0}`.
-  Emissive lights nothing around it. A metal scatters no light, so it is dark away from its highlights: there is no
-  environment to reflect yet.
+  Emissive lights nothing around it. A metal scatters no light, so it is dark away from its highlights: surfaces
+  don't reflect the `Environment` yet.
 - **Point lights** — a `point_light` entity (`PointLight { color, intensity, constant, linear, quadratic, range }`, all
   optional in level JSON) lights primitives, models (skinned ones too), instanced batches and translucent draws from its
-  `WorldTransform` position, on top of the ambient and directional terms. Any number; see "Many point lights" below.
+  `WorldTransform` position, on top of the environment and directional terms. Any number; see "Many point lights" below.
   Point lights cast no shadows.
 - **Loaded models** — a `mesh` entity is one `DrawItem` per sub-mesh, and the Renderer draws all copies of a sub-mesh
   that share a texture and material flags in one instanced draw. Tint is per instance, so
@@ -208,7 +208,7 @@ Primitives are drawn as **lit meshes** through the standard surface shader (`ass
   the same on every target, so they are softer far away, and neighboring cascades dither into each other in a short
   band. A single-sided surface facing away from the light casts nothing, as it would draw nothing seen from there.
   `DirectionalLight.casts_shadows` turns them off, and the default light of a world with none casts none. A shadow dims
-  that light only, never the ambient or the point lights.
+  that light only, never the environment or the point lights.
 - **Unlit** — `Material.unlit` draws the color exactly as given, skipping the scene light, the exposure and the tone
   curve (flat white art, markers, tilemaps and sprite sheets). It is independent of `cast_shadow`. Exact means opaque
   and one color: a tint times a texture multiplies as light, and a `Translucent` one blends as light before the tone
@@ -255,6 +255,25 @@ Primitives are drawn as **lit meshes** through the standard surface shader (`ass
   are fixed. The Renderer uploads it once, rewrites its colors and UVs when its version moves, and frees it once the
   Asset has left the list. The maker destroys it. Examples: a tilemap's baked grid, `TranslucentScene`'s wall.
 
+## Environment light
+
+The `Environment` singleton is the light that reaches a level from far away in every direction, so the sides the sun
+doesn't reach aren't black. In a level's `"singletons"`:
+
+```json
+"environment": {"sky": [120, 150, 200, 255], "horizon": [150, 150, 150, 255], "ground": [70, 60, 50, 255], "intensity": 0.5}
+```
+
+- `sky`, `horizon` and `ground` are the colors straight up, level and straight down, blended in between as
+  `environment_light.hpp` defines. Give all three one color for the same light from everywhere, in C++ with
+  `Environment::Constant(color, intensity)`. A color left out is 120/130/150, and `intensity` 0.35.
+- `rotation` turns it around the up axis, in radians. A gradient looks the same at any.
+- An up-facing surface gets about two thirds `sky` and one third `horizon`; an upright one gets a fifth each of
+  `sky` and `ground`, and the rest from `horizon`.
+
+The CPU turns the gradient into 9 spherical harmonics per Frame (`GradientDiffuse`), which go up with the view's uniforms.
+`indirect_diffuse()` looks them up by the shading normal and applies `intensity` and the surface's `occlusion`.
+
 ## Exposure and the tone curve
 
 `PostProcess` is a reflected world singleton each level authors, in its `"singletons"` (or in code or a script):
@@ -267,7 +286,7 @@ Primitives are drawn as **lit meshes** through the standard surface shader (`ass
   to 8 either way. There is no auto exposure.
 - `tone_desaturation` moves light too bright for the screen toward white. 0 by default; Khronos' own curve uses 0.15.
 
-A scene that sets none gets the defaults: leaving a scene removes `PostProcess` and `AmbientLight` (`ResetLevelLook`), so
+A scene that sets none gets the defaults: leaving a scene removes `PostProcess` and `Environment` (`ResetLevelLook`), so
 nothing carries over. Extraction copies it into `RenderFrame::post_process` in every scene.
 
 The curve is Khronos PBR Neutral without its Fresnel offset (`tone_curve.hpp`, and `color.wgsl` for the shaders). A color
@@ -298,7 +317,7 @@ the one the curve compresses by, counted in stops from middle gray (0.18). The 2
 | red | over +6 | 255 | overexposed: white, or one flat bright hue |
 
 A well-exposed scene is mostly grays and green, with cyan in its shadows and yellow on highlights. Large orange or red
-areas want a lower `exposure` or dimmer lights; large blue or purple ones, a higher one or more ambient light. Unlit
+areas want a lower `exposure` or dimmer lights; large blue or purple ones, a higher one or more environment light. Unlit
 colors, 3D lines and the clear color show the level they have on screen, whatever the exposure, so white ones are red.
 
 ## Many point lights
@@ -475,8 +494,9 @@ Renderer (a server, the tests) still fills it.
   entity, the projection uses the Canvas aspect, and `target` 0 is the Canvas. The Renderer draws a view between the
   fixed clip planes `kClipNear` and `kClipFar` (`ReversedZProjection`). With no camera, `ExtractView` logs once.
 - **Lights** — every `DirectionalLight` and `PointLight` that isn't `Hidden`, unsorted and in authored units (a point
-  light's `range` is `EffectiveRange`). `environment` is the `AmbientLight`, and `post_process` the `PostProcess`, in
-  range.
+  light's `range` is `EffectiveRange`). `post_process` is the `PostProcess`, in range. `environment` is the
+  `Environment`, with a `version` raised by any change but one of `intensity`: what the Renderer derives from the
+  rest is good for as long as the version stays.
 - **Assets** — `{id, kind, version, data, path, model, parts}` for every live Asset; `data` points at its CPU data
   until the next extraction, and a mesh's `parts` (and a model file's `model`, its `MeshAsset`) likewise.
 - **Settings** — `clear_color`, which the Renderer clears the Canvas to, the `RenderSettings` in range
@@ -640,7 +660,7 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
   `animation::SkeletonPose` current.
 - **render_components.hpp** — plain-data components: shape primitives, `Material`, the texture Asset Roles (`Albedo`,
   `NormalMap`, `OrmMap`, `EmissiveMap`), the `UseMesh` and `UseShader` Asset Roles,
-  `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`AmbientLight`, `DirectionalLight`, `PointLight`),
+  `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`Environment`, `DirectionalLight`, `PointLight`),
   `PostProcess` (a level's exposure and tone settings), `Camera`, and the `Translucent` tag.
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
 - **line_queue.hpp** — `Line3D` and the `LineQueue` singleton.
@@ -653,6 +673,7 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
   the light, and the items that cast into each.
 - **shadow_debug.hpp/cpp** — the `ShadowDebug` singleton and the outlines of the cascades ("Shadow debug views").
 - **draw_batches.hpp/cpp** — `DrawBatcher`: groups one view's draws into instanced draw calls.
+- **environment_light.hpp/cpp** — the `Environment` gradient's definition and its diffuse light, as SH9.
 - **tone_curve.hpp/cpp** — the tone curve, its inverse and the exposure scale, as `color.wgsl` has them.
 - **render_settings.hpp/cpp** — the `RenderSettings` singleton and its `config/render.json`.
 - **pipeline_warm_up.hpp/cpp** — the surface pipelines a Frame needs (`DeriveWarmUp`) and the asset list's version.

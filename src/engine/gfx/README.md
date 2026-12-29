@@ -114,7 +114,7 @@ Every surface shader's pipelines share one layout (`MakeSurfaceLayouts`), within
 
 | Group | Holds |
 |---|---|
-| 0, frame/view | One uniform buffer holding every view (the camera's, then each shadow map's), picked by dynamic offset: view-projection, eye, viewport, the directional and ambient light, the cluster grid, the number of cascades and whether to tint by them, the exposure. |
+| 0, frame/view | One uniform buffer holding every view (the camera's, then each shadow map's), picked by dynamic offset: view-projection, eye, viewport, the directional light, the environment's intensity and diffuse SH9, the cluster grid, the number of cascades and whether to tint by them, the exposure. |
 | 1, pass | The 9 engine textures (shadow cascades and atlas, environment x3, probes x3, AO), all but the cascades 1x1 dummies until their passes come, so the layout never changes; a sampler and a comparison sampler; storage for the point lights, the cluster ranges, the cluster light indices (`u32`) and the shadow maps (matrix, texel size, depth). A compute pass can bind what a shadow lookup reads: group 0, the cascades, the atlas, the comparison sampler and the shadow maps. |
 | 2, material | One layout per surface shader, generated from its manifest entry (`MakeMaterialLayout`): a storage buffer of material blocks, 256 bytes apart, then a texture and sampler per PBR map (unless `"pbr_maps": false`) and per texture of its own, 7 at most. |
 | 3, per draw | A storage buffer of model matrix, normal matrix and material slot, indexed by `instance_index`: every draw is instanced, a single one with a count of 1. The slot picks each instance's block of group 2, so draws whose materials differ but bind the same textures share one draw call. |

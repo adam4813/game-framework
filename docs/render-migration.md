@@ -640,13 +640,32 @@ Nothing to change in code. A matte surface keeps its brightness: intensity 1 sti
 light as 1. Highlights differ: at the default roughness of 0.6 they are wider, and strongest at grazing angles. Set
 `roughness` nearer 1 for a flat look, or lower for a shiny one. A `metallic` of 1 is dark away from its highlights for now.
 
-### `render::AmbientLight` → removed when its scene is left (#346)
+### `render::AmbientLight` → removed when its scene is left (#346); now `render::Environment` (#350)
 
 Old: it stayed in the world until something removed it, so the next scene inherited it
 New: leaving a scene removes it, and `PostProcess`; the next scene sets its own or gets the defaults
 Used by: Crabnado, Farm (both set it in `Load`, so nothing changes). Sandbox's scenes dropped their own removal.
 
 Set it in the scene's `Load()` or its level, not once at start-up.
+
+### `render::AmbientLight` → `render::Environment` (#350)
+
+Old: `world.set<render::AmbientLight>({.color = c, .intensity = 0.5F})`
+New: `world.set<render::Environment>(render::Environment::Constant(c, 0.5F))`
+Used by: Crabnado, Farm, Sandbox (all migrated in #350).
+
+The same color from every side looks exactly as before. For a gradient, set `sky`, `horizon` and `ground` apart. A world that sets
+none keeps the old default. Scripts and the Flecs tools name the component `Environment` too, and its `color` is now those
+three fields.
+
+### `"ambient_light"` in a level's `"singletons"` → `"environment"` (#350)
+
+Old: `"ambient_light": {"color": [90, 105, 130, 255], "intensity": 0.35}`
+New: `"environment": {"sky": [90, 105, 130, 255], "horizon": [90, 105, 130, 255], "ground": [90, 105, 130, 255], "intensity": 0.35}`
+Used by: Sandbox, Signal Room (both migrated in #350).
+
+The old key only logs `Unknown singleton`, and the level gets the default light. A color left out gets the default color, so
+give all three.
 
 ### Building a game in its own repository: `ENGINE_RENDERER`, the `*-webgpu` presets and the wasm triplet → removed (#301)
 

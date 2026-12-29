@@ -367,7 +367,7 @@ body is built.
 ### Components (via GetMaterial/MutMaterial etc.)
 
 `Camera`, `CameraFollow`, `CubePrimitive`, `SpherePrimitive`, `QuadPrimitive`, `CapsulePrimitive`,
-`AmbientLight`, `PostProcess`, `DirectionalLight`, `PointLight`, `Material`, `SpriteAtlas`, `AnimationPlayer`
+`Environment`, `PostProcess`, `DirectionalLight`, `PointLight`, `Material`, `SpriteAtlas`, `AnimationPlayer`
 
 `PointLight.range` is where the light ends, in world units; it falls off smoothly to zero there. 0 (the default) derives
 it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small range when a scene has many.

@@ -1,4 +1,4 @@
-// The scene lighting: a GGX, Smith and Schlick BRDF over the ambient, the directional and the clustered point lights,
+// The scene lighting: a GGX, Smith and Schlick BRDF over the environment, the directional and the clustered point lights,
 // summed in linear light with no upper limit (the output step's tone curve brings it to the screen).
 //
 // Units: a light of intensity 1 makes a white, rough, non-metal surface facing it show as 1. So diffuse is the albedo,
@@ -112,12 +112,23 @@ fn clustered_lights(p: LitPoint, pixel: vec2f) -> vec3f {
 	return total;
 }
 
-// The light from all around that `p` scatters: the flat ambient.
-fn indirect_diffuse(p: LitPoint) -> vec3f {
-	return p.diffuse * frame.ambient.rgb * (frame.ambient.a * p.occlusion);
+// The environment's light a white surface facing `n` scatters, at intensity 1. The CPU's DiffuseLight
+// (render/environment_light.hpp) is the same sum: change both together.
+fn environment_diffuse(n: vec3f) -> vec3f {
+	let sh = &frame.environment_diffuse;
+	let sum = (*sh)[0].rgb
+		+ (*sh)[1].rgb * n.x + (*sh)[2].rgb * n.y + (*sh)[3].rgb * n.z
+		+ (*sh)[4].rgb * (n.x * n.y) + (*sh)[5].rgb * (n.y * n.z) + (*sh)[6].rgb * (n.z * n.x)
+		+ (*sh)[7].rgb * (3.0 * n.y * n.y - 1.0) + (*sh)[8].rgb * (n.x * n.x - n.z * n.z);
+	return max(sum, vec3f(0.0));
 }
 
-// The light from all around that `p` reflects: none until there is an environment, so a metal is dark away from its
+// The light from all around that `p` scatters.
+fn indirect_diffuse(p: LitPoint) -> vec3f {
+	return p.diffuse * environment_diffuse(p.normal) * (frame.environment.x * p.occlusion);
+}
+
+// The light from all around that `p` reflects: none yet, so a metal is dark away from its
 // highlights.
 fn indirect_specular(p: LitPoint) -> vec3f {
 	return vec3f(0.0);

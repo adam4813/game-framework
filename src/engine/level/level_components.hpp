@@ -18,7 +18,7 @@ namespace engine::level {
 // Parses a JSON value describing one component and applies it to `entity`.
 using ComponentLoader = std::function<void(flecs::entity entity, const nlohmann::json& value)>;
 
-// Applies a JSON value to a world-level singleton (e.g. ambient light).
+// Applies a JSON value to a world-level singleton (e.g. the environment).
 using SingletonLoader = std::function<void(const flecs::world& world, const nlohmann::json& value)>;
 
 // Wires a relationship from `parent` to a freshly built child `child` (beyond the implicit ChildOf),

@@ -76,6 +76,17 @@ public:
 		});
 	}
 
+	void Environment(const render::Environment& light) {
+		Frame().environment = {
+			.sky = light.sky,
+			.horizon = light.horizon,
+			.ground = light.ground,
+			.intensity = light.intensity,
+			.rotation = light.rotation,
+			.version = 1,
+		};
+	}
+
 	void PointLight(const glm::vec3 position, const core::Rgba color, const float range) {
 		const render::PointLight defaults{};
 		Frame().lights.push_back({
@@ -518,10 +529,10 @@ void FalseColor(Builder& b) {
 		.projection = render::Projection::Orthographic,
 		.viewport = {0, 0, static_cast<int>(kWidth), static_cast<int>(kHeight)},
 	});
-	// Ambient light only, so a step's light is its color times this.
+	// Constant environment light only, so a step's light is its color times this.
 	b.Sun();
 	frame.lights.back().intensity = 0.0F;
-	frame.environment = {.ambient_color = Color(255, 255, 255), .ambient_intensity = light_at(kBrightestStop - 1.0F)};
+	b.Environment(render::Environment::Constant(Color(255, 255, 255), light_at(kBrightestStop - 1.0F)));
 
 	// The range is wider than one 8-bit color holds, so the vertex and the material color share it.
 	const auto byte_of = [](const float linear) {
@@ -757,7 +768,7 @@ void BrightEdge(Builder& b) {
 	b.Shape(DrawShape::Sphere, glm::vec3(0.02F), Place({0.9F, -0.3F, 0.0F}), white, 0.02F);
 }
 
-// Spheres rougher from left to right and more metallic from bottom to top, under the sun, a point light and the ambient.
+// Spheres rougher from left to right and more metallic from bottom to top, under the sun, a point light and the environment.
 void PbrSpheres(Builder& b) {
 	constexpr int kColumns = 5;
 	constexpr int kRows = 3;
@@ -843,11 +854,11 @@ void NormalMapped(Builder& b) {
 }
 
 // Three spheres of one white metallic, rough material, each with an ORM map of stripes in one channel: occlusion (the
-// ambient light only), roughness and metalness.
+// environment light only), roughness and metalness.
 void OrmMapped(Builder& b) {
 	b.Camera({0.0F, 0.0F, 3.0F}, {0.0F, 0.0F, 0.0F});
 	b.Sun({0.5F, -0.6F, -1.0F});
-	b.Frame().environment = {.ambient_color = Color(150, 170, 220), .ambient_intensity = 0.8F};
+	b.Environment(render::Environment::Constant(Color(150, 170, 220), 0.8F));
 	const std::array<core::Rgba (*)(int, int), 3> stripes = {
 		[](const int x, int) { return x % 4 < 2 ? Color(255, 255, 0) : Color(0, 255, 0); },
 		[](const int x, int) { return x % 4 < 2 ? Color(255, 200, 255) : Color(255, 90, 255); },
@@ -887,13 +898,31 @@ void EmissiveMapped(Builder& b) {
 	}
 }
 
+// A white sphere and a tilted cube lit by a strong gradient alone: blue from above, orange from below.
+void EnvironmentGradient(Builder& b) {
+	b.Camera({0.0F, 0.0F, 3.0F}, {0.0F, 0.0F, 0.0F});
+	b.Sun();
+	b.Frame().lights.back().intensity = 0.0F;
+	b.Environment({
+		.sky = Color(90, 160, 255),
+		.horizon = Color(60, 60, 60),
+		.ground = Color(255, 130, 40),
+		.intensity = 1.0F,
+	});
+	const uint32_t white = b.MaterialOf({.fields = {.color = Color(255, 255, 255)}});
+	b.Shape(DrawShape::Sphere, glm::vec3(0.6F), Place({-0.7F, 0.0F, 0.0F}), white, 0.6F);
+	const glm::mat4 tilted =
+		glm::rotate(Place({0.75F, 0.0F, 0.0F}), glm::radians(35.0F), glm::normalize(glm::vec3{1.0F, 0.6F, 0.3F}));
+	b.Shape(DrawShape::Cube, glm::vec3(0.8F), tilted, white, 0.7F);
+}
+
 // Each golden's builder, by name.
 struct GoldenEntry {
 	std::string_view name;
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 19> kGoldens = {{
+constexpr std::array<GoldenEntry, 20> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -913,6 +942,7 @@ constexpr std::array<GoldenEntry, 19> kGoldens = {{
 	{"normal_map", NormalMapped},
 	{"orm_map", OrmMapped},
 	{"emissive_map", EmissiveMapped},
+	{"environment_gradient", EnvironmentGradient},
 	{"canvas2d", Canvas2D},
 	{"text", Text},
 }};

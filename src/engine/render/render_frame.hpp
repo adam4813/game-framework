@@ -142,10 +142,18 @@ struct RenderLight {
 	float shadow_distance{DirectionalLight{}.shadow_distance}; // directional: how far from the camera shadows reach
 };
 
-// The light every surface gets: the world's AmbientLight, or its defaults when the world sets none.
+// The world's Environment, or its defaults when the world sets none. The Renderer caches what it derives from the other
+// fields under `version`, which extraction raises whenever one of them but `intensity` differs from the last Frame's. A
+// Frame built by hand keeps to that itself.
 struct RenderEnvironment {
-	core::Rgba ambient_color{AmbientLight{}.color};
-	float ambient_intensity{AmbientLight{}.intensity};
+	core::Rgba sky{Environment{}.sky};
+	core::Rgba horizon{Environment{}.horizon};
+	core::Rgba ground{Environment{}.ground};
+	float intensity{Environment{}.intensity};
+	float rotation{Environment{}.rotation};
+	uint32_t version{0};
+
+	bool operator==(const RenderEnvironment&) const = default;
 };
 
 // One live Asset. `data` points at the kind's CPU data, valid only until the Frame's next extraction: ImageData for a
@@ -192,7 +200,7 @@ struct RenderFrame {
 	std::vector<SkinPose> skins;
 	std::vector<JointMatrix> joint_matrices; // every skin's joints, one run per SkinPose
 	std::vector<RenderLight> lights;
-	RenderEnvironment environment{};
+	RenderEnvironment environment{}; // kept from Frame to Frame (Clear leaves it), since `version` counts its changes
 	PostProcess post_process{}; // the world's, in range, or the defaults when it sets none; in menus too
 	std::vector<FrameAsset> assets;
 	std::vector<Line3D> lines;             // world-space lines, depth-tested in the first view
@@ -208,7 +216,6 @@ struct RenderFrame {
 		skins.clear();
 		joint_matrices.clear();
 		lights.clear();
-		environment = {};
 		post_process = {};
 		assets.clear();
 		lines.clear();
