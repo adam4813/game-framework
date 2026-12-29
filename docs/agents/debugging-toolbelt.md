@@ -35,6 +35,11 @@ switching, UI clicks and input overrides.
   the build, loads it in headless Chrome, and saves the PNG plus a `.console.log` with the page's console. Grep that
   log for the game's `[info]`/`[error]` lines and for `Aborted`.
 
+- **Every scene of every game:** `node tools/shoot-scenes.mjs desktop|chrome [game...]` shoots the current builds into
+  `.scratch/scene-shots/<short sha>/`, to compare how two commits draw. The Chrome run clicks through the UI, so it also
+  checks scene switching on web. When a title screen's layout changes, `probe <game>` prints the new button centers for
+  the script's `GAMES` table.
+
 - **Desktop on macOS** (no `pwsh`): bring the game to the front, then capture the whole screen and read the PNG back:
 
   ```bash

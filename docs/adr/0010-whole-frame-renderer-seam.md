@@ -28,6 +28,7 @@ Rejected:
 - **A scene graph owned by the renderer.**
 
 Consequences: extraction lists everything that could be drawn and doesn't cull, since a caster off screen can still
-throw a shadow into view; its cost is measured before the seam is built. What is drawn, and in which order, can be
+throw a shadow into view; its cost was measured before the seam was built
+([Render extraction cost](../research/render-extraction-cost.md)). What is drawn, and in which order, can be
 tested headless. The fields and lifetime of `RenderFrame`, who owns meshes and textures, and how `Platform` is split are
 decided separately, and the glossary's terms change with them.
