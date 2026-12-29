@@ -12,6 +12,7 @@
 #include "engine/pathfinding/pathfinding_components.hpp"
 #include "room/room_components.hpp"
 #include "room_harness.hpp"
+#include "temp_directory.hpp"
 
 using engine::pathfinding::GridNavGraph;
 using engine::pathfinding::NavEnvironment;
@@ -115,29 +116,17 @@ TEST(RoomLayout, InServiceStationsShowTheirLampAndRiserBarAndTarpedOnesDoNot) {
 	EXPECT_FALSE(FindStation(room, "Keypunch").lookup("lamp"));
 }
 
-// Scratch directory under the system temp dir, removed when the test ends (pass or fail).
-struct ScratchDir {
-	std::filesystem::path path;
-	explicit ScratchDir(const std::string_view name) : path(std::filesystem::temp_directory_path() / name) {
-		std::filesystem::remove_all(path);
-		std::filesystem::create_directories(path);
-	}
-	~ScratchDir() {
-		std::error_code ec;
-		std::filesystem::remove_all(path, ec);
-	}
-};
-
 // A 4x3 Layout holding a Decoder on (0-1,0-1) plus `extraEntities` (JSON entity objects, comma
 // separated), and a Shift putting `inService` in service.
 struct LayoutCase {
-	ScratchDir dir{"signal_room_layout_test"};
-	std::string layoutPath = (dir.path / "case.layout.json").generic_string();
-	std::string shiftPath = (dir.path / "case.shift.json").generic_string();
+	test_support::TempDirectory dir{"signal_room_layout_test"};
+	std::string layoutPath = (dir.Path() / "case.layout.json").generic_string();
+	std::string shiftPath = (dir.Path() / "case.shift.json").generic_string();
 	RoomHarness room;
 
 	std::expected<void, std::string>
 	Load(const std::string_view extraEntities, const std::string_view inService = R"("Decoder")") {
+		std::filesystem::create_directories(dir.Path());
 		std::ofstream{layoutPath} << std::format(
 			R"({{"singletons": {{"floor_grid": {{"width": 4, "height": 3, "cell_size": 1.0}}}},
 				"entities": [

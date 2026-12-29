@@ -6,13 +6,15 @@
 
 #include "farm/map_export.hpp"
 #include "farm/world_gen.hpp"
+#include "temp_directory.hpp"
 
 using namespace game::farm;
 
 TEST(MapExportTest, writes_a_nonempty_png) {
 	const WorldData world = WorldGen::Generate(WorldGenParams{}, 1337);
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "farm_map_export_test.png";
-	std::filesystem::remove(path);
+	const test_support::TempDirectory dir{"farm_map_export_test"};
+	std::filesystem::create_directories(dir.Path());
+	const std::filesystem::path path = dir.Path() / "map.png";
 
 	ASSERT_TRUE(WriteWorldImagePng(world, path.string(), 4));
 	ASSERT_TRUE(std::filesystem::exists(path));

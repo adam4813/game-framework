@@ -11,6 +11,7 @@
 
 #include "engine/engine.hpp"
 #include "engine_world.hpp"
+#include "temp_directory.hpp"
 
 using engine::font::DefaultFontOf;
 using engine::font::FontMetrics;
@@ -25,9 +26,9 @@ namespace {
 // Writes the engine's own font to a new file, so a test loads a real font by path without a committed asset.
 std::filesystem::path WriteEngineFont() {
 	static std::atomic<int> counter{0};
-	const auto dir = std::filesystem::temp_directory_path() / "font_test";
-	std::filesystem::create_directories(dir);
-	const auto path = dir / (std::to_string(counter++) + "_inter.ttf");
+	static const test_support::TempDirectory dir{"font_test"};
+	std::filesystem::create_directories(dir.Path());
+	const auto path = dir.Path() / (std::to_string(counter++) + "_inter.ttf");
 	const auto bytes = engine::font::EngineFontFile();
 	std::ofstream file(path, std::ios::binary);
 	file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));

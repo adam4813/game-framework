@@ -7,6 +7,7 @@
 
 #include "engine/engine.hpp"
 #include "engine_world.hpp"
+#include "temp_directory.hpp"
 
 using engine::profiling::BeginSample;
 using engine::profiling::ClassifyWindow;
@@ -166,8 +167,9 @@ TEST(SystemStatsWorld, LaterSamplesArePerFrameMsSinceTheLast) {
 // The sampler runs without any panel: recording telemetry alone keeps it going, and each sample writes a line per
 // system in the format tools/stats-viewer.html reads.
 TEST(SystemStatsSampler, RecordsTelemetryWithNoPanelOpen) {
-	const std::filesystem::path path = std::filesystem::temp_directory_path() / "system_stats_test.jsonl";
-	std::filesystem::remove(path);
+	const test_support::TempDirectory dir{"system_stats_test"};
+	std::filesystem::create_directories(dir.Path());
+	const std::filesystem::path path = dir.Path() / "stats.jsonl";
 	{
 		test_support::EngineWorld engine;
 		flecs::world& world = engine.World();
@@ -196,8 +198,7 @@ TEST(SystemStatsSampler, RecordsTelemetryWithNoPanelOpen) {
 	for (const char* key : {"\"frame\":", "\"t\":", "\"system\":\"", "\"ms\":", "\"entities\":", "\"tables\":"}) {
 		EXPECT_NE(line.find(key), std::string::npos) << key << " missing from " << line;
 	}
-	file.close();
-	std::filesystem::remove(path);
+	file.close(); // or Windows couldn't remove the directory
 }
 
 } // namespace

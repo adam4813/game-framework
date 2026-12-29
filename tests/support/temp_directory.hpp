@@ -1,19 +1,24 @@
 #pragma once
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <string>
+#include <system_error>
 
 namespace test_support {
 
-// A scratch directory `<temp>/<name>`, removed on construction (in case a crashed run left one) and when the test ends.
+// A scratch directory `<temp>/<name>_<run>_<n>`, removed when the test ends. ctest runs each test in its own process,
+// several at once: the run number keeps two processes apart, and the count two directories of one process.
 // It is not created until something is written into it, so a test can check that nothing was.
 class TempDirectory {
 public:
-	explicit TempDirectory(const std::string& name) : root_(std::filesystem::temp_directory_path() / name) {
-		std::filesystem::remove_all(root_);
+	explicit TempDirectory(const std::string& name) : root_(std::filesystem::temp_directory_path() / Unique(name)) {}
+	~TempDirectory() {
+		std::error_code ignored; // a file still open must not end the test run
+		std::filesystem::remove_all(root_, ignored);
 	}
-	~TempDirectory() { std::filesystem::remove_all(root_); }
 
 	TempDirectory(const TempDirectory&) = delete;
 	TempDirectory& operator=(const TempDirectory&) = delete;
@@ -31,6 +36,12 @@ public:
 	[[nodiscard]] std::string Path(const std::string& relative) const { return (root_ / relative).string(); }
 
 private:
+	static std::string Unique(const std::string& name) {
+		static const unsigned run = std::random_device{}();
+		static std::atomic<int> counter{0};
+		return name + "_" + std::to_string(run) + "_" + std::to_string(counter++);
+	}
+
 	std::filesystem::path root_;
 };
 
