@@ -70,6 +70,15 @@ TEST(RenderSettings, ShadowSettingsComeFromTheGamesConfigAndReachTheFrame) {
 	EXPECT_EQ(w.World().get<RenderFrame>().settings.shadow_map_size, 512U);
 }
 
+TEST(RenderSettings, TheDepthPrepassComesFromTheGamesConfigAndReachesTheFrame) {
+	const test_support::TempDirectory assets("render_settings_prepass");
+	assets.Write("config/render.json", R"({"depth_prepass": true})");
+	test_support::EngineWorld w(assets.Path().string());
+	w.Step();
+	EXPECT_TRUE(w.World().get<RenderFrame>().settings.depth_prepass);
+	EXPECT_EQ(ParseRenderSettings({{"depth_prepass", 1}}).depth_prepass, RenderSettings{}.depth_prepass);
+}
+
 TEST(RenderSettings, AShadowSettingOutOfRangeIsReplacedInAFileAndClampedInCode) {
 	const RenderSettings defaults;
 	EXPECT_EQ(defaults.shadow_cascades, 4);

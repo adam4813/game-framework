@@ -105,7 +105,8 @@ their way, the Frame goes untimed: readback never stalls a Frame. There are no T
 The `WebGpuRenderer` puts each Frame's result in `RenderStats` (`gpu_timing`: not supported, precise or coarse;
 `gpu_passes`), which the render module plots as `gpu/<pass>` in ms and the debug UI's GPU Timings panel shows
 (`src/engine/debug/README.md`). Without `timestamp-query` nothing is timed. Pass costs are judged on native Dawn. The
-rows are `skinning` (only when a pose moved), `sun shadows` (every cascade, only when the sun casts), `scene` (opaque
+rows are `skinning` (only when a pose moved), `sun shadows` (every cascade, only when the sun casts), `depth prepass` (only when
+`RenderSettings` turns it on), `scene` (opaque
 shapes, 3D lines, translucent shapes), `bloom` (its whole chain as one row) and `output` (the tone map onto the surface, the 2D list and the debug UI).
 
 ## Bind groups
@@ -127,9 +128,10 @@ color0 and tangent, each in its own buffer (5 of WebGPU's default 8). Depth is r
 ## Pipelines
 
 `BuildSurfacePipeline` makes the pipeline a `SurfacePipelineKey` names: the surface shader (0 for the standard one, else
-its shader Asset), its variant (pass kind and flags), the raster state (cull and winding), the sample count and the depth
-bias. The
-pass kind stands for the blend and depth state: opaque writes depth with no blending; translucent blends by source
+its shader Asset), its variant (pass kind and flags), the raster state (cull and winding), the sample count, the depth
+bias and whether a depth prepass came before (`prepassed`). The
+pass kind stands for the blend and depth state: opaque writes depth with no blending, or after a prepass tests for `equal`
+depth and writes none; translucent blends by source
 alpha and tests depth without writing it; depth-only writes depth with no color target. The vertex layout and the target formats have one value each this
 phase, so they aren't in the key. The Renderer's pipeline cache and warm-up are in
 `src/engine/render/webgpu/surface_pipelines.hpp` and `src/engine/render/pipeline_warm_up.hpp`.

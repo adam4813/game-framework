@@ -21,8 +21,13 @@ uint64_t Mix(uint64_t value) {
 
 } // namespace
 
-gfx::SurfacePipelineKey
-SurfaceKeyOf(const RenderMaterial& surface, const DrawItem& item, const glm::mat4& model, const uint32_t samples) {
+gfx::SurfacePipelineKey SurfaceKeyOf(
+	const RenderMaterial& surface,
+	const DrawItem& item,
+	const glm::mat4& model,
+	const uint32_t samples,
+	const bool prepassed
+) {
 	const Material& material = surface.fields;
 	const bool translucent = (item.flags & draw_flags::kTranslucent) != 0U;
 	return {
@@ -40,7 +45,15 @@ SurfaceKeyOf(const RenderMaterial& surface, const DrawItem& item, const glm::mat
 				.mirrored = glm::determinant(glm::mat3(model)) < 0.0F,
 			},
 		.samples = samples,
+		.prepassed = prepassed && !translucent,
 	};
+}
+
+gfx::SurfacePipelineKey PrepassKeyOf(const gfx::SurfacePipelineKey& opaque) {
+	gfx::SurfacePipelineKey key = opaque;
+	key.variant.pass = gfx::PassKind::DepthOnly;
+	key.prepassed = false;
+	return key;
 }
 
 gfx::SurfacePipelineKey DepthOnlyKeyOf(
@@ -50,7 +63,7 @@ gfx::SurfacePipelineKey DepthOnlyKeyOf(
 	const uint32_t samples,
 	const gfx::DepthBias bias
 ) {
-	gfx::SurfacePipelineKey key = SurfaceKeyOf(material, item, model, samples);
+	gfx::SurfacePipelineKey key = SurfaceKeyOf(material, item, model, samples, false);
 	key.variant.pass = gfx::PassKind::DepthOnly;
 	key.variant.unlit = false;
 	key.bias = bias;
@@ -65,7 +78,8 @@ std::vector<gfx::SurfacePipelineKey> DeriveWarmUp(const RenderFrame& frame, cons
 		const RenderMaterial material = DrawnMaterial(frame, item);
 		const bool casts = shadows && CastsShadow(frame, item);
 		const auto add = [&](UnitShape, const glm::mat4& model) {
-			keys.push_back(SurfaceKeyOf(material, item, model, samples));
+			keys.push_back(SurfaceKeyOf(material, item, model, samples, frame.settings.depth_prepass));
+			if (keys.back().prepassed) keys.push_back(PrepassKeyOf(keys.back()));
 			if (casts) keys.push_back(DepthOnlyKeyOf(material, item, model, 1, kShadowBias));
 		};
 		if (!ForEachUnitPart(item, add)) {

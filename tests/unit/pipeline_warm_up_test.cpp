@@ -98,6 +98,29 @@ TEST(PipelineWarmUp, TheSampleCountIsPartOfEveryKey) {
 	EXPECT_EQ(single.front().samples, 1U);
 }
 
+// Each opaque pipeline shades at the depth its depth-only one wrote, in the same shader variant; translucent ones have
+// none.
+TEST(PipelineWarmUp, ADepthPrepassPairsEachOpaquePipelineWithADepthOnlyOne) {
+	RenderFrame frame;
+	frame.settings.depth_prepass = true;
+	frame.materials = {{}, {.fields = {.unlit = true, .alpha_cutoff = 0.5F}}};
+	frame.draws = {Cube(0), Cube(1), Cube(0, draw_flags::kTranslucent)};
+	SurfacePipelineKey solid = Key(PassKind::Opaque);
+	solid.prepassed = true;
+	SurfacePipelineKey cutout = Key(PassKind::Opaque, true, true);
+	cutout.prepassed = true;
+	EXPECT_EQ(
+		DeriveWarmUp(frame, kSamples),
+		(std::vector{
+			solid,
+			cutout,
+			Key(PassKind::Translucent),
+			Key(PassKind::DepthOnly),
+			Key(PassKind::DepthOnly, true, true),
+		})
+	);
+}
+
 TEST(PipelineWarmUp, CastersOfACastingSunWarmDepthOnlyPipelinesToo) {
 	RenderFrame frame;
 	// Unlit or not, translucent or not, a caster's depth is drawn alike; only the cutout's differs.

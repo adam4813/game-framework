@@ -600,6 +600,15 @@ Used by: Sandbox (`shadow_cascades`).
 Nothing to change: the defaults are 4 cascades of 2048 texels a side, 1024 on the web. Lower either one if shadows cost
 a game too much.
 
+### `RenderSettings::depth_prepass` → new (#354)
+
+Old: none
+New: `{"depth_prepass": true}` in the game's `config/render.json`, optional
+Used by: no game.
+
+Nothing to change: it's off by default. The picture is the same either way; try it where costly surfaces hide each other,
+and compare the rows of the GPU Timings panel.
+
 ### Lighting is linear and unclamped, with a tone curve → every lit surface looks different (#346)
 
 Old: colors were lit as sRGB-encoded values, and anything past white was cut off at white

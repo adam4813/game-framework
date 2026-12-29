@@ -6,6 +6,8 @@ that one in headless Chrome.
 
 - **Goldens**: small synthetic `RenderFrame`s (`golden_frames.cpp`), one feature each, drawn offscreen
   (`gfx::Surface::Offscreen`), read back and compared with the PNGs in `goldens/`. No world, game time or logic.
+- **The depth prepass** (`depth_prepass_test.cpp`): every golden's Frame, and one of cutouts that a `vertex_offset` moves,
+  is drawn with and without it, and no pixel may differ. It needs no golden, so it runs on macOS's GPU too.
 - **Sandbox smoke tests** (`sandbox_smoke_test.cpp`): each Sandbox scene loads in a headless world, draws 30 Frames,
   raises no WebGPU error and leaves an image that isn't black. Sandbox's scene sources are compiled into the test
   and its assets are copied beside it.

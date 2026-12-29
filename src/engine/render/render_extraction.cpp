@@ -559,6 +559,7 @@ void RegisterRenderExtraction(const flecs::world& world) {
 		frame.settings.msaa_samples = MsaaSamples(settings.msaa_samples);
 		frame.settings.shadow_cascades = ShadowCascades(settings.shadow_cascades);
 		frame.settings.shadow_map_size = ShadowMapSize(settings.shadow_map_size);
+		frame.settings.depth_prepass = settings.depth_prepass;
 		frame.settings.color_cascades = it.stage().get<ShadowDebug>().color_cascades;
 		frame.settings.false_color = it.stage().get<ExposureDebug>().false_color;
 		frame.settings.canvas = it.stage().get<window::Canvas>();

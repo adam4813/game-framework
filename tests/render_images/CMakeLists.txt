@@ -14,6 +14,7 @@ add_executable(render_image_test
     exact_color_test.cpp
     environment_image_test.cpp
     bloom_test.cpp
+    depth_prepass_test.cpp
     sandbox_smoke_test.cpp
     golden_frames.cpp
     harness.cpp

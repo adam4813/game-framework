@@ -184,8 +184,8 @@ PipelineBuild BuildSurfacePipeline(
 	};
 	wgpu::DepthStencilState depth;
 	depth.format = kDepthFormat;
-	depth.depthWriteEnabled = translucent ? wgpu::OptionalBool::False : wgpu::OptionalBool::True;
-	depth.depthCompare = wgpu::CompareFunction::Greater;
+	depth.depthWriteEnabled = translucent || key.prepassed ? wgpu::OptionalBool::False : wgpu::OptionalBool::True;
+	depth.depthCompare = key.prepassed ? wgpu::CompareFunction::Equal : wgpu::CompareFunction::Greater;
 	depth.depthBias = key.bias.constant;
 	depth.depthBiasSlopeScale = key.bias.slope;
 	const SurfaceRaster raster = key.raster;

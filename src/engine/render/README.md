@@ -555,7 +555,7 @@ Renderer (a server, the tests) still fills it.
 - **Assets** — `{id, kind, version, data, path, model, parts}` for every live Asset; `data` points at its CPU data
   until the next extraction, and a mesh's `parts` (and a model file's `model`, its `MeshAsset`) likewise.
 - **Settings** — `clear_color`, which the Renderer clears the Canvas to, the `RenderSettings` in range
-  (`msaa_samples`, `shadow_cascades`, `shadow_map_size`), and `canvas`, the Canvas size
+  (`msaa_samples`, `shadow_cascades`, `shadow_map_size`, `depth_prepass`), and `canvas`, the Canvas size
   (the `window::Canvas` singleton's) that views' viewports and the 2D list are in; kept from Frame to Frame.
 
 ## Render settings
@@ -568,6 +568,7 @@ for the whole game, not per level. Extraction copies it into `RenderFrame::setti
 | `msaa_samples` | MSAA samples per pixel of the 3D targets: 1 (off) or 4 (the default). Any other value draws with 4. |
 | `shadow_cascades` | Shadow maps the directional light's shadows are split over by distance, 1 to 4 (the default). Each draws its casters again. |
 | `shadow_map_size` | Texels along each side of one, 256 to 4096. 2048 by default, 1024 on the web. Memory is 4 bytes a texel: 64 MB for four of 2048. |
+| `depth_prepass` | Draws every opaque surface's depth first, so each pixel is shaded once, for what shows. The picture is the same. Off by default: Sandbox's light table and Cube stress ran slower with it. It can pay off where costly surfaces hide each other. |
 
 Set it three ways:
 
@@ -580,9 +581,9 @@ Set it three ways:
   {"msaa_samples": 4, "shadow_cascades": 4}
   ```
 
-- **Live**: the debug UI's System Stats panel has a `4x MSAA` checkbox and sliders for the cascades and their size.
+- **Live**: the debug UI's System Stats panel has `4x MSAA` and `Depth prepass` checkboxes and sliders for the cascades and their size.
 
-The Renderer rebuilds its targets and re-derives its pipeline warm-up when the sample count changes, and remakes the
+The Renderer rebuilds its targets and re-derives its pipeline warm-up when the sample count or the depth prepass changes, and remakes the
 shadow maps when their count or size does. A shadow setting out of range set from code is clamped.
 
 ## Shadow debug views
@@ -640,10 +641,10 @@ engine's and each game's) in every flag combination on Dawn's Null device.
 ## Pipeline warm-up
 
 The Renderer keys its surface pipelines by `gfx::SurfacePipelineKey` (shader, pass kind, flags, raster state,
-sample count, depth bias). Whenever the Frame's asset list changes version (`AssetListVersion`: an Asset added, removed or
-changed, a scene load), the sample count changes or the directional light starts or stops casting, it derives the
+sample count, depth bias, whether it follows a depth prepass). Whenever the Frame's asset list changes version (`AssetListVersion`: an Asset added, removed or
+changed, a scene load), the sample count or the depth prepass changes, or the directional light starts or stops casting, it derives the
 pipelines that Frame's draws use (`DeriveWarmUp`: each material times the pass kinds, flags and raster states of its
-draws, off-screen ones included, and the depth-only ones of its shadow casters) and starts them
+draws, off-screen ones included, and the depth-only ones of its shadow casters and of the depth prepass) and starts them
 with `CreateRenderPipelineAsync`, so they compile in parallel off the Frame's path. Nobody writes the list by hand. A
 draw whose warmed pipeline is still compiling waits for it on desktop (Dawn's `TimedWaitAny`), which is what a scene's
 first Frame does. A draw whose pipeline isn't ready otherwise (never warmed, or still compiling in a browser, which
@@ -666,18 +667,22 @@ once the window is open, and the context destroys it before the window closes. T
 4. **The sun's shadow maps**, a depth-only pass per `SunShadowViews` view, one for each cascade, into a layer of a
    `depth32float` array: the items `CollectCasters` keeps, batched by pipeline and mesh. None when the light casts nothing
    (`RenderStats::shadow_views` is 0).
-5. **The 3D pass** of `views[0]`, when there is one, into RGBA16F linear color and reversed-Z depth targets of
+5. **The depth prepass**, only with `RenderSettings.depth_prepass`: the depth of the opaque items, at the 3D pass's sample
+   count. The 3D pass then loads that depth and shades an opaque item only where it is at that very depth (compare
+   `equal`), so both passes must place a vertex and discard a cutout's fragment alike: they run the same shader module.
+   Its depth target can be read by a shader.
+6. **The 3D pass** of `views[0]`, when there is one, into RGBA16F linear color and reversed-Z depth targets of
    `RenderSettings.msaa_samples` samples: lighting (one `DirectionalLight`, `MainDirectionalLight`, and its shadow, plus the
    clustered point lights), then the opaque items `SplitDrawPasses` keeps, one instanced draw per run that shares a
    pipeline, textures and mesh part; the sky, where nothing opaque is, when the `Environment` draws its background
    (`sky.wgsl`); the lines; and the translucent items, farthest first.
-6. **Bloom**, unless the level sets it to 0 ("Bloom" above): the 3D pass also resolves its samples into a texture, which a
+7. **Bloom**, unless the level sets it to 0 ("Bloom" above): the 3D pass also resolves its samples into a texture, which a
    chain of small passes blurs. The output step itself never reads the resolve.
-7. **The output step**, which mixes the bloom in, exposes, tone-maps and sRGB-encodes the color target into the Canvas's letterbox on the
+8. **The output step**, which mixes the bloom in, exposes, tone-maps and sRGB-encodes the color target into the Canvas's letterbox on the
    window's surface. With MSAA it reads the samples and tone-maps each before averaging them, so a very bright sample
    can't take over an edge's pixel.
-8. **The Canvas list** (`canvas`), over it ("The Canvas" below).
-9. **The debug UI** (`debug_ui`, `webgpu_imgui.hpp`) last, over the whole window.
+9. **The Canvas list** (`canvas`), over it ("The Canvas" below).
+10. **The debug UI** (`debug_ui`, `webgpu_imgui.hpp`) last, over the whole window.
 
 Its pipeline cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" above). The pure CPU
 half (`bloom_chain.hpp`, `render_passes.hpp`, `shadow_views.hpp`, `draw_batches.hpp`, `asset_cache.hpp`, `light_clusters.hpp`, `pipeline_warm_up.hpp`, `skin_regions.hpp`,

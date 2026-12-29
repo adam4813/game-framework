@@ -88,6 +88,15 @@ TEST(SystemStatsPanel, AnEditEndsWithItsScene) {
 	EXPECT_EQ(w.Frame().post_process.exposure, 0.0F);
 }
 
+TEST(SystemStatsPanel, TheDepthPrepassSwitchesLive) {
+	PanelWorld w;
+	w.Step();
+	const bool before = w.Frame().settings.depth_prepass;
+	w.ui->checkboxes["Depth prepass"] = !before;
+	w.Step();
+	EXPECT_EQ(w.Frame().settings.depth_prepass, !before);
+}
+
 TEST(SystemStatsPanel, FalseColorSwitchesTheView) {
 	PanelWorld w;
 	w.Step();
