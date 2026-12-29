@@ -210,6 +210,9 @@ if (ENABLE_DEBUG_UI)
     add_engine_test(gpu_timings_panel_test
         gpu_timings_panel_test.cpp
     )
+    add_engine_test(system_stats_panel_test
+        system_stats_panel_test.cpp
+    )
 endif ()
 
 # KeyCode names and the KeyOverride singleton the Remote API presses keys through

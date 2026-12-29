@@ -139,6 +139,29 @@ void DrawWorld(IDebugUiBackend& ui, const SystemStats& stats) {
 	ui.EndTable();
 }
 
+// Live edits of the level's PostProcess, and the view to judge them by. A level that authored none gets one on the first
+// edit; like an authored one, it goes with its scene.
+void DrawPostProcess(IDebugUiBackend& ui, const flecs::world& world) {
+	if (!ecs::HasSingleton<render::ExposureDebug>(world)) {
+		return;
+	}
+	ui.Checkbox("False color", world.get_mut<render::ExposureDebug>().false_color);
+	ui.Tooltip(
+		"Colors the 3D picture by its exposed light, in stops from middle gray:\n"
+		"purple under -6, blue to -4, cyan to -2, dark gray to -0.5, green around 0,\n"
+		"light gray to +2, yellow to +4, orange to +6, red above"
+	);
+	const auto* authored = world.try_get<render::PostProcess>();
+	render::PostProcess post = authored != nullptr ? *authored : render::PostProcess{};
+	bool edited = ui.SliderFloat("Exposure (EV)", post.exposure, -render::kMaxExposure, render::kMaxExposure);
+	ui.Tooltip("PostProcess.exposure, until the scene is left. Keep a value by writing it to the level's post_process");
+	edited |= ui.SliderFloat("Tone desaturation", post.tone_desaturation, 0.0F, 1.0F);
+	ui.Tooltip("PostProcess.tone_desaturation: how far light too bright for the screen moves toward white");
+	if (edited) {
+		world.set<render::PostProcess>(post);
+	}
+}
+
 // What the Renderer did in the last Frame, when the render module is present.
 void DrawRenderStats(IDebugUiBackend& ui, const flecs::world& world) {
 	if (!ecs::HasSingleton<render::RenderStats>(world)) {
@@ -167,6 +190,7 @@ void DrawRenderStats(IDebugUiBackend& ui, const flecs::world& world) {
 			stats.skins_posed
 		)
 	);
+	DrawPostProcess(ui, world);
 	if (ecs::HasSingleton<render::RenderSettings>(world)) {
 		auto& settings = world.get_mut<render::RenderSettings>();
 		if (bool msaa = render::MsaaSamples(settings.msaa_samples) > 1; ui.Checkbox("4x MSAA", msaa)) {
@@ -260,8 +284,9 @@ void DrawSystems(IDebugUiBackend& ui, const SystemStats& stats) {
 } // namespace
 
 void RegisterSystemStatsPanel(const flecs::world& world) {
-	// Single-threaded (the default): ImGui's context is global.
-	world.system("SystemStatsPanel").kind(flecs::OnUpdate).run([](const flecs::iter& it) {
+	// Single-threaded (the default): ImGui's context is global. The declared write has a level's first PostProcess, which
+	// is queued, land before extraction reads it, so the edit shows this Frame.
+	world.system("SystemStatsPanel").kind(flecs::OnUpdate).write<render::PostProcess>().run([](const flecs::iter& it) {
 		const flecs::world world = it.stage();
 		if (!ecs::HasSingleton<SystemStats>(world)) {
 			return;

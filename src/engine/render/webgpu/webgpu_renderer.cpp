@@ -151,7 +151,8 @@ constexpr uint32_t kOutputVertices = 3; // the output step's one triangle
 struct OutputUniforms {
 	float exposure{1.0F};
 	float desaturation{0.0F};
-	glm::vec2 padding{0.0F};
+	uint32_t false_color{0};
+	uint32_t padding{0};
 };
 static_assert(sizeof(OutputUniforms) == 16, "OutputUniforms follows output.wgsl's Output");
 
@@ -1112,7 +1113,11 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	canvas_.Prepare(frame.canvas, viewport_, surface_size);
 
 	const float exposure = ExposureScale(frame.post_process.exposure);
-	const OutputUniforms output{.exposure = exposure, .desaturation = frame.post_process.tone_desaturation};
+	const OutputUniforms output{
+		.exposure = exposure,
+		.desaturation = frame.post_process.tone_desaturation,
+		.false_color = frame.settings.false_color ? 1U : 0U,
+	};
 	gpu_.queue.WriteBuffer(outputBuffer_, 0, &output, sizeof(output));
 
 	timer_.BeginFrame();

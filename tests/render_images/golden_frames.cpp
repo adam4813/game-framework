@@ -160,8 +160,9 @@ public:
 	}
 
 	// A mesh Asset of `quads` (each four corners, counter-clockwise seen from its front), one part per quad, with uv0
-	// across each quad. Returns its Asset id.
-	flecs::entity_t Mesh(const std::vector<std::array<glm::vec3, 4>>& quads) {
+	// across each quad and, unless `colors` is empty, one vertex color a quad. Returns its Asset id.
+	flecs::entity_t
+	Mesh(const std::vector<std::array<glm::vec3, 4>>& quads, const std::vector<glm::vec4>& colors = {}) {
 		assets::MeshAsset& mesh = golden_->meshes.emplace_back();
 		assets::MeshParts& parts = golden_->mesh_parts.emplace_back();
 		constexpr std::array<glm::vec2, 4> kCornerUvs = {{{0, 1}, {1, 1}, {1, 0}, {0, 0}}};
@@ -179,6 +180,7 @@ public:
 				.bounds = assets::MeshBounds::Around(quad),
 			});
 			mesh.indices.insert(mesh.indices.end(), {first, first + 1, first + 2, first, first + 2, first + 3});
+			if (!colors.empty()) mesh.colors.insert(mesh.colors.end(), 4, colors[first / 4]);
 		}
 		const flecs::entity_t id = kFirstAsset + 100 + golden_->meshes.size();
 		Frame().assets.push_back({.id = id, .kind = assets::AssetType::Mesh, .model = &mesh, .parts = &parts});
@@ -484,6 +486,62 @@ assets::MeshAsset TwoJointColumn() {
 // The 2D list in a window wider than the Canvas: drawn at twice its units, with black bars left and right. Filled and
 // rounded rects, both kinds of outline, lines, circles (one translucent), a triangle, a tiled texture, and a clip that
 // cuts a circle. No 3D view: the Canvas shows its clear color.
+// A ramp from -8 stops (left) to +8 in half stops, 5 pixels each, in gray above and blue below: the bands of the
+// false-color view, each step a quarter stop inside its band. The clear color under them is middle gray and stays so,
+// though the exposure is 1.
+void FalseColor(Builder& b) {
+	constexpr int kSteps = 32;
+	constexpr float kHalfWidth = kWidth / 2.0F;
+	constexpr float kHalfHeight = kHeight / 2.0F;
+	constexpr float kStepWidth = static_cast<float>(kWidth) / kSteps;
+	constexpr float kBrightestStop = 7.75F;
+	const auto light_at = [](const float stops) { return 0.18F * std::exp2(stops); };
+
+	RenderFrame& frame = b.Frame();
+	frame.settings.false_color = true;
+	frame.post_process.exposure = 1.0F;
+	b.ClearColor(Color(118, 118, 118));
+	frame.views.push_back({
+		.id = 1,
+		.view = glm::lookAt(glm::vec3{0.0F, 0.0F, 10.0F}, glm::vec3{0.0F}, glm::vec3{0.0F, 1.0F, 0.0F}),
+		.proj = glm::ortho(-kHalfWidth, kHalfWidth, -kHalfHeight, kHalfHeight, render::kClipNear, render::kClipFar),
+		.projection = render::Projection::Orthographic,
+		.viewport = {0, 0, static_cast<int>(kWidth), static_cast<int>(kHeight)},
+	});
+	// Ambient light only, so a step's light is its color times this.
+	b.Sun();
+	frame.lights.back().intensity = 0.0F;
+	frame.environment = {.ambient_color = Color(255, 255, 255), .ambient_intensity = light_at(kBrightestStop - 1.0F)};
+
+	// The range is wider than one 8-bit color holds, so the vertex and the material color share it.
+	const auto byte_of = [](const float linear) {
+		return static_cast<uint8_t>(std::lround(core::LinearToSrgb(linear) * 255.0F));
+	};
+	std::vector<std::array<glm::vec3, 4>> quads;
+	std::vector<glm::vec4> vertex_colors;
+	std::vector<uint32_t> materials;
+	for (const bool blue : {false, true}) {
+		const float top = blue ? 0.0F : kHalfHeight;
+		const float bottom = blue ? -40.0F : 0.0F;
+		for (int i = 0; i < kSteps; ++i) {
+			const float left = static_cast<float>(i) * kStepWidth - kHalfWidth;
+			const float right = left + kStepWidth;
+			quads.push_back({{{left, bottom, 0}, {right, bottom, 0}, {right, top, 0}, {left, top, 0}}});
+			const float share = std::exp2(-0.5F * static_cast<float>(kSteps - 1 - i));
+			const uint8_t vertex = byte_of(std::sqrt(share));
+			const uint8_t rest = byte_of(share / core::SrgbToLinear(static_cast<float>(vertex) / 255.0F));
+			vertex_colors.emplace_back(glm::vec3(static_cast<float>(vertex) / 255.0F), 1.0F);
+			materials.push_back(b.Material(blue ? Color(0, 0, rest) : Color(rest, rest, rest)));
+		}
+	}
+	const flecs::entity_t mesh = b.Mesh(quads, vertex_colors);
+	const uint32_t white = b.Material(Color(255, 255, 255));
+	for (uint32_t part = 0; part < quads.size(); ++part) {
+		b.MeshPart(mesh, part, glm::mat4(1.0F), white, materials[part], 1);
+		frame.draws.back().bounds.radius = kWidth;
+	}
+}
+
 void Canvas2D(Builder& b) {
 	b.Window(360, 240); // the 160 x 120 Canvas at 2x, 20 pixels of bar either side
 	b.ClearColor(Color(30, 40, 60));
@@ -693,7 +751,7 @@ struct GoldenEntry {
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 14> kGoldens = {{
+constexpr std::array<GoldenEntry, 15> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -708,6 +766,7 @@ constexpr std::array<GoldenEntry, 14> kGoldens = {{
 	{"shadow_pcf_edge", ShadowPcfEdge},
 	{"shadow_cascade_band", ShadowCascadeBand},
 	{"bright_edge", BrightEdge},
+	{"false_color", FalseColor},
 	{"canvas2d", Canvas2D},
 	{"text", Text},
 }};
