@@ -367,10 +367,14 @@ body is built.
 ### Components (via GetMaterial/MutMaterial etc.)
 
 `Camera`, `CameraFollow`, `CubePrimitive`, `SpherePrimitive`, `QuadPrimitive`, `CapsulePrimitive`,
-`Environment`, `PostProcess`, `DirectionalLight`, `PointLight`, `Material`, `SpriteAtlas`, `AnimationPlayer`
+`Environment`, `PostProcess`, `DirectionalLight`, `PointLight`, `SpotLight`, `Material`, `SpriteAtlas`, `AnimationPlayer`
 
 `PointLight.range` is where the light ends, in world units; it falls off smoothly to zero there. 0 (the default) derives
 it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small range when a scene has many.
+
+`SpotLight` has `PointLight`'s fields and a cone: `inner_angle` and `outer_angle`, in degrees from its axis to its side
+(20 and 30; the outer one up to 80). It shines along the entity's forward, -Z, so a script aims it with
+`Transform.rotation` (radians), unless the level gives it a `look_at`. `casts_shadows` has no effect yet.
 
 `Material.metallic` and `roughness` go from 0 to 1. `emissive` is a color, `emissive_strength` multiplies it. On a model
 these four come from its file's materials instead (`src/engine/render/README.md`).

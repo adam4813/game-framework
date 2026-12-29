@@ -9,8 +9,8 @@
 #include "render_frame.hpp"
 #include "render_stats.hpp"
 
-// Clustered forward shading's CPU half (ADR 0009), on the Renderer side: ranks the Frame's point lights, culls them to
-// the view, keeps the most important ones within the Frame's budget, and lists the lights that reach each cluster of
+// Clustered forward shading's CPU half (ADR 0009), on the Renderer side: ranks the Frame's point and spot lights, culls
+// them to the view, keeps the most important ones within the Frame's budget, and lists the lights that reach each cluster of
 // the view frustum. The Renderer only uploads the result. No GPU calls, so it is unit tested directly.
 namespace engine::render {
 
@@ -57,7 +57,7 @@ struct ClusterRange {
 
 // One Frame's clustered lights. Reuse one instance across Frames to reuse its buffers.
 struct LightClusters {
-	std::vector<RenderLight> lights;    // the kept point lights, most important first
+	std::vector<RenderLight> lights;    // the kept point and spot lights, most important first
 	std::vector<ClusterRange> clusters; // kClusterCount, at x + kClusterTilesX * (y + kClusterTilesY * slice)
 	std::vector<uint16_t> indices;      // into `lights`, each cluster's most important first
 
@@ -68,14 +68,14 @@ struct LightClusters {
 	std::vector<uint16_t> slots; // scratch: kMaxLightsPerCluster per cluster, before compaction into `indices`
 };
 
-// Fills `order` with the indices into `lights` of every point light that gives light (non-zero intensity, a range above
+// Fills `order` with the indices into `lights` of every point or spot light that gives light (non-zero intensity, a range above
 // 0), most important first: intensity over squared distance to `eye`, ties broken by `id`. Over the unculled list, so
 // the same lights and eye always give the same order whatever order the lights come in, and a still view never flickers.
 // The one importance order every light budget picks from (ADR 0009).
 void SortLightsByImportance(std::span<const RenderLight> lights, glm::vec3 eye, std::vector<uint32_t>& order);
 
-// Fills `out` from the Frame's lights, taking the point lights in SortLightsByImportance's order. A light whose `range`
-// sphere misses the view is left out and uses none of the budget.
+// Fills `out` from the Frame's lights, taking them in SortLightsByImportance's order. A light whose `range` sphere
+// misses the view is left out and uses none of the budget. A spot light counts as its whole sphere.
 void BuildLightClusters(std::span<const RenderLight> lights, const ClusterView& view, LightClusters& out);
 
 // Which light budgets a Renderer has logged as exceeded. Keep one across Frames.

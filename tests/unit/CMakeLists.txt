@@ -66,7 +66,8 @@ add_engine_test(canvas_batch_test
     canvas_batch_test.cpp
 )
 
-# Point lights: the range a light derives from its attenuation, and what the render module hands the Renderer
+# Point and spot lights: the range a light derives from its attenuation, a spot light's cone, and what the render module
+# hands the Renderer
 add_engine_test(point_light_test
     point_light_test.cpp
 )

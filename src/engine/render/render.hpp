@@ -12,4 +12,5 @@
 #include "render_stats.hpp"
 #include "renderer.hpp"
 #include "shadow_debug.hpp"
+#include "spot_cone.hpp"
 #include "surface_inputs.hpp"

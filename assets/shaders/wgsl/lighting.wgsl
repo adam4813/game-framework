@@ -1,10 +1,10 @@
-// The scene lighting: a GGX, Smith and Schlick BRDF over the environment, the directional and the clustered point lights,
+// The scene lighting: a GGX, Smith and Schlick BRDF over the environment, the directional and the clustered lights,
 // summed in linear light with no upper limit (the output step's tone curve brings it to the screen).
 //
 // Units: a light of intensity 1 makes a white, rough, non-metal surface facing it show as 1. So diffuse is the albedo,
 // not divided by pi, and the specular lobe is multiplied by pi to match.
 //
-// Point lights are clustered (ADR 0009): the view is split into screen tiles and depth slices, and a fragment
+// Point and spot lights are clustered (ADR 0009): the view is split into screen tiles and depth slices, and a fragment
 // evaluates only the lights its cluster lists. The CPU's BuildLightClusters (light_clusters.hpp) fills the tables.
 #include "shadows.wgsl"
 
@@ -75,7 +75,7 @@ fn sun_light() -> ArrivingLight {
 	return ArrivingLight(-frame.sun_direction.xyz, frame.sun_color.rgb * frame.sun_color.a);
 }
 
-// A light of the table as it reaches `position`: black past its range.
+// A point or spot light as it reaches `position`: black past its range and outside its cone.
 fn point_light(light: PointLight, position: vec3f) -> ArrivingLight {
 	let offset = light.position_range.xyz - position;
 	let dist = length(offset);
@@ -84,7 +84,9 @@ fn point_light(light: PointLight, position: vec3f) -> ArrivingLight {
 	// Takes the attenuation, which never reaches zero by itself, smoothly to zero at the light's range.
 	let reach = min(dist / light.position_range.w, 1.0);
 	let fade = 1.0 - reach * reach * reach * reach;
-	return ArrivingLight(offset / max(dist, 0.0001), light.color.rgb * (light.color.a * attenuation * fade * fade));
+	let to_light = offset / max(dist, 0.0001);
+	let cone = saturate(light.falloff.w - dot(to_light, light.cone.xyz) * light.cone.w); // 1 for a point light
+	return ArrivingLight(to_light, light.color.rgb * (light.color.a * attenuation * fade * fade * (cone * cone)));
 }
 
 // The cluster of a world-space point drawn at `pixel` (the fragment's position in the target).
@@ -99,7 +101,7 @@ fn cluster_index(position: vec3f, pixel: vec2f) -> u32 {
 	return u32(cell.x) + grid.x * (u32(cell.y) + grid.y * u32(cell.z));
 }
 
-// The direct light of every point light `pixel`'s cluster lists.
+// The direct light of every point and spot light `pixel`'s cluster lists.
 fn clustered_lights(p: LitPoint, pixel: vec2f) -> vec3f {
 	var total = vec3f(0.0);
 	let entries = clusters[cluster_index(p.position, pixel)];

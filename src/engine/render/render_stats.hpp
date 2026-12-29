@@ -42,7 +42,7 @@ struct RenderStats {
 	int batched_spheres{0};
 	int batched_capsules{0};
 	int batched_meshes{0}; // model parts
-	// Point lights.
+	// Point and spot lights.
 	int lights{0};                 // in the Frame
 	int lights_visible{0};         // evaluated this Frame
 	int lights_dropped{0};         // in view but over the Frame's budget

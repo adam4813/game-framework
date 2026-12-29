@@ -449,6 +449,42 @@
 			}
 		},
 		{
+			"name": "SphereSpotlight",
+			"components": {
+				"transform": {
+					"position": [-4.2, 3.4, 1.6]
+				},
+				"spot_light": {
+					"color": [255, 236, 200, 255],
+					"intensity": 2.0,
+					"range": 8.0,
+					"inner_angle": 11.0,
+					"outer_angle": 17.0
+				}
+			},
+			"refs": {
+				"look_at": "TimerDemoSphere"
+			}
+		},
+		{
+			"name": "SweepingSpotlight",
+			"components": {
+				"transform": {
+					"position": [-1.0, 3.0, 2.0]
+				}
+			},
+			"children": [
+				{
+					"name": "SpotSweepScript",
+					"components": {
+						"script": {
+							"source": "scripts/spot_sweep.as"
+						}
+					}
+				}
+			]
+		},
+		{
 			"name": "SaveDemoScript",
 			"components": {
 				"script": {

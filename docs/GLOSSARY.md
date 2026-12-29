@@ -57,7 +57,7 @@ An execution slot within a Pipeline that determines *when* a system runs relativ
 _Avoid_: stage, step, tick phase
 
 **Cluster**:
-One cell of the view frustum for point lighting: a screen tile by a depth slice. Each Frame the Renderer lists the point lights that reach each cluster, and a fragment evaluates only its own cluster's list (ADR 0009).
+One cell of the view frustum for point and spot lighting: a screen tile by a depth slice. Each Frame the Renderer lists the point and spot lights that reach each cluster, and a fragment evaluates only its own cluster's list (ADR 0009).
 _Avoid_: froxel, light tile, light cell
 
 **Transform**:

@@ -17,6 +17,7 @@
 #include "line_queue.hpp"
 #include "render_components.hpp"
 #include "render_settings.hpp"
+#include "spot_cone.hpp"
 
 struct ImDrawData; // Dear ImGui's draw lists for one frame; only the debug UI and the Renderer look inside
 
@@ -125,19 +126,20 @@ struct View {
 	flecs::entity_t target{0}; // what the view draws into; 0 is the Canvas
 };
 
-enum class LightKind { Directional, Point };
+enum class LightKind { Directional, Point, Spot };
 
-// One light, in the units it was authored in. A point light's `range` is EffectiveRange (its authored range, or the
-// one derived from its attenuation when that is 0).
+// One light, in the units it was authored in. A point or spot light's `range` is EffectiveRange (its authored range, or
+// the one derived from its attenuation when that is 0), and a spot light's angles are its EffectiveCone.
 struct RenderLight {
 	LightKind kind{LightKind::Point};
 	flecs::entity_t id{0};
-	glm::vec3 position{0.0F};  // point lights
-	glm::vec3 direction{0.0F}; // directional lights: the direction the light travels
+	glm::vec3 position{0.0F};  // point and spot lights
+	glm::vec3 direction{0.0F}; // directional and spot lights: the direction the light travels (a spot's is unit length)
 	core::Rgba color{};
 	float intensity{1.0F};
-	float range{0.0F};           // point lights
-	glm::vec3 attenuation{0.0F}; // point lights: constant, linear, quadratic
+	float range{0.0F};           // point and spot lights
+	glm::vec3 attenuation{0.0F}; // point and spot lights: constant, linear, quadratic
+	SpotCone cone{};             // spot lights
 	bool casts_shadows{false};
 	float shadow_distance{DirectionalLight{}.shadow_distance}; // directional: how far from the camera shadows reach
 };

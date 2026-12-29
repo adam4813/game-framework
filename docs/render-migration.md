@@ -898,6 +898,15 @@ Used by: no game yet.
 
 Per level, unlike `RenderSettings`: set it in a scene's `Load()` or its level JSON (see "JSON fields").
 
+### `render::SpotLight` → new (#356)
+
+Old: none
+New: `SpotLight{.intensity = 2.0F, .range = 8.0F, .inner_angle = 15.0F, .outer_angle = 25.0F}`, the angles in degrees from the
+cone's axis to its side. It shines along the entity's -Z or toward its `LookAt` target
+Used by: no game yet.
+
+A ring of point lights standing in for a beam can become one. Code that switches over `LightKind` gains a `Spot`.
+
 ### `PostProcess::bloom` → new, 0.04 by default: every 3D scene glows a little (#353)
 
 Old: none
@@ -1013,6 +1022,13 @@ Used by: no level yet.
 Old: none; only C++ and scripts could set them
 New: `"normal_map": {"path": "textures/x_normal.png"}` and the same for the others, beside `"albedo"`
 Used by: no level yet.
+
+### `"spot_light"` → new (#356)
+
+Old: none
+New: `"spot_light": {"color": [255, 235, 200, 255], "intensity": 2.0, "range": 8.0, "inner_angle": 15.0, "outer_angle": 25.0}`,
+all optional, and `"refs": {"look_at": "<entity>"}` to aim it
+Used by: Sandbox (`demo.level.json`).
 
 ### `"post_process"` → new, in a level's `"singletons"` (#346)
 

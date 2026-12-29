@@ -63,6 +63,27 @@ inline constexpr std::string_view kTestSceneJson = R"json(
       }
     },
     {
+      "name": "TestSpotLight",
+      "components": {
+        "transform": {
+          "position": [-2.0, 5.0, 1.0],
+          "rotation": [-1.5, 0.0, 0.25],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "spot_light": {
+          "color": [200, 220, 255, 255],
+          "intensity": 3.0,
+          "constant": 0.5,
+          "linear": 0.2,
+          "quadratic": 0.1,
+          "range": 9.5,
+          "inner_angle": 12.5,
+          "outer_angle": 27.5,
+          "casts_shadows": true
+        }
+      }
+    },
+    {
       "name": "TestBox",
       "components": {
         "transform": {
@@ -669,6 +690,22 @@ void OnInit(Entity self) {
     pl.linear = 0.14f;
     pl.quadratic = 0.07f;
     pl.range = 12.5f;
+
+    Entity slight = CreateNamedEntity("TestSpotLight");
+    Transform@ slt = slight.AddTransform();
+    slt.position = vec3(-2.0f, 5.0f, 1.0f);
+    slt.rotation = vec3(-1.5f, 0.0f, 0.25f);
+    slt.scale = vec3(1.0f, 1.0f, 1.0f);
+    SpotLight@ sl = slight.AddSpotLight();
+    sl.color = MakeRgba(200, 220, 255, 255);
+    sl.intensity = 3.0f;
+    sl.constant = 0.5f;
+    sl.linear = 0.2f;
+    sl.quadratic = 0.1f;
+    sl.range = 9.5f;
+    sl.inner_angle = 12.5f;
+    sl.outer_angle = 27.5f;
+    sl.casts_shadows = true;
 
     Entity box = CreateNamedEntity("TestBox");
     Transform@ bt = box.AddTransform();

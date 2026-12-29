@@ -66,7 +66,7 @@ Asset Role (a pair to a Surface Shader Asset), and the texture Asset Roles `Albe
 only for now). Sprite atlases: `SpriteAtlas` (texture path + pixel dimensions; an atlas entity also
 carries an `Albedo` pair and `Material` directly so it serves as a material source). Lights: `Environment` (singleton, whose
 entity holds the `EnvironmentImage` Asset Role), `DirectionalLight`,
-`PointLight` (any number; clustered). `PostProcess` (singleton): a level's exposure, tone curve and bloom.
+`PointLight` and `SpotLight` (any number; clustered). `PostProcess` (singleton): a level's exposure, tone curve and bloom.
 View: `Camera` (+ an `ecs::Transform` as the eye). `CameraFollow` + `(FollowTarget, entity)` moves the camera to track an entity.
 
 **Relationships & linkage**:
@@ -80,8 +80,8 @@ View: `Camera` (+ an `ecs::Transform` as the eye). `CameraFollow` + `(FollowTarg
 - `UseSpriteAtlas` — relationship from a sprite consumer (e.g., a tilemap) to a `SpriteAtlas` entity. An observer
   automatically wires `RenderWith` from the consumer to the atlas entity, so the consumer's mesh render uses the
   atlas as its material source.
-- `LookAt` — relationship from a camera to a target entity. `ExtractView` reads the target's `WorldTransform` to aim
-  the camera; if unset, falls back to the camera's forward vector.
+- `LookAt` — relationship from a camera or a `SpotLight` to a target entity. `ExtractView` reads the target's `WorldTransform` to aim
+  the camera; if unset, falls back to the camera's forward vector. `ExtractLights` does the same for a spot light.
 
 **ScriptTraversal**: Material-related components (`Material`) are tagged with
 `(ScriptTraversal, RenderWith)`. This tells the scripting backend to navigate through `RenderWith` when `GetMaterial()`

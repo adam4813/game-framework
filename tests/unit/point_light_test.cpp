@@ -2,16 +2,21 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
+#include <numbers>
 #include <vector>
 
 #include "engine/engine.hpp"
 #include "engine/render/light_clusters.hpp"
 #include "engine_world.hpp"
 
+using engine::render::EffectiveCone;
 using engine::render::EffectiveRange;
 using engine::render::LightKind;
 using engine::render::PointLight;
 using engine::render::RenderLight;
+using engine::render::SpotLight;
+using engine::spatial::Transform;
 
 // ── Range ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -38,6 +43,32 @@ TEST(PointLightRange, ALightThatNeverFadesIsCapped) {
 TEST(PointLightRange, ALightTooDimToSeeHasNoRange) {
 	EXPECT_FLOAT_EQ(EffectiveRange({.intensity = 0.0F}), 0.0F);
 	EXPECT_FLOAT_EQ(EffectiveRange({.intensity = 0.001F}), 0.0F);
+}
+
+// ── Cone ────────────────────────────────────────────────────────────────────────────────────────
+
+TEST(SpotLightCone, AnglesOutOfRangeAreHeldToOneThatCanBeDrawn) {
+	constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+	struct Case {
+		float inner, outer, drawn_inner, drawn_outer;
+	};
+	for (const Case c : {
+			 Case{15, 40, 15, 40},
+			 Case{50, 40, 40, 40}, // inner past outer: a hard edge
+			 Case{15, 90, 15, 80},
+			 Case{170, 180, 80, 80},
+			 Case{0, 0, 0, 0},
+			 Case{-10, 30, 0, 30},
+			 Case{-10, -5, 0, 0},
+			 Case{kNaN, 30, 0, 30},
+			 Case{15, kNaN, 0, 0},
+		 }) {
+		const auto cone = EffectiveCone({.inner_angle = c.inner, .outer_angle = c.outer});
+		EXPECT_FLOAT_EQ(cone.inner, c.drawn_inner) << c.inner << ", " << c.outer;
+		EXPECT_FLOAT_EQ(cone.outer, c.drawn_outer) << c.inner << ", " << c.outer;
+		const auto fade = engine::render::ConeFadeOf(cone);
+		EXPECT_TRUE(std::isfinite(fade.scale) && std::isfinite(fade.offset)) << c.inner << ", " << c.outer;
+	}
 }
 
 // ── Into the Frame ──────────────────────────────────────────────────────────────────────────────
@@ -104,6 +135,89 @@ TEST(PointLightFrame, AnUnsetRangeArrivesDerived) {
 	const auto lamp = std::ranges::find(world.Lights(), entity.id(), &RenderLight::id);
 	ASSERT_NE(lamp, world.Lights().end());
 	EXPECT_FLOAT_EQ(lamp->range, EffectiveRange(PointLight{}));
+}
+
+namespace {
+
+constexpr float kQuarterTurn = std::numbers::pi_v<float> / 2.0F;
+
+// The one spot light in the Frame `world` extracts next.
+RenderLight SpotIn(LightWorld& world) {
+	world.Step();
+	const auto spot = std::ranges::find(world.Lights(), LightKind::Spot, &RenderLight::kind);
+	if (spot == world.Lights().end()) {
+		ADD_FAILURE() << "no spot light in the Frame";
+		return {};
+	}
+	return *spot;
+}
+
+void ExpectDirection(const RenderLight& light, const glm::vec3 expected) {
+	EXPECT_LT(glm::length(light.direction - expected), 1e-5F)
+		<< light.direction.x
+		<< ", "
+		<< light.direction.y
+		<< ", "
+		<< light.direction.z;
+}
+
+} // namespace
+
+TEST(SpotLightFrame, ALightCarriesAPointLightsFieldsAndItsCone) {
+	LightWorld world;
+	world.World()
+		.entity()
+		.set<Transform>({.position = {1, 2, 3}})
+		.set<SpotLight>(
+			{.intensity = 2.0F,
+			 .linear = 0.5F,
+			 .range = 8.0F,
+			 .inner_angle = 12.0F,
+			 .outer_angle = 95.0F,
+			 .casts_shadows = true}
+		);
+	const RenderLight light = SpotIn(world);
+	EXPECT_EQ(light.position, glm::vec3(1, 2, 3));
+	EXPECT_FLOAT_EQ(light.intensity, 2.0F);
+	EXPECT_FLOAT_EQ(light.attenuation.y, 0.5F);
+	EXPECT_FLOAT_EQ(light.range, 8.0F);
+	EXPECT_FLOAT_EQ(light.cone.inner, 12.0F);
+	EXPECT_FLOAT_EQ(light.cone.outer, 80.0F);
+	EXPECT_TRUE(light.casts_shadows);
+	ExpectDirection(light, {0, 0, -1});
+}
+
+TEST(SpotLightFrame, ItsParentTurnsItWhateverTheScale) {
+	LightWorld world;
+	// The parent turns left, so the light, facing the parent's -Z, shines down the world's -X.
+	const auto parent =
+		world.World().entity().set<Transform>({.rotation = {0, kQuarterTurn, 0}, .scale = {3, 0.5F, 7}});
+	const auto light = world.World().entity().child_of(parent).set<Transform>({}).set<SpotLight>({});
+	ExpectDirection(SpotIn(world), {-1, 0, 0});
+
+	parent.set<Transform>({.scale = {1, 1, -2}}); // mirrored: the parent's -Z is the world's +Z
+	ExpectDirection(SpotIn(world), {0, 0, 1});
+
+	parent.set<Transform>({});
+	light.set<Transform>({.rotation = {-kQuarterTurn, 0, 0}});
+	ExpectDirection(SpotIn(world), {0, -1, 0});
+
+	light.set<Transform>({.rotation = {-kQuarterTurn, 0, 0}, .scale = glm::vec3(0.0F)});
+	EXPECT_NEAR(glm::length(SpotIn(world).direction), 1.0F, 1e-5F) << "a scale of zero";
+}
+
+TEST(SpotLightFrame, ALookAtTargetAimsIt) {
+	LightWorld world;
+	const auto target = world.World().entity().set<Transform>({.position = {5, 2, 3}});
+	world.World()
+		.entity()
+		.set<Transform>({.position = {1, 2, 3}})
+		.set<SpotLight>({})
+		.add<engine::render::LookAt>(target);
+	ExpectDirection(SpotIn(world), {1, 0, 0});
+
+	target.set<Transform>({.position = {1, 2, 3}}); // at the light itself: its own forward again
+	ExpectDirection(SpotIn(world), {0, 0, -1});
 }
 
 // The importance order the Renderer keeps lights in, over a real Frame's lights: a still view gives the same order

@@ -108,7 +108,7 @@ draws the edit too, and deleting an edit takes effect once the model has been un
 
 **Core**: `transform`
 **Render**: `camera`, `cube`, `sphere`, `quad`, `capsule`, `mesh`, `material`, `albedo`, `normal_map`, `orm_map`,
-`emissive_map`, `shader`, `directional_light`
+`emissive_map`, `shader`, `directional_light`, `point_light`, `spot_light`
 **Physics**: `rigid_body`, `collision_shape`, `physics_velocity`
 **Audio**: `sound_effect`, `music`
 **Scripting**: `script`
@@ -131,7 +131,7 @@ from the defaults.
 
 ## Built-in ref loaders
 
-`look_at` — wires `LookAt(self → target)` so a camera aims at the target entity.
+`look_at` — wires `LookAt(self → target)` so a camera or a spot light aims at the target entity.
 
 `use_registry` — wires `UseRegistry(consumer → provider)` so the consumer navigates to its registry-owning provider via `e.target<level::UseRegistry>()`. Use this to decouple consumers (e.g. NPCs, particles) from global component queries: instead of querying all `TileSet` entities, an NPC resolves its tilemap via `e.target<UseRegistry>().get<TileSet>()`. Applies to any registry-owning entity (TileSet on a registry entity, AssetRegistry on a cache entity, etc.).
 

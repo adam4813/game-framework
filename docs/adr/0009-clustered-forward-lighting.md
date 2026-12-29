@@ -35,5 +35,5 @@ Rejected:
 Consequences: a light needs a bound to be clustered by, so `PointLight` has a `range` where it falls off smoothly to
 zero, derived from its attenuation when unset. Over a budget the most important lights are kept, by intensity over
 squared distance with ties broken by entity id, so a still view never flickers; a cluster over its own budget can show a
-seam against its neighbors. Every backend clips at `kClipNear` and `kClipFar`, which the cluster grid spans. Each light
-leaves one texel spare, for a spot light's direction and cone.
+seam against its neighbors. Every backend clips at `kClipNear` and `kClipFar`, which the cluster grid spans. A spot
+light is clustered as the sphere of its range, its direction and cone in what was the light's spare texel.

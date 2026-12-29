@@ -11,7 +11,7 @@ struct Frame {
 	sun_color: vec4f,     // rgb: its color, linear as every color here; a: its intensity
 	environment: vec4f,   // x: its intensity
 	environment_diffuse: array<vec4f, 9>, // rgb: the SH9 environment_diffuse() sums, without the intensity
-	cluster_grid: vec4u,  // tiles across, tiles up, depth slices, point lights kept
+	cluster_grid: vec4u,  // tiles across, tiles up, depth slices, point and spot lights kept
 	cluster_slice: vec4f, // a fragment's slice is floor(log(view depth) * x + y)
 	shadow: vec4u,        // x: the directional light's shadow maps, 0 when it casts none; y: 1 to tint by cascade
 	exposure: vec4f,      // x: what the output step multiplies light by
@@ -32,12 +32,12 @@ struct Frame {
 @group(1) @binding(9) var engine_sampler: sampler; // blends texels and mips, clamped
 @group(1) @binding(10) var shadow_sampler: sampler_comparison;
 
-// The point lights the CPU's BuildLightClusters kept, most important first.
+// The point and spot lights the CPU's BuildLightClusters kept, most important first.
 struct PointLight {
 	position_range: vec4f, // xyz: position; w: range
 	color: vec4f,          // rgb: color; a: intensity
-	falloff: vec4f,        // constant, linear and quadratic attenuation
-	spare: vec4f,          // room for a spot light's direction and cone
+	falloff: vec4f,        // constant, linear and quadratic attenuation; w: the cone fade's offset, 1 for a point light
+	cone: vec4f,           // xyz: the way a spot light shines (unit length); w: the cone fade's scale, 0 for a point light
 }
 @group(1) @binding(11) var<storage, read> point_lights: array<PointLight>;
 // Per cluster: its first entry in cluster_lights, and how many. x + tiles across * (y + tiles up * slice).

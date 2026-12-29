@@ -185,6 +185,56 @@ TEST(ExactColors, EmissiveLightGoesPastWhiteAndAddsToAnUnlitColor) {
 	EXPECT_EQ(PixelAt(*drawn, 80, 16), "165,90,0") << "unlit";
 }
 
+// A white wall 40 units from a light: within the inner angle a spot light gives exactly what a point light does, outside
+// the outer one nothing, and in between some of it. An inner angle equal to the outer lights all up to a hard edge.
+TEST(ExactColors, ASpotLightIsAPointLightWithinItsConeAndNothingOutsideIt) {
+	using engine::render::LightKind;
+	const TestGpu* gpu = SharedGpu();
+	ASSERT_NE(gpu, nullptr);
+	RenderFrame frame = FlatFrame();
+	frame.settings.clear_color = {0, 0, 0, 255};
+	frame.environment.intensity = 0.0F;
+	Cover(frame, 0, 0, kSide, {.fields = {.color = kWhite}});
+	frame.materials.back().fields.unlit = false;
+	frame.lights = {
+		{.kind = LightKind::Directional, .id = 2, .direction = {0, 0, -1}, .intensity = 0},
+		{.kind = LightKind::Point,
+		 .id = 3,
+		 .position = {0, 0, 40.5F},
+		 .color = kWhite,
+		 .intensity = 0.5F,
+		 .range = 200.0F,
+		 .attenuation = {1, 0, 0}},
+	};
+	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, kSide, kSide);
+	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
+	const auto draw = [&] {
+		return DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const RenderFrame& { return frame; });
+	};
+	const auto point = draw();
+	ASSERT_TRUE(point) << point.error();
+	frame.lights[1].kind = LightKind::Spot;
+	frame.lights[1].direction = {0, 0, -1};
+	frame.lights[1].cone = {.inner = 20.0F, .outer = 30.0F}; // 14.6 and 23.1 pixels on the wall
+	const auto soft = draw();
+	ASSERT_TRUE(soft) << soft.error();
+	frame.lights[1].cone.inner = 30.0F;
+	const auto hard = draw();
+	ASSERT_TRUE(hard) << hard.error();
+
+	const std::string black = "0,0,0";
+	EXPECT_NE(PixelAt(*point, 64, 64), black);
+	EXPECT_NE(PixelAt(*point, 100, 64), black);
+	for (const int x : {54, 64, 76}) {
+		EXPECT_EQ(PixelAt(*soft, x, 64), PixelAt(*point, x, 64)) << x;
+	}
+	EXPECT_NE(PixelAt(*soft, 83, 64), PixelAt(*point, 83, 64)) << "between the angles";
+	EXPECT_NE(PixelAt(*soft, 83, 64), black) << "between the angles";
+	EXPECT_EQ(PixelAt(*soft, 90, 64), black);
+	EXPECT_EQ(PixelAt(*hard, 85, 64), PixelAt(*point, 85, 64));
+	EXPECT_EQ(PixelAt(*hard, 90, 64), black);
+}
+
 // Light of 0.503 from everywhere comes back whole from a white surface, metal or not, smooth or rough: 188 on the screen.
 TEST(ExactColors, AWhiteSurfaceSendsBackAllOfAnEvenEnvironment) {
 	const TestGpu* gpu = SharedGpu();

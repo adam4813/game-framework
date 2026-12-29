@@ -58,12 +58,12 @@ static_assert(sizeof(FrameUniforms) == 368, "FrameUniforms follows bindings.wgsl
 constexpr uint64_t kViewStride = 2 * gfx::kUniformStride;
 static_assert(sizeof(FrameUniforms) <= kViewStride);
 
-// One point light, laid out as bindings.wgsl's PointLight.
+// One point or spot light, laid out as bindings.wgsl's PointLight.
 struct PointLightData {
 	glm::vec4 position_range;
 	glm::vec4 color;
 	glm::vec4 falloff;
-	glm::vec4 spare;
+	glm::vec4 cone;
 };
 static_assert(sizeof(PointLightData) == 64);
 
@@ -841,11 +841,12 @@ void WebGpuRenderer::WriteLights() {
 	std::vector<PointLightData> lights;
 	lights.reserve(clusters_.lights.size());
 	for (const RenderLight& light : clusters_.lights) {
+		const ConeFade fade = light.kind == LightKind::Spot ? ConeFadeOf(light.cone) : ConeFade{};
 		lights.push_back({
 			.position_range = glm::vec4(light.position, light.range),
 			.color = glm::vec4(core::ToLinear(light.color), light.intensity),
-			.falloff = glm::vec4(light.attenuation, 0.0F),
-			.spare = glm::vec4(0.0F),
+			.falloff = glm::vec4(light.attenuation, fade.offset),
+			.cone = glm::vec4(light.direction, fade.scale),
 		});
 	}
 	gpu_.queue.WriteBuffer(lightBuffer_, 0, lights.data(), lights.size() * sizeof(PointLightData));

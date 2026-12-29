@@ -27,6 +27,7 @@
 #include "render_module.hpp"
 #include "render_settings.hpp"
 #include "shadow_debug.hpp"
+#include "spot_cone.hpp"
 
 namespace engine::render {
 
@@ -437,19 +438,39 @@ void UpdateEnvironment(const flecs::world& world, RenderEnvironment& drawn) {
 	}
 }
 
+template<typename Light>
+flecs::query<const Light, const spatial::WorldTransform> PlacedLightQuery(const flecs::world& world) {
+	return world.query_builder<const Light, const spatial::WorldTransform>()
+		.template without<Hidden>()
+		.self()
+		.up(flecs::ChildOf)
+		.cached()
+		.build();
+}
+
+// What a point and a spot light have in common.
+RenderLight
+PlacedLight(const LightKind kind, const flecs::entity e, const PointLight& pl, const spatial::WorldTransform& wt) {
+	return {
+		.kind = kind,
+		.id = e.id(),
+		.position = wt.position,
+		.color = pl.color,
+		.intensity = pl.intensity,
+		.range = EffectiveRange(pl),
+		.attenuation = {pl.constant, pl.linear, pl.quadratic},
+	};
+}
+
 void RegisterLightExtraction(const flecs::world& world) {
 	// Cached, like the draw systems' queries, so their Hidden term costs nothing until a Hidden is added or removed.
 	const auto directional_query =
 		world.query_builder<const DirectionalLight>().without<Hidden>().self().up(flecs::ChildOf).cached().build();
-	const auto point_query = world.query_builder<const PointLight, const spatial::WorldTransform>()
-								 .without<Hidden>()
-								 .self()
-								 .up(flecs::ChildOf)
-								 .cached()
-								 .build();
+	const auto point_query = PlacedLightQuery<PointLight>(world);
+	const auto spot_query = PlacedLightQuery<SpotLight>(world);
 	world.system("ExtractLights")
 		.kind(flecs::OnStore)
-		.run([directional_query, point_query](const flecs::iter& it) {
+		.run([directional_query, point_query, spot_query](const flecs::iter& it) {
 			profiling::Zone _zone{"RenderExtract::Lights"};
 			auto& frame = it.stage().get_mut<RenderFrame>();
 			UpdateEnvironment(it.stage(), frame.environment);
@@ -465,15 +486,14 @@ void RegisterLightExtraction(const flecs::world& world) {
 				});
 			});
 			point_query.each([&frame](const flecs::entity e, const PointLight& pl, const spatial::WorldTransform& wt) {
-				frame.lights.push_back({
-					.kind = LightKind::Point,
-					.id = e.id(),
-					.position = wt.position,
-					.color = pl.color,
-					.intensity = pl.intensity,
-					.range = EffectiveRange(pl),
-					.attenuation = {pl.constant, pl.linear, pl.quadratic},
-				});
+				frame.lights.push_back(PlacedLight(LightKind::Point, e, pl, wt));
+			});
+			spot_query.each([&frame](const flecs::entity e, const SpotLight& sl, const spatial::WorldTransform& wt) {
+				RenderLight light = PlacedLight(LightKind::Spot, e, WithoutCone(sl), wt);
+				light.direction = LightDirection(e, wt);
+				light.cone = EffectiveCone(sl);
+				light.casts_shadows = sl.casts_shadows;
+				frame.lights.push_back(light);
 			});
 		})
 		.add<scene::GameScene>();

@@ -137,6 +137,19 @@ void RegisterMapLoader(const flecs::world& world, const std::string_view key) {
 	});
 }
 
+// Reads the fields a PointLight and a SpotLight share.
+template<typename Light>
+Light ReadPlacedLight(const json& j) {
+	Light light{};
+	light.color = core::JRgba(j, "color", light.color);
+	light.intensity = j.value("intensity", light.intensity);
+	light.constant = j.value("constant", light.constant);
+	light.linear = j.value("linear", light.linear);
+	light.quadratic = j.value("quadratic", light.quadratic);
+	light.range = j.value("range", light.range);
+	return light;
+}
+
 void RegisterRenderLevelLoaders(const flecs::world& world) {
 	using core::JRgba;
 	using core::JVec2;
@@ -220,14 +233,15 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 	});
 
 	level::RegisterComponentLoader(world, "point_light", [](const flecs::entity e, const json& j) {
-		PointLight pl{};
-		pl.color = JRgba(j, "color", pl.color);
-		pl.intensity = j.value("intensity", pl.intensity);
-		pl.constant = j.value("constant", pl.constant);
-		pl.linear = j.value("linear", pl.linear);
-		pl.quadratic = j.value("quadratic", pl.quadratic);
-		pl.range = j.value("range", pl.range);
-		e.set<PointLight>(pl);
+		e.set<PointLight>(ReadPlacedLight<PointLight>(j));
+	});
+
+	level::RegisterComponentLoader(world, "spot_light", [](const flecs::entity e, const json& j) {
+		auto sl = ReadPlacedLight<SpotLight>(j);
+		sl.inner_angle = j.value("inner_angle", sl.inner_angle);
+		sl.outer_angle = j.value("outer_angle", sl.outer_angle);
+		sl.casts_shadows = j.value("casts_shadows", sl.casts_shadows);
+		e.set<SpotLight>(sl);
 	});
 
 	level::RegisterSingletonLoader(world, "environment", [](const flecs::world& w, const json& j) {
@@ -258,7 +272,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		parent.add<RenderWith>(child);
 	});
 
-	// look_at: aim a camera at another named entity — the 3D pass reads that entity's WorldTransform.
+	// look_at: aim a camera or a spot light at another named entity — the 3D pass reads that entity's WorldTransform.
 	level::RegisterRef(world, "look_at", [](const flecs::entity self, const flecs::entity target) {
 		self.add<LookAt>(target);
 	});
@@ -400,6 +414,16 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member<float>("linear")
 		.member<float>("quadratic")
 		.member<float>("range");
+	world.component<SpotLight>()
+		.member<core::Rgba>("color")
+		.member<float>("intensity")
+		.member<float>("constant")
+		.member<float>("linear")
+		.member<float>("quadratic")
+		.member<float>("range")
+		.member<float>("inner_angle")
+		.member<float>("outer_angle")
+		.member<bool>("casts_shadows");
 	world.component<Material>()
 		.member<core::Rgba>("color")
 		.member<bool>("cast_shadow")
@@ -431,6 +455,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 	scripting::RegisterComponentForScripts(world, world.component<PostProcess>());
 	scripting::RegisterComponentForScripts(world, world.component<DirectionalLight>());
 	scripting::RegisterComponentForScripts(world, world.component<PointLight>());
+	scripting::RegisterComponentForScripts(world, world.component<SpotLight>());
 	scripting::RegisterComponentForScripts(world, world.component<Material>());
 	scripting::RegisterComponentForScripts(world, world.component<SpriteAtlas>());
 
@@ -599,7 +624,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 				stats.Plot("RenderModule", "render.group_ms", rs.group_ms);
 				stats.Plot("RenderModule", "render.draw_ms", rs.draw_ms);
 
-				// Point lights: what the scene holds, what the frame evaluates, and what it costs to cluster them.
+				// Point and spot lights: what the scene holds, what the frame evaluates, and what it costs to cluster them.
 				stats.Plot("RenderModule", "render.lights.total", static_cast<int64_t>(rs.lights));
 				stats.Plot("RenderModule", "render.lights.visible", static_cast<int64_t>(rs.lights_visible));
 				stats.Plot("RenderModule", "render.lights.dropped", static_cast<int64_t>(rs.lights_dropped));
