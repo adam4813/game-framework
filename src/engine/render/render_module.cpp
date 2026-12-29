@@ -203,8 +203,7 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		dl.specular_strength = j.value("specular_strength", dl.specular_strength);
 		dl.shininess = j.value("shininess", dl.shininess);
 		dl.casts_shadows = j.value("casts_shadows", dl.casts_shadows);
-		dl.shadow_ground_y = j.value("shadow_ground_y", dl.shadow_ground_y);
-		dl.shadow_color = JRgba(j, "shadow_color", dl.shadow_color);
+		dl.shadow_distance = j.value("shadow_distance", dl.shadow_distance);
 		e.set<DirectionalLight>(dl);
 	});
 
@@ -296,7 +295,10 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.set<RendererRef>({});
 	world.component<DeviceLossDrill>().member<int32_t>("losses");
 	world.set<DeviceLossDrill>({});
-	world.component<RenderSettings>().member<int32_t>("msaa_samples");
+	world.component<RenderSettings>()
+		.member<int32_t>("msaa_samples")
+		.member<int32_t>("shadow_cascades")
+		.member<int32_t>("shadow_map_size");
 	world.set<RenderSettings>(LoadRenderSettings(world.get<window::AssetRoot>().path));
 
 	// === Asset Roles ===
@@ -352,8 +354,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member<float>("specular_strength")
 		.member<float>("shininess")
 		.member<bool>("casts_shadows")
-		.member<float>("shadow_ground_y")
-		.member<core::Rgba>("shadow_color");
+		.member<float>("shadow_distance");
 	world.component<PointLight>()
 		.member<core::Rgba>("color")
 		.member<float>("intensity")

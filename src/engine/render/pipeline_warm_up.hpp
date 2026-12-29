@@ -30,8 +30,9 @@ SurfaceKeyOf(const RenderMaterial& material, const DrawItem& item, const glm::ma
 );
 
 // Every surface pipeline the Frame's draws use: each material times the pass kinds, flags and raster states of its
-// draws, and the shadow maps' depth-only ones of its casters when the main directional light casts, sorted, each once. Off-screen draws count (extraction never culls), so turning the camera needs none new.
-// A draw whose material index is out of range needs none.
+// draws, and the shadow maps' depth-only ones of its casters when the main directional light casts, sorted, each once.
+// Off-screen draws count (extraction never culls), so turning the camera needs none new. A draw whose material index is
+// out of range needs none.
 [[nodiscard]] std::vector<gfx::SurfacePipelineKey> DeriveWarmUp(const RenderFrame& frame, uint32_t samples);
 
 // A version of the Frame's asset list: the same Assets at the same versions give the same value in any order, and an

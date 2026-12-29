@@ -404,13 +404,7 @@
             "z": -0.400000006
           },
           "intensity": 1,
-          "shadow_color": {
-            "a": 115,
-            "b": 14,
-            "g": 10,
-            "r": 8
-          },
-          "shadow_ground_y": 0,
+          "shadow_distance": 60,
           "shininess": 24,
           "specular_strength": 0.349999994
         },

@@ -42,8 +42,7 @@ inline constexpr std::string_view kTestSceneJson = R"json(
           "specular_strength": 0.35,
           "shininess": 24.0,
           "casts_shadows": true,
-          "shadow_ground_y": 0.0,
-          "shadow_color": [8, 10, 14, 115]
+          "shadow_distance": 60.0
         }
       }
     },
@@ -647,8 +646,7 @@ void OnInit(Entity self) {
     dl.specular_strength = 0.35f;
     dl.shininess = 24.0f;
     dl.casts_shadows = true;
-    dl.shadow_ground_y = 0.0f;
-    dl.shadow_color = MakeRgba(8, 10, 14, 115);
+    dl.shadow_distance = 60.0f;
 
     Entity plight = CreateNamedEntity("TestPointLight");
     Transform@ plt = plight.AddTransform();

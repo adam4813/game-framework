@@ -133,9 +133,7 @@ struct DirectionalLight {
 	float specular_strength{0.4F};
 	float shininess{24.0F};
 	bool casts_shadows{true};
-	// Loaded and ignored: they belonged to the planar shadows raylib drew.
-	float shadow_ground_y{0.0F};
-	core::Rgba shadow_color{.r = 10, .g = 12, .b = 16, .a = 120};
+	float shadow_distance{80.0F}; // how far from the camera its shadows reach, in meters; shorter is sharper
 };
 
 // A local light at the entity's WorldTransform position, adding diffuse and specular on top of the ambient and

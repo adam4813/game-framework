@@ -1,6 +1,7 @@
 #include "system_stats_panel.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <format>
 #include <map>
 #include <ranges>
@@ -172,6 +173,19 @@ void DrawRenderStats(IDebugUiBackend& ui, const flecs::world& world) {
 			settings.msaa_samples = msaa ? render::kMsaaSamples : render::kMsaaOff;
 		}
 		ui.Tooltip("RenderSettings.msaa_samples: the WebGPU Renderer rebuilds its targets when it changes");
+		ui.SliderInt("Shadow cascades", settings.shadow_cascades, 1, render::kMaxShadowCascades);
+		ui.Tooltip("RenderSettings.shadow_cascades: shadow maps the sun's shadows are split over by distance");
+		// In powers of two: dragging through every size would remake the maps each Frame.
+		int size_power = std::bit_width(render::ShadowMapSize(settings.shadow_map_size)) - 1;
+		if (ui.SliderInt(
+				"Shadow map size (2^n)",
+				size_power,
+				std::bit_width(static_cast<uint32_t>(render::kMinShadowMapSize)) - 1,
+				std::bit_width(static_cast<uint32_t>(render::kMaxShadowMapSize)) - 1
+			)) {
+			settings.shadow_map_size = 1 << size_power;
+		}
+		ui.Tooltip("RenderSettings.shadow_map_size: texels along each side of a shadow map");
 	}
 	if (stats.lights > 0) {
 		ui.Text(

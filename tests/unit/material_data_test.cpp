@@ -40,18 +40,17 @@ TEST(MaterialData, AnAlphaCutoffLoadsFromLevelJson) {
 }
 
 TEST(MaterialData, RetiredShadowAndWireframeFieldsStillLoad) {
-	// Levels keep the planar shadow fields until render phase 4 removes them, and may still say "wireframe".
+	// The planar shadows' fields and "wireframe" are gone: a level that still has them loads without them.
 	const test_support::EngineWorld w;
 	engine::level::LoadLevelFromSource(w.World(), R"({"entities": [
 		{"name": "Sun", "components": {"directional_light": {
-			"intensity": 0.5, "shadow_ground_y": -2.0, "shadow_color": [8, 10, 14, 115]}}},
+			"intensity": 0.5, "shadow_ground_y": -2.0, "shadow_color": [8, 10, 14, 115], "shadow_distance": 25.0}}},
 		{"name": "Crate", "components": {"material": {"wireframe": true, "unlit": true}}}
 	]})");
 
 	const auto& sun = w.World().lookup("Sun").get<engine::render::DirectionalLight>();
 	EXPECT_FLOAT_EQ(sun.intensity, 0.5F);
-	EXPECT_FLOAT_EQ(sun.shadow_ground_y, -2.0F);
-	EXPECT_EQ(sun.shadow_color.a, 115);
+	EXPECT_FLOAT_EQ(sun.shadow_distance, 25.0F);
 	EXPECT_TRUE(w.World().lookup("Crate").get<Material>().unlit);
 }
 

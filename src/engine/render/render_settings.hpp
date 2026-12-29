@@ -11,6 +11,17 @@ namespace engine::render {
 inline constexpr int32_t kMsaaOff = 1;
 inline constexpr int32_t kMsaaSamples = 4;
 
+// The sun's cascades: 1 to kMaxShadowCascades.
+inline constexpr int32_t kMaxShadowCascades = 4;
+// Texels along each side of a cascade's shadow map: the range, and the default (smaller on the web, for its memory).
+inline constexpr int32_t kMinShadowMapSize = 256;
+inline constexpr int32_t kMaxShadowMapSize = 4096;
+#if defined(__EMSCRIPTEN__)
+inline constexpr int32_t kDefaultShadowMapSize = 1024;
+#else
+inline constexpr int32_t kDefaultShadowMapSize = 2048;
+#endif
+
 // Singleton, reflected: the game's render quality, one setting for the whole game (not per level). Set it in code
 // (`world.set<RenderSettings>(...)`), in the game's config/render.json (kRenderSettingsFile, read when the render
 // module starts), or live in the debug UI's System Stats panel. Extraction copies it into RenderFrame::settings each
@@ -18,6 +29,11 @@ inline constexpr int32_t kMsaaSamples = 4;
 struct RenderSettings {
 	// MSAA samples per pixel of the 3D targets: 1 (off) or 4. Any other value draws with 4.
 	int32_t msaa_samples{kMsaaSamples};
+	// Shadow maps the directional light's shadows are split over, by distance from the camera: more keep near shadows
+	// sharp, and each draws its casters again. 1 to kMaxShadowCascades; a value outside is clamped.
+	int32_t shadow_cascades{kMaxShadowCascades};
+	// Texels along each side of one, kMinShadowMapSize to kMaxShadowMapSize; a value outside is clamped.
+	int32_t shadow_map_size{kDefaultShadowMapSize};
 };
 
 // The game's render settings file, under its asset root: an object of RenderSettings' fields, each optional.
@@ -26,8 +42,12 @@ inline constexpr auto kRenderSettingsFile = "config/render.json";
 // The sample count `requested` draws with: 1 or 4, the counts every WebGPU device supports.
 [[nodiscard]] uint32_t MsaaSamples(int32_t requested);
 
-// RenderSettings from a config document, defaults for the fields it leaves out. A sample count other than 1 or 4 and
-// an unknown field are logged and replaced by the default.
+// The cascade count and shadow map size `requested` draws with: clamped to their ranges.
+[[nodiscard]] uint32_t ShadowCascades(int32_t requested);
+[[nodiscard]] uint32_t ShadowMapSize(int32_t requested);
+
+// RenderSettings from a config document, defaults for the fields it leaves out. A value outside its field's range is
+// logged and replaced by the default; an unknown field is logged.
 [[nodiscard]] RenderSettings ParseRenderSettings(const nlohmann::json& doc);
 
 // Reads `<asset_root>/config/render.json`: defaults when there's no file, and when it doesn't parse (logged).

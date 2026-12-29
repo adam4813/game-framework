@@ -1,6 +1,7 @@
 // The image tests (render phase 2, #149 section 10): synthetic Frames drawn offscreen by the WebGPU Renderer on a
 // software adapter and compared with the committed goldens, plus the comparison's and adapter check's own tests.
 // README.md beside this file says how to run them and regenerate the goldens.
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <format>
@@ -235,6 +236,7 @@ TEST(SunShadows, OnlyASunThatCastsDrawsAShadowMapAndItsCastersShareADraw) {
 		return std::pair{renderer.Stats().shadow_views, renderer.Stats().draw_calls};
 	};
 
+	frame.settings.shadow_cascades = 1;
 	EXPECT_EQ(draw(), (std::pair{1, 3}));
 
 	frame.lights[0].casts_shadows = false;
@@ -242,6 +244,71 @@ TEST(SunShadows, OnlyASunThatCastsDrawsAShadowMapAndItsCastersShareADraw) {
 
 	frame.lights.clear();
 	EXPECT_EQ(draw(), (std::pair{0, 2}));
+	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";
+}
+
+// Cubes hanging out of view over a long floor, 3 m to 60 m away: each one's shadow is below it, whichever cascade
+// holds it, and the floor beside it is lit.
+TEST(SunShadows, EveryCascadeCountShadowsNearAndFar) {
+	const TestGpu* gpu = SharedGpu();
+	ASSERT_NE(gpu, nullptr);
+	constexpr int kSide = 256;
+	const glm::vec3 eye{0.0F, 3.0F, 0.0F};
+	const glm::mat4 view = glm::lookAt(eye, glm::vec3{0.0F, 2.0F, -10.0F}, glm::vec3{0.0F, 1.0F, 0.0F});
+	const glm::mat4 proj =
+		glm::perspective(glm::radians(80.0F), 1.0F, engine::render::kClipNear, engine::render::kClipFar);
+	engine::render::RenderFrame frame;
+	frame.settings.canvas = {kSide, kSide};
+	frame.settings.shadow_map_size = 1024;
+	frame.views.push_back({.id = 1, .view = view, .proj = proj, .viewport = {0, 0, kSide, kSide}});
+	frame.lights = {{
+		.kind = engine::render::LightKind::Directional,
+		.id = 2,
+		.direction = {0, -1, 0},
+		.color = {255, 255, 255, 255},
+		.casts_shadows = true,
+	}};
+	frame.materials = {{.fields = {.color = {200, 200, 200, 255}}}};
+	frame.draws.push_back({
+		.shape = engine::render::DrawShape::Quad,
+		.shape_size = {200.0F, 0.0F, 200.0F},
+		.bounds = {.radius = 150.0F},
+	});
+	constexpr std::array kDepths{3.0F, 9.0F, 18.0F, 35.0F, 60.0F};
+	for (const float depth : kDepths) {
+		const float size = depth * 0.2F; // as wide on screen at any distance
+		const glm::vec3 center{0.0F, 100.0F, -depth};
+		frame.draws.push_back({
+			.shape = engine::render::DrawShape::Cube,
+			.shape_size = glm::vec3{size},
+			.transform = glm::translate(glm::mat4{1.0F}, center),
+			.bounds = {.center = center, .radius = size},
+			.flags = engine::render::draw_flags::kCastsShadow,
+		});
+	}
+	const int errors_before = ErrorCount();
+	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, kSide, kSide);
+	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
+	for (uint32_t cascades = 1; cascades <= 4; ++cascades) {
+		SCOPED_TRACE(cascades);
+		frame.settings.shadow_cascades = cascades;
+		const auto image = DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const engine::render::RenderFrame& {
+			return frame;
+		});
+		ASSERT_TRUE(image) << image.error();
+		EXPECT_EQ(renderer.Stats().shadow_views, static_cast<int>(cascades));
+		const auto red_at = [&](const glm::vec3 position) {
+			const glm::vec4 clip = proj * view * glm::vec4(position, 1.0F);
+			const int x = static_cast<int>((clip.x / clip.w * 0.5F + 0.5F) * kSide);
+			const int y = static_cast<int>((0.5F - clip.y / clip.w * 0.5F) * kSide);
+			return static_cast<int>(image->rgba[(static_cast<size_t>(y) * kSide + x) * 4]);
+		};
+		for (const float depth : kDepths) {
+			const int shadowed = red_at({0.0F, 0.0F, -depth});
+			const int lit = red_at({depth * 0.25F, 0.0F, -depth});
+			EXPECT_LT(shadowed * 2, lit) << depth << " m away";
+		}
+	}
 	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";
 }
 

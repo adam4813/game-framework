@@ -184,14 +184,15 @@ Phong (`lighting.wgsl`), the same source on desktop and the web (see "Surface sh
   normals with the mesh's own uv0 and color0, in the rigid vertex layout. Any joint count. While `skinning.wgsl` still
   compiles (a browser's) the posed parts are left out (`draws_skipped`); if it fails they stand in their bind pose.
   An animated glTF file with no skin gets a generated rigid one at import (`src/engine/assets/README.md`).
-- **Shadows** — the directional light casts hard-edged shadows onto every lit surface up to 80 m from the camera, from
-  one shadow map (`shadow_views.hpp`, ADR 0014). Whatever has `Material.cast_shadow` on casts, seen by the camera or
-  not: a cutout with its holes, a posed model in its pose, a `vertex_offset` where it moves the surface, and a
-  `Translucent` item as solidly as an opaque one. A single-sided surface facing away from the light casts nothing, as
-  it would draw nothing seen from there. `DirectionalLight.casts_shadows` turns them off, and the default light of a
-  world with none casts none. A shadow dims that light's diffuse and specular only, never the ambient or the point
-  lights. `DirectionalLight.shadow_ground_y` and `shadow_color` belonged to raylib's planar shadows: they still load and
-  do nothing.
+- **Shadows** — the directional light casts hard-edged shadows onto every lit surface up to
+  `DirectionalLight.shadow_distance` (80 m by default) from the camera; a shorter one is sharper. They are split by
+  distance over `RenderSettings.shadow_cascades` shadow maps, sharpest near the camera, which move by whole texels so
+  edges don't shimmer as the camera moves or turns (`shadow_views.hpp`, ADR 0014). Whatever has `Material.cast_shadow`
+  on casts, seen by the camera or not: a cutout with its holes, a posed model in its pose, a `vertex_offset` where it
+  moves the surface, and a `Translucent` item as solidly as an opaque one. A single-sided surface facing away from the
+  light casts nothing, as it would draw nothing seen from there. `DirectionalLight.casts_shadows` turns them off, and
+  the default light of a world with none casts none. A shadow dims that light's diffuse and specular only, never the
+  ambient or the point lights.
 - **Unlit** — `Material.unlit` draws the color exactly as given, skipping the scene light (flat white art, markers,
   tilemaps and sprite sheets). It is independent of `cast_shadow`.
 - **Alpha cutoff** — `Material.alpha_cutoff` (`"alpha_cutoff": 0.5` in a level's `material`) alpha-tests after glTF's
@@ -403,7 +404,8 @@ Renderer (a server, the tests) still fills it.
   light's `range` is `EffectiveRange`). `environment` is the `AmbientLight`.
 - **Assets** — `{id, kind, version, data, path, model, parts}` for every live Asset; `data` points at its CPU data
   until the next extraction, and a mesh's `parts` (and a model file's `model`, its `MeshAsset`) likewise.
-- **Settings** — `clear_color`, which the Renderer clears the Canvas to, `msaa_samples`, and `canvas`, the Canvas size
+- **Settings** — `clear_color`, which the Renderer clears the Canvas to, the `RenderSettings` in range
+  (`msaa_samples`, `shadow_cascades`, `shadow_map_size`), and `canvas`, the Canvas size
   (the `window::Canvas` singleton's) that views' viewports and the 2D list are in; kept from Frame to Frame.
 
 ## Render settings
@@ -414,20 +416,24 @@ for the whole game, not per level. Extraction copies it into `RenderFrame::setti
 | Field | Meaning |
 |---|---|
 | `msaa_samples` | MSAA samples per pixel of the 3D targets: 1 (off) or 4 (the default). Any other value draws with 4. |
+| `shadow_cascades` | Shadow maps the directional light's shadows are split over by distance, 1 to 4 (the default). Each draws its casters again. |
+| `shadow_map_size` | Texels along each side of one, 256 to 4096. 2048 by default, 1024 on the web. Memory is 4 bytes a texel: 64 MB for four of 2048. |
 
 Set it three ways:
 
 - **Code**: `world.set<render::RenderSettings>({.msaa_samples = 1});`
 - **Game JSON**: the game's `config/render.json`, read when the render module starts, each field optional; an unknown
-  field or a bad value is logged and its default kept. Sandbox's is `games/sandbox/assets/config/render.json`:
+  field or a bad value is logged and its default kept. The file is the same on desktop and web, so leave
+  `shadow_map_size` out to keep each one's default. Sandbox's is `games/sandbox/assets/config/render.json`:
 
   ```json
-  {"msaa_samples": 4}
+  {"msaa_samples": 4, "shadow_cascades": 4}
   ```
 
-- **Live**: the debug UI's System Stats panel has a `4x MSAA` checkbox.
+- **Live**: the debug UI's System Stats panel has a `4x MSAA` checkbox and sliders for the cascades and their size.
 
-The Renderer rebuilds its targets and re-derives its pipeline warm-up when the sample count changes.
+The Renderer rebuilds its targets and re-derives its pipeline warm-up when the sample count changes, and remakes the
+shadow maps when their count or size does. A shadow setting out of range set from code is clamped.
 
 ## Surface shaders
 
@@ -490,8 +496,8 @@ once the window is open, and the context destroys it before the window closes. T
 1. **Assets.** Each kind's `AssetCache` diffs `RenderFrame::assets` against the GPU copies (`webgpu_meshes.hpp`,
    `webgpu_textures.hpp`): it uploads what is new, rewrites what is newer, and frees what is gone.
 2. **Skinning**: one compute pass poses the models whose pose moved ("Skinning" above).
-3. **The sun's shadow maps**, a depth-only pass per `SunShadowViews` view into a layer of a `depth32float` array: the
-   items `CollectCasters` keeps, batched by pipeline and mesh. None when the light casts nothing
+3. **The sun's shadow maps**, a depth-only pass per `SunShadowViews` view, one for each cascade, into a layer of a
+   `depth32float` array: the items `CollectCasters` keeps, batched by pipeline and mesh. None when the light casts nothing
    (`RenderStats::shadow_views` is 0).
 4. **The 3D pass** of `views[0]`, when there is one, into RGBA16F color and reversed-Z depth targets of
    `RenderSettings.msaa_samples` samples: lighting (one `DirectionalLight`, `MainDirectionalLight`, and its shadow, plus the
@@ -551,8 +557,8 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
   `RecoveringRenderer` that replaces it after a device loss.
 - **render_passes.hpp/cpp** — the Renderer's pure CPU half: the draw projection, the main directional light, and the
   split of the Frame's items into passes (culling, the translucent sort).
-- **shadow_views.hpp/cpp** — the views shadow maps are drawn from, worked out from the camera and the light, and the
-  items that cast into each.
+- **shadow_views.hpp/cpp** — the views shadow maps are drawn from (the sun's cascades), worked out from the camera and
+  the light, and the items that cast into each.
 - **draw_batches.hpp/cpp** — `DrawBatcher`: groups one view's draws into instanced draw calls.
 - **render_settings.hpp/cpp** — the `RenderSettings` singleton and its `config/render.json`.
 - **pipeline_warm_up.hpp/cpp** — the surface pipelines a Frame needs (`DeriveWarmUp`) and the asset list's version.

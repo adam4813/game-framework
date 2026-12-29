@@ -17,8 +17,8 @@
 //   1  pass         the 9 engine textures (1x1 dummies until their passes come), 2 samplers, and storage for the point
 //                   lights, the cluster ranges, the cluster light indices and the shadow matrices
 //   2  material     one layout per surface shader, generated from its shaders.json entry (MakeMaterialLayout): its
-//                   storage buffer of material blocks (kMaterialBlockBytes apart), then a texture and sampler per PBR map (unless "pbr_maps" is off)
-//                   and per texture of its own, up to 7
+//                   storage buffer of material blocks (kMaterialBlockBytes apart), then a texture and sampler per PBR
+//                   map (unless "pbr_maps" is off) and per texture of its own, up to 7
 //   3  per draw     a storage buffer of Draw, indexed by instance_index; Draw::material picks its block of group 2
 //
 // Storage buffers: 6 of 8 in the fragment stage, 2 of 8 in the vertex stage.
@@ -87,12 +87,12 @@ MakeMaterialLayout(const wgpu::Device& device, const SurfaceLayouts& layouts, co
 // stream in its own vertex buffer, in that slot order.
 inline constexpr uint32_t kVertexStreamCount = 4;
 
-// Makes the pipeline `key` names from a compiled surface variant (vs_main, fs_main and fs_depth_only) on `layout` (its shader's
-// MaterialLayout::pipeline, or SurfaceLayouts::pipeline for the standard shader and the fallback), into kColorFormat
-// and kDepthFormat targets of key.samples samples, culled and wound by key.raster, its depth moved by key.bias.
-// Reversed-Z depth test (greater); the opaque pass writes depth with no blending, the translucent one blends over what's
-// drawn (source alpha) without writing depth. A depth-only one has no color target, and a fragment stage only with
-// ALPHA_MASK.
+// Makes the pipeline `key` names from a compiled surface variant (vs_main, fs_main and fs_depth_only) on `layout` (its
+// shader's MaterialLayout::pipeline, or SurfaceLayouts::pipeline for the standard shader and the fallback), into
+// kColorFormat and kDepthFormat targets of key.samples samples, culled and wound by key.raster, its depth moved by
+// key.bias. Reversed-Z depth test (greater); the opaque pass writes depth with no blending, the translucent one blends
+// over what's drawn (source alpha) without writing depth. A depth-only one has no color target, and a fragment stage
+// only with ALPHA_MASK.
 [[nodiscard]] PipelineBuild BuildSurfacePipeline(
 	const Gpu& gpu,
 	const wgpu::PipelineLayout& layout,

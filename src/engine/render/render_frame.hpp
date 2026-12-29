@@ -139,6 +139,7 @@ struct RenderLight {
 	float range{0.0F};           // point lights
 	glm::vec3 attenuation{0.0F}; // point lights: constant, linear, quadratic
 	bool casts_shadows{false};
+	float shadow_distance{DirectionalLight{}.shadow_distance}; // directional: how far from the camera shadows reach
 	float specular_strength{0.0F}; // directional
 	float shininess{0.0F};         // directional
 };
@@ -170,7 +171,10 @@ struct FrameAsset {
 // Canvas to `clear_color`.
 struct FrameSettings {
 	core::Rgba clear_color{core::colors::Background};
-	uint32_t msaa_samples{kMsaaSamples}; // the RenderSettings singleton's, as MsaaSamples reads it: 1 or 4
+	// The RenderSettings singleton's, in range.
+	uint32_t msaa_samples{kMsaaSamples}; // 1 or 4
+	uint32_t shadow_cascades{kMaxShadowCascades};
+	uint32_t shadow_map_size{kDefaultShadowMapSize};
 	// The Canvas size in its own units (the window::Canvas singleton's), which views' viewports and the 2D list are in.
 	// The Renderer fits it into the window's pixels (window::FitCanvas).
 	window::Canvas canvas{};

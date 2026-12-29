@@ -1,3 +1,4 @@
 {
-  "msaa_samples": 4
+  "msaa_samples": 4,
+  "shadow_cascades": 4
 }

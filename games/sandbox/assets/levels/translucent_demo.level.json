@@ -21,9 +21,7 @@
 					"direction": [-0.45, -1.0, 0.35],
 					"color": [255, 245, 220, 255],
 					"intensity": 1.0,
-					"casts_shadows": true,
-					"shadow_ground_y": 0.01,
-					"shadow_color": [8, 10, 14, 110]
+					"casts_shadows": true
 				}
 			}
 		},

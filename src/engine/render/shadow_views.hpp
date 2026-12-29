@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -13,10 +14,6 @@
 // functions (ADR 0014). They are never stored in the RenderFrame.
 namespace engine::render {
 
-// How far from the camera sun shadows reach, in meters.
-inline constexpr float kSunShadowDistance = 80.0F;
-// Texels along each side of a sun shadow map.
-inline constexpr uint32_t kSunShadowMapSize = 2048;
 // Pushes casters away from the light so a surface doesn't shadow itself: across a texel its depth differs from the one
 // the map stored at the texel's center by up to its slope, plus rounding.
 inline constexpr gfx::DepthBias kShadowBias{.constant = -512, .slope = -1.5F};
@@ -32,13 +29,23 @@ struct ShadowView {
 // Whether `item` casts a shadow: its entity's material and its part's material Asset both say so.
 [[nodiscard]] bool CastsShadow(const RenderFrame& frame, const DrawItem& item);
 
-// The views the directional light `sun` casts from, one per layer of the cascade array in layer order; none when it
-// casts no shadows. They cover what `camera` sees up to kSunShadowDistance.
+// Where each of `count` cascades ends, in meters from the eye, the last at `reach`: between an even and a logarithmic
+// split, so near ones are short and sharp.
+[[nodiscard]] std::vector<float> CascadeSplits(uint32_t count, float reach);
+
+// The views the directional light `sun` casts from: its cascades, one per layer of the cascade array, nearest first, as
+// many and as large as the Frame's settings say. None when it casts no shadows. Together they cover what `camera` sees
+// up to the light's shadow_distance. Each keeps its size and moves by whole texels as the camera moves and turns.
 [[nodiscard]] std::vector<ShadowView>
 SunShadowViews(const RenderFrame& frame, const View& camera, const RenderLight& sun);
 
-// Replaces `out` with the Frame's draws that cast a shadow into `view`, as indices into RenderFrame::draws in Frame
-// order: translucent ones too, and ones no camera sees.
-void CollectCasters(const RenderFrame& frame, const ShadowView& view, std::vector<uint32_t>& out);
+// Replaces casters[i] with the Frame's draws that cast a shadow into views[i], as indices into RenderFrame::draws in
+// Frame order: translucent ones too, and ones no camera sees. One independent job per view: in a large Frame each view
+// but the first runs on a thread of its own (std::async), except on the web, whose build has no threads.
+void CollectCasters(
+	const RenderFrame& frame,
+	std::span<const ShadowView> views,
+	std::vector<std::vector<uint32_t>>& casters
+);
 
 } // namespace engine::render

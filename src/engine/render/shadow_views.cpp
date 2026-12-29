@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <future>
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -14,23 +15,82 @@ namespace {
 // Past this |y| a light's direction is too close to the world's up to build its axes from.
 constexpr float kSteepLight = 0.99F;
 
-// The smallest sphere around what `camera` sees between kClipNear and `reach` meters. Its size depends on the
-// projection only, never on where the camera looks.
-DrawBounds SliceBounds(const View& camera, const float reach) {
+// How much of a cascade's far end comes from the logarithmic split, the rest from the even one.
+constexpr float kLogSplit = 0.7F;
+
+// A run of the camera's view depth, in meters from the eye.
+struct Slice {
+	float begin{0.0F};
+	float end{0.0F};
+};
+
+// The smallest sphere around what `camera` sees of `slice`. Its size depends on the projection only, never on where the
+// camera is or looks.
+DrawBounds SliceBounds(const View& camera, const Slice slice) {
 	// Half the view's width and height: at 1 m for a perspective view, everywhere for an orthographic one.
 	const glm::vec2 half{1.0F / camera.proj[0][0], 1.0F / camera.proj[1][1]};
 	const float spread = glm::dot(half, half);
 	const bool orthographic = camera.projection == Projection::Orthographic;
-	const float middle = (kClipNear + reach) * 0.5F;
-	// A wide perspective slice is bounded by its far corners alone, so its center stops at the far plane.
-	const float depth = orthographic ? middle : std::min(middle * (1.0F + spread), reach);
-	const float corner =
-		orthographic ? spread : spread * reach * reach; // squared distance from the axis to a far corner
+	const float middle = (slice.begin + slice.end) * 0.5F;
+	// A wide perspective slice is bounded by its far corners alone, so its center stops at the far end.
+	const float depth = orthographic ? middle : std::min(middle * (1.0F + spread), slice.end);
+	// Squared distance from the view's axis to a far corner.
+	const float corner = orthographic ? spread : spread * slice.end * slice.end;
 	const ViewEye eye = EyeOf(camera);
 	return {
 		.center = eye.position + eye.forward * depth,
-		.radius = std::sqrt((reach - depth) * (reach - depth) + corner),
+		.radius = std::sqrt((slice.end - depth) * (slice.end - depth) + corner),
 	};
+}
+
+// World to light space, about the world's origin: the light shines along -z, so a greater z is nearer the light.
+glm::mat4 LightSpace(const glm::vec3 light_direction) {
+	const glm::vec3 direction = glm::normalize(light_direction);
+	const glm::vec3 up =
+		std::abs(direction.y) > kSteepLight ? glm::vec3{0.0F, 0.0F, 1.0F} : glm::vec3{0.0F, 1.0F, 0.0F};
+	return glm::lookAt(glm::vec3(0.0F), direction, up);
+}
+
+// A square map of `size` texels a side over `covered`, seen from the light.
+ShadowView FitView(const RenderFrame& frame, const glm::mat4& light, const DrawBounds& covered, const uint32_t size) {
+	// The map's center moves by whole texels, so a still caster always lands on the same ones. A texel to spare holds
+	// the sphere wherever in its texel its own center is.
+	const float texel = 2.0F * covered.radius / static_cast<float>(size - 1);
+	const float half = texel * static_cast<float>(size) * 0.5F;
+	glm::vec3 center = light * glm::vec4(covered.center, 1.0F);
+	center.x = std::round(center.x / texel) * texel;
+	center.y = std::round(center.y / texel) * texel;
+
+	// Pull the near plane toward the light until it takes in every caster above the covered square.
+	float top = center.z + covered.radius;
+	const glm::mat3 turn(light); // light space shares the world's origin
+	for (const DrawItem& item : frame.draws) {
+		if (!CastsShadow(frame, item)) continue;
+		const glm::vec3 caster = turn * item.bounds.center;
+		const float radius = item.bounds.radius * kCullMargin;
+		if (std::abs(caster.x - center.x) > half + radius || std::abs(caster.y - center.y) > half + radius) continue;
+		top = std::max(top, caster.z + radius);
+	}
+
+	const float near_plane = -top;
+	const float far_plane = -(center.z - covered.radius);
+	// The offset is a matrix of its own, so rounding never changes the scale from one place to the next.
+	const glm::mat4 centered = glm::translate(glm::mat4(1.0F), {-center.x, -center.y, 0.0F}) * light;
+	ShadowView view;
+	// The planes swapped reverse the depth.
+	view.view_proj = glm::orthoRH_ZO(-half, half, -half, half, far_plane, near_plane) * centered;
+	view.frustum.FromViewProj(glm::orthoRH_NO(-half, half, -half, half, near_plane, far_plane) * centered);
+	return view;
+}
+
+void CollectCastersOf(const RenderFrame& frame, const ShadowView& view, std::vector<uint32_t>& out) {
+	out.clear();
+	for (uint32_t i = 0; i < frame.draws.size(); ++i) {
+		const DrawItem& item = frame.draws[i];
+		if (CastsShadow(frame, item)
+			&& view.frustum.ContainsSphere(item.bounds.center, item.bounds.radius * kCullMargin))
+			out.push_back(i);
+	}
 }
 
 } // namespace
@@ -40,45 +100,51 @@ bool CastsShadow(const RenderFrame& frame, const DrawItem& item) {
 	return item.part_material >= frame.materials.size() || frame.materials[item.part_material].fields.cast_shadow;
 }
 
-std::vector<ShadowView> SunShadowViews(const RenderFrame& frame, const View& camera, const RenderLight& sun) {
-	if (!sun.casts_shadows) return {};
-	const DrawBounds covered = SliceBounds(camera, kSunShadowDistance);
-	const glm::vec3 direction = glm::normalize(sun.direction);
-	const glm::vec3 up =
-		std::abs(direction.y) > kSteepLight ? glm::vec3{0.0F, 0.0F, 1.0F} : glm::vec3{0.0F, 1.0F, 0.0F};
-	// Light space: the sun shines along -z, so a greater z is nearer the light.
-	const glm::mat4 light = glm::lookAt(glm::vec3(0.0F), direction, up);
-	const glm::vec3 center = light * glm::vec4(covered.center, 1.0F);
-
-	// Pull the near plane toward the light until it takes in every caster above the covered square.
-	float top = center.z + covered.radius;
-	for (const DrawItem& item : frame.draws) {
-		if (!CastsShadow(frame, item)) continue;
-		const glm::vec3 caster = light * glm::vec4(item.bounds.center, 1.0F);
-		const float radius = item.bounds.radius * kCullMargin;
-		const float reach = covered.radius + radius;
-		if (std::abs(caster.x - center.x) > reach || std::abs(caster.y - center.y) > reach) continue;
-		top = std::max(top, caster.z + radius);
+std::vector<float> CascadeSplits(const uint32_t count, const float reach) {
+	std::vector<float> ends;
+	for (uint32_t i = 1; i <= count; ++i) {
+		const float part = static_cast<float>(i) / static_cast<float>(count);
+		const float even = kClipNear + (reach - kClipNear) * part;
+		const float logarithmic = kClipNear * std::pow(reach / kClipNear, part);
+		ends.push_back(kLogSplit * logarithmic + (1.0F - kLogSplit) * even);
 	}
-
-	const glm::vec2 low = glm::vec2(center) - covered.radius;
-	const glm::vec2 high = glm::vec2(center) + covered.radius;
-	const float near_plane = -top;
-	const float far_plane = -(center.z - covered.radius);
-	ShadowView view;
-	// The planes swapped reverse the depth.
-	view.view_proj = glm::orthoRH_ZO(low.x, high.x, low.y, high.y, far_plane, near_plane) * light;
-	view.frustum.FromViewProj(glm::orthoRH_NO(low.x, high.x, low.y, high.y, near_plane, far_plane) * light);
-	return {view};
+	return ends;
 }
 
-void CollectCasters(const RenderFrame& frame, const ShadowView& view, std::vector<uint32_t>& out) {
-	out.clear();
-	for (uint32_t i = 0; i < frame.draws.size(); ++i) {
-		const DrawItem& item = frame.draws[i];
-		if (CastsShadow(frame, item)
-			&& view.frustum.ContainsSphere(item.bounds.center, item.bounds.radius * kCullMargin))
-			out.push_back(i);
+std::vector<ShadowView> SunShadowViews(const RenderFrame& frame, const View& camera, const RenderLight& sun) {
+	if (!sun.casts_shadows || sun.shadow_distance <= kClipNear) return {};
+	const glm::mat4 light = LightSpace(sun.direction);
+	std::vector<ShadowView> views;
+	float begin = kClipNear;
+	for (const float end : CascadeSplits(frame.settings.shadow_cascades, std::min(sun.shadow_distance, kClipFar))) {
+		const DrawBounds covered = SliceBounds(camera, {.begin = begin, .end = end});
+		views.push_back(FitView(frame, light, covered, frame.settings.shadow_map_size));
+		begin = end;
+	}
+	return views;
+}
+
+void CollectCasters(
+	const RenderFrame& frame,
+	const std::span<const ShadowView> views,
+	std::vector<std::vector<uint32_t>>& casters
+) {
+	casters.resize(views.size());
+	size_t here = views.size(); // the views culled on this thread
+#if !defined(__EMSCRIPTEN__)
+	constexpr size_t kThreadedDraws = 4096; // with fewer, starting threads costs what they save
+	std::vector<std::future<void>> jobs;    // each waits for its thread as it goes
+	if (frame.draws.size() >= kThreadedDraws) {
+		here = std::min<size_t>(here, 1);
+		for (size_t i = here; i < views.size(); ++i) {
+			jobs.push_back(std::async(std::launch::async, [&frame, &view = views[i], &out = casters[i]] {
+				CollectCastersOf(frame, view, out);
+			}));
+		}
+	}
+#endif
+	for (size_t i = 0; i < here; ++i) {
+		CollectCastersOf(frame, views[i], casters[i]);
 	}
 }
 
