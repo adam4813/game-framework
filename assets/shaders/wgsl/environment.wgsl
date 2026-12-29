@@ -9,11 +9,13 @@ struct Step {
 	size: f32,        // a side of the mip drawn, in texels
 	roughness: f32,   // fs_filter: the surface roughness the mip is for
 	source_size: f32, // fs_filter: a side of the source's first mip, in texels
-	padding: f32,
+	rotation: f32,    // fs_source: the image's, in radians
+	has_image: u32,   // fs_source: 1 to draw `image` rather than the gradient
 }
 @group(0) @binding(0) var<uniform> params: Step;
 @group(0) @binding(1) var source: texture_cube<f32>;
-@group(0) @binding(2) var source_sampler: sampler; // blends texels and mips
+@group(0) @binding(2) var source_sampler: sampler; // blends texels and mips, wraps across
+@group(0) @binding(3) var image: texture_2d<f32>;
 
 const kPi = 3.14159265;
 const kSamples = 64u;
@@ -49,9 +51,23 @@ fn gradient(direction: vec3f) -> vec3f {
 	return mix(params.horizon.rgb, end, abs(direction.y));
 }
 
+// The equirectangular image, turned, as render/environment_image.hpp lays it out.
+fn image_light(direction: vec3f) -> vec3f {
+	let turn = atan2(direction.x, -direction.z) + params.rotation;
+	let down = acos(clamp(direction.y, -1.0, 1.0));
+	// The sampler wraps, which mustn't blend the poles' rows with each other.
+	let half_row = 0.5 / f32(textureDimensions(image).y);
+	let uv = vec2f(turn / (2.0 * kPi) + 0.5, clamp(down / kPi, half_row, 1.0 - half_row));
+	return textureSampleLevel(image, source_sampler, uv, 0.0).rgb;
+}
+
 @fragment
 fn fs_source(in: Varyings) -> @location(0) vec4f {
-	return vec4f(gradient(texel_direction(in)), 1.0);
+	let direction = texel_direction(in);
+	if (params.has_image != 0u) {
+		return vec4f(image_light(direction), 1.0);
+	}
+	return vec4f(gradient(direction), 1.0);
 }
 
 // Averages 4 texels of the mip before, which `source` is: a texel's center is the corner they share.

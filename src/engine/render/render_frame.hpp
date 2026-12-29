@@ -143,14 +143,17 @@ struct RenderLight {
 };
 
 // The world's Environment, or its defaults when the world sets none. The Renderer caches what it derives from the other
-// fields under `version`, which extraction raises whenever one of them but `intensity` differs from the last Frame's. A
-// Frame built by hand keeps to that itself.
+// fields under `version`, which extraction raises whenever one of them but `intensity` and `draw_background` differs from
+// the last Frame's. A Frame built by hand keeps to that itself.
 struct RenderEnvironment {
 	core::Rgba sky{Environment{}.sky};
 	core::Rgba horizon{Environment{}.horizon};
 	core::Rgba ground{Environment{}.ground};
 	float intensity{Environment{}.intensity};
 	float rotation{Environment{}.rotation};
+	bool draw_background{Environment{}.draw_background};
+	flecs::entity_t image{0};  // the EnvironmentImage, listed in `assets`; 0 for the gradient
+	uint32_t image_version{0}; // its ImageData's
 	uint32_t version{0};
 
 	bool operator==(const RenderEnvironment&) const = default;

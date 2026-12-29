@@ -242,6 +242,7 @@ TEST(SurfaceShaders, TheStepShadersCompile) {
 		  engine::gfx::kOutputShaderFile,
 		  engine::gfx::kSkinningShaderFile,
 		  engine::gfx::kEnvironmentShaderFile,
+		  engine::gfx::kSkyShaderFile,
 		  engine::gfx::kCanvasShaderFile}) {
 		SCOPED_TRACE(file);
 		engine::gfx::ShaderSource source;

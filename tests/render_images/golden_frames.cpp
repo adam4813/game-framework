@@ -7,6 +7,9 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "engine/assets/image_file.hpp"
+#include "harness.hpp"
+
 namespace render_images {
 
 namespace {
@@ -83,8 +86,19 @@ public:
 			.ground = light.ground,
 			.intensity = light.intensity,
 			.rotation = light.rotation,
+			.draw_background = light.draw_background,
 			.version = 1,
 		};
+	}
+
+	// The shared test image as the Environment.
+	void SkyImage(const render::Environment& light) {
+		Environment(light);
+		const std::filesystem::path file = GetOptions().assets / "textures/environment/test_sky.hdr";
+		golden_->images.push_back(assets::FileImageData(assets::DecodeImageFile(file.string())));
+		const flecs::entity_t id = kFirstAsset + golden_->images.size();
+		Frame().assets.push_back({.id = id, .kind = assets::AssetType::Texture, .data = &golden_->images.back()});
+		Frame().environment.image = id;
 	}
 
 	void PointLight(const glm::vec3 position, const core::Rgba color, const float range) {
@@ -806,6 +820,42 @@ void EnvironmentReflections(Builder& b) {
 	SphereGrid(b, Color(230, 230, 230));
 }
 
+// The same grid lit by the test image alone, whose sun is behind the spheres and whose dark side is behind the camera.
+void EnvironmentImage(Builder& b) {
+	b.Sun();
+	b.Frame().lights.back().intensity = 0.0F;
+	b.SkyImage({.intensity = 1.0F});
+	SphereGrid(b, Color(230, 230, 230));
+}
+
+// Turned half around, so the sun is behind the camera.
+void EnvironmentImageRotated(Builder& b) {
+	b.Sun();
+	b.Frame().lights.back().intensity = 0.0F;
+	b.SkyImage({.intensity = 1.0F, .rotation = glm::radians(180.0F)});
+	SphereGrid(b, Color(230, 230, 230));
+}
+
+// The test image as the sky, its sun in view: behind a cube's edges and a translucent cube.
+void SkyBackground(Builder& b) {
+	b.ClearColor(Color(255, 0, 255)); // none of it shows
+	b.Camera({0.0F, 0.0F, 3.0F}, {1.2F, 0.7F, 0.0F});
+	b.Sun();
+	b.Frame().lights.back().intensity = 0.0F;
+	b.SkyImage({.intensity = 1.0F, .draw_background = true});
+	const glm::mat4 tilted =
+		glm::rotate(Place({0.6F, 0.4F, 0.0F}), glm::radians(35.0F), glm::normalize(glm::vec3{1.0F, 0.6F, 0.3F}));
+	b.Shape(DrawShape::Cube, glm::vec3(0.7F), tilted, b.Material(Color(230, 230, 230)), 0.7F);
+	b.Shape(
+		DrawShape::Cube,
+		glm::vec3(0.7F),
+		Place({1.9F, 1.2F, 0.0F}),
+		b.Material(Color(255, 255, 255, kSeeThrough)),
+		0.7F,
+		render::draw_flags::kTranslucent
+	);
+}
+
 // A dome bulging out of a flat square, as a glTF normal map: green points up the image.
 core::Rgba DomeNormal(const int x, const int y) {
 	constexpr float kCenter = 15.5F; // of 32 texels
@@ -933,7 +983,7 @@ struct GoldenEntry {
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 21> kGoldens = {{
+constexpr std::array<GoldenEntry, 24> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -955,6 +1005,9 @@ constexpr std::array<GoldenEntry, 21> kGoldens = {{
 	{"emissive_map", EmissiveMapped},
 	{"environment_gradient", EnvironmentGradient},
 	{"environment_reflections", EnvironmentReflections},
+	{"environment_image", EnvironmentImage},
+	{"environment_image_rotated", EnvironmentImageRotated},
+	{"sky_background", SkyBackground},
 	{"canvas2d", Canvas2D},
 	{"text", Text},
 }};

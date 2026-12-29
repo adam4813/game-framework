@@ -6,6 +6,8 @@
 
 #include "engine/engine.hpp"
 #include "engine_world.hpp"
+#include "scoped_default_logger.hpp"
+#include "temp_directory.hpp"
 
 using engine::render::Environment;
 using engine::render::PostProcess;
@@ -68,6 +70,55 @@ TEST(Environment, ALevelsGradientReachesTheFrameAndALevelWithoutOneGetsTheDefaul
 	EXPECT_EQ(set.ground.r, 7);
 	EXPECT_FLOAT_EQ(set.intensity, 0.9F);
 	EXPECT_FLOAT_EQ(set.rotation, 0.5F);
+}
+
+constexpr auto kImageLevel = R"({"singletons": {
+	"environment": {"image": "sky.hdr", "draw_background": true}
+}, "entities": []})";
+// Two texels: a flat Radiance file.
+const std::string kHdr =
+	std::string{"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 2\n"} + "\x80\x40\x20\x81\x10\x20\x40\x80";
+
+TEST(Environment, ALevelsImageLoadsAndLeavesWithItsScene) {
+	const test_support::TempDirectory dir{"environment_image_test"};
+	dir.Write("sky.hdr", kHdr);
+	const test_support::ScopedDefaultLogger log;
+	test_support::EngineWorld w{dir.Path(".")};
+	flecs::world& world = w.World();
+	engine::scene::RegisterScene<BrightTag>(world, std::make_shared<LevelScene>(kImageLevel));
+	engine::scene::RegisterScene<PlainTag>(world, std::make_shared<LevelScene>(kPlainLevel));
+
+	engine::scene::ActivateScene<BrightTag>(world);
+	w.Step(2);
+	const auto& drawn = world.get<RenderFrame>().environment;
+	EXPECT_TRUE(drawn.draw_background);
+	const flecs::entity image = world.entity(drawn.image);
+	ASSERT_NE(drawn.image, 0U);
+	EXPECT_EQ(image.get<engine::assets::ImageData>().light.size(), 2U);
+	EXPECT_EQ(log.Output().find("[error]"), std::string::npos) << log.Output();
+
+	engine::scene::ActivateScene<PlainTag>(world);
+	w.Step(2);
+	EXPECT_EQ(world.get<RenderFrame>().environment.image, 0U);
+	EXPECT_FALSE(world.get<RenderFrame>().environment.draw_background);
+	EXPECT_FALSE(image.is_alive()); // nothing else used it
+}
+
+TEST(Environment, AMissingOrBrokenImageIsLoggedOnceAndLeavesTheDefaultGradient) {
+	for (const bool missing : {true, false}) {
+		const test_support::TempDirectory dir{"environment_image_test"};
+		if (!missing) dir.Write("sky.hdr", kHdr.substr(0, 20));
+		const test_support::ScopedDefaultLogger log;
+		test_support::EngineWorld w{dir.Path(".")};
+		engine::level::LoadLevelFromSource(w.World(), kImageLevel);
+		w.Step(3);
+		EXPECT_EQ(w.World().get<RenderFrame>().environment.sky, Environment{}.sky);
+		const std::string output = log.Output();
+		const size_t line = output.find("[error]");
+		ASSERT_NE(line, std::string::npos) << output;
+		EXPECT_NE(output.find("sky.hdr", line), std::string::npos) << output;
+		EXPECT_EQ(output.find("[error]", line + 1), std::string::npos) << output;
+	}
 }
 
 TEST(PostProcess, ValuesTheTargetCantHoldAreClamped) {

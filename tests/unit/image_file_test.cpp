@@ -95,6 +95,23 @@ TEST(ImageFile, AGifIsRead) {
 	EXPECT_EQ(image->rgba, (std::vector<uint8_t>{10, 20, 30, 255}));
 }
 
+TEST(ImageFile, AnHdrKeepsItsLightUpToTheBrightestTheGpuHolds) {
+	const std::vector<float> light{0.25F, 1.5F, 40.0F, 1e9F, 0.0F, 2.0F};
+	std::vector<uint8_t> file;
+	stbi_write_hdr_to_func(Append, &file, kWidth, kHeight, 3, light.data());
+
+	const auto image = DecodeImageBytes(file);
+
+	ASSERT_TRUE(image);
+	EXPECT_EQ(image->width, kWidth);
+	EXPECT_EQ(image->height, kHeight);
+	EXPECT_TRUE(image->rgba.empty());
+	ASSERT_EQ(image->light.size(), 2U);
+	EXPECT_NEAR(image->light[0].r, 0.25F, 0.25F); // the blue it shares an exponent with is 160 times as bright
+	EXPECT_NEAR(image->light[0].b, 40.0F, 0.3F);
+	EXPECT_EQ(image->light[1].r, engine::assets::kBrightestLight);
+}
+
 TEST(ImageFile, AFileIsReadFromDisk) {
 	const test_support::TempDirectory dir{"image_file_test"};
 	const std::vector<uint8_t> png = Png();

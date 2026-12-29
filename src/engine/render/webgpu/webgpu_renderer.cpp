@@ -225,7 +225,8 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 		,
 		canvas_(gpu_, surface.Format(), asset_dir / gfx::kEngineShaderDir), timer_(gpu_),
 		layouts_(gfx::MakeSurfaceLayouts(gpu_.device)), samplers_(gpu_.device),
-		environment_(gpu_, asset_dir / gfx::kEngineShaderDir) {
+		environment_(gpu_, asset_dir / gfx::kEngineShaderDir),
+		sky_(gpu_, asset_dir / gfx::kEngineShaderDir, environment_.Cube()) {
 	if (timer_.Supported()) {
 		stats_.gpu_timing = gfx::GpuTimer::Coarse() ? GpuTiming::Coarse : GpuTiming::Precise;
 	}
@@ -615,8 +616,18 @@ void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 	// Uploads what this Frame reads of an image it hasn't read that way before.
 	const auto read = [&](const flecs::entity_t id, const TexelRead as) {
 		GpuTexture* texture = id != 0 ? textures_.Find(id) : nullptr;
-		if (texture == nullptr || !texture->has_pixels || texture->View(as)) return;
-		UploadImage(gpu_, *texture, image_of(*std::ranges::find(frame.assets, id, &FrameAsset::id)), as);
+		if (texture == nullptr || texture->View(as) || texture->warned) return;
+		const FrameAsset& asset = *std::ranges::find(frame.assets, id, &FrameAsset::id);
+		if (texture->has_pixels) {
+			UploadImage(gpu_, *texture, image_of(asset), as);
+		}
+		else if (!image_of(asset).light.empty()) {
+			texture->warned = true;
+			spdlog::error(
+				"[render] '{}' is an .hdr, which only an environment can use; what draws with it is untextured",
+				asset.path != nullptr ? *asset.path : "(runtime image)"
+			);
+		}
 	};
 	for (const RenderMaterial& material : frame.materials) {
 		read(material.albedo, TexelRead::Color);
@@ -631,6 +642,8 @@ void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 	for (const ui::UIDrawCommand& command : frame.canvas) {
 		read(command.texture, TexelRead::Stored);
 	}
+	const auto image = std::ranges::find(frame.assets, frame.environment.image, &FrameAsset::id);
+	environment_.Sync(frame.environment, image != frame.assets.end() ? &image_of(*image) : nullptr);
 	// A material's group holds its textures' views and its shader's layout, so one whose texture moved or left, or whose
 	// shader changed, is rebuilt when next drawn.
 	changed |= pipelines_->Sync(frame.assets);
@@ -720,11 +733,9 @@ void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, cons
 		.shadow = {static_cast<uint32_t>(shadowViews_.size()), frame.settings.color_cascades ? 1U : 0U, 0U, 0U},
 		.exposure = {ExposureScale(frame.post_process.exposure), 0.0F, 0.0F, 0.0F},
 	};
-	std::ranges::transform(
-		GradientDiffuse(frame.environment),
-		uniforms.environment_diffuse.begin(),
-		[](const glm::vec3 c) { return glm::vec4(c, 0.0F); }
-	);
+	std::ranges::transform(environment_.Diffuse(), uniforms.environment_diffuse.begin(), [](const glm::vec3 c) {
+		return glm::vec4(c, 0.0F);
+	});
 	uniformData_.assign(bytes, 0);
 	std::memcpy(uniformData_.data(), &uniforms, sizeof(uniforms));
 	for (size_t i = 0; i < shadowViews_.size(); ++i) {
@@ -1113,6 +1124,20 @@ void WebGpuRenderer::DrawSurfaces(
 	stats_.draw_ms += MillisecondsSince(start);
 }
 
+void WebGpuRenderer::DrawSky(
+	const wgpu::RenderPassEncoder& pass,
+	const View& view,
+	const RenderEnvironment& environment
+) {
+	// A cube never filtered is black: the clear color shows until it is.
+	if (environment_.Filled() && sky_.Draw(pass, view, environment.intensity, samples_)) {
+		++stats_.draw_calls;
+	}
+	else {
+		++stats_.draws_skipped;
+	}
+}
+
 void WebGpuRenderer::DrawLines(const wgpu::RenderPassEncoder& pass) {
 	if (lineVertices_ == 0) return;
 	const wgpu::RenderPipeline* pipeline = LinesPipeline();
@@ -1194,7 +1219,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	}
 	EncodeShadowMaps(encoder);
 	{
-		// Opaque, then lines, then translucent, in one pass over the (multisampled) targets.
+		// Opaque, the sky, lines, then translucent, in one pass over the (multisampled) targets.
 		const wgpu::RenderPassColorAttachment color{
 			.view = colorView_,
 			.loadOp = wgpu::LoadOp::Clear,
@@ -1217,6 +1242,8 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		if (view != nullptr) {
 			profiling::Zone _draw{"Renderer::Scene"};
 			DrawSurfaces(pass, 0, opaqueRuns_, 0, passGroup_);
+			// Before the lines, which blend with it.
+			if (frame.environment.draw_background) DrawSky(pass, *view, frame.environment);
 			DrawLines(pass);
 			DrawSurfaces(pass, opaqueRuns_, shadowRuns_.front(), 0, passGroup_);
 		}

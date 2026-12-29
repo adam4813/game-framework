@@ -1,10 +1,12 @@
 #include "environment_filter.hpp"
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstring>
 #include <utility>
 
+#include <glm/gtc/packing.hpp>
 #include <glm/vec4.hpp>
 #include <spdlog/spdlog.h>
 
@@ -22,6 +24,11 @@ constexpr uint32_t kCubeSize = 256;
 #endif
 constexpr uint32_t kSmallestMip = 8; // enough for what a surface of roughness 1 reflects
 constexpr uint32_t kFaces = 6;
+// An image's size at the cube's resolution: a bigger one is averaged down first, or its sun could fall between samples.
+constexpr int kImageHeight = 2 * kCubeSize;
+constexpr int kImageWidth = 2 * kImageHeight;
+constexpr int kDiffuseHeight = 32; // and as its diffuse light is summed
+constexpr int kDiffuseWidth = 2 * kDiffuseHeight;
 constexpr auto kFormat = wgpu::TextureFormat::RGBA16Float;
 
 constexpr uint32_t kCubeMips = std::bit_width(kCubeSize / kSmallestMip);
@@ -35,9 +42,11 @@ struct StepUniforms {
 	float size;
 	float roughness;
 	float source_size;
-	float padding{0.0F};
+	float rotation;
+	uint32_t has_image;
+	glm::vec3 padding{0.0F};
 };
-static_assert(sizeof(StepUniforms) == 64, "StepUniforms follows environment.wgsl's Step");
+static_assert(sizeof(StepUniforms) == 80, "StepUniforms follows environment.wgsl's Step");
 
 wgpu::Texture MakeCube(const wgpu::Device& device, const char* label, const uint32_t mips) {
 	const wgpu::TextureDescriptor descriptor{
@@ -60,13 +69,34 @@ wgpu::TextureView CubeMips(const wgpu::Texture& cube, const uint32_t first, cons
 	return cube.CreateView(&descriptor);
 }
 
+wgpu::Texture MakeImage(const gfx::Gpu& gpu, const LightImage& image) {
+	std::vector<uint64_t> texels(image.light.size());
+	std::ranges::transform(image.light, texels.begin(), [](const glm::vec3 light) {
+		return glm::packHalf4x16(glm::vec4(light, 1.0F));
+	});
+	const wgpu::TextureDescriptor descriptor{
+		.label = "environment image",
+		.usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
+		.size = {.width = static_cast<uint32_t>(image.width), .height = static_cast<uint32_t>(image.height)},
+		.format = kFormat,
+	};
+	const wgpu::Texture texture = gpu.device.CreateTexture(&descriptor);
+	const wgpu::TexelCopyTextureInfo destination{.texture = texture};
+	const wgpu::TexelCopyBufferLayout layout{
+		.bytesPerRow = descriptor.size.width * static_cast<uint32_t>(sizeof(uint64_t)),
+		.rowsPerImage = descriptor.size.height,
+	};
+	gpu.queue.WriteTexture(&destination, texels.data(), texels.size() * sizeof(uint64_t), &layout, &descriptor.size);
+	return texture;
+}
+
 } // namespace
 
 EnvironmentFilter::EnvironmentFilter(const gfx::Gpu& gpu, const std::filesystem::path& shader_dir) : gpu_(gpu) {
 	source_ = MakeCube(gpu_.device, "environment source", kSourceMips);
 	cube_ = MakeCube(gpu_.device, "environment", kCubeMips);
 
-	std::array<wgpu::BindGroupLayoutEntry, 3> entries{};
+	std::array<wgpu::BindGroupLayoutEntry, 4> entries{};
 	for (uint32_t i = 0; i < entries.size(); ++i) {
 		entries[i].binding = i;
 		entries[i].visibility = wgpu::ShaderStage::Fragment;
@@ -76,12 +106,15 @@ EnvironmentFilter::EnvironmentFilter(const gfx::Gpu& gpu, const std::filesystem:
 	entries[1].texture.sampleType = wgpu::TextureSampleType::Float;
 	entries[1].texture.viewDimension = wgpu::TextureViewDimension::Cube;
 	entries[2].sampler.type = wgpu::SamplerBindingType::Filtering;
+	entries[3].texture.sampleType = wgpu::TextureSampleType::Float;
+	entries[3].texture.viewDimension = wgpu::TextureViewDimension::e2D;
 	const wgpu::BindGroupLayoutDescriptor group{.entryCount = entries.size(), .entries = entries.data()};
 	groupLayout_ = gpu_.device.CreateBindGroupLayout(&group);
 	const wgpu::PipelineLayoutDescriptor layout{.bindGroupLayoutCount = 1, .bindGroupLayouts = &groupLayout_};
 	layout_ = gpu_.device.CreatePipelineLayout(&layout);
 
 	const wgpu::SamplerDescriptor trilinear{
+		.addressModeU = wgpu::AddressMode::Repeat, // an image's left edge meets its right; a cube ignores it
 		.magFilter = wgpu::FilterMode::Linear,
 		.minFilter = wgpu::FilterMode::Linear,
 		.mipmapFilter = wgpu::MipmapFilterMode::Linear,
@@ -92,6 +125,7 @@ EnvironmentFilter::EnvironmentFilter(const gfx::Gpu& gpu, const std::filesystem:
 		.size = (kSourceMips + kCubeMips) * gfx::kUniformStride,
 	};
 	params_ = gpu_.device.CreateBuffer(&params);
+	imageView_ = MakeImage(gpu_, {.width = 1, .height = 1, .light = {glm::vec3{0.0F}}}).CreateView();
 
 	// A step can't sample the mip it draws, so the first one, which samples nothing, is handed the next mip.
 	AddStep(sourcePipeline_, CubeMips(source_, 1, 1), source_, 0, 0.0F);
@@ -129,23 +163,50 @@ void EnvironmentFilter::AddStep(
 		};
 		faces[face] = written.CreateView(&target);
 	}
-	const std::array<wgpu::BindGroupEntry, 3> entries{{
-		{.binding = 0, .buffer = params_, .offset = steps_.size() * gfx::kUniformStride, .size = sizeof(StepUniforms)},
+	steps_.push_back({
+		.pipeline = &pipeline,
+		.group = MakeGroup(steps_.size(), read),
+		.faces = std::move(faces),
+		.size = kCubeSize >> mip,
+		.roughness = roughness,
+	});
+}
+
+wgpu::BindGroup EnvironmentFilter::MakeGroup(const size_t step, const wgpu::TextureView& read) const {
+	const std::array<wgpu::BindGroupEntry, 4> entries{{
+		{.binding = 0, .buffer = params_, .offset = step * gfx::kUniformStride, .size = sizeof(StepUniforms)},
 		{.binding = 1, .textureView = read},
 		{.binding = 2, .sampler = sampler_},
+		{.binding = 3, .textureView = imageView_},
 	}};
 	const wgpu::BindGroupDescriptor descriptor{
 		.layout = groupLayout_,
 		.entryCount = entries.size(),
 		.entries = entries.data(),
 	};
-	steps_.push_back({
-		.pipeline = &pipeline,
-		.group = gpu_.device.CreateBindGroup(&descriptor),
-		.faces = std::move(faces),
-		.size = kCubeSize >> mip,
-		.roughness = roughness,
-	});
+	return gpu_.device.CreateBindGroup(&descriptor);
+}
+
+void EnvironmentFilter::UploadImage(const assets::ImageData& image) {
+	const LightImage fitted = ShrinkLight(image.light, image.width, image.height, kImageWidth, kImageHeight);
+	smallImage_ = ShrinkLight(fitted.light, fitted.width, fitted.height, kDiffuseWidth, kDiffuseHeight);
+	imageView_ = MakeImage(gpu_, fitted).CreateView();
+	steps_.front().group = MakeGroup(0, CubeMips(source_, 1, 1)); // the one step that reads it
+}
+
+void EnvironmentFilter::Sync(const RenderEnvironment& environment, const assets::ImageData* image) {
+	if (diffuseVersion_ == environment.version) return;
+	diffuseVersion_ = environment.version;
+	if (image == nullptr || image->light.empty()) {
+		smallImage_ = {};
+		image_ = 0;
+	}
+	else if (image_ != environment.image || imageVersion_ != environment.image_version) {
+		UploadImage(*image);
+		image_ = environment.image;
+		imageVersion_ = environment.image_version;
+	}
+	diffuse_ = image_ != 0 ? ImageDiffuse(smallImage_, environment.rotation) : GradientDiffuse(environment);
 }
 
 bool EnvironmentFilter::Compiling() {
@@ -192,6 +253,8 @@ bool EnvironmentFilter::Encode(
 			.size = static_cast<float>(steps_[i].size),
 			.roughness = steps_[i].roughness,
 			.source_size = static_cast<float>(kCubeSize),
+			.rotation = environment.rotation,
+			.has_image = image_ != 0 ? 1U : 0U,
 		};
 		std::memcpy(blocks.data() + i * gfx::kUniformStride, &uniforms, sizeof(uniforms));
 	}

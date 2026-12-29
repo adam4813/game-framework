@@ -23,6 +23,7 @@
 #include "engine/render/shape_mesh.hpp"
 #include "engine/render/skin_regions.hpp"
 #include "environment_filter.hpp"
+#include "sky.hpp"
 #include "surface_pipelines.hpp"
 #include "webgpu_canvas.hpp"
 #include "webgpu_imgui.hpp"
@@ -144,6 +145,7 @@ private:
 		uint32_t slot,
 		const wgpu::BindGroup& pass_group
 	);
+	void DrawSky(const wgpu::RenderPassEncoder& pass, const View& view, const RenderEnvironment& environment);
 	void DrawLines(const wgpu::RenderPassEncoder& pass);
 	void BuildOutputPipeline(const std::filesystem::path& shader_dir);
 	void BuildLinesShader(const std::filesystem::path& shader_dir);
@@ -182,7 +184,8 @@ private:
 	wgpu::TextureView white_;
 	wgpu::TextureView flatNormal_;
 	std::vector<wgpu::Texture> dummies_;
-	EnvironmentFilter environment_; // what surfaces reflect
+	EnvironmentFilter environment_; // what surfaces reflect and scatter of the environment
+	Sky sky_;
 
 	wgpu::Buffer frameBuffer_;    // group 0: a block per view, kViewStride apart, grown as needed
 	wgpu::Buffer materialBuffer_; // group 2's material blocks, gfx::kMaterialBlockBytes apart, grown as needed

@@ -16,14 +16,15 @@ enum class TexelRead : uint8_t { Stored, Color };
 
 // An image Asset on the GPU: an RGBA8 texture per TexelRead something draws it with, made on first use. They can't share
 // one: a mip chain (built on the CPU when the sampler is Mipmapped) averages encoded values for one, linear for the
-// other. No texture for an image whose file failed to load: it draws untextured.
+// other. No texture for an image whose file failed to load, or an .hdr's: it draws untextured.
 struct GpuTexture {
 	std::array<wgpu::Texture, 2> textures; // by TexelRead
 	std::array<wgpu::TextureView, 2> views;
 	int width{0};
 	int height{0};
 	assets::TextureSampler sampler{};
-	bool has_pixels{false}; // whether the image has the pixels its size says
+	bool has_pixels{false}; // whether the image has the RGBA8 pixels its size says
+	bool warned{false};     // an .hdr's, once something drew with it
 
 	[[nodiscard]] const wgpu::TextureView& View(const TexelRead read) const { return views[static_cast<size_t>(read)]; }
 };
