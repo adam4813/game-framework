@@ -216,7 +216,7 @@ private:
 	wgpu::Buffer lightBuffer_;    // the point and spot lights, kMaxVisibleLights of them at most
 	wgpu::Buffer clusterBuffer_;  // the cluster ranges, kClusterCount
 	wgpu::Buffer indexBuffer_;    // the cluster light indices, kMaxLightsPerCluster a cluster at most
-	wgpu::Buffer shadowBuffer_;   // the shadow matrices, one for each of shadowViews_, grown as needed
+	wgpu::Buffer shadowBuffer_;   // a ShadowMapData for each of shadowViews_, grown as needed
 	wgpu::Buffer lineBuffer_;     // the Frame's line vertices, grown as needed
 	wgpu::BindGroup frameGroup_;
 	std::vector<wgpu::BindGroupEntry> passEntries_; // passGroup_'s, by binding

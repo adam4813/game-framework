@@ -17,7 +17,8 @@ reassigned or resized, or everything was invalidated, as when a surface shader i
 a stale shadow is worse: a tile counts as drawn only once none of its draws was skipped and the device has accepted every
 pipeline of that Frame, a caster whose shader has a `vertex_offset` always counts as moved, and a light that was out of
 view or over the budget for a Frame while another had tiles starts over. Cascades follow the camera and are redrawn every
-Frame.
+Frame. The Renderer has no public `InvalidateAll`: the tracker compares materials and texture versions, so an editor's
+edits need no signal.
 
 Culling is one independent job per view (`CollectCasters`). The Renderer runs after the world's Frame and can't use
 Flecs's workers, so in a Frame of 4,096 draws or more it spreads the views over up to 8 threads (`std::async`).

@@ -309,7 +309,8 @@ roughness, sends back exactly the light of an even environment, and never more. 
 
 ## Exposure and the tone curve
 
-`PostProcess` is a reflected world singleton each level authors, in its `"singletons"` (or in code or a script):
+`PostProcess` is a reflected world singleton each level authors, in its `"singletons"` (or in C++; scripts can't reach
+it or the `Environment` yet):
 
 ```json
 "post_process": {"exposure": 0.5, "tone_desaturation": 0.0, "bloom": 0.04}

@@ -102,10 +102,12 @@ Jolt is kept in sync via `OnSet`/`OnRemove` observers.
 | Name                                                                                            | Kind             | Phase / Event      | Scope     | Pausable |
 |-------------------------------------------------------------------------------------------------|------------------|--------------------|-----------|----------|
 | `Count<Role>Users` / `Release<Role>Users` (Albedo, NormalMap, OrmMap, EmissiveMap, EnvironmentImage, UseMesh, UseShader) | observer | `OnAdd`/`OnRemove` | —  | —        |
+| `ResetLevelLook` (removes `Environment` and `PostProcess` from the world)                       | observer         | `OnRemove` Active  | —         | —        |
 | `ClearRenderFrame`                                                                              | system `.run()`  | `OnStore` (first)  | —         | ✘       |
 | `ExtractView`, `ExtractLights`                                                                  | system `.run()`  | `OnStore`          | GameScene | ✘       |
 | Extraction (Cubes, Spheres, Quads, Capsules, Meshes)                                            | system           | `OnStore`          | GameScene | ✘       |
 | `ExtractAssets`, `ExtractLines`                                                                 | system `.run()`  | `OnStore`          | —         | ✘       |
+| `ShadowFrustumLines` (`shadow_debug.cpp`, after `ExtractLines`)                                 | system `.run()`  | `OnStore`          | —         | ✘       |
 
 **Texture Assets**: `assets::RegisterAssetRole<Role>` registers the `Count<Role>Users` / `Release<Role>Users` observers
 that refcount a texture Asset by the pairs targeting it; a path Asset is destroyed at zero. `ExtractAssets` lists every
