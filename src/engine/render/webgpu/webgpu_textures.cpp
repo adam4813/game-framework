@@ -62,8 +62,7 @@ HalveLevel(const std::vector<uint8_t>& rgba, const int width, const int height, 
 				}
 				const float step = light / static_cast<float>(count) * static_cast<float>(kLinearSteps) + 0.5F;
 				out[static_cast<size_t>((y * half_w + x) * 4 + c)] =
-					decode ? kSrgb.encoded[static_cast<size_t>(step)]
-						   : static_cast<uint8_t>((sum + count / 2) / count);
+					decode ? kSrgb.encoded[static_cast<size_t>(step)] : static_cast<uint8_t>((sum + count / 2) / count);
 			}
 		}
 	}
@@ -112,12 +111,7 @@ GpuTexture DescribeImage(const assets::ImageData& image) {
 	};
 }
 
-void UploadImage(
-	const gfx::Gpu& gpu,
-	GpuTexture& texture,
-	const assets::ImageData& image,
-	const TexelRead read
-) {
+void UploadImage(const gfx::Gpu& gpu, GpuTexture& texture, const assets::ImageData& image, const TexelRead read) {
 	const wgpu::TextureDescriptor descriptor{
 		.usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
 		.size = {.width = static_cast<uint32_t>(image.width), .height = static_cast<uint32_t>(image.height)},
@@ -132,8 +126,8 @@ void UploadImage(
 
 void UpdateImage(const gfx::Gpu& gpu, GpuTexture& texture, const assets::ImageData& image) {
 	GpuTexture described = DescribeImage(image);
-	const bool same_shape = texture.width == described.width && texture.height == described.height
-							&& texture.sampler == described.sampler;
+	const bool same_shape =
+		texture.width == described.width && texture.height == described.height && texture.sampler == described.sampler;
 	if (!same_shape || !described.has_pixels) {
 		texture = std::move(described);
 		return;

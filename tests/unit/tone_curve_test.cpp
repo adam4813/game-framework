@@ -30,7 +30,11 @@ TEST(Srgb, ConvertsByTheStandard) {
 TEST(ToneCurve, EveryEightBitColorComesBackFromItsInverse) {
 	for (int peak = 0; peak < 256; ++peak) {
 		for (int other = 0; other <= peak; ++other) {
-			const Rgba authored{static_cast<uint8_t>(peak), static_cast<uint8_t>(other), static_cast<uint8_t>(peak / 2)};
+			const Rgba authored{
+				static_cast<uint8_t>(peak),
+				static_cast<uint8_t>(other),
+				static_cast<uint8_t>(peak / 2)
+			};
 			const glm::vec3 shown = ToneMap(InverseToneMap(ToLinear(authored)), 0.0F);
 			ASSERT_EQ(ToByte(shown.r), authored.r) << peak << ", " << other;
 			ASSERT_EQ(ToByte(shown.g), authored.g) << peak << ", " << other;

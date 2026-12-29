@@ -85,9 +85,7 @@ TEST(ExactColors, UnlitLinesAndTheClearColorComeOutAsAuthored) {
 		image.rgba.insert(image.rgba.end(), {c.r, c.g, c.b, c.a});
 	}
 	constexpr flecs::entity_t kTexture = 500;
-	frame.assets.push_back(
-		{.id = kTexture, .kind = engine::assets::AssetType::Texture, .version = 1, .data = &image}
-	);
+	frame.assets.push_back({.id = kTexture, .kind = engine::assets::AssetType::Texture, .version = 1, .data = &image});
 	Cover(frame, 0, 64, 64, {.fields = {.color = {255, 255, 255, 255}}, .albedo = kTexture});
 
 	// Bottom right: vertex colors on a 32 x 16 pixel mesh, then lines half a pixel apart, so the pixels inside the
@@ -128,7 +126,8 @@ TEST(ExactColors, UnlitLinesAndTheClearColorComeOutAsAuthored) {
 			ASSERT_TRUE(drawn) << drawn.error();
 
 			for (int i = 0; i < 128; ++i) {
-				EXPECT_EQ(PixelAt(*drawn, i % 16 * kTile + 3, i / 16 * kTile + 3), Text(Swatch(i * 2 + 1))) << "material";
+				EXPECT_EQ(PixelAt(*drawn, i % 16 * kTile + 3, i / 16 * kTile + 3), Text(Swatch(i * 2 + 1)))
+					<< "material";
 			}
 			for (int i = 0; i < 256; ++i) {
 				const int row = 15 - i / 16; // a cube's front face shows the image bottom up
