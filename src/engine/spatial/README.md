@@ -6,7 +6,7 @@ Manages entity position, rotation, and scale in local and world space.
 
 | File                      | Purpose                                                      |
 |---------------------------|--------------------------------------------------------------|
-| `spatial_components.hpp`  | Transform and WorldTransform components.                     |
+| `spatial_components.hpp`  | Transform and WorldTransform components, and the WorldTransformOwned tag. |
 | `spatial_module.hpp`      | Module class declaration.                                    |
 | `spatial_module.cpp`      | Component reflection, transform propagation, level loaders.  |
 | `uniform_grid_2d.hpp/cpp` | `UniformGrid2D`, an ECS-free 2D proximity index.             |
@@ -37,7 +37,8 @@ world.system<const WorldTransform>()
 - Cascades Transform changes to WorldTransform for parented and root entities.
 - Respects parent matrix when computing world-space values.
 - Not Pausable: it runs while the scene is paused, so a non-Pausable mover (a DialogTween cut-scene) that writes Transform in place still shows, with its children. Pausable systems move nothing while paused.
-- Skips rigid bodies (physics backend owns their WorldTransform).
+- Skips entities tagged `WorldTransformOwned`: another module writes their WorldTransform. The physics module tags every
+  `RigidBody`, and takes the tag off with it. A module that moves entities itself does the same; this one names none.
 
 **TransformSeedWorldTransform** (OnSet observer)
 - Fires every time Transform is set (OnSet, so an undeferred set never seeds from a default Transform).

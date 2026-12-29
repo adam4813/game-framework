@@ -15,6 +15,7 @@
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
 #include "engine/scripting/scripting.hpp"
+#include "engine/spatial/spatial.hpp"
 #include "physics_components.hpp"
 #include "physics_script_bindings.hpp"
 
@@ -188,6 +189,12 @@ PhysicsModule::PhysicsModule(const flecs::world& world) {
 		.member(&RigidBody::gravity_scale, "gravity_scale")
 		.member(&RigidBody::layer, "layer")
 		.member(&RigidBody::collision_mask, "collision_mask");
+	// The backend writes a rigid body's WorldTransform, so TransformPropagation must not. The tag comes with every
+	// RigidBody in the same change; With doesn't take it away again, so the observer does.
+	world.component<RigidBody>().add(flecs::With, world.component<spatial::WorldTransformOwned>());
+	std::ignore = world.observer<const RigidBody>("ReleaseWorldTransform")
+					  .event(flecs::OnRemove)
+					  .each([](const flecs::entity e, const RigidBody&) { e.remove<spatial::WorldTransformOwned>(); });
 	world.component<ShapeType>()
 		.constant("Box", ShapeType::Box)
 		.constant("Sphere", ShapeType::Sphere)

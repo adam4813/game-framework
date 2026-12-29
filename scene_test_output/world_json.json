@@ -141,7 +141,10 @@
         }
       },
       "name": "TestBox",
-      "parent": "SceneRoot"
+      "parent": "SceneRoot",
+      "tags": [
+        "WorldTransformOwned"
+      ]
     },
     "TestCamera": {
       "components": {

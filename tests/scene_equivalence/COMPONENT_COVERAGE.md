@@ -20,6 +20,7 @@ Legend:
 |------------------|---------------------------------------------|--------|--------------------------------------------|
 | `Transform`      | position(vec3), rotation(vec3), scale(vec3) | ✅     | Authored transform                         |
 | `WorldTransform` | position(vec3), orientation(quat), scale(vec3) | 🚫     | Derived from Transform; excluded from diff |
+| `WorldTransformOwned` | (tag) | 🚫 | Comes with `RigidBody`; not authored |
 
 ---
 
