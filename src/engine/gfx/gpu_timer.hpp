@@ -86,7 +86,7 @@ private:
 		State state{State::Free};
 	};
 
-	wgpu::QuerySet querySet_; // two timestamps per pass or group; null without timestamp-query
+	wgpu::QuerySet querySet_; // null without timestamp-query
 	wgpu::Buffer resolve_;    // where the Frame's timestamps resolve, before the copy to its readback buffer
 	std::array<std::shared_ptr<Readback>, kFramesInFlight> ring_;
 	wgpu::PassTimestampWrites writes_{};

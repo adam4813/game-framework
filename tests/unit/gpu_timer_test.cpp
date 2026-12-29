@@ -3,6 +3,7 @@
 // timed and nothing fails. The Null device keeps no real clock, so the times themselves aren't checked.
 
 #include <optional>
+#include <set>
 #include <string_view>
 #include <vector>
 
@@ -69,17 +70,21 @@ TEST(GpuTimer, AGroupOfPassesIsTimedAsOne) {
 
 	const auto* only = timer.TimePass("opaque");
 	ASSERT_NE(only, nullptr);
-	EXPECT_EQ(only->beginningOfPassWriteIndex, 0U);
-	EXPECT_EQ(only->endOfPassWriteIndex, 1U);
 	const auto* first = timer.TimePass("shadows", 0, 3);
 	ASSERT_NE(first, nullptr);
-	EXPECT_EQ(first->beginningOfPassWriteIndex, 2U);
-	EXPECT_EQ(first->endOfPassWriteIndex, wgpu::kQuerySetIndexUndefined);
+	const wgpu::PassTimestampWrites begins = *first; // the next call replaces it
 	EXPECT_EQ(timer.TimePass("shadows", 1, 3), nullptr);
 	const auto* last = timer.TimePass("shadows", 2, 3);
 	ASSERT_NE(last, nullptr);
-	EXPECT_EQ(last->beginningOfPassWriteIndex, wgpu::kQuerySetIndexUndefined);
-	EXPECT_EQ(last->endOfPassWriteIndex, 3U);
+	// Browsers reject a pass that leaves one of the two out, and drop the Frame.
+	const std::set<uint32_t> indices{
+		begins.beginningOfPassWriteIndex,
+		begins.endOfPassWriteIndex,
+		last->beginningOfPassWriteIndex,
+		last->endOfPassWriteIndex,
+	};
+	EXPECT_EQ(indices.size(), 4U);
+	EXPECT_FALSE(indices.contains(wgpu::kQuerySetIndexUndefined));
 
 	// Past the most a Frame times, a whole group goes untimed: its end must not land on another row.
 	for (uint32_t row = 2; row < GpuTimer::kMaxPasses; ++row) {

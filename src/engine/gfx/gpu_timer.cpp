@@ -8,7 +8,13 @@ namespace engine::gfx {
 
 namespace {
 
-constexpr uint32_t kTimestampsPerPass = 2; // begin, end
+// The row's begin and end, and one spare for each: a browser has a timed pass write both of its timestamps, so a group's
+// first pass ends on a spare and its last one begins on the other.
+constexpr uint32_t kTimestampsPerPass = 4;
+constexpr uint32_t kBegin = 0;
+constexpr uint32_t kSpareEnd = 1;
+constexpr uint32_t kSpareBegin = 2;
+constexpr uint32_t kEnd = 3;
 constexpr uint64_t kTimestampSize = sizeof(uint64_t);
 constexpr uint64_t kBytesPerPass = kTimestampsPerPass * kTimestampSize;
 constexpr double kNanosecondsPerMs = 1'000'000.0;
@@ -77,11 +83,11 @@ GpuTimer::TimePass(const std::string_view pass, const uint32_t index, const uint
 	if (!groupTimed_ || (!first && !last)) {
 		return nullptr;
 	}
-	const uint32_t begin = (current_->count - 1) * kTimestampsPerPass;
+	const uint32_t row = (current_->count - 1) * kTimestampsPerPass;
 	writes_ = {
 		.querySet = querySet_,
-		.beginningOfPassWriteIndex = first ? begin : wgpu::kQuerySetIndexUndefined,
-		.endOfPassWriteIndex = last ? begin + 1 : wgpu::kQuerySetIndexUndefined,
+		.beginningOfPassWriteIndex = row + (first ? kBegin : kSpareBegin),
+		.endOfPassWriteIndex = row + (last ? kEnd : kSpareEnd),
 	};
 	return &writes_;
 }
@@ -127,8 +133,8 @@ std::span<const GpuTimer::PassTime> GpuTimer::TakeLatest() {
 		const auto* timestamps =
 			static_cast<const uint64_t*>(newest->buffer.GetConstMappedRange(0, newest->count * kBytesPerPass));
 		for (uint32_t i = 0; i < newest->count; ++i) {
-			const uint64_t begin = timestamps[i * kTimestampsPerPass];
-			const uint64_t end = timestamps[i * kTimestampsPerPass + 1];
+			const uint64_t begin = timestamps[i * kTimestampsPerPass + kBegin];
+			const uint64_t end = timestamps[i * kTimestampsPerPass + kEnd];
 			// A rounded (or reset) clock can put the end before the begin: the pass took no measurable time.
 			const double ms = end > begin ? static_cast<double>(end - begin) / kNanosecondsPerMs : 0.0;
 			latest_.push_back({.pass = newest->passes[i], .ms = ms});
