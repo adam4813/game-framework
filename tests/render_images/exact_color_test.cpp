@@ -1,0 +1,190 @@
+// Colors that must reach the screen exactly as authored, whatever the exposure and the sample count: unlit surfaces, 3D
+// lines and the clear color. The goldens allow a few levels of difference; these read the pixels back and allow none.
+#include <array>
+#include <cstdint>
+#include <format>
+#include <string>
+#include <vector>
+
+#include <glm/gtc/matrix_transform.hpp>
+#include <gtest/gtest.h>
+
+#include "engine/render/webgpu/webgpu_renderer.hpp"
+#include "harness.hpp"
+
+namespace render_images { namespace {
+
+using engine::core::Rgba;
+using engine::render::DrawShape;
+using engine::render::RenderFrame;
+
+constexpr int kSide = 128; // pixels, and world units across the view
+
+// Every value of every channel over i in 0..255, each channel in another order.
+Rgba Swatch(const int i) {
+	return {static_cast<uint8_t>(i), static_cast<uint8_t>(255 - i), static_cast<uint8_t>(i * 37 % 256), 255};
+}
+
+std::string Text(const Rgba c) { return std::format("{},{},{}", c.r, c.g, c.b); }
+
+std::string PixelAt(const Image& image, const int x, const int y) {
+	const uint8_t* at = &image.rgba[(static_cast<size_t>(y) * image.width + x) * 4];
+	return Text({at[0], at[1], at[2], 255});
+}
+
+// A Frame seen straight on, one world unit a pixel: pixel (x, y), counted from the top left, is at world
+// (x - 64, 64 - y).
+RenderFrame FlatFrame() {
+	RenderFrame frame;
+	frame.settings.canvas = {kSide, kSide};
+	constexpr float kHalf = kSide / 2.0F;
+	frame.views.push_back({
+		.id = 1,
+		.view = glm::lookAt(glm::vec3{0.0F, 0.0F, 50.0F}, glm::vec3{0.0F}, glm::vec3{0.0F, 1.0F, 0.0F}),
+		.proj = glm::ortho(-kHalf, kHalf, -kHalf, kHalf, engine::render::kClipNear, engine::render::kClipFar),
+		.projection = engine::render::Projection::Orthographic,
+		.viewport = {0, 0, kSide, kSide},
+	});
+	return frame;
+}
+
+// Covers the pixels from (x, y), `size` wide and tall, with an unlit surface.
+void Cover(RenderFrame& frame, const int x, const int y, const int size, engine::render::RenderMaterial material) {
+	material.fields.unlit = true;
+	const auto side = static_cast<float>(size);
+	const glm::vec3 center{
+		static_cast<float>(x) + side * 0.5F - kSide * 0.5F,
+		kSide * 0.5F - static_cast<float>(y) - side * 0.5F,
+		0.0F
+	};
+	frame.materials.push_back(material);
+	frame.draws.push_back({
+		.shape = DrawShape::Cube,
+		.shape_size = {side, side, 1.0F},
+		.material = static_cast<uint32_t>(frame.materials.size() - 1),
+		.transform = glm::translate(glm::mat4{1.0F}, center),
+		.bounds = {.center = center, .radius = side},
+	});
+}
+
+TEST(ExactColors, UnlitLinesAndTheClearColorComeOutAsAuthored) {
+	const TestGpu* gpu = SharedGpu();
+	ASSERT_NE(gpu, nullptr);
+	RenderFrame frame = FlatFrame();
+	const Rgba clear{37, 142, 251, 255};
+	frame.settings.clear_color = clear;
+
+	// The top half: 128 materials, 8 x 8 pixels each. Bottom left: a 16 x 16 texture, 4 pixels a texel.
+	constexpr int kTile = 8;
+	for (int i = 0; i < 128; ++i) {
+		Cover(frame, i % 16 * kTile, i / 16 * kTile, kTile, {.fields = {.color = Swatch(i * 2 + 1)}});
+	}
+	engine::assets::ImageData image{.width = 16, .height = 16, .version = 1};
+	for (int i = 0; i < 256; ++i) {
+		const Rgba c = Swatch(i);
+		image.rgba.insert(image.rgba.end(), {c.r, c.g, c.b, c.a});
+	}
+	constexpr flecs::entity_t kTexture = 500;
+	frame.assets.push_back({.id = kTexture, .kind = engine::assets::AssetType::Texture, .version = 1, .data = &image});
+	Cover(frame, 0, 64, 64, {.fields = {.color = {255, 255, 255, 255}}, .albedo = kTexture});
+
+	// Bottom right: vertex colors on a 32 x 16 pixel mesh, then lines half a pixel apart, so the pixels inside the
+	// band are covered whole, in two colors. The clear color shows below.
+	const Rgba vertex{90, 200, 254, 255};
+	const engine::assets::MeshData quad{
+		.positions = {{0, -16, 0}, {32, -16, 0}, {32, 0, 0}, {0, 0, 0}},
+		.indices = {0, 1, 2, 0, 2, 3},
+		.colors = std::vector<glm::vec4>(4, glm::vec4(vertex.r, vertex.g, vertex.b, vertex.a) / 255.0F),
+		.uvs = {},
+		.version = 1,
+	};
+	constexpr flecs::entity_t kMesh = 501;
+	frame.assets.push_back({.id = kMesh, .kind = engine::assets::AssetType::Mesh, .version = 1, .data = &quad});
+	frame.materials.push_back({.fields = {.color = {255, 255, 255, 255}, .unlit = true}});
+	frame.draws.push_back({
+		.shape = DrawShape::Mesh,
+		.mesh = kMesh,
+		.material = static_cast<uint32_t>(frame.materials.size() - 1),
+		.bounds = {.radius = 64.0F},
+	});
+	const std::array line_colors{Rgba{255, 230, 40, 255}, Rgba{3, 96, 180, 255}};
+	for (int i = 0; i < 32; ++i) {
+		const float y = -24.25F - static_cast<float>(i) * 0.5F; // rows 88 to 104
+		frame.lines.push_back({.from = {2, y, 0}, .to = {62, y, 0}, .color = line_colors[i / 16]});
+	}
+
+	const int errors_before = ErrorCount();
+	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, kSide, kSide);
+	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
+	for (const uint32_t samples : {4U, 1U}) {
+		for (const float exposure : {0.0F, 2.5F, -3.0F, engine::render::kMaxExposure, -engine::render::kMaxExposure}) {
+			SCOPED_TRACE(std::format("{} samples, exposure {}", samples, exposure));
+			frame.settings.msaa_samples = samples;
+			frame.post_process.exposure = exposure;
+			const auto drawn =
+				DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const RenderFrame& { return frame; });
+			ASSERT_TRUE(drawn) << drawn.error();
+
+			for (int i = 0; i < 128; ++i) {
+				EXPECT_EQ(PixelAt(*drawn, i % 16 * kTile + 3, i / 16 * kTile + 3), Text(Swatch(i * 2 + 1)))
+					<< "material";
+			}
+			for (int i = 0; i < 256; ++i) {
+				const int row = 15 - i / 16; // a cube's front face shows the image bottom up
+				EXPECT_EQ(PixelAt(*drawn, i % 16 * 4 + 1, 64 + row * 4 + 1), Text(Swatch(i))) << "texel " << i;
+			}
+			EXPECT_EQ(PixelAt(*drawn, 80, 72), Text(vertex)) << "vertex color";
+			for (int x = 70; x < 120; x += 10) {
+				EXPECT_EQ(PixelAt(*drawn, x, 91), Text(line_colors[0])) << "line";
+				EXPECT_EQ(PixelAt(*drawn, x, 100), Text(line_colors[1])) << "line";
+			}
+			EXPECT_EQ(PixelAt(*drawn, 100, 120), Text(clear)) << "clear color";
+		}
+	}
+
+	frame.views.clear(); // a menu
+	const auto menu = DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const RenderFrame& { return frame; });
+	ASSERT_TRUE(menu) << menu.error();
+	EXPECT_EQ(PixelAt(*menu, 10, 10), Text(clear)) << "clear color of a Frame with no 3D view";
+	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";
+}
+
+// The same image Asset, drawn a quarter of its size: a material averages its light, the 2D list its stored values.
+TEST(ExactColors, AShrunkImageIsAveragedInLinearLightByMaterialsAndAsStoredByTheCanvas) {
+	const TestGpu* gpu = SharedGpu();
+	ASSERT_NE(gpu, nullptr);
+	constexpr int kSize = 64;
+	engine::assets::ImageData checker{
+		.width = kSize,
+		.height = kSize,
+		.version = 1,
+		.sampler = {.filter = engine::assets::TextureFilter::Mipmapped},
+	};
+	for (int i = 0; i < kSize * kSize; ++i) {
+		const auto value = static_cast<uint8_t>((i % kSize + i / kSize) % 2 * 255);
+		checker.rgba.insert(checker.rgba.end(), {value, value, value, 255});
+	}
+	constexpr flecs::entity_t kTexture = 500;
+	RenderFrame frame = FlatFrame();
+	frame.assets.push_back(
+		{.id = kTexture, .kind = engine::assets::AssetType::Texture, .version = 1, .data = &checker}
+	);
+	Cover(frame, 0, 0, kSize / 4, {.fields = {.color = {255, 255, 255, 255}}, .albedo = kTexture});
+	engine::ui::UIDrawList list;
+	list.PushTexturedRect(
+		kTexture,
+		{.x = 64, .y = 0, .w = kSize / 4.0F, .h = kSize / 4.0F},
+		{.x = 0, .y = 0, .w = kSize, .h = kSize},
+		{255, 255, 255, 255}
+	);
+	frame.canvas = list.commands;
+
+	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, kSide, kSide);
+	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
+	const auto drawn = DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const RenderFrame& { return frame; });
+	ASSERT_TRUE(drawn) << drawn.error();
+	EXPECT_EQ(PixelAt(*drawn, 8, 8), "188,188,188");  // half of white's light, encoded
+	EXPECT_EQ(PixelAt(*drawn, 72, 8), "128,128,128"); // half of white's stored value
+}
+
+}} // namespace render_images

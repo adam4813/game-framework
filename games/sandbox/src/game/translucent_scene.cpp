@@ -83,9 +83,6 @@ void TranslucentScene::Unload(flecs::world& world) {
 		wallMesh_.destruct();
 		wallMesh_ = flecs::entity{};
 	}
-	if (world.has<render::AmbientLight>()) {
-		world.remove<render::AmbientLight>();
-	}
 }
 
 } // namespace game

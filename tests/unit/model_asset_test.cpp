@@ -131,7 +131,7 @@ struct MaterialModelWorld : test_support::EngineWorld {
 				+ std::to_string(embedded)
 				+ R"(,"mimeType":"image/png"}],)"
 				  R"("textures":[{"source":0},{"source":1}],)"
-				  R"("materials":[{"name":"Bark","pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1],)"
+				  R"("materials":[{"name":"Bark","pbrMetallicRoughness":{"baseColorFactor":[1,0,0.5,1],)"
 				  R"("baseColorTexture":{"index":0}},"normalTexture":{"index":1},"doubleSided":true},{}])"
 		);
 		path = file.string();
@@ -156,6 +156,7 @@ TEST(MeshAsset, EachMaterialIsAnAssetAtTheFilesMaterialPathHeldByTheMesh) {
 	// The glTF factors become the material's fields.
 	EXPECT_EQ(bark.get<Material>().color.r, 255);
 	EXPECT_EQ(bark.get<Material>().color.g, 0);
+	EXPECT_EQ(bark.get<Material>().color.b, 188) << "half the light, sRGB-encoded";
 	EXPECT_TRUE(bark.get<Material>().double_sided);
 	EXPECT_FALSE(unnamed.get<Material>().double_sided);
 }

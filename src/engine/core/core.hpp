@@ -7,3 +7,4 @@
 #include "json_file_ref.hpp"
 #include "json_util.hpp"
 #include "module_registry.hpp"
+#include "srgb.hpp"

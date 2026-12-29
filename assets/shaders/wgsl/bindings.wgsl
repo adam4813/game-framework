@@ -8,12 +8,13 @@ struct Frame {
 	forward: vec4f,       // xyz: the way the camera looks (unit length)
 	viewport: vec4f,      // x, y, width, height in the target's pixels
 	sun_direction: vec4f, // xyz: the way the directional light travels (unit length)
-	sun_color: vec4f,     // rgb: its color; a: its intensity
+	sun_color: vec4f,     // rgb: its color, linear as every color here; a: its intensity
 	sun_shading: vec4f,   // x: specular strength; y: shininess
 	ambient: vec4f,       // rgb: the ambient color; a: its intensity
 	cluster_grid: vec4u,  // tiles across, tiles up, depth slices, point lights kept
 	cluster_slice: vec4f, // a fragment's slice is floor(log(view depth) * x + y)
 	shadow: vec4u,        // x: the directional light's shadow maps, 0 when it casts none; y: 1 to tint by cascade
+	exposure: vec4f,      // x: what the output step multiplies light by
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 

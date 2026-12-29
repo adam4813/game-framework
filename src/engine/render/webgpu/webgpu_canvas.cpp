@@ -56,14 +56,16 @@ WebGpuCanvas::GpuFont UploadFont(const gfx::Gpu& gpu, const FrameAsset& asset) {
 		.size = size,
 		.format = wgpu::TextureFormat::R8Unorm,
 	};
+	const wgpu::Texture texture = gpu.device.CreateTexture(&descriptor);
 	out.atlas = {
-		.texture = gpu.device.CreateTexture(&descriptor),
+		.textures = {texture},
+		.views = {texture.CreateView()},
 		.width = built.width,
 		.height = built.height,
 		.sampler = kAtlasSampler,
+		.has_pixels = true,
 	};
-	out.atlas.view = out.atlas.texture.CreateView();
-	const wgpu::TexelCopyTextureInfo destination{.texture = out.atlas.texture};
+	const wgpu::TexelCopyTextureInfo destination{.texture = texture};
 	const wgpu::TexelCopyBufferLayout layout{.bytesPerRow = size.width, .rowsPerImage = size.height};
 	gpu.queue.WriteTexture(&destination, built.pixels.data(), built.pixels.size(), &layout, &size);
 	built.pixels = {}; // on the GPU now; the glyphs are what the CPU reads
@@ -201,11 +203,11 @@ const wgpu::BindGroup& WebGpuCanvas::TextureGroup(
 ) {
 	const GpuFont* gpu_font = fonts_.Find(texture);
 	const GpuTexture* gpu_texture = gpu_font != nullptr ? &gpu_font->atlas : textures.Find(texture);
-	const bool loaded = gpu_texture != nullptr && gpu_texture->view;
+	const bool loaded = gpu_texture != nullptr && gpu_texture->View(TexelRead::Stored);
 	auto [it, added] = textureGroups_.try_emplace(loaded ? texture : 0);
 	if (added) {
 		const wgpu::BindGroupEntry entries[2] = {
-			{.binding = 0, .textureView = loaded ? gpu_texture->view : white},
+			{.binding = 0, .textureView = loaded ? gpu_texture->View(TexelRead::Stored) : white},
 			{.binding = 1, .sampler = samplers.For(loaded ? gpu_texture->sampler : assets::TextureSampler{})},
 		};
 		const wgpu::BindGroupDescriptor group{.layout = textureLayout_, .entryCount = 2, .entries = entries};

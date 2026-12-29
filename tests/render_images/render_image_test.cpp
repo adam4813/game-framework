@@ -297,16 +297,17 @@ TEST(SunShadows, EveryCascadeCountShadowsNearAndFar) {
 		});
 		ASSERT_TRUE(image) << image.error();
 		EXPECT_EQ(renderer.Stats().shadow_views, static_cast<int>(cascades));
-		const auto red_at = [&](const glm::vec3 position) {
+		const auto red_light_at = [&](const glm::vec3 position) {
 			const glm::vec4 clip = proj * view * glm::vec4(position, 1.0F);
 			const int x = static_cast<int>((clip.x / clip.w * 0.5F + 0.5F) * kSide);
 			const int y = static_cast<int>((0.5F - clip.y / clip.w * 0.5F) * kSide);
-			return static_cast<int>(image->rgba[(static_cast<size_t>(y) * kSide + x) * 4]);
+			const uint8_t red = image->rgba[(static_cast<size_t>(y) * kSide + x) * 4];
+			return engine::core::SrgbToLinear(static_cast<float>(red) / 255.0F);
 		};
 		for (const float depth : kDepths) {
-			const int shadowed = red_at({0.0F, 0.0F, -depth});
-			const int lit = red_at({depth * 0.25F, 0.0F, -depth});
-			EXPECT_LT(shadowed * 2, lit) << depth << " m away";
+			const float shadowed = red_light_at({0.0F, 0.0F, -depth});
+			const float lit = red_light_at({depth * 0.25F, 0.0F, -depth});
+			EXPECT_LT(shadowed * 2.0F, lit) << depth << " m away";
 		}
 	}
 	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";

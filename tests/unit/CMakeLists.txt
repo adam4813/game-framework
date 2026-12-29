@@ -168,6 +168,16 @@ add_engine_test(render_settings_test
     render_settings_test.cpp
 )
 
+# The tone curve, its inverse and the sRGB conversions
+add_engine_test(tone_curve_test
+    tone_curve_test.cpp
+)
+
+# PostProcess: a level's exposure and tone settings, from its JSON into the RenderFrame, gone with its scene
+add_engine_test(post_process_test
+    post_process_test.cpp
+)
+
 # Pipeline warm-up: the surface pipelines a RenderFrame's materials and draws need, and when its asset list moves
 add_engine_test(pipeline_warm_up_test
     pipeline_warm_up_test.cpp

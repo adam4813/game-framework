@@ -124,6 +124,22 @@ struct AmbientLight {
 	float intensity{0.35F};
 };
 
+// Singleton, authored per level: how the Frame's light becomes the picture. A world that sets none uses these defaults,
+// and leaving a scene removes it (and AmbientLight), so the next scene doesn't inherit it. Unlit colors, 3D lines, the
+// clear color, the 2D list and the UI don't change with `exposure`. Level JSON, under "singletons":
+//
+//   "post_process": {"exposure": 0.5, "tone_desaturation": 0.0}
+struct PostProcess {
+	// Stops (EV) the scene's light is brightened by: 1 doubles it, -1 halves it. Clamped to +-kMaxExposure.
+	float exposure{0.0F};
+	// How far light too bright for the screen moves toward white, 0 or more (Khronos' own curve uses 0.15). Above 0, a
+	// bright saturated unlit color, line or clear color comes out paler than authored.
+	float tone_desaturation{0.0F};
+};
+// The largest PostProcess::exposure either way: past it the color target's half floats lose the darkest or brightest
+// unlit colors.
+inline constexpr float kMaxExposure = 8.0F;
+
 // Directional light (like the sun): parallel rays travelling along `direction`. The one with the lowest entity id
 // drives Phong shading, and casts shadows when its `casts_shadows` is on.
 struct DirectionalLight {

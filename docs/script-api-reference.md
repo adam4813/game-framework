@@ -169,7 +169,7 @@ Images and meshes a script makes, held as an `Entity` and used through a role (`
 |----------------------------------------------------------------------------|---------|-------------|
 | `UpdateImage(const array<Rgba> &in pixels)`                                | `void`  | Replaces an image's pixels; same size. |
 | `UpdateMeshUVs(const array<vec2> &in uvs)`                                 | `void`  | Replaces a mesh's texture coordinates, one per vertex. |
-| `UpdateMeshColors(const array<vec4> &in colors)`                           | `void`  | Replaces a mesh's vertex colors (RGBA, 0..1), one per vertex. |
+| `UpdateMeshColors(const array<vec4> &in colors)`                           | `void`  | Replaces a mesh's vertex colors (RGBA, 0..1, sRGB-encoded), one per vertex. |
 | `UpdateMesh(const array<vec2> &in uvs, const array<vec4> &in colors)`      | `void`  | Replaces both in one write. |
 | `DestroyAsset()`                                                           | `void`  | Destroys it now, removing it from every entity that uses it. |
 
@@ -367,7 +367,7 @@ body is built.
 ### Components (via GetMaterial/MutMaterial etc.)
 
 `Camera`, `CameraFollow`, `CubePrimitive`, `SpherePrimitive`, `QuadPrimitive`, `CapsulePrimitive`,
-`AmbientLight`, `DirectionalLight`, `PointLight`, `Material`, `SpriteAtlas`, `AnimationPlayer`
+`AmbientLight`, `PostProcess`, `DirectionalLight`, `PointLight`, `Material`, `SpriteAtlas`, `AnimationPlayer`
 
 `PointLight.range` is where the light ends, in world units; it falls off smoothly to zero there. 0 (the default) derives
 it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small range when a scene has many.

@@ -38,7 +38,8 @@ inline constexpr std::size_t kPbrMapCount = 4; // albedo, normal, orm, emissive,
 inline constexpr uint32_t kMaterialBlockBytes = 256;
 inline constexpr uint32_t kMaterialEngineBytes = 20;
 
-// A param's WGSL type. Color is a vec4f in 0..1, authored as the engine's colors are: [r, g, b, a] in 0..255.
+// A param's WGSL type. Color is a vec4f in 0..1, authored as the engine's colors are, sRGB-encoded [r, g, b, a] in
+// 0..255; the shader reads it linear.
 enum class ParamType : uint8_t { F32, Vec2, Vec3, Vec4, Color };
 
 // One param of a shader's own, a member of its Material block that the file reads as `material.<name>`. `value` is

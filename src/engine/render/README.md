@@ -134,6 +134,9 @@ space, so keep a following camera unparented. Aim still comes from `LookAt` or t
 Primitives are drawn as **lit meshes** through the standard surface shader (`assets/shaders/wgsl/standard.wgsl`), lit by
 Phong (`lighting.wgsl`), the same source on desktop and the web (see "Surface shaders" below).
 
+- **Linear light** — every authored color (an `Rgba`, a vertex color, an albedo map) is sRGB-encoded. The Renderer
+  converts them to linear light, adds the lights up with no upper limit, and brings the sum to the screen through a
+  tone curve ("Exposure and the tone curve" below).
 - **Phong shading** — ambient + one directional light + specular, configured from `AmbientLight` and `DirectionalLight`.
   With several `DirectionalLight`s, the one with the lowest entity id is used, for shading and for shadows.
 - **Point lights** — a `point_light` entity (`PointLight { color, intensity, constant, linear, quadratic, range }`, all
@@ -194,8 +197,10 @@ Phong (`lighting.wgsl`), the same source on desktop and the web (see "Surface sh
   band. A single-sided surface facing away from the light casts nothing, as it would draw nothing seen from there.
   `DirectionalLight.casts_shadows` turns them off, and the default light of a world with none casts none. A shadow dims
   that light's diffuse and specular only, never the ambient or the point lights.
-- **Unlit** — `Material.unlit` draws the color exactly as given, skipping the scene light (flat white art, markers,
-  tilemaps and sprite sheets). It is independent of `cast_shadow`.
+- **Unlit** — `Material.unlit` draws the color exactly as given, skipping the scene light, the exposure and the tone
+  curve (flat white art, markers, tilemaps and sprite sheets). It is independent of `cast_shadow`. Exact means opaque
+  and one color: a tint times a texture multiplies as light, and a `Translucent` one blends as light before the tone
+  curve, so a see-through white covers more than its alpha suggests.
 - **Alpha cutoff** — `Material.alpha_cutoff` (`"alpha_cutoff": 0.5` in a level's `material`) alpha-tests after glTF's
   MASK mode: above 0, a texel whose texture alpha is below the cutoff isn't drawn. 0, the default, is off. Unlike glTF, only the texture's alpha is tested, so the color's and the vertex alpha stay
   plain opacity: a `Translucent` cutout fades without losing its silhouette. It combines with `unlit` (sprite sheets)
@@ -218,6 +223,9 @@ Phong (`lighting.wgsl`), the same source on desktop and the web (see "Surface sh
 - **Texture upload** — the Renderer uploads an image Asset it hasn't seen with its `ImageData::sampler`, rewrites one
   whose `ImageData::version` moved (afresh when the size or sampler changed), and frees the GPU texture of an Asset that
   has left `RenderFrame::assets`. A file texture's sampler is mipmapped and bilinear, a runtime image's nearest unless its maker says otherwise.
+  The upload happens the first Frame something draws it, once per way it is read: an albedo map's texels are decoded to
+  linear before filtering and mips, while the 2D list and a surface shader's own textures get them as stored. An image
+  used both ways is on the GPU twice.
 - **Runtime textures** — `assets::CreateImage(world, w, h, rgba, sampler)` makes an image Asset with no path, so a lit
   mesh can show a texture the game makes (`e.add<Albedo>(image)`) and keeps changing with `assets::UpdateImage`. The
   game owns it: removing the pair frees nothing, so `destruct()` it yourself. Sandbox example: the
@@ -227,6 +235,27 @@ Phong (`lighting.wgsl`), the same source on desktop and the web (see "Surface sh
   albedo and tinted by its vertex colors. `assets::UpdateMeshUVs` / `UpdateMeshColors` / `UpdateMesh` change it; positions and indices
   are fixed. The Renderer uploads it once, rewrites its colors and UVs when its version moves, and frees it once the
   Asset has left the list. The maker destroys it. Examples: a tilemap's baked grid, `TranslucentScene`'s wall.
+
+## Exposure and the tone curve
+
+`PostProcess` is a reflected world singleton each level authors, in its `"singletons"` (or in code or a script):
+
+```json
+"post_process": {"exposure": 0.5, "tone_desaturation": 0.0}
+```
+
+- `exposure` brightens the scene's light by that many stops (EV): 1 doubles it, -1 halves it. 0 by default, and clamped
+  to 10 either way. There is no auto exposure.
+- `tone_desaturation` moves light too bright for the screen toward white. 0 by default; Khronos' own curve uses 0.15.
+
+A scene that sets none gets the defaults: leaving a scene removes `PostProcess` and `AmbientLight` (`ResetLevelLook`), so
+nothing carries over. Extraction copies it into `RenderFrame::post_process` in every scene.
+
+The curve is Khronos PBR Neutral without its Fresnel offset (`tone_curve.hpp`, and `color.wgsl` for the shaders). A color
+whose brightest channel is up to 0.76 is unchanged; past that the brightest channel is compressed under 1 and the others
+keep their ratio to it, so hues hold. At desaturation 0 it has an exact inverse. Unlit colors, 3D lines and the clear
+color are drawn as `inverse / exposure` and reach the screen as authored (`exact_color_test.cpp` compares every 8-bit
+value). Above 0, bright saturated ones come out paler. The 2D list and the debug UI draw after the curve.
 
 ## Many point lights
 
@@ -366,7 +395,7 @@ at 20,000), so toggle it on state changes, not every Frame.
 ## RenderFrame and extraction
 
 Each Frame, the `RenderFrame` singleton (`render_frame.hpp`) holds the whole Frame as plain data (ADR 0010): `views`,
-`draws`, `materials`, `skins`, `joint_matrices`, `lights`, `environment`, `assets`, `lines`, `canvas`, `debug_ui` and `settings`. It is
+`draws`, `materials`, `skins`, `joint_matrices`, `lights`, `environment`, `post_process`, `assets`, `lines`, `canvas`, `debug_ui` and `settings`. It is
 reused from Frame to Frame, vectors cleared and capacity kept. App hands it to `Renderer::Render` once per Frame, after
 the world has run and before the window presents; the Renderer keeps no pointer into it afterward. A world with no
 Renderer (a server, the tests) still fills it.
@@ -402,7 +431,8 @@ Renderer (a server, the tests) still fills it.
   entity, the projection uses the Canvas aspect, and `target` 0 is the Canvas. The Renderer draws a view between the
   fixed clip planes `kClipNear` and `kClipFar` (`ReversedZProjection`). With no camera, `ExtractView` logs once.
 - **Lights** — every `DirectionalLight` and `PointLight` that isn't `Hidden`, unsorted and in authored units (a point
-  light's `range` is `EffectiveRange`). `environment` is the `AmbientLight`.
+  light's `range` is `EffectiveRange`). `environment` is the `AmbientLight`, and `post_process` the `PostProcess`, in
+  range.
 - **Assets** — `{id, kind, version, data, path, model, parts}` for every live Asset; `data` points at its CPU data
   until the next extraction, and a mesh's `parts` (and a model file's `model`, its `MeshAsset`) likewise.
 - **Settings** — `clear_color`, which the Renderer clears the Canvas to, the `RenderSettings` in range
@@ -466,6 +496,9 @@ interface:
   `"pbr_maps": false`, which also leaves out `standard_surface()` (it reads the maps).
 - **Params** (`f32`, `vec2`, `vec3`, `vec4`, `color`; a color is authored in 0..255 and read in 0..1) are members of
   the material block, read as `material.<name>` beside the engine's `material.color` and `material.alpha_cutoff`.
+- **Colors are linear** in a shader: the albedo map, material and vertex colors and `color` params arrive converted, and
+  `albedo` and `emissive` are linear. The shader's own textures arrive as stored, since they may hold data: pass a color
+  one through `srgb_to_linear()`.
 
 The engine generates the material group (group 2) from the entry (`gfx::MaterialDeclarations`), so a file never names a
 `@group` or `@binding`. The shader Asset carries its entry (`assets::SurfaceInterface`); each own texture is bound
@@ -512,12 +545,13 @@ once the window is open, and the context destroys it before the window closes. T
 3. **The sun's shadow maps**, a depth-only pass per `SunShadowViews` view, one for each cascade, into a layer of a
    `depth32float` array: the items `CollectCasters` keeps, batched by pipeline and mesh. None when the light casts nothing
    (`RenderStats::shadow_views` is 0).
-4. **The 3D pass** of `views[0]`, when there is one, into RGBA16F color and reversed-Z depth targets of
+4. **The 3D pass** of `views[0]`, when there is one, into RGBA16F linear color and reversed-Z depth targets of
    `RenderSettings.msaa_samples` samples: lighting (one `DirectionalLight`, `MainDirectionalLight`, and its shadow, plus the
    clustered point lights), then the opaque items `SplitDrawPasses` keeps, one instanced draw per run that shares a
    pipeline, textures and mesh part; the lines; and the translucent items, farthest first.
-5. **The MSAA resolve**, then the **output step**, which copies the result into the Canvas's letterbox on the window's
-   surface.
+5. **The output step**, which exposes, tone-maps and sRGB-encodes the color target into the Canvas's letterbox on the
+   window's surface. With MSAA it reads the samples and tone-maps each before averaging them, so a very bright sample
+   can't take over an edge's pixel; there is no separate resolve.
 6. **The Canvas list** (`canvas`), over it ("The Canvas" below).
 7. **The debug UI** (`debug_ui`, `webgpu_imgui.hpp`) last, over the whole window.
 
@@ -562,7 +596,7 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
 - **render_components.hpp** — plain-data components: shape primitives, `Material`, the texture Asset Roles (`Albedo`,
   `NormalMap`, `OrmMap`, `EmissiveMap`), the `UseMesh` and `UseShader` Asset Roles,
   `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`AmbientLight`, `DirectionalLight`, `PointLight`),
-  `Camera`, and the `Translucent` tag.
+  `PostProcess` (a level's exposure and tone settings), `Camera`, and the `Translucent` tag.
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
 - **line_queue.hpp** — `Line3D` and the `LineQueue` singleton.
 - **renderer.hpp** — the `Renderer` interface; **webgpu/** — the `WebGpuRenderer` (`webgpu_renderer.hpp`: the Frame's
@@ -574,6 +608,7 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
   the light, and the items that cast into each.
 - **shadow_debug.hpp/cpp** — the `ShadowDebug` singleton and the outlines of the cascades ("Shadow debug views").
 - **draw_batches.hpp/cpp** — `DrawBatcher`: groups one view's draws into instanced draw calls.
+- **tone_curve.hpp/cpp** — the tone curve, its inverse and the exposure scale, as `color.wgsl` has them.
 - **render_settings.hpp/cpp** — the `RenderSettings` singleton and its `config/render.json`.
 - **pipeline_warm_up.hpp/cpp** — the surface pipelines a Frame needs (`DeriveWarmUp`) and the asset list's version.
 - **skin_regions.hpp/cpp** — `SkinRegions`: each posed model's region of the skinning pass's pool, and which

@@ -670,13 +670,30 @@ void ShadowCascadeBand(Builder& b) {
 	}
 }
 
+// Thin and small shapes lit far past white on a dark wall: their antialiased edges stay thin and smooth, since each
+// sample is tone-mapped before the average. Averaged first, any pixel they touch would be white.
+void BrightEdge(Builder& b) {
+	b.Camera({0.0F, 0.0F, 4.0F}, {0.0F, 0.0F, 0.0F});
+	b.Sun({0.0F, 0.0F, -1.0F});
+	b.Frame().lights.back().intensity = 20.0F;
+	b.Shape(DrawShape::Cube, {8.0F, 8.0F, 0.1F}, Place({0.0F, 0.0F, -0.5F}), b.Material(Color(4, 4, 6)), 6.0F);
+	const uint32_t white = b.Material(Color(255, 250, 240));
+	const auto tilted = [](const glm::vec3 at, const float degrees) {
+		return glm::rotate(Place(at), glm::radians(degrees), {0.0F, 0.0F, 1.0F});
+	};
+	b.Shape(DrawShape::Cube, {2.6F, 0.05F, 0.05F}, tilted({-0.2F, 0.7F, 0.0F}, 7.0F), white, 1.4F);
+	b.Shape(DrawShape::Cube, glm::vec3(0.6F), tilted({-0.8F, -0.4F, 0.0F}, 20.0F), white, 0.6F);
+	b.Shape(DrawShape::Sphere, glm::vec3(0.05F), Place({0.5F, -0.3F, 0.0F}), white, 0.05F);
+	b.Shape(DrawShape::Sphere, glm::vec3(0.02F), Place({0.9F, -0.3F, 0.0F}), white, 0.02F);
+}
+
 // Each golden's builder, by name.
 struct GoldenEntry {
 	std::string_view name;
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 13> kGoldens = {{
+constexpr std::array<GoldenEntry, 14> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -690,6 +707,7 @@ constexpr std::array<GoldenEntry, 13> kGoldens = {{
 	{"sun_shadows", SunShadows},
 	{"shadow_pcf_edge", ShadowPcfEdge},
 	{"shadow_cascade_band", ShadowCascadeBand},
+	{"bright_edge", BrightEdge},
 	{"canvas2d", Canvas2D},
 	{"text", Text},
 }};

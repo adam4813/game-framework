@@ -600,6 +600,44 @@ Used by: Sandbox (`shadow_cascades`).
 Nothing to change: the defaults are 4 cascades of 2048 texels a side, 1024 on the web. Lower either one if shadows cost
 a game too much.
 
+### Lighting is linear and unclamped, with a tone curve → every lit surface looks different (#346)
+
+Old: colors were lit as sRGB-encoded values, and anything past white was cut off at white
+New: colors are converted to linear light, lights add up without a limit, and a tone curve brings the sum to the screen
+Used by: every game with a 3D scene.
+
+Nothing to change in code. The same light numbers give a different picture: shadowed and ambient-only sides are
+brighter, falloff is wider and softer, light colors tint more strongly, and overlapping lights no longer burn to flat white.
+Retune light intensities, the ambient and the level's `exposure` in the game's data; there is no switch back. Unlit
+opaque colors, 3D lines, the clear color, the 2D list and the UI are exactly as before.
+
+### `Translucent` surfaces and see-through 3D lines → blend as light (#346)
+
+Old: source and background mixed as sRGB-encoded values
+New: they mix as linear light, before the tone curve
+Used by: Crabnado, Farm (its occluder fade), Sandbox.
+
+The same alpha now lets a bright surface cover more, most of all an unlit one near white, which can look almost solid
+at half alpha. Lower the alpha, or the color a little below white, until it reads right.
+
+### `Material.color` times an albedo map or vertex colors → multiplied as light (#346)
+
+Old: the sRGB-encoded values were multiplied, unlit surfaces included
+New: they are multiplied as linear light
+Used by: Farm and any tinted sprite sheet, tilemap or model.
+
+A tint or a vertex shade over a texture shifts slightly: mid-gray (128) over a mid-gray texel gave 64, and now gives 61.
+White times anything, and a color alone, are exact. File textures seen from afar keep the brightness they have up close
+instead of darkening, since their mips average light.
+
+### `render::AmbientLight` → removed when its scene is left (#346)
+
+Old: it stayed in the world until something removed it, so the next scene inherited it
+New: leaving a scene removes it, and `PostProcess`; the next scene sets its own or gets the defaults
+Used by: Crabnado, Farm (both set it in `Load`, so nothing changes). Sandbox's scenes dropped their own removal.
+
+Set it in the scene's `Load()` or its level, not once at start-up.
+
 ### Building a game in its own repository: `ENGINE_RENDERER`, the `*-webgpu` presets and the wasm triplet → removed (#301)
 
 Old: `-DENGINE_RENDERER=webgpu` with `VCPKG_MANIFEST_FEATURES=webgpu`; `raylib` and `glfw3` in the game's `vcpkg.json`;
@@ -777,6 +815,29 @@ Rendering doesn't inherit `Disabled`: a disabled parent's children still draw. `
 `ChildOf` subtree, lights included, and touches no system, so keep `disable()` for the systems it should stop. Change
 the function's comment, which says a disabled entity is skipped by every render query.
 
+### `render::PostProcess` → new: a level's exposure and tone curve (#346)
+
+Old: none
+New: `world.set<render::PostProcess>({.exposure = 0.5F});`, `exposure` in stops (EV) and `tone_desaturation`, both 0 by default
+Used by: no game yet.
+
+Per level, unlike `RenderSettings`: set it in a scene's `Load()` or its level JSON (see "JSON fields").
+
+### glTF base color factors and `COLOR_0` → converted to sRGB on import (#346)
+
+Old: the file's linear values were stored as they are, so a flat-colored model drew too dark
+New: `Material::color` of a `<file>#material/<name>` Asset and `MeshAsset::colors` hold them sRGB-encoded, like every
+authored color, so the model's colors match other viewers
+Used by: any game with a model colored by factors or vertex colors rather than a texture.
+
+A level that sets such a material's `color` in its `"assets"` section still means the color it names.
+
+### `RenderStats::gpu_passes`: the `resolve` row → gone (#346)
+
+Old: a `resolve` row with `msaa_samples` 4
+New: the `output` row includes it, since the tone map reads the samples itself
+Used by: no game's code.
+
 ### `Material::wireframe` → removed; debug wires go on `LineQueue` (#301)
 
 Old: `render::Material{.wireframe = true}`, `material.wireframe` in a script
@@ -808,6 +869,12 @@ New: `"directional_light": {"casts_shadows": true}`, adding `"shadow_distance": 
 Used by: Sandbox, Signal Room (both done).
 
 An old level that still has the two keys loads, and they are ignored.
+
+### `"post_process"` → new, in a level's `"singletons"` (#346)
+
+Old: none
+New: `"post_process": {"exposure": 0.5, "tone_desaturation": 0.0}`, both optional
+Used by: no level yet.
 
 ### `"shader": {"stages": [...]}` → `"material"` fields, or `"shader": {"path": ...}` (#220)
 
@@ -873,6 +940,18 @@ The occluder mesh still fades: the vertex alpha is plain opacity under the cutof
 Old: `#include "lighting.glsl"` and `SceneLighting(position, normal)` in a GLSL shader
 New: a surface shader in WGSL, which the engine lights (`src/engine/render/README.md`, "Surface shaders")
 Used by: no game.
+
+### Colors in a surface shader → linear (#346)
+
+Old: `in.color`, `material.color`, `color` params and `tex_albedo` were read as sRGB-encoded values, and the result was
+clamped to 1
+New: they arrive as linear light, and `albedo` and `emissive` are linear; `emissive` can be brighter than 1
+Used by: Sandbox (`stripes.wgsl`, migrated in #346).
+
+- A color texture of the shader's own arrives as stored: `srgb_to_linear(textureSample(tex_x, samp_x, uv).rgb)`. A data
+  texture (noise, a mask) needs no change.
+- A color written as a WGSL literal was sRGB: wrap it in `srgb_to_linear(vec3f(...))`.
+- A vertex color used as data (a sway weight, say) is converted too, in `vertex_offset` as well. Its alpha isn't.
 
 ## Asset paths
 

@@ -103,7 +103,7 @@ struct ImageData {
 };
 
 // A runtime mesh Asset's vertices on the CPU (CreateMesh): positions, triangle indices into them, and per-vertex
-// colors (RGBA, 0..1) and texture coordinates. Colors and UVs shorter than positions default to opaque white and
+// colors (RGBA, 0..1, sRGB-encoded) and texture coordinates. Colors and UVs shorter than positions default to opaque white and
 // (0, 0). Writing the colors or UVs and bumping `version` is how the mesh changes (UpdateMeshColors, UpdateMeshUVs, UpdateMesh);
 // the drawing side rewrites its copy for a version it hasn't seen. Positions and indices are fixed for the mesh's
 // life: a new shape is a new mesh. At most kMaxMeshVertices vertices; CreateMesh logs a mesh that won't draw.
@@ -186,7 +186,7 @@ struct MeshSkin {
 // - Static nodes' transforms are baked into their parts' positions, normals and tangents; nodes never become entities.
 //   A skinned node's transform is ignored, as glTF specifies: its vertices stay in bind space.
 // - normals: the file's, else the average of each vertex's triangle normals.
-// - uv0 (TEXCOORD_0) defaults to (0, 0), colors (COLOR_0, RGBA 0..1) to opaque white.
+// - uv0 (TEXCOORD_0) defaults to (0, 0), colors (COLOR_0, RGBA 0..1, sRGB-encoded on import) to opaque white.
 // - joints and weights (JOINTS_0, WEIGHTS_0) default to joint 0 at weight 0, a vertex no joint moves.
 // - tangents (TANGENT, w the bitangent's sign) default to w = 0, meaning "derive it in the shader".
 struct MeshAsset {

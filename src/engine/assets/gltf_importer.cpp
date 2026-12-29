@@ -18,6 +18,8 @@
 #define CGLTF_IMPLEMENTATION
 #include <cgltf.h>
 
+#include "engine/core/srgb.hpp"
+
 namespace engine::assets {
 
 namespace {
@@ -261,7 +263,11 @@ void AppendPrimitive(
 		}
 	}
 
-	const std::vector<glm::vec4> colors = ReadVec4s(FindAttribute(prim, cgltf_attribute_type_color), 1.0F);
+	// glTF's are linear, the engine's vertex colors sRGB-encoded.
+	std::vector<glm::vec4> colors = ReadVec4s(FindAttribute(prim, cgltf_attribute_type_color), 1.0F);
+	for (glm::vec4& c : colors) {
+		c = {core::LinearToSrgb(c.r), core::LinearToSrgb(c.g), core::LinearToSrgb(c.b), c.a};
+	}
 	std::vector<glm::vec4> tangents = ReadVec4s(FindAttribute(prim, cgltf_attribute_type_tangent), 1.0F);
 	for (glm::vec4& t : tangents) {
 		const glm::vec3 xyz = glm::mat3(world) * glm::vec3(t);

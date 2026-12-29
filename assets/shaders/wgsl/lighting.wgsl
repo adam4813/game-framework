@@ -1,5 +1,5 @@
-// The scene lighting: Phong from the ambient, the directional and the clustered point lights (no
-// linear lighting until phase 3; the pass clamps the result).
+// The scene lighting: Phong from the ambient, the directional and the clustered point lights, summed in linear light
+// with no upper limit (the output step's tone curve brings it to the screen).
 //
 // Point lights are clustered (ADR 0009): the view is split into screen tiles and depth slices, and a fragment
 // evaluates only the lights its cluster lists. The CPU's BuildLightClusters (light_clusters.hpp) fills the tables.

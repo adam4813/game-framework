@@ -276,9 +276,6 @@ void CubeScene::Unload(flecs::world& world) {
 
 	// Clear pause state and reset game data when unloading the scene.
 	world.remove<scene::Paused>();
-	if (world.has<render::AmbientLight>()) {
-		world.remove<render::AmbientLight>();
-	}
 	world.get_mut<GameData>().showDebugMenu = false;
 }
 

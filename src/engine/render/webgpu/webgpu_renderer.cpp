@@ -17,6 +17,7 @@
 #include "engine/render/frustum.hpp"
 #include "engine/render/material_block.hpp"
 #include "engine/render/part_material.hpp"
+#include "engine/render/tone_curve.hpp"
 
 namespace engine::render {
 
@@ -28,23 +29,10 @@ constexpr uint64_t kInitialDraws = 256;
 // Below this |determinant| a draw's model matrix has no usable inverse (a shape scaled flat).
 constexpr float kSingularDeterminant = 1e-12F;
 
-wgpu::Color ToColor(const core::Rgba color) {
-	return {
-		.r = color.r / double{core::kRgbaChannelMax},
-		.g = color.g / double{core::kRgbaChannelMax},
-		.b = color.b / double{core::kRgbaChannelMax},
-		.a = color.a / double{core::kRgbaChannelMax},
-	};
-}
-
-// An Rgba as the shaders take it: rgb in 0..1, and `w` in a.
-glm::vec4 ToShaderColor(const core::Rgba color, const float w) {
-	return {
-		static_cast<float>(color.r) / core::kRgbaChannelMax,
-		static_cast<float>(color.g) / core::kRgbaChannelMax,
-		static_cast<float>(color.b) / core::kRgbaChannelMax,
-		w
-	};
+// What to clear the color target to so that `color` reaches the screen unchanged under `exposure` (a scale).
+wgpu::Color ClearValue(const core::Rgba color, const float exposure) {
+	const glm::vec3 light = InverseToneMap(core::ToLinear(color)) / exposure;
+	return {.r = light.r, .g = light.g, .b = light.b, .a = color.a / double{core::kRgbaChannelMax}};
 }
 
 // Group 0's uniforms, laid out as bindings.wgsl's Frame.
@@ -60,8 +48,9 @@ struct FrameUniforms {
 	glm::uvec4 cluster_grid{0U};
 	glm::vec4 cluster_slice{0.0F};
 	glm::uvec4 shadow{0U};
+	glm::vec4 exposure{0.0F};
 };
-static_assert(sizeof(FrameUniforms) == 224, "FrameUniforms follows bindings.wgsl's Frame");
+static_assert(sizeof(FrameUniforms) == 240, "FrameUniforms follows bindings.wgsl's Frame");
 static_assert(sizeof(FrameUniforms) <= gfx::kUniformStride);
 
 // One point light, laid out as bindings.wgsl's PointLight.
@@ -158,6 +147,14 @@ uint64_t GrownSize(const uint64_t needed, const uint64_t floor) { return std::bi
 
 constexpr uint32_t kOutputVertices = 3; // the output step's one triangle
 
+// The output step's uniforms, laid out as output.wgsl's Output.
+struct OutputUniforms {
+	float exposure{1.0F};
+	float desaturation{0.0F};
+	glm::vec2 padding{0.0F};
+};
+static_assert(sizeof(OutputUniforms) == 16, "OutputUniforms follows output.wgsl's Output");
+
 // The skinning pass's per-model block, laid out as skinning.wgsl's Skin.
 struct SkinUniforms {
 	uint32_t vertex_count{0};
@@ -174,6 +171,13 @@ constexpr uint32_t kSkinningBindings = 8;   // skinning.wgsl's group: the Skin b
 // Room for this many joint matrices and dispatches before their buffers first grow (each growth doubles).
 constexpr uint64_t kInitialJoints = 64;
 constexpr uint64_t kInitialSkinJobs = 4;
+
+// How a material group's texture `index` (in binding order) of surface shader `entry` is read: the albedo map holds
+// color, and what a shader's own hold isn't known.
+TexelRead TexelReadOf(const gfx::ManifestEntry* entry, const size_t index) {
+	const bool albedo = index == 0 && (entry == nullptr || entry->pbr_maps);
+	return albedo ? TexelRead::Color : TexelRead::Stored;
+}
 
 } // namespace
 
@@ -459,14 +463,22 @@ SkinRegion WebGpuRenderer::PosedRegionOf(const RenderFrame& frame, const DrawIte
 }
 
 void WebGpuRenderer::BuildOutputPipeline(const std::filesystem::path& shader_dir) {
-	wgpu::BindGroupLayoutEntry entry;
-	entry.binding = 0;
-	entry.visibility = wgpu::ShaderStage::Fragment;
-	entry.texture.sampleType = wgpu::TextureSampleType::UnfilterableFloat;
-	const wgpu::BindGroupLayoutDescriptor group{.entryCount = 1, .entries = &entry};
-	outputLayout_ = gpu_.device.CreateBindGroupLayout(&group);
-	const wgpu::PipelineLayoutDescriptor layout{.bindGroupLayoutCount = 1, .bindGroupLayouts = &outputLayout_};
-	outputPipelineLayout_ = gpu_.device.CreatePipelineLayout(&layout);
+	for (OutputStep* step : {&singleOutput_, &msaaOutput_}) {
+		wgpu::BindGroupLayoutEntry entries[2];
+		entries[0].binding = 0;
+		entries[0].visibility = wgpu::ShaderStage::Fragment;
+		entries[0].texture.sampleType = wgpu::TextureSampleType::UnfilterableFloat;
+		entries[0].texture.multisampled = step == &msaaOutput_;
+		entries[1].binding = 1;
+		entries[1].visibility = wgpu::ShaderStage::Fragment;
+		entries[1].buffer.type = wgpu::BufferBindingType::Uniform;
+		entries[1].buffer.minBindingSize = sizeof(OutputUniforms);
+		const wgpu::BindGroupLayoutDescriptor group{.entryCount = 2, .entries = entries};
+		step->group_layout = gpu_.device.CreateBindGroupLayout(&group);
+		const wgpu::PipelineLayoutDescriptor layout{.bindGroupLayoutCount = 1, .bindGroupLayouts = &step->group_layout};
+		step->layout = gpu_.device.CreatePipelineLayout(&layout);
+	}
+	outputBuffer_ = MakeBuffer(gpu_.device, sizeof(OutputUniforms), wgpu::BufferUsage::Uniform);
 
 	gfx::ShaderSource source;
 	if (auto loaded = source.AppendFile(shader_dir / gfx::kOutputShaderFile); !loaded) {
@@ -476,25 +488,26 @@ void WebGpuRenderer::BuildOutputPipeline(const std::filesystem::path& shader_dir
 	outputShader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kOutputShaderFile);
 }
 
-const wgpu::RenderPipeline* WebGpuRenderer::OutputPipeline() {
-	if (outputShader_ == nullptr || outputShader_->Poll(gpu_.instance) != gfx::BuildState::Ready) return nullptr;
-	if (!outputPipeline_) {
+gfx::BuildState WebGpuRenderer::PollOutput(OutputStep& step) {
+	if (outputShader_ == nullptr) return gfx::BuildState::Failed;
+	if (const auto state = outputShader_->Poll(gpu_.instance); state != gfx::BuildState::Ready) return state;
+	if (!step.pipeline) {
 		const wgpu::ColorTargetState target{.format = surface_.Format()};
 		const wgpu::FragmentState fragment{
 			.module = outputShader_->Module(),
-			.entryPoint = "fs_main",
+			.entryPoint = &step == &msaaOutput_ ? "fs_samples" : "fs_main",
 			.targetCount = 1,
 			.targets = &target,
 		};
 		wgpu::RenderPipelineDescriptor descriptor;
 		descriptor.label = "output";
-		descriptor.layout = outputPipelineLayout_;
+		descriptor.layout = step.layout;
 		descriptor.vertex.module = outputShader_->Module();
 		descriptor.vertex.entryPoint = "vs_main";
 		descriptor.fragment = &fragment;
-		outputPipeline_.emplace(gpu_, descriptor, "output");
+		step.pipeline.emplace(gpu_, descriptor, "output");
 	}
-	return outputPipeline_->Poll(gpu_.instance) == gfx::BuildState::Ready ? &outputPipeline_->Pipeline() : nullptr;
+	return step.pipeline->Poll(gpu_.instance);
 }
 
 bool WebGpuRenderer::ForceDeviceLoss() {
@@ -511,11 +524,10 @@ bool WebGpuRenderer::Compiling() {
 	if (skinning_ == SkinningState::Pending || canvas_.Compiling()) {
 		return true;
 	}
-	if (outputShader_ != nullptr && outputShader_->Poll(gpu_.instance) == gfx::BuildState::Pending) {
-		return true;
-	}
-	std::ignore = OutputPipeline();
-	return outputPipeline_ && outputPipeline_->Poll(gpu_.instance) == gfx::BuildState::Pending;
+	// Both, so changing the sample count later leaves no Frame without its 3D view.
+	const bool single = PollOutput(singleOutput_) == gfx::BuildState::Pending;
+	const bool msaa = PollOutput(msaaOutput_) == gfx::BuildState::Pending;
+	return single || msaa;
 }
 
 void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
@@ -529,7 +541,7 @@ void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 		assets::AssetType::Texture,
 		[&](const FrameAsset& asset) {
 			changed = true;
-			return UploadImage(gpu_, image_of(asset));
+			return DescribeImage(image_of(asset));
 		},
 		[&](const FrameAsset& asset, GpuTexture& texture) {
 			changed = true;
@@ -541,6 +553,22 @@ void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 			return texture.sampler != image.sampler || texture.width != image.width || texture.height != image.height;
 		}
 	);
+	// Uploads what this Frame reads of an image it hasn't read that way before.
+	const auto read = [&](const flecs::entity_t id, const TexelRead as) {
+		GpuTexture* texture = id != 0 ? textures_.Find(id) : nullptr;
+		if (texture == nullptr || !texture->has_pixels || texture->View(as)) return;
+		UploadImage(gpu_, *texture, image_of(*std::ranges::find(frame.assets, id, &FrameAsset::id)), as);
+	};
+	for (const RenderMaterial& material : frame.materials) {
+		read(material.albedo, TexelRead::Color);
+		if (material.surface_shader == 0) continue;
+		for (const flecs::entity_t own : material.textures) {
+			read(own, TexelRead::Stored);
+		}
+	}
+	for (const ui::UIDrawCommand& command : frame.canvas) {
+		read(command.texture, TexelRead::Stored);
+	}
 	// A material's group holds its textures' views and its shader's layout, so one whose texture moved or left, or whose
 	// shader changed, is rebuilt when next drawn.
 	changed |= pipelines_->Sync(frame.assets);
@@ -566,7 +594,7 @@ void WebGpuRenderer::SyncAssets(const RenderFrame& frame) {
 }
 
 void WebGpuRenderer::ResizeTargets(const uint32_t width, const uint32_t height, const uint32_t samples) {
-	if (width == width_ && height == height_ && samples == samples_ && color_) return;
+	if (width == width_ && height == height_ && samples == samples_ && colorView_) return;
 	if (samples != samples_ && samples_ != 0) {
 		spdlog::info("[render] MSAA {} -> {} samples: targets rebuilt", samples_, samples);
 	}
@@ -579,20 +607,9 @@ void WebGpuRenderer::ResizeTargets(const uint32_t width, const uint32_t height, 
 		.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding,
 		.size = size,
 		.format = gfx::kColorFormat,
+		.sampleCount = samples,
 	};
-	color_ = gpu_.device.CreateTexture(&color);
-	colorView_ = color_.CreateView();
-	msaaView_ = nullptr;
-	if (samples > 1) {
-		const wgpu::TextureDescriptor msaa{
-			.label = "color (MSAA)",
-			.usage = wgpu::TextureUsage::RenderAttachment,
-			.size = size,
-			.format = gfx::kColorFormat,
-			.sampleCount = samples,
-		};
-		msaaView_ = gpu_.device.CreateTexture(&msaa).CreateView();
-	}
+	colorView_ = gpu_.device.CreateTexture(&color).CreateView();
 	const wgpu::TextureDescriptor depth{
 		.label = "depth",
 		.usage = wgpu::TextureUsage::RenderAttachment,
@@ -601,7 +618,11 @@ void WebGpuRenderer::ResizeTargets(const uint32_t width, const uint32_t height, 
 		.sampleCount = samples,
 	};
 	depthView_ = gpu_.device.CreateTexture(&depth).CreateView();
-	outputGroup_ = MakeGroup(gpu_.device, outputLayout_, {ViewEntry(0, colorView_)});
+	outputGroup_ = MakeGroup(
+		gpu_.device,
+		CurrentOutput().group_layout,
+		{ViewEntry(0, colorView_), BufferEntry(1, outputBuffer_, sizeof(OutputUniforms))}
+	);
 }
 
 void WebGpuRenderer::WarmUp(const RenderFrame& frame, const bool shadows) {
@@ -629,13 +650,14 @@ void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, cons
 		.forward = glm::vec4(eye.forward, 0.0F),
 		.viewport = {0.0F, 0.0F, static_cast<float>(width_), static_cast<float>(height_)},
 		.sun_direction = glm::vec4(glm::normalize(sun.direction), 0.0F),
-		.sun_color = ToShaderColor(sun.color, sun.intensity),
+		.sun_color = glm::vec4(core::ToLinear(sun.color), sun.intensity),
 		.sun_shading = {sun.specular_strength, sun.shininess, 0.0F, 0.0F},
-		.ambient = ToShaderColor(frame.environment.ambient_color, frame.environment.ambient_intensity),
+		.ambient = glm::vec4(core::ToLinear(frame.environment.ambient_color), frame.environment.ambient_intensity),
 		.cluster_grid =
 			{kClusterTilesX, kClusterTilesY, kClusterSlices, static_cast<uint32_t>(clusters_.lights.size())},
 		.cluster_slice = {slice_scale, slice_bias, 0.0F, 0.0F},
 		.shadow = {static_cast<uint32_t>(shadowViews_.size()), frame.settings.color_cascades ? 1U : 0U, 0U, 0U},
+		.exposure = {ExposureScale(frame.post_process.exposure), 0.0F, 0.0F, 0.0F},
 	};
 	uniformData_.assign(bytes, 0);
 	std::memcpy(uniformData_.data(), &uniforms, sizeof(uniforms));
@@ -711,7 +733,7 @@ void WebGpuRenderer::WriteLights() {
 	for (const RenderLight& light : clusters_.lights) {
 		lights.push_back({
 			.position_range = glm::vec4(light.position, light.range),
-			.color = ToShaderColor(light.color, light.intensity),
+			.color = glm::vec4(core::ToLinear(light.color), light.intensity),
 			.falloff = glm::vec4(light.attenuation, 0.0F),
 			.spare = glm::vec4(0.0F),
 		});
@@ -771,7 +793,7 @@ WebGpuRenderer::MaterialGroupKey WebGpuRenderer::GroupKeyOf(const RenderMaterial
 	}
 	for (size_t i = 0; i < textures.size(); ++i) {
 		const GpuTexture* texture = textures_.Find(textures[i]);
-		key[i + 1] = texture != nullptr && texture->view ? textures[i] : 0;
+		key[i + 1] = texture != nullptr && texture->View(TexelReadOf(entry, i)) ? textures[i] : 0;
 	}
 	return key;
 }
@@ -790,12 +812,13 @@ const wgpu::BindGroup& WebGpuRenderer::MaterialGroup(const uint32_t material) {
 	const std::vector<flecs::entity_t>& textures = groupTextures_;
 	auto [it, added] = materialGroups_.try_emplace(key);
 	if (added) {
+		const gfx::ManifestEntry* entry = pipelines_->EntryOf(drawn.surface_shader);
 		const wgpu::Sampler& plain = samplers_.For({});
 		std::vector<wgpu::BindGroupEntry> entries{BufferEntry(0, materialBuffer_, materialBuffer_.GetSize())};
 		for (size_t i = 0; i < textures.size(); ++i) {
 			const GpuTexture* texture = key[i + 1] != 0 ? textures_.Find(key[i + 1]) : nullptr;
 			const uint32_t binding = gfx::MaterialTextureBinding(static_cast<uint32_t>(i));
-			entries.push_back(ViewEntry(binding, texture != nullptr ? texture->view : white_));
+			entries.push_back(ViewEntry(binding, texture != nullptr ? texture->View(TexelReadOf(entry, i)) : white_));
 			entries.push_back(SamplerEntry(binding + 1, texture != nullptr ? samplers_.For(texture->sampler) : plain));
 		}
 		it->second = MakeGroup(gpu_.device, pipelines_->MaterialLayoutOf(drawn.surface_shader), entries);
@@ -1088,18 +1111,21 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	}
 	canvas_.Prepare(frame.canvas, viewport_, surface_size);
 
+	const float exposure = ExposureScale(frame.post_process.exposure);
+	const OutputUniforms output{.exposure = exposure, .desaturation = frame.post_process.tone_desaturation};
+	gpu_.queue.WriteBuffer(outputBuffer_, 0, &output, sizeof(output));
+
 	timer_.BeginFrame();
 	const wgpu::CommandEncoder encoder = gpu_.device.CreateCommandEncoder();
 	EncodeSkinning(frame, encoder); // once, before every view
 	EncodeShadowMaps(encoder);
-	const bool multisampled = samples_ > 1;
 	{
 		// Opaque, then lines, then translucent, in one pass over the (multisampled) targets.
 		const wgpu::RenderPassColorAttachment color{
-			.view = multisampled ? msaaView_ : colorView_,
+			.view = colorView_,
 			.loadOp = wgpu::LoadOp::Clear,
 			.storeOp = wgpu::StoreOp::Store,
-			.clearValue = ToColor(frame.settings.clear_color),
+			.clearValue = ClearValue(frame.settings.clear_color, exposure),
 		};
 		const wgpu::RenderPassDepthStencilAttachment depth{
 			.view = depthView_,
@@ -1121,21 +1147,6 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 			DrawSurfaces(pass, opaqueRuns_, shadowRuns_.front(), 0, passGroup_);
 		}
 		pass.End();
-	}
-	if (multisampled) {
-		// The resolve step: the samples of each pixel averaged into the color target the output step reads.
-		const wgpu::RenderPassColorAttachment color{
-			.view = msaaView_,
-			.resolveTarget = colorView_,
-			.loadOp = wgpu::LoadOp::Load,
-			.storeOp = wgpu::StoreOp::Discard,
-		};
-		const wgpu::RenderPassDescriptor descriptor{
-			.colorAttachmentCount = 1,
-			.colorAttachments = &color,
-			.timestampWrites = timer_.TimePass("resolve"),
-		};
-		encoder.BeginRenderPass(&descriptor).End();
 	}
 	{
 		// The output step, the 2D list and the debug UI, onto the surface. Black bars where the Canvas doesn't reach.
@@ -1159,8 +1170,9 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 			0.0F,
 			1.0F
 		);
-		if (const wgpu::RenderPipeline* output = OutputPipeline()) {
-			pass.SetPipeline(*output);
+		OutputStep& step = CurrentOutput();
+		if (PollOutput(step) == gfx::BuildState::Ready) {
+			pass.SetPipeline(step.pipeline->Pipeline());
 			pass.SetBindGroup(0, outputGroup_);
 			pass.Draw(kOutputVertices);
 		}
