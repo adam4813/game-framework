@@ -112,8 +112,8 @@ Every surface shader's pipelines share one layout (`MakeSurfaceLayouts`), within
 
 | Group | Holds |
 |---|---|
-| 0, frame/view | One uniform buffer holding every view, picked by dynamic offset: view-projection, eye, viewport, the directional and ambient light, the cluster grid. |
-| 1, pass | The 9 engine textures (shadow cascades and atlas, environment x3, probes x3, AO) as 1x1 dummies until their passes come, so the layout never changes; a sampler and a comparison sampler; storage for the point lights, the cluster ranges, the cluster light indices (`u32`) and the shadow matrices. |
+| 0, frame/view | One uniform buffer holding every view (the camera's, then each shadow map's), picked by dynamic offset: view-projection, eye, viewport, the directional and ambient light, the cluster grid, the number of cascades. |
+| 1, pass | The 9 engine textures (shadow cascades and atlas, environment x3, probes x3, AO), all but the cascades 1x1 dummies until their passes come, so the layout never changes; a sampler and a comparison sampler; storage for the point lights, the cluster ranges, the cluster light indices (`u32`) and the shadow matrices. |
 | 2, material | One layout per surface shader, generated from its manifest entry (`MakeMaterialLayout`): a storage buffer of material blocks, 256 bytes apart, then a texture and sampler per PBR map (unless `"pbr_maps": false`) and per texture of its own, 7 at most. Only albedo of the maps is read until phase 3. |
 | 3, per draw | A storage buffer of model matrix, normal matrix and material slot, indexed by `instance_index`: every draw is instanced, a single one with a count of 1. The slot picks each instance's block of group 2, so draws whose materials differ but bind the same textures share one draw call. |
 
@@ -125,9 +125,10 @@ color0, each in its own buffer. Depth is reversed-Z `depth32float` (cleared to 0
 ## Pipelines
 
 `BuildSurfacePipeline` makes the pipeline a `SurfacePipelineKey` names: the surface shader (0 for the standard one, else
-its shader Asset), its variant (pass kind and flags), the raster state (cull and winding) and the sample count. The
+its shader Asset), its variant (pass kind and flags), the raster state (cull and winding), the sample count and the depth
+bias. The
 pass kind stands for the blend and depth state: opaque writes depth with no blending; translucent blends by source
-alpha and tests depth without writing it. The vertex layout and the target formats have one value each this
+alpha and tests depth without writing it; depth-only writes depth with no color target. The vertex layout and the target formats have one value each this
 phase, so they aren't in the key. The Renderer's pipeline cache and warm-up are in
 `src/engine/render/webgpu/surface_pipelines.hpp` and `src/engine/render/pipeline_warm_up.hpp`.
 
@@ -139,12 +140,14 @@ are in its own assets, beside its own `shaders.json`. A manifest lists each surf
 defaults; `ManifestParam::offset` is each one's place in the material block, after the engine's `color` and
 `alpha_cutoff`). `MaterialDeclarations` generates the material group from an entry, so a file reads `tex_<name>`,
 `samp_<name>` and `material.<name>` and never names a binding; `ValidVariants` gives every combination with the engine's flags
-(`ALPHA_MASK`, `UNLIT`) for each pass kind: opaque and translucent, 4 each. Translucent keeps `ALPHA_MASK`, so a
+(`ALPHA_MASK`, `UNLIT`) for each pass kind: opaque and translucent, 4 each, and depth-only, 2 (`UNLIT` changes nothing
+in it). Translucent keeps `ALPHA_MASK`, so a
 see-through cutout keeps its holes. A variant's source is `ComposeSurfaceSource`'s: a prelude of WGSL `const` flags,
 then `bindings.wgsl`, `surface.wgsl` (the contract, ADR 0013), the generated material group, `material.wgsl` (the
 standard material, `standard_surface()`, left out without the PBR maps), the shader's own file, a no-op
 `vertex_offset` when it declares none, and the pass file (`opaque.wgsl`; translucent shades the same way, so it uses
-it too, and blending and depth write are pipeline state).
+it too, and blending and depth write are pipeline state). Depth-only shares opaque's compiled module, so its vertices
+land exactly where opaque's do: `vs_main` alone, or with `fs_depth_only` for a cutout.
 
 `ShaderBuild` compiles a source and reads its compilation info. `PipelineBuild` makes a pipeline one of two ways
 (`PipelineMode`): `Sync` (`CreateRenderPipeline` in an error scope), whose pipeline a draw can use at once, or `Async`

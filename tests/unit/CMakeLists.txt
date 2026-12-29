@@ -148,6 +148,11 @@ add_engine_test(render_passes_test
     render_passes_test.cpp
 )
 
+# The sun's shadow views: what they cover, the pulled-back near plane, and which draws cast into them
+add_engine_test(shadow_views_test
+    shadow_views_test.cpp
+)
+
 # The glTF overrides: what a model part draws with, from its entity's material and its own material Asset
 add_engine_test(part_material_test
     part_material_test.cpp

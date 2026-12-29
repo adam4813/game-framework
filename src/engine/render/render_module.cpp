@@ -289,6 +289,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member(&RenderStats::lights_cluster_dropped, "lights_cluster_dropped")
 		.member(&RenderStats::light_cluster_ms, "light_cluster_ms")
 		.member(&RenderStats::skins_posed, "skins_posed")
+		.member(&RenderStats::shadow_views, "shadow_views")
 		.member(&RenderStats::draws_skipped, "draws_skipped");
 	world.set<RenderStats>({});
 	world.component<RendererRef>();

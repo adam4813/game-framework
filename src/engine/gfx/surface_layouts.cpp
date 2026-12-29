@@ -160,18 +160,21 @@ PipelineBuild BuildSurfacePipeline(
 		buffers[i].attributes = &kAttributes[i];
 	}
 	const bool translucent = key.variant.pass == PassKind::Translucent;
+	const bool depth_only = key.variant.pass == PassKind::DepthOnly;
 	const wgpu::BlendState blend = AlphaBlend();
 	const wgpu::ColorTargetState target{.format = kColorFormat, .blend = translucent ? &blend : nullptr};
 	const wgpu::FragmentState fragment{
 		.module = module,
-		.entryPoint = "fs_main",
-		.targetCount = 1,
-		.targets = &target,
+		.entryPoint = depth_only ? "fs_depth_only" : "fs_main",
+		.targetCount = depth_only ? 0U : 1U,
+		.targets = depth_only ? nullptr : &target,
 	};
 	wgpu::DepthStencilState depth;
 	depth.format = kDepthFormat;
 	depth.depthWriteEnabled = translucent ? wgpu::OptionalBool::False : wgpu::OptionalBool::True;
 	depth.depthCompare = wgpu::CompareFunction::Greater;
+	depth.depthBias = key.bias.constant;
+	depth.depthBiasSlopeScale = key.bias.slope;
 	const SurfaceRaster raster = key.raster;
 
 	wgpu::RenderPipelineDescriptor descriptor;
@@ -186,7 +189,8 @@ PipelineBuild BuildSurfacePipeline(
 	descriptor.primitive.cullMode = raster.double_sided ? wgpu::CullMode::None : wgpu::CullMode::Back;
 	descriptor.depthStencil = &depth;
 	descriptor.multisample.count = key.samples;
-	descriptor.fragment = &fragment;
+	// Depth alone needs a fragment stage only to discard.
+	descriptor.fragment = depth_only && !key.variant.alpha_mask ? nullptr : &fragment;
 	return {gpu, descriptor, label, mode};
 }
 

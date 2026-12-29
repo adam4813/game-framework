@@ -3,6 +3,7 @@
 //
 // Point lights are clustered (ADR 0009): the view is split into screen tiles and depth slices, and a fragment
 // evaluates only the lights its cluster lists. The CPU's BuildLightClusters (light_clusters.hpp) fills the tables.
+#include "shadows.wgsl"
 
 // The cluster of a world-space point drawn at `pixel` (the fragment's position in the target).
 fn cluster_index(position: vec3f, pixel: vec2f) -> u32 {
@@ -50,7 +51,8 @@ fn point_lighting(position: vec3f, normal: vec3f, view_dir: vec3f, pixel: vec2f)
 fn scene_lighting(position: vec3f, normal: vec3f, pixel: vec2f) -> vec3f {
 	let view_dir = normalize(frame.eye.xyz - position);
 	var lighting = frame.ambient.rgb * frame.ambient.a;
-	lighting += phong_term(normal, view_dir, -frame.sun_direction.xyz) * frame.sun_color.rgb * frame.sun_color.a;
+	lighting += phong_term(normal, view_dir, -frame.sun_direction.xyz) * frame.sun_color.rgb * frame.sun_color.a
+		* sun_shadow(position).lit;
 	if (frame.cluster_grid.w > 0u) {
 		lighting += point_lighting(position, normal, view_dir, pixel);
 	}

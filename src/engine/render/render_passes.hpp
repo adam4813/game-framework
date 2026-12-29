@@ -37,8 +37,8 @@ struct ViewEye {
 	return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 }
 
-// The directional light the lit shaders take ("first DirectionalLight wins"): the first Directional entry of `lights`,
-// or one with a default DirectionalLight's fields when there is none.
+// The one directional light that shades and casts shadows: the Directional entry of `lights` with the lowest entity id,
+// whatever their order. With none, one with a default DirectionalLight's fields that casts no shadows.
 [[nodiscard]] RenderLight MainDirectionalLight(std::span<const RenderLight> lights);
 
 // How much a drawn item's bounding sphere grows before the cull test, so an item at the edge doesn't pop.

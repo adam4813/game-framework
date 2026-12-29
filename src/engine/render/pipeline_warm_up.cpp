@@ -3,6 +3,8 @@
 #include <algorithm>
 
 #include "part_material.hpp"
+#include "render_passes.hpp"
+#include "shadow_views.hpp"
 #include "shape_mesh.hpp"
 
 namespace engine::render {
@@ -41,13 +43,30 @@ SurfaceKeyOf(const RenderMaterial& surface, const DrawItem& item, const glm::mat
 	};
 }
 
+gfx::SurfacePipelineKey DepthOnlyKeyOf(
+	const RenderMaterial& material,
+	const DrawItem& item,
+	const glm::mat4& model,
+	const uint32_t samples,
+	const gfx::DepthBias bias
+) {
+	gfx::SurfacePipelineKey key = SurfaceKeyOf(material, item, model, samples);
+	key.variant.pass = gfx::PassKind::DepthOnly;
+	key.variant.unlit = false;
+	key.bias = bias;
+	return key;
+}
+
 std::vector<gfx::SurfacePipelineKey> DeriveWarmUp(const RenderFrame& frame, const uint32_t samples) {
+	const bool shadows = MainDirectionalLight(frame.lights).casts_shadows;
 	std::vector<gfx::SurfacePipelineKey> keys;
 	for (const DrawItem& item : frame.draws) {
 		if (item.material >= frame.materials.size()) continue;
 		const RenderMaterial material = DrawnMaterial(frame, item);
+		const bool casts = shadows && CastsShadow(frame, item);
 		const auto add = [&](UnitShape, const glm::mat4& model) {
 			keys.push_back(SurfaceKeyOf(material, item, model, samples));
+			if (casts) keys.push_back(DepthOnlyKeyOf(material, item, model, 1, kShadowBias));
 		};
 		if (!ForEachUnitPart(item, add)) {
 			add(UnitShape::Cube, item.transform); // a mesh part: placed by its transform alone

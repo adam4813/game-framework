@@ -45,6 +45,8 @@ struct GoldenFrame {
 //   entity override (color, albedo, double_sided, unlit, alpha_cutoff)
 // - skinned_bend: one column skinned on two joints, drawn in its bind pose and then posed by the skinning pass with its
 //   upper joint bent 60 degrees
+// - sun_shadows: the sun's shadow map: a cutout's shadow with its holes, a posed column's bent shadow, a cube's on the
+//   box under it, and one of a sphere out of view
 // - canvas2d: the 2D list's shapes, a tiled texture and a clip, the Canvas letterboxed at 2x into a wider window
 // - text: the engine's font from its SDF atlas at four sizes, a label centered on a button by its measured width,
 //   translucent text and clipped text, the Canvas letterboxed at 2x

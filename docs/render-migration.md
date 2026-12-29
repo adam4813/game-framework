@@ -568,9 +568,19 @@ Used by: no game. Crabnado's credits named the libraries.
 What a player or author sees change:
 
 - Text in the default font is drawn in Inter, exactly as wide as `font::MeasureText` says.
-- No planar shadows. Shadows come back as shadow maps in phase 4; keep `cast_shadow` and `casts_shadows` as they are.
+- No planar shadows. The sun casts shadow maps onto every lit surface instead; see "Planar sun shadows → shadow maps".
 - The web build needs a browser with WebGPU. The page says so in one sentence when it can't run.
 - The 3D view and the UI draw at the window's real pixels, letterboxed, not in a scaled 1280 x 720 image.
+
+### Planar sun shadows → shadow maps (#343)
+
+Old: the sun's shadows fell only on a flat ground at `shadow_ground_y`, in `shadow_color`, and only from what the camera saw
+New: they fall on every lit surface within 80 m of the camera, from everything whose `Material.cast_shadow` is on
+Used by: every game with a `DirectionalLight`.
+
+Nothing to change in code. Look at each level: walls and characters now receive shadows, a ground that only faked one
+may want `"cast_shadow": false` on what is above it, and `unlit` surfaces show none. With several `DirectionalLight`s
+the one with the lowest entity id shades and casts (it was the first extracted), and only its `casts_shadows` counts.
 
 ### Building a game in its own repository: `ENGINE_RENDERER`, the `*-webgpu` presets and the wasm triplet → removed (#301)
 

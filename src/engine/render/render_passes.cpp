@@ -44,15 +44,17 @@ ViewEye EyeOf(const View& view) {
 }
 
 RenderLight MainDirectionalLight(const std::span<const RenderLight> lights) {
-	const auto first = std::ranges::find(lights, LightKind::Directional, &RenderLight::kind);
-	if (first != lights.end()) return *first;
+	const RenderLight* sun = nullptr;
+	for (const RenderLight& light : lights) {
+		if (light.kind == LightKind::Directional && (sun == nullptr || light.id < sun->id)) sun = &light;
+	}
+	if (sun != nullptr) return *sun;
 	const DirectionalLight defaults{};
 	return {
 		.kind = LightKind::Directional,
 		.direction = defaults.direction,
 		.color = defaults.color,
 		.intensity = defaults.intensity,
-		.casts_shadows = defaults.casts_shadows,
 		.specular_strength = defaults.specular_strength,
 		.shininess = defaults.shininess,
 	};

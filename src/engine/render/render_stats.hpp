@@ -32,8 +32,8 @@ struct RenderStats {
 
 	int batched{0};       // unit meshes and model parts the opaque batch drew, after culling (a capsule counts three)
 	int culled{0};        // items outside the view
-	int draw_calls{0};    // draw calls for shapes, models and 3D lines
-	int instances{0};     // shapes and model parts those draws drew
+	int draw_calls{0};    // draw calls for shapes, models and 3D lines, the shadow maps' included
+	int instances{0};     // shapes and model parts those draws drew, once per shadow map too
 	double group_ms{0.0}; // CPU time grouping/sorting the batch
 	double draw_ms{0.0};  // CPU time issuing the batch's draws
 	// `batched` by shape.
@@ -51,6 +51,7 @@ struct RenderStats {
 	// Skinned models the skinning pass posed this Frame: those whose pose version moved or whose region is new. 0 while
 	// every pose holds still (paused or stopped animations), when the Frame runs no compute pass at all.
 	int skins_posed{0};
+	int shadow_views{0}; // shadow maps drawn this Frame; 0 when no light casts
 	// Draws and passes the Frame left out because their shader or pipeline wasn't usable: still compiling (a browser
 	// compiles a Frame or more later) or failed. 0 when the image holds everything the RenderFrame asked for, which is
 	// what the image tests wait for.

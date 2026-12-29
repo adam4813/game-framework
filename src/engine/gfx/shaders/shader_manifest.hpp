@@ -20,11 +20,11 @@ namespace engine::gfx {
 // The shader manifest, beside the files it lists: the engine's and each game's.
 inline constexpr auto kManifestFile = "shaders.json";
 
-// The passes a surface shader is compiled for. Each has its own pass file, the bind group layout of its kind, its blend
-// and depth state, and the engine flag combinations valid in it. Translucent shades as opaque does, blended and without
-// writing depth; ALPHA_MASK stays valid there, so a see-through cutout keeps its holes. Depth-only and shadow come
-// with the passes that use them.
-enum class PassKind : uint8_t { Opaque, Translucent };
+// The passes a surface shader is compiled for. Each has its blend and depth state, and the engine flag combinations
+// valid in it. Translucent shades as opaque does, blended and without writing depth; ALPHA_MASK stays valid there, so a
+// see-through cutout keeps its holes. DepthOnly has no color target and lands on opaque's depths exactly: the same
+// vertex stage, and with ALPHA_MASK the same discard; UNLIT makes no difference to it.
+enum class PassKind : uint8_t { Opaque, Translucent, DepthOnly };
 
 // The most flags of its own one shader declares: 4 give 16 combinations, times the engine's.
 inline constexpr std::size_t kMaxOwnFlags = 4;
@@ -107,7 +107,7 @@ struct ShaderVariant {
 [[nodiscard]] std::expected<ShaderManifest, std::string> LoadShaderManifest(const std::filesystem::path& path);
 
 // Every variant of `entry` that some pass draws: each pass kind's valid engine flags (opaque and translucent: every
-// ALPHA_MASK and UNLIT combination) for each combination of the entry's own flags.
+// ALPHA_MASK and UNLIT combination; depth-only: ALPHA_MASK alone) for each combination of the entry's own flags.
 [[nodiscard]] std::vector<ShaderVariant> ValidVariants(const ManifestEntry& entry);
 
 // The WGSL a variant's source starts with: a `const NAME = true|false;` line per engine flag, then per own flag.

@@ -14,10 +14,12 @@
 
 #include "engine/gfx/gfx.hpp"
 #include "engine/render/asset_cache.hpp"
+#include "engine/render/draw_batches.hpp"
 #include "engine/render/light_clusters.hpp"
 #include "engine/render/pipeline_warm_up.hpp"
 #include "engine/render/render_passes.hpp"
 #include "engine/render/renderer.hpp"
+#include "engine/render/shadow_views.hpp"
 #include "engine/render/shape_mesh.hpp"
 #include "engine/render/skin_regions.hpp"
 #include "surface_pipelines.hpp"
@@ -36,13 +38,14 @@ namespace engine::render {
 // skinning pass, skinning.wgsl) poses each skinned model whose pose version moved into its region of a pooled buffer
 // (skin_regions.hpp), whether it's in view or not, and its parts draw from those posed positions and normals with the
 // mesh's own uv0 and color0. A paused model is not posed again, and a Frame with nothing to pose runs no compute pass.
-// One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth),
+// The main directional light's shadow views (shadow_views.hpp) each draw their casters, depth only, into a layer of the
+// cascade array. One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth),
 // then the translucent items back to front (testing depth without writing it). The MSAA resolve follows as its own
 // step, then the output step copies the resolved color onto the window's surface. The Canvas is letterboxed into the
 // window's real pixels (window::FitCanvas): the color and depth targets are the letterbox's size, the output step
 // draws into it and leaves black bars around it, and the 2D list draws on top in window pixels, cut to the letterbox
 // (webgpu_canvas.hpp). The debug UI draws last, over the whole window. The surface pipelines a
-// Frame needs are warmed up ahead of their draws whenever the asset list or the sample count changes
+// Frame needs are warmed up ahead of their draws whenever the asset list, the sample count or whether the sun casts changes
 // (pipeline_warm_up.hpp). Construct it after the window's surface exists (window::SdlWindow::AttachGpu); the window
 // outlives it. `asset_dir` is the root of the game's assets, whose
 // shaders/wgsl/ holds the engine's WGSL.
@@ -78,20 +81,6 @@ private:
 		wgpu::Buffer indices;
 		uint32_t index_count{0};
 	};
-	// What one draw of a unit shape or mesh part draws with and draws, bar its Draw (instances_). Equal ones share an
-	// instanced draw call, whatever their materials: each instance reads its own block. `group` is DrawGroupOf's. A mesh
-	// part has its mesh Asset in `mesh` (0 for a unit shape, drawn as `shape`). A posed model's part has its model's
-	// region of posedBuffer_ in `posed` (vertex_count 0 for none: the mesh's own streams).
-	struct SurfaceDraw {
-		gfx::SurfacePipelineKey key{};
-		uint32_t group{0};
-		UnitShape shape{UnitShape::Cube};
-		flecs::entity_t mesh{0};
-		uint32_t part{0};
-		SkinRegion posed{};
-
-		auto operator<=>(const SurfaceDraw&) const = default;
-	};
 	// One draw, laid out as bindings.wgsl's Draw.
 	struct DrawData {
 		glm::mat4 model;
@@ -100,11 +89,6 @@ private:
 		std::array<uint32_t, 3> spare;
 	};
 	static_assert(sizeof(DrawData) == 128);
-	// drawOrder_[first, first + count): draws that share one instanced draw call.
-	struct DrawRun {
-		uint32_t first{0};
-		uint32_t count{0};
-	};
 	// Where the skinning pass stands this Frame. Ready: the posed regions hold this Frame's poses. Pending: its shader
 	// is still compiling (a browser's a Frame or more later), so posed parts are left out and counted as skipped.
 	// Failed: skinning.wgsl didn't compile (logged), so posed parts draw in their bind pose.
@@ -126,9 +110,15 @@ private:
 	[[nodiscard]] SkinRegion PosedRegionOf(const RenderFrame& frame, const DrawItem& item) const;
 	// Remakes the color and depth targets when the surface's size or the sample count changed.
 	void ResizeTargets(uint32_t width, uint32_t height, uint32_t samples);
-	// Starts the Frame's surface pipelines when its asset list or the sample count moved since the last warm-up.
-	void WarmUp(const RenderFrame& frame);
-	void WriteFrameUniforms(const RenderFrame& frame, const View& view, uint32_t width, uint32_t height);
+	// Starts the Frame's surface pipelines when its asset list, the sample count or whether the sun casts moved since the
+	// last warm-up.
+	void WarmUp(const RenderFrame& frame, bool shadows);
+	// Writes group 0's blocks: `view`'s in slot 0, then each of shadowViews_, the same but for its matrix, so
+	// vertex_offset moves a caster in its shadow map as it does on screen.
+	void WriteViews(const RenderFrame& frame, const View& view, const RenderLight& sun);
+	// Makes the cascade array fit shadowViews_ and writes their lookup matrices. Nothing without any.
+	void PrepareShadowMaps();
+	void EncodeShadowMaps(const wgpu::CommandEncoder& encoder);
 	void WriteLights();
 	void WriteMaterials(const RenderFrame& frame);
 	// The drawMaterials_ index of what `item` draws with: its entity's material, or for a model part with a material
@@ -137,13 +127,19 @@ private:
 	// The drawMaterials_ index standing for every material that binds what `material` does (SurfaceDraw::group).
 	uint32_t DrawGroupOf(uint32_t material);
 	[[nodiscard]] static DrawData InstanceOf(const glm::mat4& model, uint32_t material);
-	// Fills drawOrder_ with draws_'s indices, one batch's together, in the order they were collected within it, and
-	// runs_ with a run per batch.
-	void OrderByBatch();
+	// Adds the draws of frame.draws[index] to draws_: the scene's, or depth-only ones for a shadow map.
+	void CollectItem(const RenderFrame& frame, uint32_t index, bool depth_only);
+	// Batches what `view` and then each of shadowViews_ draws into runs_, and writes group 3.
 	void CollectDraws(const RenderFrame& frame, const View& view);
 	void WriteLines(const RenderFrame& frame);
-	// Draws runs_[first, last), one instanced draw each.
-	void DrawSurfaces(const wgpu::RenderPassEncoder& pass, size_t first, size_t last);
+	// Draws runs_[first, last), one instanced draw each, seen from the view in group 0's `slot`.
+	void DrawSurfaces(
+		const wgpu::RenderPassEncoder& pass,
+		size_t first,
+		size_t last,
+		uint32_t slot,
+		const wgpu::BindGroup& pass_group
+	);
 	void DrawLines(const wgpu::RenderPassEncoder& pass);
 	void BuildOutputPipeline(const std::filesystem::path& shader_dir);
 	void BuildLinesShader(const std::filesystem::path& shader_dir);
@@ -173,16 +169,19 @@ private:
 	wgpu::TextureView white_;
 	std::vector<wgpu::Texture> dummies_;
 
-	wgpu::Buffer frameBuffer_;    // group 0: one view
+	wgpu::Buffer frameBuffer_;    // group 0: a block per view, gfx::kUniformStride apart, grown as needed
 	wgpu::Buffer materialBuffer_; // group 2's material blocks, gfx::kMaterialBlockBytes apart, grown as needed
 	wgpu::Buffer drawBuffer_;     // group 3's Draw array, grown as needed
 	wgpu::Buffer lightBuffer_;    // the point lights, kMaxVisibleLights of them at most
 	wgpu::Buffer clusterBuffer_;  // the cluster ranges, kClusterCount
 	wgpu::Buffer indexBuffer_;    // the cluster light indices, kMaxLightsPerCluster a cluster at most
-	wgpu::Buffer shadowBuffer_;   // the shadow matrices: none until shadows come
+	wgpu::Buffer shadowBuffer_;   // the shadow matrices, one per layer of the cascade array
 	wgpu::Buffer lineBuffer_;     // the Frame's line vertices, grown as needed
 	wgpu::BindGroup frameGroup_;
+	std::vector<wgpu::BindGroupEntry> passEntries_; // passGroup_'s, by binding
 	wgpu::BindGroup passGroup_;
+	wgpu::BindGroup depthPassGroup_; // all stand-ins, for a pass that draws the shadow maps passGroup_ reads
+	std::vector<wgpu::TextureView> shadowLayers_; // the cascade array's layers, to draw into
 	wgpu::BindGroup drawGroup_;
 	// A material group by what it binds: [0] its shader (0 for one on the standard layout), then each texture it binds
 	// in binding order (0 for the white stand-in).
@@ -202,9 +201,10 @@ private:
 	uint32_t width_{0};
 	uint32_t height_{0};
 	uint32_t samples_{0};
-	// What the last warm-up was derived from: the asset list's version and the sample count.
+	// What the last warm-up was derived from: the asset list's version, the sample count and whether the sun casts.
 	uint64_t warmedAssets_{0};
 	uint32_t warmedSamples_{0};
+	bool warmedShadows_{false};
 	// The output step: output.wgsl, drawn from the color target. Without it nothing 3D shows.
 	std::unique_ptr<gfx::ShaderBuild> outputShader_;
 	std::optional<gfx::PipelineBuild> outputPipeline_;
@@ -237,14 +237,19 @@ private:
 	std::map<std::pair<uint32_t, uint32_t>, uint32_t> mergedMaterials_; // scratch: (material, part_material) -> index
 	std::map<MaterialGroupKey, uint32_t> firstOfGroup_; // scratch: what a material binds -> DrawGroupOf's index
 	std::vector<uint32_t> drawGroups_;        // scratch: DrawGroupOf per drawMaterials_ entry, kNoGroup until asked for
-	std::vector<SurfaceDraw> draws_;          // scratch: the Frame's opaque draws, then its translucent ones
-	std::map<SurfaceDraw, uint32_t> batches_; // scratch: OrderByBatch's count, then next place, per batch
-	std::vector<uint32_t*> drawBatch_;        // scratch: each draw's entry in batches_
-	std::vector<uint32_t> drawOrder_;         // scratch: draws_ in drawing order: opaque by batch, then translucent
-	std::vector<DrawRun> runs_;               // scratch: the Frame's draw calls, the opaque ones first
-	size_t opaqueRuns_{0};                    // how many of runs_ are opaque
-	std::vector<DrawData> instances_;         // scratch: each of draws_'s Draw
-	std::vector<DrawData> drawData_;          // scratch: group 3's contents, instances_ in drawing order
+	std::map<flecs::entity_t, uint32_t> casterGroups_; // scratch: a material group with each shader's layout
+	std::vector<ShadowView> shadowViews_;              // the Frame's sun shadow maps
+	std::vector<uint32_t> casters_;                    // scratch: one shadow view's draws
+	std::vector<SurfaceDraw> draws_;      // scratch: the Frame's opaque draws, its translucent ones, each shadow view's
+	std::vector<uint32_t> drawInstances_; // scratch: each of draws_'s index in instances_
+	std::vector<uint32_t> itemInstances_; // scratch: each DrawItem's first index in instances_, once a view drew it
+	std::vector<DrawData> instances_;     // scratch: the Draws, shared by the views that draw an item
+	DrawBatcher batcher_;                 // scratch
+	std::vector<uint32_t> drawOrder_;     // scratch: draws_ in drawing order: by batch, the translucent by depth
+	std::vector<DrawRun> runs_;           // scratch: the Frame's draw calls, in draws_'s order of kinds
+	size_t opaqueRuns_{0};                // where the opaque ones end in runs_
+	std::vector<size_t> shadowRuns_;      // where the translucent ones end, then each shadow view's
+	std::vector<DrawData> drawData_;      // scratch: group 3's contents, instances_ in drawing order
 	std::vector<uint8_t> uniformData_; // scratch: a buffer's contents before it is written
 	std::vector<uint32_t> indexData_;  // scratch: the cluster light indices widened to u32
 	std::vector<LineVertex> lineData_; // scratch: the Frame's line vertices, two a line

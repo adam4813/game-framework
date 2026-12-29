@@ -124,8 +124,8 @@ struct AmbientLight {
 	float intensity{0.35F};
 };
 
-// Directional light (like the sun): parallel rays travelling along `direction`. The first entity
-// carrying one drives Phong shading. No shadows are drawn until render phase 4 (#151), which reads `casts_shadows`.
+// Directional light (like the sun): parallel rays travelling along `direction`. The one with the lowest entity id
+// drives Phong shading, and casts shadows when its `casts_shadows` is on.
 struct DirectionalLight {
 	glm::vec3 direction{-0.5F, -1.0F, -0.35F}; // direction the light travels
 	core::Rgba color{.r = 255, .g = 244, .b = 214, .a = 255};
@@ -133,7 +133,7 @@ struct DirectionalLight {
 	float specular_strength{0.4F};
 	float shininess{24.0F};
 	bool casts_shadows{true};
-	// Loaded and ignored: they belonged to the planar shadows raylib drew. Phase 4 removes them.
+	// Loaded and ignored: they belonged to the planar shadows raylib drew.
 	float shadow_ground_y{0.0F};
 	core::Rgba shadow_color{.r = 10, .g = 12, .b = 16, .a = 120};
 };
