@@ -477,6 +477,8 @@ int main(int argc, char** argv) {
 	const int code = RUN_ALL_TESTS();
 #if defined(__EMSCRIPTEN__)
 	ReportExit(code);
+#else
+	render_images::ReleaseSharedGpu();
 #endif
 	return code;
 }

@@ -46,6 +46,10 @@ void SetOptions(Options options);
 
 // The GPU every test draws on, started on the first call. Fails the calling test (and returns null) when there's none.
 [[nodiscard]] const TestGpu* SharedGpu();
+// Closes the shared GPU. Call it before main returns: closing the device waits for the pipelines still compiling on
+// Dawn's threads. Left to static teardown, a compile can outlive the driver's own statics and crash after the tests
+// passed.
+void ReleaseSharedGpu();
 
 // Draws Frames with `renderer` until one leaves nothing out (RenderStats::draws_skipped is 0: a browser compiles
 // shaders a Frame or more later), then reads that Frame's image back from `surface`. `before_each` runs before each
