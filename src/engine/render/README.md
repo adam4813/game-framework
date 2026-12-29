@@ -460,6 +460,9 @@ The CPU pays for every caster in every map, so with many casters **give shadowed
 out of its reach costs next to nothing. Chrome took 0.95 ms without, 0.99 ms with 1 and 1.12 ms with 8 point lights, and
 15.3, 17.9 and 35.6 ms with the 20,000 casters.
 
+Sandbox example: `ShadowsScene` (`games/sandbox/src/game/shadows_scene.cpp`,
+`games/sandbox/assets/levels/shadows_demo.level.json`), with the sun's shadows beside them.
+
 ### Budgets and cost
 
 **Budgets** (`engine/render/light_clusters.hpp`) apply to what is in view, not to what is authored: 512 visible lights

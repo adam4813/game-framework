@@ -1,0 +1,419 @@
+{
+	"singletons": {
+		"environment": {
+			"sky": [105, 150, 220, 255],
+			"horizon": [190, 205, 225, 255],
+			"ground": [110, 100, 88, 255],
+			"intensity": 0.6,
+			"draw_background": true
+		},
+		"post_process": {"exposure": -0.2}
+	},
+	"entities": [
+		{
+			"name": "Camera",
+			"components": {"transform": {"position": [0.2, 5.2, 17.0]}, "camera": {"fov": 45.0, "near": 0.1, "far": 250.0}},
+			"refs": {"look_at": "Focus"}
+		},
+		{
+			"name": "Focus",
+			"components": {"transform": {"position": [0.2, 1.5, -0.5]}}
+		},
+		{
+			"name": "View1",
+			"components": {"transform": {"position": [0.2, 5.2, 17.0]}}
+		},
+		{
+			"name": "View1Aim",
+			"components": {"transform": {"position": [0.2, 1.5, -0.5]}}
+		},
+		{
+			"name": "View2",
+			"components": {"transform": {"position": [-6.6, 4.6, 9.5]}}
+		},
+		{
+			"name": "View2Aim",
+			"components": {"transform": {"position": [-5.6, 0.4, -0.8]}}
+		},
+		{
+			"name": "View3",
+			"components": {"transform": {"position": [1.1, 2.3, 6.6]}}
+		},
+		{
+			"name": "View3Aim",
+			"components": {"transform": {"position": [1.1, 1.0, -1.5]}}
+		},
+		{
+			"name": "View4",
+			"components": {"transform": {"position": [7.3, 2.3, 6.6]}}
+		},
+		{
+			"name": "View4Aim",
+			"components": {"transform": {"position": [7.3, 1.0, -1.5]}}
+		},
+		{
+			"name": "Sun",
+			"components": {
+				"directional_light": {
+					"direction": [0.8, -1.0, 0.35],
+					"color": [255, 240, 214, 255],
+					"intensity": 2.4,
+					"casts_shadows": true,
+					"shadow_distance": 45.0
+				}
+			}
+		},
+		{
+			"name": "Ground",
+			"components": {
+				"transform": {"position": [0, -0.25, 0]},
+				"cube": {"size": [400, 0.5, 400]},
+				"material": {"color": [150, 142, 128, 255], "roughness": 0.95, "cast_shadow": false}
+			}
+		},
+		{
+			"name": "WallLeft",
+			"components": {
+				"transform": {"position": [-2.0, 1.7, -0.75]},
+				"cube": {"size": [0.2, 3.4, 5.5]},
+				"material": {"color": [180, 176, 168, 255], "roughness": 0.9}
+			}
+		},
+		{
+			"name": "WallMiddle",
+			"components": {
+				"transform": {"position": [4.2, 1.7, -0.75]},
+				"cube": {"size": [0.2, 3.4, 5.5]},
+				"material": {"color": [180, 176, 168, 255], "roughness": 0.9}
+			}
+		},
+		{
+			"name": "WallRight",
+			"components": {
+				"transform": {"position": [10.4, 1.7, -0.75]},
+				"cube": {"size": [0.2, 3.4, 5.5]},
+				"material": {"color": [180, 176, 168, 255], "roughness": 0.9}
+			}
+		},
+		{
+			"name": "WallBack",
+			"components": {
+				"transform": {"position": [4.2, 1.7, -3.6]},
+				"cube": {"size": [12.6, 3.4, 0.2]},
+				"material": {"color": [180, 176, 168, 255], "roughness": 0.9}
+			}
+		},
+		{
+			"name": "Roof",
+			"components": {
+				"transform": {"position": [4.2, 3.5, -0.8]},
+				"cube": {"size": [13.0, 0.2, 6.0]},
+				"material": {"color": [120, 75, 60, 255], "roughness": 0.9}
+			}
+		},
+		{
+			"name": "SunBlock",
+			"components": {
+				"transform": {"position": [-4.0, 0.8, -2.2], "rotation": [0, 0.35, 0]},
+				"cube": {"size": [1.6, 1.6, 1.6]},
+				"material": {"color": [225, 120, 45, 255], "roughness": 0.6}
+			}
+		},
+		{
+			"name": "SunFence",
+			"components": {"transform": {"position": [-4.6, 0, 0.2]}},
+			"children": [
+				{
+					"name": "Post0",
+					"components": {
+						"transform": {"position": [0, 0.7, -0.2]},
+						"cube": {"size": [0.05, 1.4, 0.05]},
+						"material": {"color": [225, 120, 45, 255], "roughness": 0.6}
+					}
+				},
+				{
+					"name": "Post1",
+					"components": {
+						"transform": {"position": [0, 0.7, 0.25]},
+						"cube": {"size": [0.05, 1.4, 0.05]},
+						"material": {"color": [225, 120, 45, 255], "roughness": 0.6}
+					}
+				},
+				{
+					"name": "Post2",
+					"components": {
+						"transform": {"position": [0, 0.7, 0.7]},
+						"cube": {"size": [0.05, 1.4, 0.05]},
+						"material": {"color": [225, 120, 45, 255], "roughness": 0.6}
+					}
+				},
+				{
+					"name": "Post3",
+					"components": {
+						"transform": {"position": [0, 0.7, 1.15]},
+						"cube": {"size": [0.05, 1.4, 0.05]},
+						"material": {"color": [225, 120, 45, 255], "roughness": 0.6}
+					}
+				},
+				{
+					"name": "Post4",
+					"components": {
+						"transform": {"position": [0, 0.7, 1.6]},
+						"cube": {"size": [0.05, 1.4, 0.05]},
+						"material": {"color": [225, 120, 45, 255], "roughness": 0.6}
+					}
+				},
+				{
+					"name": "Rail",
+					"components": {
+						"transform": {"position": [0, 1.2, 0.7]},
+						"cube": {"size": [0.05, 0.05, 1.9]},
+						"material": {"color": [225, 120, 45, 255], "roughness": 0.6}
+					}
+				}
+			]
+		},
+		{
+			"name": "SunRobot",
+			"components": {
+				"transform": {"position": [-6.6, 0, -2.0], "scale": [0.5, 0.5, 0.5]},
+				"mesh": {"path": "models/robot.glb"},
+				"skeletal_animation_set": {"path": "models/robot.glb"},
+				"animation": {},
+				"material": {"color": [255, 255, 255, 255]}
+			}
+		},
+		{
+			"name": "SunRail",
+			"components": {"transform": {"position": [-3.6, 0, 2.6]}},
+			"children": [
+				{
+					"name": "SunBall",
+					"components": {
+						"transform": {"position": [0, 0.45, 0]},
+						"sphere": {"radius": 0.45},
+						"material": {"color": [225, 120, 45, 255], "roughness": 0.6}
+					},
+					"children": [{"name": "SunBallSlide", "components": {"script": {"source": "scripts/slide.as"}}}]
+				}
+			]
+		},
+		{
+			"name": "Windmill",
+			"components": {"transform": {"position": [-16.0, 0, -1.2]}},
+			"children": [
+				{
+					"name": "Mast",
+					"components": {
+						"transform": {"position": [-0.4, 5.0, 0]},
+						"cube": {"size": [0.3, 10.0, 0.3]},
+						"material": {"color": [200, 200, 200, 255], "roughness": 0.8}
+					}
+				},
+				{
+					"name": "Blades",
+					"components": {"transform": {"position": [0, 10.0, 0], "rotation": [0, 0, 1.5707963]}},
+					"children": [
+						{
+							"name": "BladeA",
+							"components": {
+								"transform": {"position": [0, 0, 0]},
+								"cube": {"size": [7.0, 0.08, 0.6]},
+								"material": {"color": [200, 200, 200, 255], "roughness": 0.8}
+							}
+						},
+						{
+							"name": "BladeB",
+							"components": {
+								"transform": {"position": [0, 0, 0]},
+								"cube": {"size": [0.6, 0.08, 7.0]},
+								"material": {"color": [200, 200, 200, 255], "roughness": 0.8}
+							}
+						},
+						{
+							"name": "BladesSpin",
+							"components": {"script": {"source": "scripts/sign_spin.as"}}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "SpotLamp",
+			"components": {
+				"transform": {"position": [3.3, 3.05, 1.5]},
+				"spot_light": {
+					"color": [215, 230, 255, 255],
+					"intensity": 6.0,
+					"range": 12.0,
+					"inner_angle": 30.0,
+					"outer_angle": 40.0,
+					"casts_shadows": true
+				}
+			},
+			"refs": {"look_at": "SpotAim"}
+		},
+		{
+			"name": "SpotAim",
+			"components": {"transform": {"position": [0.7, 0.4, -1.7]}}
+		},
+		{
+			"name": "SpotBulb",
+			"components": {
+				"transform": {"position": [3.3, 3.05, 1.5]},
+				"sphere": {"radius": 0.08},
+				"material": {"color": [215, 230, 255, 255], "roughness": 0.8, "cast_shadow": false, "unlit": true}
+			}
+		},
+		{
+			"name": "SpotBlock",
+			"components": {
+				"transform": {"position": [-0.3, 0.55, -1.9], "rotation": [0, 0.5, 0]},
+				"cube": {"size": [1.1, 1.1, 1.1]},
+				"material": {"color": [50, 120, 215, 255], "roughness": 0.5}
+			}
+		},
+		{
+			"name": "SpotLadder",
+			"components": {"transform": {"position": [1.6, 0, -1.3], "rotation": [0, 0.6, 0]}},
+			"children": [
+				{
+					"name": "SideA",
+					"components": {
+						"transform": {"position": [-0.25, 0.9, 0]},
+						"cube": {"size": [0.05, 1.8, 0.05]},
+						"material": {"color": [50, 120, 215, 255], "roughness": 0.5}
+					}
+				},
+				{
+					"name": "SideB",
+					"components": {
+						"transform": {"position": [0.25, 0.9, 0]},
+						"cube": {"size": [0.05, 1.8, 0.05]},
+						"material": {"color": [50, 120, 215, 255], "roughness": 0.5}
+					}
+				},
+				{
+					"name": "Rung0",
+					"components": {
+						"transform": {"position": [0, 0.35, 0]},
+						"cube": {"size": [0.5, 0.04, 0.04]},
+						"material": {"color": [50, 120, 215, 255], "roughness": 0.5}
+					}
+				},
+				{
+					"name": "Rung1",
+					"components": {
+						"transform": {"position": [0, 0.75, 0]},
+						"cube": {"size": [0.5, 0.04, 0.04]},
+						"material": {"color": [50, 120, 215, 255], "roughness": 0.5}
+					}
+				},
+				{
+					"name": "Rung2",
+					"components": {
+						"transform": {"position": [0, 1.15, 0]},
+						"cube": {"size": [0.5, 0.04, 0.04]},
+						"material": {"color": [50, 120, 215, 255], "roughness": 0.5}
+					}
+				},
+				{
+					"name": "Rung3",
+					"components": {
+						"transform": {"position": [0, 1.55, 0]},
+						"cube": {"size": [0.5, 0.04, 0.04]},
+						"material": {"color": [50, 120, 215, 255], "roughness": 0.5}
+					}
+				}
+			]
+		},
+		{
+			"name": "SpotRail",
+			"components": {"transform": {"position": [1.2, 0, -0.1]}},
+			"children": [
+				{
+					"name": "SpotBall",
+					"components": {
+						"transform": {"position": [0, 0.3, 0]},
+						"sphere": {"radius": 0.3},
+						"material": {"color": [50, 120, 215, 255], "roughness": 0.5}
+					},
+					"children": [{"name": "SpotBallSlide", "components": {"script": {"source": "scripts/slide.as"}}}]
+				}
+			]
+		},
+		{
+			"name": "PointLamp",
+			"components": {
+				"transform": {"position": [7.3, 1.5, -0.9]},
+				"point_light": {"color": [255, 190, 120, 255], "intensity": 3.2, "range": 10.0, "casts_shadows": true}
+			}
+		},
+		{
+			"name": "PointBulb",
+			"components": {
+				"transform": {"position": [7.3, 1.5, -0.9]},
+				"sphere": {"radius": 0.08},
+				"material": {"color": [255, 240, 215, 255], "roughness": 0.8, "cast_shadow": false, "unlit": true}
+			}
+		},
+		{
+			"name": "PointOrbit",
+			"components": {"transform": {"position": [7.3, 1.5, -0.9]}},
+			"children": [
+				{
+					"name": "OrbitPost",
+					"components": {
+						"transform": {"position": [1.0, 0, 0]},
+						"cube": {"size": [0.05, 1.3, 0.05]},
+						"material": {"color": [70, 150, 95, 255], "roughness": 0.6}
+					}
+				},
+				{
+					"name": "OrbitBall",
+					"components": {
+						"transform": {"position": [-0.5, 0.15, 0.87]},
+						"sphere": {"radius": 0.17},
+						"material": {"color": [70, 150, 95, 255], "roughness": 0.6}
+					}
+				},
+				{
+					"name": "OrbitCube",
+					"components": {
+						"transform": {"position": [-0.5, -0.25, -0.87], "rotation": [0.4, 0, 0.4]},
+						"cube": {"size": [0.25, 0.25, 0.25]},
+						"material": {"color": [70, 150, 95, 255], "roughness": 0.6}
+					}
+				},
+				{
+					"name": "OrbitSpin",
+					"components": {"script": {"source": "scripts/sign_spin.as"}}
+				}
+			]
+		},
+		{
+			"name": "PointPole",
+			"components": {
+				"transform": {"position": [5.9, 0.75, -2.3]},
+				"cube": {"size": [0.05, 1.5, 0.05]},
+				"material": {"color": [70, 150, 95, 255], "roughness": 0.6}
+			}
+		},
+		{
+			"name": "PointBlock",
+			"components": {
+				"transform": {"position": [9.2, 0.45, -2.1], "rotation": [0, 0.3, 0]},
+				"cube": {"size": [0.9, 0.9, 0.9]},
+				"material": {"color": [70, 150, 95, 255], "roughness": 0.6}
+			}
+		},
+		{
+			"name": "HandCaster",
+			"components": {
+				"transform": {"position": [-0.9, 0.6, 0.6]},
+				"capsule": {"radius": 0.2, "height": 0.8},
+				"material": {"color": [215, 50, 140, 255], "roughness": 0.4}
+			}
+		}
+	]
+}
