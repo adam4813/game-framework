@@ -23,7 +23,7 @@ namespace {
 constexpr float kDiscRadius = 22.0F;
 constexpr float kLightHeight = 0.7F;
 constexpr float kLightRange = 2.2F;
-constexpr float kLightIntensity = 1.2F;
+constexpr float kLightIntensity = 1.7F;
 // Past this many lights each is dimmed in proportion, so the overlapping pools don't wash out.
 constexpr float kDimAboveCount = 256.0F;
 constexpr float kMarkerRadius = 0.07F;
