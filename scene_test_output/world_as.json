@@ -800,6 +800,63 @@
       "name": "TestSphere",
       "parent": "SceneRoot"
     },
+    "TestSpotLight": {
+      "components": {
+        "SpotLight": {
+          "casts_shadows": true,
+          "color": {
+            "a": 255,
+            "b": 255,
+            "g": 220,
+            "r": 200
+          },
+          "constant": 0.5,
+          "inner_angle": 12.5,
+          "intensity": 3,
+          "linear": 0.200000003,
+          "outer_angle": 27.5,
+          "quadratic": 0.1000000015,
+          "range": 9.5
+        },
+        "Transform": {
+          "position": {
+            "x": -2,
+            "y": 5,
+            "z": 1
+          },
+          "rotation": {
+            "x": -1.5,
+            "y": 0,
+            "z": 0.25
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        },
+        "WorldTransform": {
+          "orientation": {
+            "w": 1,
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        }
+      },
+      "name": "TestSpotLight",
+      "parent": "SceneRoot"
+    },
     "TestSteering": {
       "components": {
         "SteeringAgent": {

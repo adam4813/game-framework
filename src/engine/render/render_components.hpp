@@ -204,6 +204,22 @@ struct PointLight {
 	float range{0.0F};
 };
 
+// A PointLight that shines only in a cone along the entity's WorldTransform forward (-Z), or toward its LookAt target.
+// The angles are in degrees from the cone's axis to its side, half of what a Camera's `fov` measures: full light within
+// `inner_angle`, fading to none at `outer_angle`. They are drawn as EffectiveCone (spot_cone.hpp) limits them. It
+// shares the point lights' budgets, and costs what a PointLight of its range does however narrow the cone.
+struct SpotLight {
+	core::Rgba color{.r = 255, .g = 255, .b = 255, .a = 255};
+	float intensity{1.0F};
+	float constant{1.0F};
+	float linear{0.09F};
+	float quadratic{0.032F};
+	float range{0.0F};
+	float inner_angle{20.0F};
+	float outer_angle{30.0F};
+	bool casts_shadows{false}; // no effect yet: spot lights cast no shadows
+};
+
 // Relationship: links a renderable entity to a dedicated material entity that carries Material,
 // optionally an Albedo texture, and optionally a UseShader surface shader. Registered with flecs::Exclusive so each entity
 // can target at most one material at a time. Usage:
@@ -237,8 +253,9 @@ struct Camera {
 	float ortho_size{20.0F};
 };
 
-// Relationship: `camera.add<LookAt>(target)` aims the camera at `target`'s WorldTransform position.
-// Exclusive — a camera looks at exactly one entity. Consumed by ExtractView and ScreenProjector.
+// Relationship: `camera.add<LookAt>(target)` aims a camera or a SpotLight at `target`'s WorldTransform position.
+// Exclusive: it looks at exactly one entity. Consumed by ExtractView, ExtractLights and ScreenProjector; the entity's own
+// transform doesn't turn.
 struct LookAt {};
 
 // Relationship: `camera.add<FollowTarget>(target)` names the entity a CameraFollow camera tracks. Exclusive: a

@@ -23,7 +23,7 @@ float Importance(const RenderLight& light, const glm::vec3 eye) {
 }
 
 bool GivesLight(const RenderLight& light) {
-	return light.kind == LightKind::Point && light.intensity != 0.0f && light.range > 0.0f;
+	return light.kind != LightKind::Directional && light.intensity != 0.0f && light.range > 0.0f;
 }
 
 // An inclusive run of tiles or slices.
@@ -261,7 +261,8 @@ void ReportLightClusters(
 	RenderStats& stats,
 	LightBudgetWarnings& warned
 ) {
-	stats.lights = static_cast<int>(std::ranges::count(lights, LightKind::Point, &RenderLight::kind));
+	stats.lights =
+		static_cast<int>(lights.size() - std::ranges::count(lights, LightKind::Directional, &RenderLight::kind));
 	stats.lights_visible = static_cast<int>(clusters.lights.size());
 	stats.lights_dropped = clusters.dropped;
 	stats.lights_cluster_dropped = clusters.cluster_dropped;
@@ -271,7 +272,7 @@ void ReportLightClusters(
 	if (clusters.dropped > 0 && !warned.visible) {
 		warned.visible = true;
 		spdlog::warn(
-			"[render] {} point lights in view; only the {} most important are used",
+			"[render] {} point and spot lights in view; only the {} most important are used",
 			stats.lights_visible + clusters.dropped,
 			kMaxVisibleLights
 		);
@@ -279,7 +280,7 @@ void ReportLightClusters(
 	if (clusters.cluster_dropped > 0 && !warned.cluster) {
 		warned.cluster = true;
 		spdlog::warn(
-			"[render] More than {} point lights reach one part of the view; only the most important are used there",
+			"[render] More than {} lights reach one part of the view; only the most important are used there",
 			kMaxLightsPerCluster
 		);
 	}

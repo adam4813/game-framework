@@ -77,6 +77,8 @@ relationship.
 - If `LookAt` is set, `ExtractView` aims the camera at the target entity's `WorldTransform.position`.
 - If not set, the camera looks forward along its own rotation.
 
+A `SpotLight` is aimed the same way.
+
 Matrices are computed **on-demand** each frame in `ExtractView` from the camera's `WorldTransform` and its `LookAt`
 target. There is no `CameraTransformUpdate` observer caching old values — the physics debug renderer always reads fresh
 matrices.
@@ -137,7 +139,7 @@ Primitives are drawn as **lit meshes** through the standard surface shader (`ass
 - **Linear light** — every authored color (an `Rgba`, a vertex color, an albedo map) is sRGB-encoded. The Renderer
   converts them to linear light, adds the lights up with no upper limit, and brings the sum to the screen through a
   tone curve ("Exposure and the tone curve" below).
-- **Shading** — physically based (GGX, Smith, Schlick) for the one `DirectionalLight` and the point lights, plus the
+- **Shading** — physically based (GGX, Smith, Schlick) for the one `DirectionalLight` and the point and spot lights, plus the
   `Environment` ("Environment light" below). Direct and indirect light are separate sums (`direct_light()`; `indirect_diffuse()` and
   `indirect_specular()`), and a surface shader's `occlusion` dims the indirect one only. With several
   `DirectionalLight`s, the one with the lowest entity id is used, for shading and for shadows.
@@ -154,6 +156,7 @@ Primitives are drawn as **lit meshes** through the standard surface shader (`ass
   optional in level JSON) lights primitives, models (skinned ones too), instanced batches and translucent draws from its
   `WorldTransform` position, on top of the environment and directional terms. Any number; see "Many point lights" below.
   Point lights cast no shadows.
+- **Spot lights** — a `spot_light` entity (`SpotLight`): a point light that shines only in a cone. See "Spot lights" below.
 - **Loaded models** — a `mesh` entity is one `DrawItem` per sub-mesh, and the Renderer draws all copies of a sub-mesh
   that share a texture and material flags in one instanced draw. Tint is per instance, so
   differently colored copies still batch. Sub-meshes keep their authored texture, color, vertex colors and double-sided
@@ -208,7 +211,7 @@ Primitives are drawn as **lit meshes** through the standard surface shader (`ass
   the same on every target, so they are softer far away, and neighboring cascades dither into each other in a short
   band. A single-sided surface facing away from the light casts nothing, as it would draw nothing seen from there.
   `DirectionalLight.casts_shadows` turns them off, and the default light of a world with none casts none. A shadow dims
-  that light only, never the environment or the point lights.
+  that light only, never the environment or the other lights.
 - **Unlit** — `Material.unlit` draws the color exactly as given, skipping the scene light, the exposure and the tone
   curve (flat white art, markers, tilemaps and sprite sheets). It is independent of `cast_shadow`. Exact means opaque
   and one color: a tint times a texture multiplies as light, and a `Translucent` one blends as light before the tone
@@ -395,6 +398,33 @@ the default terms, and never more than 1000 m (`EffectiveRange`, `point_light_ra
 }
 ```
 
+### Spot lights
+
+A `SpotLight` has a `PointLight`'s fields plus `inner_angle` (20), `outer_angle` (30) and `casts_shadows` (false, and
+without effect yet). It shines along its `WorldTransform` forward, -Z, so its rotation and its parents' aim it, or
+toward its `look_at` target. A parent's scale doesn't change the cone.
+
+```json
+{
+  "name": "Spot",
+  "components": {
+    "transform": {"position": [2.0, 4.0, 0.0]},
+    "spot_light": {"color": [255, 235, 200, 255], "intensity": 2.0, "range": 8.0, "inner_angle": 15.0, "outer_angle": 25.0}
+  },
+  "refs": {"look_at": "Statue"}
+}
+```
+
+**The angles are in degrees from the cone's axis to its side**, so an `outer_angle` of 30 is a beam 60 degrees across
+(a camera's `fov` is measured across). The light is a point light's within the inner angle and fades to none at the
+outer one. `EffectiveCone` (`spot_cone.hpp`) holds the outer angle to 0 to 80 and the inner one to 0 to the outer; equal
+angles give a hard edge.
+
+Spot lights share the point lights' clusters and budgets, listed by the sphere of their `range`: a narrow cone costs
+what a point light of that range does.
+
+### Budgets and cost
+
 **Budgets** (`engine/render/light_clusters.hpp`) apply to what is in view, not to what is authored: 512 visible lights
 per Frame (`kMaxVisibleLights`) and 64 per cluster (`kMaxLightsPerCluster`). Over either, the most important lights are
 kept, by intensity over squared distance to the camera, with ties broken by entity id so a still view doesn't flicker
@@ -402,7 +432,7 @@ kept, by intensity over squared distance to the camera, with ties broken by enti
 exceeded. A cluster over its budget drops lights its neighbors may keep,
 so a seam can show along a tile's edge: use smaller ranges there.
 
-**How it works.** Each Frame `ExtractLights` puts every `PointLight` in `RenderFrame::lights`. The Renderer calls
+**How it works.** Each Frame `ExtractLights` puts every `PointLight` and `SpotLight` in `RenderFrame::lights`. The Renderer calls
 `BuildLightClusters`, which culls the lights to the camera and lists them per cluster: 16 x 9 screen tiles by 24 depth
 slices, exponential in depth from 2 m to 250 m, with the first and last slices covering everything nearer and farther.
 The lights, the cluster ranges and the light indices go up as storage buffers, which `lighting.wgsl` reads.
@@ -545,8 +575,8 @@ Renderer (a server, the tests) still fills it.
 - **Views** — the first `Camera` only, as `View {id, view, proj, projection, viewport, target}`: `id` is the camera
   entity, the projection uses the Canvas aspect, and `target` 0 is the Canvas. The Renderer draws a view between the
   fixed clip planes `kClipNear` and `kClipFar` (`ReversedZProjection`). With no camera, `ExtractView` logs once.
-- **Lights** — every `DirectionalLight` and `PointLight` that isn't `Hidden`, unsorted and in authored units (a point
-  light's `range` is `EffectiveRange`). `post_process` is the `PostProcess`, in range. `environment` is the
+- **Lights** — every `DirectionalLight`, `PointLight` and `SpotLight` that isn't `Hidden`, unsorted and in authored units
+  (but a `range` is `EffectiveRange`, a spot light's cone `EffectiveCone` and its direction unit length). `post_process` is the `PostProcess`, in range. `environment` is the
   `Environment`, its `image` Asset, and a `version` raised by any change but one of `intensity` or `draw_background`: what the Renderer derives from the
   rest is good for as long as the version stays.
 - **Assets** — `{id, kind, version, data, path, model, parts}` for every live Asset; `data` points at its CPU data
@@ -721,9 +751,11 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
   `animation::SkeletonPose` current.
 - **render_components.hpp** — plain-data components: shape primitives, `Material`, the texture Asset Roles (`Albedo`,
   `NormalMap`, `OrmMap`, `EmissiveMap`), the `EnvironmentImage`, `UseMesh` and `UseShader` Asset Roles,
-  `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`Environment`, `DirectionalLight`, `PointLight`),
+  `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`Environment`, `DirectionalLight`, `PointLight`,
+  `SpotLight`),
   `PostProcess` (a level's exposure, tone and bloom settings), `Camera`, and the `Translucent` tag.
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
+- **spot_cone.hpp** — the cone a `SpotLight` is drawn with, and how it fades.
 - **line_queue.hpp** — `Line3D` and the `LineQueue` singleton.
 - **renderer.hpp** — the `Renderer` interface; **webgpu/** — the `WebGpuRenderer` (`webgpu_renderer.hpp`: the Frame's
   passes), its `SurfacePipelines`, `EnvironmentFilter`, `Sky`, `Bloom`, `WebGpuCanvas`, `WebGpuImGui`, mesh and texture uploads, and the

@@ -429,6 +429,27 @@ json BuildCppWorld() {
 	test_world.World()
 		.entity()
 		.child_of(scene_root)
+		.set_name("TestSpotLight")
+		.set<engine::spatial::Transform>({
+			.position = {-2.0F, 5.0F, 1.0F},
+			.rotation = {-1.5F, 0.0F, 0.25F},
+			.scale = {1.0F, 1.0F, 1.0F},
+		})
+		.set<engine::render::SpotLight>({
+			.color = {.r = 200, .g = 220, .b = 255, .a = 255},
+			.intensity = 3.0F,
+			.constant = 0.5F,
+			.linear = 0.2F,
+			.quadratic = 0.1F,
+			.range = 9.5F,
+			.inner_angle = 12.5F,
+			.outer_angle = 27.5F,
+			.casts_shadows = true,
+		});
+
+	test_world.World()
+		.entity()
+		.child_of(scene_root)
 		.set_name("TestBox")
 		.set<engine::spatial::Transform>({
 			.position = {0.0F, 3.0F, 0.0F},

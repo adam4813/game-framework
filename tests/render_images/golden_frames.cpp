@@ -115,6 +115,20 @@ public:
 		});
 	}
 
+	void SpotLight(
+		const glm::vec3 position,
+		const glm::vec3 target,
+		const core::Rgba color,
+		const float range,
+		const render::SpotCone cone
+	) {
+		PointLight(position, color, range);
+		render::RenderLight& light = Frame().lights.back();
+		light.kind = render::LightKind::Spot;
+		light.direction = glm::normalize(target - position);
+		light.cone = cone;
+	}
+
 	// A square checker texture of `size` texels in cells of `cell` texels; its dark cells have alpha `dark_alpha`.
 	flecs::entity_t
 	Checker(const int size, const int cell, const assets::TextureFilter filter, const uint8_t dark_alpha = kOpaque) {
@@ -776,6 +790,20 @@ void BrightEdge(Builder& b) {
 	b.Shape(DrawShape::Sphere, glm::vec3(0.02F), Place({0.9F, -0.3F, 0.0F}), white, 0.02F);
 }
 
+// A floor and a sphere under two spot lights: one straight down with a wide soft edge, one aslant whose edge is nearly
+// hard, which reaches the sphere's side and stretches over the floor.
+void SpotCones(Builder& b) {
+	b.Camera({0.0F, 3.4F, 3.6F}, {0.0F, 0.0F, 0.0F});
+	b.Sun();
+	b.Frame().lights.back().intensity = 0.0F;
+	b.Environment(render::Environment::Constant(Color(150, 170, 220), 0.1F));
+	const uint32_t gray = b.Material(Color(200, 200, 200));
+	b.Floor({8.0F, 8.0F}, gray);
+	b.Shape(DrawShape::Sphere, glm::vec3(0.35F), Place({0.75F, 0.35F, 0.0F}), gray, 0.35F);
+	b.SpotLight({-1.0F, 2.0F, 0.0F}, {-1.0F, 0.0F, 0.0F}, Color(255, 220, 160), 6.0F, {.inner = 10.0F, .outer = 26.0F});
+	b.SpotLight({2.4F, 1.6F, 0.9F}, {0.75F, 0.2F, 0.0F}, Color(110, 170, 255), 6.0F, {.inner = 17.0F, .outer = 18.0F});
+}
+
 // Spheres of `color`, rougher from left to right and more metallic from bottom to top.
 void SphereGrid(Builder& b, const core::Rgba color) {
 	constexpr int kColumns = 5;
@@ -990,7 +1018,7 @@ struct GoldenEntry {
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 25> kGoldens = {{
+constexpr std::array<GoldenEntry, 26> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -1007,6 +1035,7 @@ constexpr std::array<GoldenEntry, 25> kGoldens = {{
 	{"bright_edge", BrightEdge},
 	{"false_color", FalseColor},
 	{"pbr_spheres", PbrSpheres},
+	{"spot_cones", SpotCones},
 	{"normal_map", NormalMapped},
 	{"orm_map", OrmMapped},
 	{"emissive_map", EmissiveMapped},

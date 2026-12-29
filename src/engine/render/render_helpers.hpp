@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -20,15 +21,34 @@
 
 namespace engine::render {
 
-/// The point camera `camera` (whose WorldTransform is `eye`) aims at: its LookAt target's position, or one unit along
-/// its own forward (-Z) when it has no target or the target has no WorldTransform.
-[[nodiscard]] inline glm::vec3 CameraAim(const flecs::entity camera, const spatial::WorldTransform& eye) {
-	if (const flecs::entity target = camera.target<LookAt>(); target) {
+/// Where `entity`'s LookAt target is; nullopt when it has no target or the target has no WorldTransform.
+[[nodiscard]] inline std::optional<glm::vec3> LookAtPoint(const flecs::entity entity) {
+	if (const flecs::entity target = entity.target<LookAt>(); target) {
 		if (const auto* target_wt = target.try_get<spatial::WorldTransform>(); target_wt != nullptr) {
 			return target_wt->position;
 		}
 	}
-	return eye.position + glm::vec3(eye.matrix * glm::vec4(0.0F, 0.0F, -1.0F, 0.0F));
+	return std::nullopt;
+}
+
+/// The way `at` faces: its -Z axis, as long as its scale along it.
+[[nodiscard]] inline glm::vec3 ForwardOf(const spatial::WorldTransform& at) { return -glm::vec3(at.matrix[2]); }
+
+/// The point camera `camera` (whose WorldTransform is `eye`) aims at: its LookAt target's position, or one unit along
+/// its own forward (-Z) when it has no target or the target has no WorldTransform.
+[[nodiscard]] inline glm::vec3 CameraAim(const flecs::entity camera, const spatial::WorldTransform& eye) {
+	return LookAtPoint(camera).value_or(eye.position + ForwardOf(eye));
+}
+
+/// The unit direction a light at `at` shines in: toward its LookAt target, else along its forward. A target at the
+/// light's own position counts as none, and a scale of zero leaves the forward of its rotation.
+[[nodiscard]] inline glm::vec3 LightDirection(const flecs::entity light, const spatial::WorldTransform& at) {
+	const glm::vec3 to_target = LookAtPoint(light).value_or(at.position) - at.position;
+	for (const glm::vec3 way : {to_target, ForwardOf(at), at.orientation * glm::vec3(0.0F, 0.0F, -1.0F)}) {
+		const float length = glm::length(way);
+		if (length > 0.0F && std::isfinite(length)) return way / length;
+	}
+	return {0.0F, 0.0F, -1.0F};
 }
 
 /// Where a world-space point lands on screen, as ScreenProjector::ProjectPoint gives it.
