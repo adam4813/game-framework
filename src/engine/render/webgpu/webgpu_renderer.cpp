@@ -43,14 +43,13 @@ struct FrameUniforms {
 	glm::vec4 viewport{0.0F};
 	glm::vec4 sun_direction{0.0F};
 	glm::vec4 sun_color{0.0F};
-	glm::vec4 sun_shading{0.0F};
 	glm::vec4 ambient{0.0F};
 	glm::uvec4 cluster_grid{0U};
 	glm::vec4 cluster_slice{0.0F};
 	glm::uvec4 shadow{0U};
 	glm::vec4 exposure{0.0F};
 };
-static_assert(sizeof(FrameUniforms) == 240, "FrameUniforms follows bindings.wgsl's Frame");
+static_assert(sizeof(FrameUniforms) == 224, "FrameUniforms follows bindings.wgsl's Frame");
 static_assert(sizeof(FrameUniforms) <= gfx::kUniformStride);
 
 // One point light, laid out as bindings.wgsl's PointLight.
@@ -652,7 +651,6 @@ void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, cons
 		.viewport = {0.0F, 0.0F, static_cast<float>(width_), static_cast<float>(height_)},
 		.sun_direction = glm::vec4(glm::normalize(sun.direction), 0.0F),
 		.sun_color = glm::vec4(core::ToLinear(sun.color), sun.intensity),
-		.sun_shading = {sun.specular_strength, sun.shininess, 0.0F, 0.0F},
 		.ambient = glm::vec4(core::ToLinear(frame.environment.ambient_color), frame.environment.ambient_intensity),
 		.cluster_grid =
 			{kClusterTilesX, kClusterTilesY, kClusterSlices, static_cast<uint32_t>(clusters_.lights.size())},

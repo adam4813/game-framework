@@ -59,7 +59,7 @@ fn fs_main(in: VertexOutput, @builtin(front_facing) front_facing: bool) -> @loca
 	if (UNLIT) {
 		color = inverse_tone_map(s.albedo, frame.exposure.x); // reaches the screen as authored
 	} else {
-		color = s.albedo * scene_lighting(in.world_position, s.normal, normal, in.clip.xy);
+		color = scene_lighting(lit_point(in.world_position, normal, s), in.clip.xy);
 	}
 	return vec4f(min(color + s.emissive, vec3f(kBrightest)), saturate(s.alpha));
 }

@@ -14,7 +14,7 @@
 //
 // Supported: triangles (strips and fans converted, their parts after the triangle lists'; a primitive with no indices
 // given them), skins of any size (the first skin), base color, metallic-roughness, normal, occlusion and emissive maps,
-// alphaMode, doubleSided, COLOR_0, TEXCOORD_0, TANGENT, sparse accessors and KHR_mesh_quantization, and PNG/JPEG images,
+// KHR_materials_emissive_strength, alphaMode, doubleSided, COLOR_0, TEXCOORD_0, TANGENT, sparse accessors and KHR_mesh_quantization, and PNG/JPEG images,
 // embedded or external. An animated file with no skin gets a generated rigid one (ImportGltfModel). Warned and ignored: morph targets, TEXCOORD_1, KHR_texture_transform and other material
 // extensions, points and lines, skins past the first. Failing the load: Draco, meshopt, KTX2/basisu, and any other
 // extension the file requires.
@@ -40,6 +40,7 @@ struct ImportedMaterial {
 	float metallic{1.0F};
 	float roughness{1.0F};
 	glm::vec3 emissive{0.0F};
+	float emissive_strength{1.0F};
 	AlphaMode alpha_mode{AlphaMode::Opaque};
 	float alpha_cutoff{0.5F};
 	bool double_sided{false};

@@ -8,16 +8,35 @@
 
 namespace engine::render {
 
+namespace {
+
+// The block's fixed start, laid out as MaterialDeclarations' WGSL struct.
+struct EngineFields {
+	glm::vec4 color;
+	glm::vec3 emissive;
+	float alpha_cutoff;
+	float metallic;
+	float roughness;
+};
+static_assert(sizeof(EngineFields) == gfx::kMaterialEngineBytes);
+
+} // namespace
+
 MaterialBlock PackMaterialBlock(
 	const RenderMaterial& material,
 	const gfx::ManifestEntry* entry,
 	const std::span<const glm::vec4> params
 ) {
 	MaterialBlock block{};
-	const core::Rgba& c = material.fields.color;
-	const glm::vec4 color{core::ToLinear(c), static_cast<float>(c.a) / core::kRgbaChannelMax};
-	std::memcpy(block.data(), &color, sizeof(color));
-	std::memcpy(block.data() + sizeof(color), &material.fields.alpha_cutoff, sizeof(float));
+	const Material& m = material.fields;
+	const EngineFields fields{
+		.color = {core::ToLinear(m.color), static_cast<float>(m.color.a) / core::kRgbaChannelMax},
+		.emissive = core::ToLinear(m.emissive) * m.emissive_strength,
+		.alpha_cutoff = m.alpha_cutoff,
+		.metallic = m.metallic,
+		.roughness = m.roughness,
+	};
+	std::memcpy(block.data(), &fields, sizeof(fields));
 	if (entry == nullptr) return block;
 
 	for (std::size_t i = 0; i < entry->params.size(); ++i) {

@@ -62,7 +62,8 @@ std::expected<GltfData, std::string> Open(const std::string& path, std::vector<s
 				"'" + path + "' uses " + std::string{name} + ", which the engine can't decode; re-export it without"
 			);
 		}
-		if (name == "KHR_texture_transform" || name.starts_with("KHR_materials_")) {
+		if (name == "KHR_texture_transform"
+			|| (name.starts_with("KHR_materials_") && name != "KHR_materials_emissive_strength")) {
 			warnings.push_back(std::string{name} + " is ignored");
 		}
 	}
@@ -446,6 +447,7 @@ void ReadMaterials(const cgltf_data& data, ImportedModel& model, std::set<std::s
 			m.metallic_roughness_image = ImageOf(data, pbr.metallic_roughness_texture, model, warned);
 		}
 		m.emissive = glm::make_vec3(source.emissive_factor);
+		if (source.has_emissive_strength) m.emissive_strength = source.emissive_strength.emissive_strength;
 		m.normal_image = ImageOf(data, source.normal_texture, model, warned);
 		m.occlusion_image = ImageOf(data, source.occlusion_texture, model, warned);
 		m.emissive_image = ImageOf(data, source.emissive_texture, model, warned);

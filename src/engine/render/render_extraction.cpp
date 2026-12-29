@@ -431,8 +431,6 @@ void RegisterLightExtraction(const flecs::world& world) {
 					.intensity = dl.intensity,
 					.casts_shadows = dl.casts_shadows,
 					.shadow_distance = dl.shadow_distance,
-					.specular_strength = dl.specular_strength,
-					.shininess = dl.shininess,
 				});
 			});
 			point_query.each([&frame](const flecs::entity e, const PointLight& pl, const spatial::WorldTransform& wt) {

@@ -173,7 +173,7 @@ TEST(SurfaceMaterial, TheFramesAssetsStayReadableWhenTheSceneChangesBeforeTheDra
 	EXPECT_EQ(in_frame(mask).path, &mask.get<engine::assets::AssetPath>().path);
 }
 
-TEST(SurfaceMaterial, TheBlockPacksColorCutoffAndEachParamOrItsDefaultAtItsOffset) {
+TEST(SurfaceMaterial, TheBlockPacksTheMaterialAndEachParamOrItsDefaultAtItsOffset) {
 	GrassWorld w("surface_material_block");
 	engine::level::LoadLevelFromSource(w.World(), kMeadowLevel);
 	w.Step();
@@ -182,6 +182,10 @@ TEST(SurfaceMaterial, TheBlockPacksColorCutoffAndEachParamOrItsDefaultAtItsOffse
 	RenderMaterial material = w.MaterialOf(w.World().lookup("Meadow"));
 	material.fields.color = {.r = 255, .g = 0, .b = 51, .a = 255};
 	material.fields.alpha_cutoff = 0.25F;
+	material.fields.metallic = 0.75F;
+	material.fields.roughness = 0.125F;
+	material.fields.emissive = {.r = 0, .g = 51, .b = 255, .a = 255};
+	material.fields.emissive_strength = 10.0F;
 
 	std::vector<glm::vec4> params = w.Frame().surface_params;
 	params[material.first_param] = {0.0F, 0.2F, 1.0F, 0.2F}; // tint
@@ -190,15 +194,19 @@ TEST(SurfaceMaterial, TheBlockPacksColorCutoffAndEachParamOrItsDefaultAtItsOffse
 
 	EXPECT_FLOAT_EQ(FloatAt(block, 0), 1.0F);
 	EXPECT_NEAR(FloatAt(block, 8), 0.0331F, 1e-4F) << "51 of 255, sRGB-encoded, is 3.3 % light";
-	EXPECT_FLOAT_EQ(FloatAt(block, 16), 0.25F);
-	// Params in name order after the engine's 20 bytes: tint (color, aligned to 32), then wind (f32 at 48).
-	EXPECT_NEAR(FloatAt(block, 32 + 4), 0.0331F, 1e-4F) << "tint is a color too";
-	EXPECT_FLOAT_EQ(FloatAt(block, 32 + 8), 1.0F);
-	EXPECT_FLOAT_EQ(FloatAt(block, 32 + 12), 0.2F) << "alpha isn't encoded";
-	EXPECT_FLOAT_EQ(FloatAt(block, 48), 0.5F) << "wind as the level set it, not the default 0.3";
+	EXPECT_NEAR(FloatAt(block, 20), 0.331F, 1e-3F) << "emissive: the light of 51, times the strength";
+	EXPECT_FLOAT_EQ(FloatAt(block, 24), 10.0F);
+	EXPECT_FLOAT_EQ(FloatAt(block, 28), 0.25F);
+	EXPECT_FLOAT_EQ(FloatAt(block, 32), 0.75F);
+	EXPECT_FLOAT_EQ(FloatAt(block, 36), 0.125F);
+	// Params in name order after the engine's 40 bytes: tint (color, aligned to 48), then wind (f32 at 64).
+	EXPECT_NEAR(FloatAt(block, 48 + 4), 0.0331F, 1e-4F) << "tint is a color too";
+	EXPECT_FLOAT_EQ(FloatAt(block, 48 + 8), 1.0F);
+	EXPECT_FLOAT_EQ(FloatAt(block, 48 + 12), 0.2F) << "alpha isn't encoded";
+	EXPECT_FLOAT_EQ(FloatAt(block, 64), 0.5F) << "wind as the level set it, not the default 0.3";
 }
 
-TEST(SurfaceMaterial, TheStandardShaderBlockIsColorAndCutoff) {
+TEST(SurfaceMaterial, TheStandardShaderBlockIsTheMaterialAlone) {
 	RenderMaterial material;
 	material.fields.color = {.r = 0, .g = 255, .b = 0, .a = 128};
 	material.fields.alpha_cutoff = 0.5F;
@@ -207,7 +215,7 @@ TEST(SurfaceMaterial, TheStandardShaderBlockIsColorAndCutoff) {
 
 	EXPECT_FLOAT_EQ(FloatAt(block, 4), 1.0F);
 	EXPECT_NEAR(FloatAt(block, 12), 128.0F / 255.0F, 1e-6F);
-	EXPECT_FLOAT_EQ(FloatAt(block, 16), 0.5F);
+	EXPECT_FLOAT_EQ(FloatAt(block, 28), 0.5F);
 }
 
 TEST(SurfaceMaterial, AModelPartTakesTheShaderAndItsInputsFromWhicheverMaterialNamesIt) {

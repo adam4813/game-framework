@@ -32,7 +32,7 @@ namespace engine::render {
 
 // The Renderer on WebGPU (render phase 2, #149; ADR 0011). Each Frame it draws the first
 // view's shapes (cube, sphere, quad, capsule) and mesh parts through the standard surface shader, lit by
-// Phong, into RGBA16F color and reversed-Z depth targets of RenderSettings' MSAA sample count. A
+// lighting.wgsl, into RGBA16F color and reversed-Z depth targets of RenderSettings' MSAA sample count. A
 // model part draws with its glTF material Asset under its entity's material (part_material.hpp). Meshes and textures are
 // uploaded by Asset and version (webgpu_meshes.hpp, webgpu_textures.hpp). Before any view, one compute pass (the
 // skinning pass, skinning.wgsl) poses each skinned model whose pose version moved into its region of a pooled buffer

@@ -55,8 +55,6 @@ RenderLight MainDirectionalLight(const std::span<const RenderLight> lights) {
 		.direction = defaults.direction,
 		.color = defaults.color,
 		.intensity = defaults.intensity,
-		.specular_strength = defaults.specular_strength,
-		.shininess = defaults.shininess,
 	};
 }
 

@@ -372,6 +372,9 @@ body is built.
 `PointLight.range` is where the light ends, in world units; it falls off smoothly to zero there. 0 (the default) derives
 it from `constant`, `linear`, `quadratic` and `intensity`. Give a light a small range when a scene has many.
 
+`Material.metallic` and `roughness` go from 0 to 1. `emissive` is a color, `emissive_strength` multiplies it. On a model
+these four come from its file's materials instead (`src/engine/render/README.md`).
+
 ### Globals
 
 | Global                                                         | Returns | Description                                                                                                          |

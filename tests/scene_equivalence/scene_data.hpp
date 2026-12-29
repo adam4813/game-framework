@@ -39,8 +39,6 @@ inline constexpr std::string_view kTestSceneJson = R"json(
           "direction": [-0.55, -1.0, -0.4],
           "color": [255, 245, 220, 255],
           "intensity": 1.0,
-          "specular_strength": 0.35,
-          "shininess": 24.0,
           "casts_shadows": true,
           "shadow_distance": 60.0
         }
@@ -260,7 +258,11 @@ inline constexpr std::string_view kTestSceneJson = R"json(
           "color": [200, 100, 50, 255],
           "cast_shadow": true,
           "double_sided": true,
-          "alpha_cutoff": 0.5
+          "alpha_cutoff": 0.5,
+          "metallic": 0.75,
+          "roughness": 0.25,
+          "emissive": [255, 120, 0, 255],
+          "emissive_strength": 4.0
         }
       }
     },
@@ -643,8 +645,6 @@ void OnInit(Entity self) {
     dl.direction = vec3(-0.55f, -1.0f, -0.4f);
     dl.color = MakeRgba(255, 245, 220, 255);
     dl.intensity = 1.0f;
-    dl.specular_strength = 0.35f;
-    dl.shininess = 24.0f;
     dl.casts_shadows = true;
     dl.shadow_distance = 60.0f;
 
@@ -788,6 +788,10 @@ void OnInit(Entity self) {
     mat.cast_shadow = true;
     mat.double_sided = true;
     mat.alpha_cutoff = 0.5f;
+    mat.metallic = 0.75f;
+    mat.roughness = 0.25f;
+    mat.emissive = MakeRgba(255, 120, 0, 255);
+    mat.emissive_strength = 4.0f;
 
     Entity velocity = CreateNamedEntity("TestVelocity");
     Transform@ vt = velocity.AddTransform();
