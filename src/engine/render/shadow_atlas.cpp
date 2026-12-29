@@ -65,24 +65,25 @@ std::vector<TileShape> TileShapes(const std::span<const RenderLight> picked) {
 
 void ShadowAtlas::Assign(const std::span<const RenderLight> picked, const std::span<const TileShape> shapes) {
 	std::erase_if(placed_, [&](const Placed& placed) {
-		const auto light = std::ranges::find(picked, placed.light, &RenderLight::id);
+		const auto light = std::ranges::find(picked, placed.light, &RenderLight::Key);
 		if (light != picked.end() && shapes[static_cast<size_t>(light - picked.begin())] == placed.shape) return false;
 		Mark(placed, false);
 		return true;
 	});
 	for (size_t i = 0; i < picked.size(); ++i) {
-		if (std::ranges::contains(placed_, picked[i].id, &Placed::light) || Place(picked[i].id, shapes[i])) continue;
+		if (std::ranges::contains(placed_, picked[i].Key(), &Placed::light) || Place(picked[i].Key(), shapes[i]))
+			continue;
 		// Enough cells are free but not side by side. Largest first, everything fits.
 		placed_.clear();
 		taken_.fill(false);
 		for (size_t j = 0; j < picked.size(); ++j) {
-			Place(picked[j].id, shapes[j]);
+			Place(picked[j].Key(), shapes[j]);
 		}
 		return;
 	}
 }
 
-std::vector<AtlasTile> ShadowAtlas::TilesOf(const flecs::entity_t light, const uint32_t atlas_size) const {
+std::vector<AtlasTile> ShadowAtlas::TilesOf(const LightKey light, const uint32_t atlas_size) const {
 	std::vector<AtlasTile> tiles;
 	const auto placed = std::ranges::find(placed_, light, &Placed::light);
 	if (placed == placed_.end()) return tiles;
@@ -93,7 +94,7 @@ std::vector<AtlasTile> ShadowAtlas::TilesOf(const flecs::entity_t light, const u
 	return tiles;
 }
 
-bool ShadowAtlas::Place(const flecs::entity_t light, const TileShape shape) {
+bool ShadowAtlas::Place(const LightKey light, const TileShape shape) {
 	const auto free_square = [&]() -> std::optional<glm::uvec2> {
 		for (uint32_t y = 0; y < kAtlasCells; y += shape.cells) {
 			for (uint32_t x = 0; x < kAtlasCells; x += shape.cells) {
@@ -138,10 +139,10 @@ std::vector<LocalShadow> LocalShadows(const RenderFrame& frame, const View& came
 	std::vector<LocalShadow> shadows;
 	for (const RenderLight& light : picked) {
 		uint32_t face = 0;
-		for (const AtlasTile& tile : atlas.TilesOf(light.id, frame.settings.shadow_atlas_size)) {
+		for (const AtlasTile& tile : atlas.TilesOf(light.Key(), frame.settings.shadow_atlas_size)) {
 			const ShadowView view = light.kind == LightKind::Point ? PointShadowView(light, face++, tile.size)
 																   : SpotShadowView(light, tile.size);
-			shadows.push_back({.light = light.id, .tile = tile, .view = view});
+			shadows.push_back({.light = light.Key(), .tile = tile, .view = view});
 		}
 	}
 	return shadows;

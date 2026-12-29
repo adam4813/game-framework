@@ -72,6 +72,22 @@ TEST(ShadowDebug, AShadowedSpotLightsFrustumIsOutlinedInItsColor) {
 	EXPECT_TRUE(w.World().get<RenderFrame>().lines.empty());
 }
 
+TEST(ShadowDebug, ASpotAndAPointLightOnOneEntityAreBothOutlined) {
+	test_support::EngineWorld w;
+	w.World()
+		.entity("Camera")
+		.set<engine::spatial::Transform>({.position = {0.0F, 2.0F, 8.0F}})
+		.set<engine::render::Camera>({});
+	w.World()
+		.entity("Lamp")
+		.set<engine::spatial::Transform>({.position = {0.0F, 2.0F, 0.0F}})
+		.set<engine::render::PointLight>({.range = 6.0F, .casts_shadows = true})
+		.set<engine::render::SpotLight>({.range = 6.0F, .casts_shadows = true});
+	w.World().set<ShadowDebug>({.draw_frustums = true});
+	w.Step();
+	EXPECT_EQ(w.World().get<RenderFrame>().lines.size(), kBoxEdges + kBoxEdges + 8);
+}
+
 TEST(ShadowDebug, APointLightsSixFacesAreOneSmallCube) {
 	test_support::EngineWorld w;
 	w.World()

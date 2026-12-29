@@ -214,7 +214,7 @@ void SortLightsByImportance(
 		const float importance_a = Importance(lights[a], eye);
 		const float importance_b = Importance(lights[b], eye);
 		if (importance_a != importance_b) return importance_a > importance_b;
-		return lights[a].id < lights[b].id;
+		return lights[a].Key() < lights[b].Key();
 	});
 }
 

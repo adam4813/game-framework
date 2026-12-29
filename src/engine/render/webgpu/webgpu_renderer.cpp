@@ -927,8 +927,8 @@ void WebGpuRenderer::WriteLights() {
 	lights.reserve(clusters_.lights.size());
 	for (const RenderLight& light : clusters_.lights) {
 		const ConeFade fade = light.kind == LightKind::Spot ? ConeFadeOf(light.cone) : ConeFade{};
-		const auto tile = std::ranges::find(localShadows_, light.id, &LocalShadow::light);
-		const auto tiles = static_cast<uint32_t>(std::ranges::count(localShadows_, light.id, &LocalShadow::light));
+		const auto tile = std::ranges::find(localShadows_, light.Key(), &LocalShadow::light);
+		const auto tiles = static_cast<uint32_t>(std::ranges::count(localShadows_, light.Key(), &LocalShadow::light));
 		lights.push_back({
 			.position_range = glm::vec4(light.position, light.range),
 			.color = glm::vec4(core::ToLinear(light.color), light.intensity),

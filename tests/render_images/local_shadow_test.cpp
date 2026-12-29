@@ -258,6 +258,26 @@ TEST_F(LocalShadowImages, LightsThatGoStopCastingOrFallOutOfTheBudgetLeaveNothin
 	EXPECT_GT(LargestDifference(kept[0], kept[4]), 50) << "the shadows show";
 }
 
+// An entity can have a PointLight and a SpotLight: each keeps its own maps, as if on two entities.
+TEST_F(LocalShadowImages, APointAndASpotLightOnOneEntityKeepTheirShadowsApart) {
+	for (const auto& [point_casts, spot_casts] : {std::pair{true, true}, {true, false}, {false, true}}) {
+		SCOPED_TRACE(testing::Message() << "point casts " << point_casts << ", spot casts " << spot_casts);
+		RenderFrame frame = FloorFrame(12.0F);
+		frame.lights.push_back(Spot(2, {-2.0F, 3.0F, 0.0F}, {-1.0F, 0.0F, 0.0F}, 40.0F, 8.0F));
+		frame.lights.back().kind = LightKind::Point;
+		frame.lights.back().intensity = 0.5F;
+		frame.lights.back().casts_shadows = point_casts;
+		frame.lights.push_back(Spot(3, {-2.0F, 3.0F, 0.0F}, {-1.0F, 0.0F, 0.0F}, 40.0F, 8.0F));
+		frame.lights.back().casts_shadows = spot_casts;
+		AddBox(frame, {-1.0F, 1.0F, 0.0F}, glm::vec3{0.6F});
+		const auto apart = Draw(frame);
+		frame.lights.back().id = 2;
+		Restart();
+		EXPECT_EQ(LargestDifference(Draw(frame), apart), 0);
+		EXPECT_EQ(renderer_->Stats().shadow_views, (point_casts ? 6 : 0) + (spot_casts ? 1 : 0));
+	}
+}
+
 // Tiles are kept from Frame to Frame, so each kind of change has to reach them: every Frame draws as a Renderer that saw
 // none before it does, to the last bit.
 TEST_F(LocalShadowImages, KeptTilesShowWhatDrawingThemAgainWould) {

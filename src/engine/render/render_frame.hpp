@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <compare>
 #include <cstdint>
 #include <limits>
 #include <string>
@@ -128,6 +129,13 @@ struct View {
 
 enum class LightKind { Directional, Point, Spot };
 
+// Which light of the world this is: an entity can have one of each kind.
+struct LightKey {
+	flecs::entity_t id{0};
+	LightKind kind{LightKind::Point};
+	auto operator<=>(const LightKey&) const = default;
+};
+
 // One light, in the units it was authored in. A point or spot light's `range` is EffectiveRange (its authored range, or
 // the one derived from its attenuation when that is 0), and a spot light's angles are its EffectiveCone.
 struct RenderLight {
@@ -143,6 +151,8 @@ struct RenderLight {
 	bool casts_shadows{false};
 	float shadow_range{0.0F}; // point and spot lights: how far their shadow maps reach, `range` when that's farther
 	float shadow_distance{DirectionalLight{}.shadow_distance}; // directional: how far from the camera shadows reach
+
+	[[nodiscard]] LightKey Key() const { return {.id = id, .kind = kind}; }
 };
 
 // The world's Environment, or its defaults when the world sets none. The Renderer caches what it derives from the other
