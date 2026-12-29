@@ -16,6 +16,7 @@ namespace render_images {
 namespace {
 
 std::optional<Options> g_options;
+std::optional<std::expected<TestGpu, std::string>> g_gpu; // unset until the first SharedGpu
 
 std::filesystem::path AdapterOut() { return GetOptions().out / std::string(AdapterName(GetOptions().adapter)); }
 
@@ -73,26 +74,28 @@ const Options& GetOptions() {
 }
 
 const TestGpu* SharedGpu() {
-	static const auto gpu = [] {
-		auto started = StartTestGpu(GetOptions().adapter);
-		if (started) {
-			const AdapterIdentity& id = started->identity;
+	if (!g_gpu) {
+		g_gpu = StartTestGpu(GetOptions().adapter);
+		if (*g_gpu) {
+			const TestGpu& started = **g_gpu;
+			const AdapterIdentity& id = started.identity;
 			std::printf(
 				"[image tests] drawing on %s: %s (vendor %#06x device %#06x)\n",
-				std::string(AdapterName(started->kind)).c_str(),
+				std::string(AdapterName(started.kind)).c_str(),
 				id.description.c_str(),
 				id.vendor_id,
 				id.device_id
 			);
 		}
-		return started;
-	}();
-	if (!gpu) {
-		ADD_FAILURE() << "no GPU to draw on: " << gpu.error();
+	}
+	if (!*g_gpu) {
+		ADD_FAILURE() << "no GPU to draw on: " << g_gpu->error();
 		return nullptr;
 	}
-	return &*gpu;
+	return &**g_gpu;
 }
+
+void ReleaseSharedGpu() { g_gpu.reset(); }
 
 std::expected<Image, std::string> DrawUntilComplete(
 	const engine::gfx::Gpu& gpu,
