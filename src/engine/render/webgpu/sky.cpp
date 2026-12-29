@@ -5,7 +5,8 @@
 #include <glm/mat3x3.hpp>
 #include <glm/matrix.hpp>
 #include <glm/vec4.hpp>
-#include <spdlog/spdlog.h>
+
+#include "load_shader.hpp"
 
 namespace engine::render {
 
@@ -61,12 +62,7 @@ Sky::Sky(const gfx::Gpu& gpu, const std::filesystem::path& shader_dir, const wgp
 	};
 	group_ = gpu_.device.CreateBindGroup(&descriptor);
 
-	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shader_dir / gfx::kSkyShaderFile); !loaded) {
-		spdlog::error("[render] {}; no sky shows", loaded.error());
-		return;
-	}
-	shader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kSkyShaderFile);
+	shader_ = LoadShader(gpu_, shader_dir, gfx::kSkyShaderFile, "no sky shows");
 }
 
 const gfx::PipelineBuild* Sky::Pipeline(const uint32_t samples) {

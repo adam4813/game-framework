@@ -9,9 +9,9 @@
 
 #include <glm/gtc/packing.hpp>
 #include <glm/vec4.hpp>
-#include <spdlog/spdlog.h>
 
 #include "engine/core/core.hpp"
+#include "load_shader.hpp"
 
 namespace engine::render {
 
@@ -138,12 +138,7 @@ EnvironmentFilter::EnvironmentFilter(const gfx::Gpu& gpu, const std::filesystem:
 		AddStep(filterPipeline_, CubeMips(source_, 0, kSourceMips), cube_, mip, roughness);
 	}
 
-	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shader_dir / gfx::kEnvironmentShaderFile); !loaded) {
-		spdlog::error("[render] {}; surfaces reflect no environment", loaded.error());
-		return;
-	}
-	shader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kEnvironmentShaderFile);
+	shader_ = LoadShader(gpu_, shader_dir, gfx::kEnvironmentShaderFile, "surfaces reflect no environment");
 }
 
 void EnvironmentFilter::AddStep(

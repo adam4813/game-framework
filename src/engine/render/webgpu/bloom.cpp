@@ -4,7 +4,7 @@
 #include <array>
 #include <string>
 
-#include <spdlog/spdlog.h>
+#include "load_shader.hpp"
 
 namespace engine::render {
 
@@ -64,12 +64,7 @@ Bloom::Bloom(const gfx::Gpu& gpu, const std::filesystem::path& shader_dir) : gpu
 	params_ = gpu_.device.CreateBuffer(&params);
 	standIn_ = MakeGroup(MakeTarget(gpu_.device, "no bloom", 1, 1, 1).CreateView());
 
-	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shader_dir / gfx::kBloomShaderFile); !loaded) {
-		spdlog::error("[render] {}; nothing glows", loaded.error());
-		return;
-	}
-	shader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kBloomShaderFile);
+	shader_ = LoadShader(gpu_, shader_dir, gfx::kBloomShaderFile, "nothing glows");
 }
 
 Bloom::~Bloom() { Release(); }

@@ -2,7 +2,7 @@
 
 #include <utility>
 
-#include <spdlog/spdlog.h>
+#include "load_shader.hpp"
 
 namespace engine::render {
 
@@ -33,12 +33,7 @@ void ShadowAtlasView::Make() {
 	const wgpu::BindGroupLayoutDescriptor layout{.entryCount = 1, .entries = &atlas};
 	groupLayout_ = gpu_.device.CreateBindGroupLayout(&layout);
 
-	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shaderDir_ / gfx::kShadowAtlasViewShaderFile); !loaded) {
-		spdlog::error("[render] {}; the shadow atlas view stays black", loaded.error());
-		return;
-	}
-	shader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kShadowAtlasViewShaderFile);
+	shader_ = LoadShader(gpu_, shaderDir_, gfx::kShadowAtlasViewShaderFile, "the shadow atlas view stays black");
 }
 
 void ShadowAtlasView::Draw(const wgpu::CommandEncoder& encoder, const wgpu::TextureView& atlas) {

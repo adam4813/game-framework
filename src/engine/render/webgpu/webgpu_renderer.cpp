@@ -21,6 +21,7 @@
 #include "engine/render/material_block.hpp"
 #include "engine/render/part_material.hpp"
 #include "engine/render/tone_curve.hpp"
+#include "load_shader.hpp"
 
 namespace engine::render {
 
@@ -315,12 +316,7 @@ void WebGpuRenderer::BuildLinesShader(const std::filesystem::path& shader_dir) {
 	const wgpu::PipelineLayoutDescriptor layout{.bindGroupLayoutCount = 1, .bindGroupLayouts = &layouts_.frame};
 	linesLayout_ = gpu_.device.CreatePipelineLayout(&layout);
 
-	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shader_dir / gfx::kLinesShaderFile); !loaded) {
-		spdlog::error("[render] {}; no 3D lines show", loaded.error());
-		return;
-	}
-	linesShader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kLinesShaderFile);
+	linesShader_ = LoadShader(gpu_, shader_dir, gfx::kLinesShaderFile, "no 3D lines show");
 }
 
 const gfx::PipelineBuild* WebGpuRenderer::LinesPipeline() {
@@ -383,13 +379,8 @@ void WebGpuRenderer::BuildSkinning(const std::filesystem::path& shader_dir) {
 	const wgpu::PipelineLayoutDescriptor layout{.bindGroupLayoutCount = 1, .bindGroupLayouts = &skinningLayout_};
 	skinningPipelineLayout_ = gpu_.device.CreatePipelineLayout(&layout);
 
-	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shader_dir / gfx::kSkinningShaderFile); !loaded) {
-		spdlog::error("[render] {}; skinned models stand in their bind pose", loaded.error());
-		skinning_ = SkinningState::Failed;
-		return;
-	}
-	skinningShader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kSkinningShaderFile);
+	skinningShader_ = LoadShader(gpu_, shader_dir, gfx::kSkinningShaderFile, "skinned models stand in their bind pose");
+	if (skinningShader_ == nullptr) skinning_ = SkinningState::Failed;
 }
 
 void WebGpuRenderer::UpdateSkinningState() {
@@ -546,12 +537,7 @@ void WebGpuRenderer::BuildOutputPipeline(const std::filesystem::path& shader_dir
 	}
 	outputBuffer_ = MakeBuffer(gpu_.device, sizeof(OutputUniforms), wgpu::BufferUsage::Uniform);
 
-	gfx::ShaderSource source;
-	if (auto loaded = source.AppendFile(shader_dir / gfx::kOutputShaderFile); !loaded) {
-		spdlog::error("[render] {}; nothing 3D shows", loaded.error());
-		return;
-	}
-	outputShader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kOutputShaderFile);
+	outputShader_ = LoadShader(gpu_, shader_dir, gfx::kOutputShaderFile, "nothing 3D shows");
 }
 
 gfx::BuildState WebGpuRenderer::PollOutput(OutputStep& step) {
