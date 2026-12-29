@@ -61,9 +61,9 @@ up, not at the crash site.
 ## Systems
 
 ```cpp
-world.system<BehaviorTree, Blackboard>("BTExecution")
+world.system<BehaviorTree, core::Blackboard>("BTExecution")
 	.kind(flecs::OnUpdate)
-	.each([](const flecs::iter& it, const size_t i, BehaviorTree& bt, Blackboard& bb) {
+	.each([](const flecs::iter& it, const size_t i, BehaviorTree& bt, core::Blackboard& bb) {
 		bt.tick_timer -= it.delta_time(); // per-entity state is a component field
 		if (bt.tick_timer > 0.0F) return;
 		bt.tick_timer = bt.tick_interval;

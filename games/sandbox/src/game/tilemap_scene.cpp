@@ -235,11 +235,11 @@ void TilemapScene::SetupNPCs(const flecs::world& world) const {
 	};
 
 	auto& btRegistry = world.get_mut<ai::BTHandlerRegistry>();
-	btRegistry.actions["RandomWander"] = [randomWander](const flecs::entity e, ai::Blackboard&, float) {
+	btRegistry.actions["RandomWander"] = [randomWander](const flecs::entity e, core::Blackboard&, float) {
 		randomWander(e);
 		return ai::BTStatus::Running;
 	};
-	btRegistry.conditions["IsMoving"] = [](const flecs::entity e, const ai::Blackboard&) {
+	btRegistry.conditions["IsMoving"] = [](const flecs::entity e, const core::Blackboard&) {
 		const auto* mover = e.try_get<GridMover>();
 		return mover != nullptr && mover->moving;
 	};

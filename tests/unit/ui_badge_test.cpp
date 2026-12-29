@@ -73,15 +73,15 @@ TEST(UiBadge, FollowsItsParentWhenTheParentMoves) {
 TEST(UiBadge, TextBindsToABlackboardValue) {
 	const UiWorld w;
 	const auto icon = w.Icon();
-	auto bb = w.World().entity("State").set<engine::ai::Blackboard>({});
-	bb.get_mut<engine::ai::Blackboard>().SetString("stack", "x3");
+	auto bb = w.World().entity("State").set<engine::core::Blackboard>({});
+	bb.get_mut<engine::core::Blackboard>().SetString("stack", "x3");
 	const auto badge = engine::ui::CreateBadge(w.World(), icon, BadgeCorner::BottomRight);
 	engine::ui::BindToBlackboard(badge, bb, "stack", engine::ui::BindMode::ToUI);
 
 	w.RunSystem("UIDataBindingSync");
 	EXPECT_EQ(badge.get<Label>().text, "x3");
 
-	bb.get_mut<engine::ai::Blackboard>().SetString("stack", "x4");
+	bb.get_mut<engine::core::Blackboard>().SetString("stack", "x4");
 	w.RunSystem("UIDataBindingSync");
 	EXPECT_EQ(badge.get<Label>().text, "x4");
 }
@@ -101,7 +101,7 @@ TEST(UiBadge, AuthoredInLevelJsonAsAChildOfTheIcon) {
 			 ]}
 		]})"
 	);
-	w.World().lookup("State").ensure<engine::ai::Blackboard>().SetString("stack", "9");
+	w.World().lookup("State").ensure<engine::core::Blackboard>().SetString("stack", "9");
 
 	w.RunSystem("UILayout");
 	w.RunSystem("UIDataBindingSync");

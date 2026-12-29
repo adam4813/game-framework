@@ -48,7 +48,7 @@ ai::BehaviorTree MakeCreatureBtTree() {
 // the wander radius of home and only onto walkable, unblocked tiles.
 void RegisterCreatureBtHandlers(const flecs::world& world, flecs::entity tilemapEntity) {
 	auto& reg = world.get_mut<ai::BTHandlerRegistry>();
-	reg.actions["creature_wander"] = [tilemapEntity](flecs::entity e, ai::Blackboard&, float dt) -> ai::BTStatus {
+	reg.actions["creature_wander"] = [tilemapEntity](flecs::entity e, core::Blackboard&, float dt) -> ai::BTStatus {
 		auto* wander = e.try_get_mut<CreatureWander>();
 		auto* gp = e.try_get_mut<tilemap::GridPosition>();
 		if (wander == nullptr || gp == nullptr) {
@@ -126,7 +126,7 @@ void SpawnCreatures(flecs::world& world, flecs::entity sceneRoot, const std::vec
 		});
 
 		e.set<tilemap::GridPosition>({.x = rec.tile.x, .z = rec.tile.y});
-		e.set<ai::Blackboard>({});
+		e.set<core::Blackboard>({});
 		e.set<ai::BehaviorTree>(MakeCreatureBtTree());
 		++index;
 	}

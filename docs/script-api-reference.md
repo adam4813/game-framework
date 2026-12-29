@@ -28,6 +28,20 @@ See [scripting-api.md](scripting-api.md) for the registration conventions and li
 | `Vec3_Up`      | `vec3(0, 1, 0)`  |
 | `Vec3_Forward` | `vec3(0, 0, -1)` |
 
+### `Blackboard`
+
+A component holding a key-value store. Behavior trees and widget bindings read and write it. A getter returns
+`default` for a key that isn't set.
+
+| Method                          | Returns  |
+|---------------------------------|----------|
+| `GetFloat(string key, float default)` | `float` |
+| `SetFloat(string key, float)`   | `void`   |
+| `GetBool(string key, bool default)` | `bool` |
+| `SetBool(string key, bool)`     | `void`   |
+| `GetString(string key, string default)` | `string` |
+| `SetString(string key, string)` | `void`   |
+
 ### Math functions
 
 AngelScript's `scriptmath` add-on, for `float` and `double`, with angles in radians: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`,
@@ -472,18 +486,7 @@ Callback signature: `void MyClick(Entity button)`
 
 ### Components
 
-`Blackboard`, `BehaviorTree`, `FSMAgent`, `GOAPAgent`, `SteeringAgent`, `SteeringTarget`, `UtilityAgent`
-
-### Methods on `Blackboard`
-
-| Method                          | Returns  |
-|---------------------------------|----------|
-| `GetFloat(string key)`          | `float`  |
-| `SetFloat(string key, float)`   | `void`   |
-| `GetBool(string key)`           | `bool`   |
-| `SetBool(string key, bool)`     | `void`   |
-| `GetString(string key)`         | `string` |
-| `SetString(string key, string)` | `void`   |
+`BehaviorTree`, `FSMAgent`, `GOAPAgent`, `SteeringAgent`, `SteeringTarget`, `UtilityAgent`
 
 ### `BehaviorTree` status constants
 

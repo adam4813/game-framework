@@ -497,6 +497,11 @@ add_engine_test(rigid_body_update_test
     rigid_body_update_test.cpp
 )
 
+# Blackboard without the AI module: a level authors one and a script reads and writes it
+add_engine_test(blackboard_test
+    blackboard_test.cpp
+)
+
 # A parent's Transform set with nothing moved costs no per-descendant sets or body pushes
 add_engine_test(transform_cascade_test
     transform_cascade_test.cpp

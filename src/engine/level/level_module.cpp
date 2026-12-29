@@ -282,6 +282,27 @@ LevelModule::LevelModule(flecs::world& world) {
 		self.add<UseRegistry>(target);
 	});
 
+	// Core can't register a loader for its own component: this module builds on it.
+	RegisterComponentLoader(world, "blackboard", [](const flecs::entity e, const json& j) {
+		core::Blackboard bb;
+		if (j.contains("floats") && j.at("floats").is_object()) {
+			for (const auto& [k, v] : j.at("floats").items()) {
+				if (v.is_number()) bb.floats[k] = v.get<float>();
+			}
+		}
+		if (j.contains("bools") && j.at("bools").is_object()) {
+			for (const auto& [k, v] : j.at("bools").items()) {
+				if (v.is_boolean()) bb.bools[k] = v.get<bool>();
+			}
+		}
+		if (j.contains("strings") && j.at("strings").is_object()) {
+			for (const auto& [k, v] : j.at("strings").items()) {
+				if (v.is_string()) bb.strings[k] = v.get<std::string>();
+			}
+		}
+		e.set<core::Blackboard>(std::move(bb));
+	});
+
 	ecs::Log(world).info("[LevelModule] Registered level registry (module factories populate it on import)");
 }
 

@@ -6,7 +6,6 @@
 #include <flecs.h>
 #include <nlohmann/json.hpp>
 
-#include "engine/ai/ai.hpp"
 #include "engine/assets/assets.hpp"
 #include "engine/core/core.hpp"
 #include "engine/level/level.hpp"
@@ -335,8 +334,8 @@ void RegisterUILevelLoaders(const flecs::world& world) {
 		self.add<BindsTo>(target);
 		// Ensure the data-owning entity has a Blackboard so Blackboard-source bindings can read/write it
 		// (harmless for EntityField sources — an unused empty Blackboard).
-		if (!target.has<ai::Blackboard>()) {
-			target.set<ai::Blackboard>({});
+		if (!target.has<core::Blackboard>()) {
+			target.set<core::Blackboard>({});
 		}
 	});
 }

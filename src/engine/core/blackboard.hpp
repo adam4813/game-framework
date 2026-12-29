@@ -2,13 +2,12 @@
 
 #include <string>
 #include <unordered_map>
+#include <utility>
 
-namespace engine::ai {
+namespace engine::core {
 
-/// Generic AI blackboard: a shared key-value context any AI subsystem can read and write.
-/// BehaviorTree actions/conditions, GOAP world state, utility context, and FSM conditions
-/// all operate on compatible data — attaching a Blackboard lets multiple AI systems on the
-/// same entity share facts without coupling their component types.
+/// A key-value store on an entity, shared by whatever reads and writes it: a behavior tree's actions and conditions, a
+/// widget bound to a key (ui::BindToBlackboard), a script. The parts need not know each other's component types.
 struct Blackboard {
 	std::unordered_map<std::string, float> floats;
 	std::unordered_map<std::string, bool> bools;
@@ -37,4 +36,4 @@ inline std::string Blackboard::GetString(const std::string& key, const std::stri
 	return it != strings.end() ? it->second : def;
 }
 
-} // namespace engine::ai
+} // namespace engine::core

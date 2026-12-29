@@ -106,7 +106,7 @@ draws the edit too, and deleting an edit takes effect once the model has been un
 
 ## Built-in component loaders
 
-**Core**: `transform`
+**Core**: `transform`, `blackboard` (`floats`, `bools` and `strings` maps)
 **Render**: `camera`, `cube`, `sphere`, `quad`, `capsule`, `mesh`, `material`, `albedo`, `normal_map`, `orm_map`,
 `emissive_map`, `shader`, `directional_light`, `point_light`, `spot_light`
 **Physics**: `rigid_body`, `collision_shape`, `physics_velocity`

@@ -662,8 +662,8 @@ TEST(UiImageFill, RadialOverlayAreaShrinksAsTheFillGrows) {
 
 TEST(UiImageFill, RadialFillBindsToABlackboardValue) {
 	const UiWorld w;
-	auto bb = w.World().entity("RadialState").set<engine::ai::Blackboard>({});
-	bb.get_mut<engine::ai::Blackboard>().SetFloat("charge", 0.5F);
+	auto bb = w.World().entity("RadialState").set<engine::core::Blackboard>({});
+	bb.get_mut<engine::core::Blackboard>().SetFloat("charge", 0.5F);
 	const auto icon = w.Add("Icon", kFillRect, {.fill_mode = engine::ui::FillMode::Radial});
 	engine::ui::BindToBlackboard(icon, bb, "charge", engine::ui::BindMode::ToUI);
 	w.RunSystem("UIDataBindingSync");
@@ -715,15 +715,15 @@ TEST(UiImageFill, ADefaultImageDrawsNoOverlay) {
 
 TEST(UiImageFill, BindsToABlackboardValue) {
 	const UiWorld w;
-	auto bb = w.World().entity("State").set<engine::ai::Blackboard>({});
-	bb.get_mut<engine::ai::Blackboard>().SetFloat("charge", 0.5F);
+	auto bb = w.World().entity("State").set<engine::core::Blackboard>({});
+	bb.get_mut<engine::core::Blackboard>().SetFloat("charge", 0.5F);
 	const auto icon = w.Add("Icon", kFillRect, {});
 	engine::ui::BindToBlackboard(icon, bb, "charge", engine::ui::BindMode::ToUI);
 
 	w.RunSystem("UIDataBindingSync");
 	EXPECT_FLOAT_EQ(icon.get<Image>().fill, 0.5F);
 
-	bb.get_mut<engine::ai::Blackboard>().SetFloat("charge", 0.9F);
+	bb.get_mut<engine::core::Blackboard>().SetFloat("charge", 0.9F);
 	w.RunSystem("UIDataBindingSync");
 	EXPECT_FLOAT_EQ(icon.get<Image>().fill, 0.9F);
 }

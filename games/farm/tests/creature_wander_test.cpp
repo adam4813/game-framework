@@ -69,7 +69,7 @@ TEST(CreatureWanderTest, creature_stays_in_bounds_radius_and_off_blocked_tiles) 
 	creature.set<CreatureWander>({.home = home, .radius = radius, .moveInterval = 0.5f, .timer = 0.0f, .rng = 12345u});
 	creature.set<tilemap::GridPosition>({.x = home.x, .z = home.y});
 
-	ai::Blackboard bb;
+	core::Blackboard bb;
 	auto isBlocked = [&](const int x, const int z) {
 		for (const glm::ivec2 b : blocked) {
 			if (b.x == x && b.y == z) {
@@ -126,7 +126,7 @@ TEST(CreatureWanderTest, fully_boxed_in_creature_never_moves) {
 	creature.set<CreatureWander>({.home = home, .radius = 2, .moveInterval = 0.1f, .timer = 0.0f, .rng = 777u});
 	creature.set<tilemap::GridPosition>({.x = home.x, .z = home.y});
 
-	ai::Blackboard bb;
+	core::Blackboard bb;
 	for (int tick = 0; tick < 100; ++tick) {
 		wander(creature, bb, 1.0f);
 		const auto& gp = creature.get<tilemap::GridPosition>();

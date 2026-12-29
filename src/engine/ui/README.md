@@ -132,7 +132,7 @@ JSON- or script-authored UI stays in sync with game state without hand-written g
 `UIDataBindingSync` (OnUpdate) reads the source into the widget and, for editable widgets, writes edits
 back. Sources (Strategy over `BindSource`):
 
-- **Blackboard** — a key in an entity's `ai::Blackboard` (the engine's shared key-value store; this is
+- **Blackboard** — a key in an entity's `core::Blackboard` (the engine's shared key-value store; this is
   an adapter, not a new registry).
 - **EntityField** — a reflected member of a component on another entity, via Flecs meta (e.g. bind a
   `Label` to `Health.current`).
@@ -143,7 +143,7 @@ until edited). Values flow through `BindingValue` (bool/number/text with convers
 source can drive a text `Label`. Attach via `BindToBlackboard` / `BindToEntityField` / `BindToScript`:
 
 ```cpp
-auto state = world.entity("HudState"); // gains an ai::Blackboard
+auto state = world.entity("HudState"); // gains a core::Blackboard
 ui::BindToBlackboard(ui::CreateSlider(world, {x, y, 200, 24}, 0.5F, 0, 1), state, "volume");
 ui::BindToBlackboard(ui::CreateProgressBar(world, {x, y + 30, 200, 18}), state, "volume", ui::BindMode::ToUI);
 // Dragging the slider updates "volume"; the progress bar mirrors it — no code links the two.

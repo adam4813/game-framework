@@ -9,13 +9,14 @@ General-purpose AI subsystems for Flecs ECS. Imported via `world.import<ai::AIMo
 | File                      | Purpose                                                                  |
 |---------------------------|--------------------------------------------------------------------------|
 | `ai_module.hpp/.cpp`      | Module class; registers all singletons and systems                       |
-| `ai_components.hpp`       | Shared `Blackboard` component (floats, bools, strings key-value store)   |
 | `bt_components.hpp`       | Behavior Tree — `BehaviorTree`, `BTHandlerRegistry`                      |
 | `goap_components.hpp`     | GOAP — `GOAPAgent`, `GOAPActionDef`, `GOAPGoal`, `GOAPActionRegistry`    |
 | `fsm_components.hpp`      | Finite State Machine — `FSMAgent`, `FSMStateDef`, `FSMTransition`        |
 | `utility_components.hpp`  | Utility AI — `UtilityAgent`, `UtilityActionDef`, `UtilityActionRegistry` |
 | `steering_components.hpp` | Steering — `SteeringAgent`, `SteeringBehavior`, `SteeringTarget`         |
 | `ai.hpp`                  | Umbrella header                                                          |
+
+Behavior Tree handlers read and write `core::Blackboard` (`engine/core/blackboard.hpp`), a key-value store on the entity.
 
 Depends on the **graph module** (`engine/graph/`) for the tree data structure used by Behavior Trees.
 
@@ -28,12 +29,12 @@ Depends on the **graph module** (`engine/graph/`) for the tree data structure us
 ```cpp
 // 1. Register leaf handlers once (e.g. in your scene's Load())
 world.get_mut<ai::BTHandlerRegistry>().actions["MoveToTarget"] =
-    [](flecs::entity e, ai::Blackboard& bb, float dt) {
+    [](flecs::entity e, core::Blackboard& bb, float dt) {
         // ... move logic ...
         return ai::BTStatus::Running;
     };
 world.get_mut<ai::BTHandlerRegistry>().conditions["CanSeePlayer"] =
-    [](flecs::entity e, const ai::Blackboard& bb) { return /* ... */; };
+    [](flecs::entity e, const core::Blackboard& bb) { return /* ... */; };
 
 // 2. Build tree and attach components
 ai::BehaviorTree bt;
@@ -43,7 +44,7 @@ bt.tree.AddNode(ai::BTNodeDef{.type = ai::BTNodeType::Action, .handler_key = "Mo
 
 flecs::entity enemy = world.entity("Enemy");
 enemy.set<ai::BehaviorTree>(bt);
-enemy.set<ai::Blackboard>({});
+enemy.set<core::Blackboard>({});
 ```
 
 ### GOAP
