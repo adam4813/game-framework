@@ -4,6 +4,138 @@ Framework releases, newest first. Each entry opens with the version's highlight,
 Releases up to 0.10.0 were back-filled from the git tags, so they hold highlights rather than every change. Game Targets carry their own `project()` version, and their
 releases are noted under the Framework release they shipped with.
 
+## 0.19.0 - 2026-12-29
+
+**Highlight: physically based materials in HDR light, real shadows from the sun, spot lights and point lights, and an
+Environment that lights every surface and shows in its reflections.**
+
+Every 3D scene looks different after this upgrade, and there is no switch back. `docs/render-migration.md` has the old
+and new form of each change below, and values to start a retune from.
+
+### Breaking changes
+
+- **Lighting is linear and HDR** (#365): lights add up without a limit and a tone curve brings the sum to the screen, so
+  every lit surface changes. Retune light intensities, the environment and the level's `exposure`. Unlit opaque colors,
+  3D lines and the clear color stay as authored apart from bloom; the 2D list and the UI don't change.
+- **Translucency and tints** (#365) mix as linear light. A see-through unlit color near white can look almost solid:
+  lower its alpha. A color times a texture or vertex color shifts slightly.
+- **The sun casts real shadows** (#361): any level whose `DirectionalLight` has `casts_shadows` on, the default, now
+  shows them on every lit surface and pays for them. With several suns, the one with the lowest entity id lights the
+  scene.
+- **Bloom is on by default** (#372), at 0.04. Large pure white unlit surfaces glow strongly: use an off-white, or set
+  `"bloom": 0` in that level.
+- **`render::Environment` replaces `AmbientLight`** (#369), in C++, scripts and level JSON. Use
+  `Environment::Constant(color, intensity)`, or `"environment"` with `sky`, `horizon` and `ground` under
+  `"singletons"`. An old `"ambient_light"` key gives the level the default light.
+- **A scene's light ends with it** (#365): leaving a scene removes its `Environment` and `PostProcess`. Set them in the
+  scene's `Load()` or its level, not once at start-up.
+- **glTF materials** (#367, #368): a file's metallic, roughness and emissive factors and its maps are drawn. A file that
+  leaves out `metallicFactor` is a metal, and dark: export it as 0, or set `metallic` in the level's `"assets"`.
+- **Surface Shaders** get colors as linear light (#365), so wrap a color literal or a color texture of the shader's own
+  in `srgb_to_linear`. One that builds its own `SurfaceOut` sets `metallic` and `roughness` (#367), and one that builds
+  a `SurfaceIn` sets `tangent` and `front_facing` (#368). A param can't be called `metallic`, `roughness`, `emissive`,
+  `normal_scale` or `occlusion_strength` (#367, #381).
+- **Asset components are `flecs::Sparse`** (#340): a `run()` system that reads one with `it.field<T>(index)` uses
+  `it.field_at<T>(index, row)`. `each()` and `get<T>()` work as before.
+
+### Removed
+
+- **`DirectionalLight::shadow_ground_y` and `shadow_color`** (#362): delete them from code and scripts. Level JSON that
+  still has them loads and ignores them.
+- **`DirectionalLight::specular_strength` and `shininess`** (#367): a highlight now belongs to the material, so set
+  `Material::roughness`. Old level JSON keys are ignored.
+- **The `resolve` row of `RenderStats::gpu_passes`** (#365): the `output` row includes it.
+
+### Added
+
+- **Shadows**
+  - **Sun** (#361, #362, #364): soft-edged cascades that hold still as the camera moves.
+    `DirectionalLight::shadow_distance` (80 m) sets their reach, and `RenderSettings` has `shadow_cascades` (1 to 4,
+    default 4) and `shadow_map_size` (2048, 1024 on the web).
+  - **Spot and point lights** (#376, #377): set `casts_shadows`, off by default. `RenderSettings::max_shadowed_lights`
+    (8) and `shadow_atlas_size` (4096, 2048 on the web) cap the cost; past the cap the least important lights shine
+    without a shadow.
+  - **Kept between Frames** (#379, #380): a spot or point light's shadows are drawn again only when something in them
+    changed. Author a `range` on a light that flickers, so its brightness never causes a redraw.
+- **Lights and environment**
+  - **`render::SpotLight`** (#375), or `"spot_light"` in level JSON: a cone set by `inner_angle` and `outer_angle`, in
+    degrees from its axis. It shines along the entity's -Z or toward its `look_at` target.
+  - **Environment gradient and reflections** (#369, #370): light differs from above, the side and below, and surfaces
+    reflect it by their roughness. Animating `intensity` is free; animating a color or `rotation` refilters the
+    reflections every Frame.
+  - **Environment images** (#371): `"image"` names an equirectangular `.hdr` that lights the scene, and
+    `"draw_background"` shows it as the sky. In C++ it is the `EnvironmentImage` Asset Role.
+- **Materials**
+  - **`metallic`, `roughness`, `emissive` and `emissive_strength`** (#367) on `Material`, in C++, scripts and level
+    JSON. `KHR_materials_emissive_strength` is read from glTF.
+  - **`"normal_map"`, `"orm_map"` and `"emissive_map"`** (#368) in level JSON, or the same maps from a glTF file. An
+    entity's own map replaces the file's.
+  - **`normal_scale` and `occlusion_strength`** (#381), also read from glTF.
+- **Picture**
+  - **`render::PostProcess`** (#365, #372): `exposure` in stops, `tone_desaturation` and `bloom` for each level, or
+    `"post_process"` under `"singletons"`.
+  - **`RenderSettings::depth_prepass`** (#373), off by default: it was slower in every scene measured. Try it where
+    costly surfaces hide each other.
+- **Scripts** (#381) get and set `Environment`, `PostProcess` and the environment image with global functions such as
+  `GetPostProcess()` and `SetPostProcess()`, and have math functions (`sin`, `sqrt`, `pow`, ...). In C++,
+  `SingletonAccess::ReadWrite` gives a registered singleton a script setter.
+- **System Stats** has a false-color exposure view with live exposure, desaturation and bloom sliders (#366, #372),
+  colors and frustums for the sun's cascades (#364), and a view of the shadow atlas (#376).
+- **Web crash message** (#342): when a running web game crashes, the page says so and asks the player to reload, instead
+  of showing a frozen picture.
+- **Sandbox Shadows scene** (#378): every kind of shadow side by side.
+
+### Changed
+
+- **Sandbox, Crabnado, Signal Room and Farm** are retuned for the new lighting (#374, #381). Football is all 2D and
+  looks the same.
+- **Sandbox's Cube scene** has two spot lights (#375).
+
+### Fixed
+
+- **Scene switches over the Remote API** (#340): the Frame being drawn keeps its asset data, so a switch no longer logs
+  shader errors or reads the wrong textures.
+- **Debug panels** (#341): a panel dragged off the window or the web canvas and released there stops following the
+  mouse.
+- **glTF colors** (#365): base color factors and vertex colors are read as linear, as the format says, so such models
+  are no longer too dark.
+- **`perturb_normal()`** (#368): its x axis points the way a glTF normal map expects.
+
+### Documentation
+
+- `docs/render-migration.md` covers the new lighting, materials and shadows, and ADR 0014 records the shadow map
+  decisions (#361 to #381).
+- The Sandbox smoke test closes its world with Title active, to guard the crash fixed in 0.17.0 (#337), and fails on a
+  script that doesn't compile or throws (#381).
+- Test processes no longer share a scratch folder, so they can run in parallel (#381).
+
+### Pull requests
+
+- #337 test(render): close the smoke test's world with Title active (#316)
+- #340 fix(render): keep a Frame's asset data in place until it is drawn (#328)
+- #341 fix(window): tell the debug UI about a button released off the window (#256)
+- #342 feat(web): say so on the page when a running game crashes (#333)
+- #361 feat(render): sun shadows on any surface (#343)
+- #362 feat(render): stable sun cascades (#344)
+- #364 feat(render): soft sun shadows and cascade debug views (#345)
+- #365 feat(render): linear HDR lighting with a tone curve and exposure (#346)
+- #366 feat(render): false-color exposure view and live HDR controls (#347)
+- #367 feat(render): metallic, roughness and emissive materials (#348)
+- #368 feat(render): normal, ORM and emissive maps (#349)
+- #369 feat(render)!: an Environment gradient replaces AmbientLight (#350)
+- #370 feat(render): surfaces reflect the Environment (#351)
+- #371 feat(render): environment images and a sky background (#352)
+- #372 feat(render): bloom (#353)
+- #373 feat(render): optional depth prepass, off by default (#354)
+- #374 feat(sandbox): scenes retuned for the new lighting (#355)
+- #375 feat(render): spot lights (#356)
+- #376 feat(render): spot light shadows (#357)
+- #377 feat(render): point light shadows (#358)
+- #378 feat(sandbox): a Shadows scene for every kind of shadow (#359)
+- #379 feat(render): redraw shadow tiles only when something changed (#360)
+- #380 fix(render): findings from the review of the render stack
+- #381 fix(render): follow-ups from the render stack
+
 ## 0.18.0 - 2026-12-28
 
 **Highlight: WebGPU is the only Renderer; raylib, GLFW, rlImGui and the GLSL shaders are gone.**
