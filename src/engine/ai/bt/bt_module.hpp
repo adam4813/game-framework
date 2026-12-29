@@ -12,7 +12,7 @@ namespace engine::ai {
 ///
 /// JSON component loader — entity:
 /// ```json
-/// "behavior_tree": { "file": "assets/ai/patrol.json", "tick_interval": 0.0 }
+/// "behavior_tree": { "file": "ai/patrol.json", "tick_interval": 0.0 }
 /// ```
 ///
 /// Tree definition file (engine/graph/graph_json.hpp format):

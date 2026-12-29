@@ -22,7 +22,7 @@
 			]
 		},
 		"behavior_tree": {
-			"file": "assets/ai/npc_wanderer_bt.json",
+			"file": "ai/npc_wanderer_bt.json",
 			"tick_interval": 1.0
 		},
 		"blackboard": {}

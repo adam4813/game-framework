@@ -4,6 +4,7 @@
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
 
+#include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/graph/graph.hpp"
 #include "engine/level/level.hpp"
@@ -171,15 +172,16 @@ BTModule::BTModule(flecs::world& world) {
 		BehaviorTree bt;
 		bt.tick_interval = j.value("tick_interval", 0.0F);
 		if (j.contains("file")) {
-			bt.tree =
-				graph::LoadTreeFromFile<BTNodeDef>(j.at("file").get<std::string>(), "BT", [](const nlohmann::json& n) {
-					BTNodeDef def;
-					def.type = ParseBTNodeType(n.value("type", std::string{"action"}));
-					def.handler_key = n.value("handler", std::string{});
-					def.parallel_success_min = n.value("parallel_success_min", 1);
-					def.repeat_count = n.value("repeat_count", -1);
-					return def;
-				});
+			const std::string file =
+				core::ResolvePath(e.world().get<core::AssetRoot>(), j.at("file").get<std::string>());
+			bt.tree = graph::LoadTreeFromFile<BTNodeDef>(file, "BT", [](const nlohmann::json& n) {
+				BTNodeDef def;
+				def.type = ParseBTNodeType(n.value("type", std::string{"action"}));
+				def.handler_key = n.value("handler", std::string{});
+				def.parallel_success_min = n.value("parallel_success_min", 1);
+				def.repeat_count = n.value("repeat_count", -1);
+				return def;
+			});
 		}
 		e.set<BehaviorTree>(std::move(bt));
 		// Ensure a Blackboard exists — BT callbacks need it.

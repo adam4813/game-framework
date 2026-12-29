@@ -13,7 +13,7 @@ namespace engine::ai {
 ///   Entity component — inline world_state, goals referencing an actions file:
 ///   ```json
 ///   "goap_agent": {
-///     "actions_file": "assets/ai/soldier_actions.json",
+///     "actions_file": "ai/soldier_actions.json",
 ///     "world_state":  { "has_weapon": false },
 ///     "goals": [{ "name": "BeArmed", "desired_state": [{"key":"has_weapon","value":true}], "priority": 1.0 }]
 ///   }
