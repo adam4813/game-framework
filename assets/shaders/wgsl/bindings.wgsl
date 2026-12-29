@@ -18,18 +18,18 @@ struct Frame {
 }
 @group(0) @binding(0) var<uniform> frame: Frame;
 
-// Group 1, pass. Most of the 9 engine textures belong to passes still to come (the atlas, the environment, probes, AO):
-// until then they are 1x1 dummies, so the layout never changes.
+// Group 1, pass. Of the 9 engine textures, the atlas, the probes and AO belong to passes still to come, and
+// environment_irradiance is spare (diffuse is SH9): they are 1x1 dummies, so the layout never changes.
 @group(1) @binding(0) var shadow_cascades: texture_depth_2d_array; // a layer per shadow map of the directional light
 @group(1) @binding(1) var shadow_atlas: texture_depth_2d;
-@group(1) @binding(2) var environment_specular: texture_cube<f32>;
+@group(1) @binding(2) var environment_specular: texture_cube<f32>; // a mip per roughness, 0 to 1
 @group(1) @binding(3) var environment_irradiance: texture_cube<f32>;
-@group(1) @binding(4) var environment_brdf: texture_2d<f32>;
+@group(1) @binding(4) var environment_brdf: texture_2d<f32>; // render/brdf_table.hpp
 @group(1) @binding(5) var probe_irradiance: texture_3d<f32>;
 @group(1) @binding(6) var probe_distance: texture_3d<f32>;
 @group(1) @binding(7) var probe_offsets: texture_3d<f32>;
 @group(1) @binding(8) var ambient_occlusion: texture_2d<f32>;
-@group(1) @binding(9) var engine_sampler: sampler;
+@group(1) @binding(9) var engine_sampler: sampler; // blends texels and mips, clamped
 @group(1) @binding(10) var shadow_sampler: sampler_comparison;
 
 // The point lights the CPU's BuildLightClusters kept, most important first.

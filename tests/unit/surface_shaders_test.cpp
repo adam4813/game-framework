@@ -232,7 +232,8 @@ TEST(SurfaceShaders, TheFallbackBuilds) {
 	EXPECT_EQ(Finish(*gpu, pipeline), BuildState::Ready);
 }
 
-// The Renderer's own steps, beside the surface shaders: the 3D lines, the output step, the skinning pass and the 2D list.
+// The Renderer's own steps, beside the surface shaders: the 3D lines, the output step, the skinning pass, the environment
+// filter and the 2D list.
 TEST(SurfaceShaders, TheStepShadersCompile) {
 	auto gpu = engine::test::NullGpu();
 	ASSERT_TRUE(gpu) << "no Null device";
@@ -240,6 +241,7 @@ TEST(SurfaceShaders, TheStepShadersCompile) {
 		 {engine::gfx::kLinesShaderFile,
 		  engine::gfx::kOutputShaderFile,
 		  engine::gfx::kSkinningShaderFile,
+		  engine::gfx::kEnvironmentShaderFile,
 		  engine::gfx::kCanvasShaderFile}) {
 		SCOPED_TRACE(file);
 		engine::gfx::ShaderSource source;

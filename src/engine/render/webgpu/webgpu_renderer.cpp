@@ -15,6 +15,7 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/profiling/profiling.hpp"
+#include "engine/render/brdf_table.hpp"
 #include "engine/render/environment_light.hpp"
 #include "engine/render/frustum.hpp"
 #include "engine/render/material_block.hpp"
@@ -121,6 +122,28 @@ wgpu::TextureView EngineTextureView(const wgpu::Texture& texture, const gfx::Eng
 	return texture.CreateView(&descriptor);
 }
 
+// The BRDF table (brdf_table.hpp) as a texture.
+wgpu::Texture MakeBrdfTexture(const gfx::Gpu& gpu) {
+	const wgpu::TextureDescriptor descriptor{
+		.label = "brdf table",
+		.usage = wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopyDst,
+		.size = {.width = kBrdfTableSize, .height = kBrdfTableSize},
+		.format = wgpu::TextureFormat::RG16Float,
+	};
+	const wgpu::Texture texture = gpu.device.CreateTexture(&descriptor);
+	std::vector<uint32_t> texels;
+	for (const glm::vec2 entry : MakeBrdfTable()) {
+		texels.push_back(glm::packHalf2x16(entry));
+	}
+	const wgpu::TexelCopyTextureInfo destination{.texture = texture};
+	const wgpu::TexelCopyBufferLayout layout{
+		.bytesPerRow = kBrdfTableSize * sizeof(uint32_t),
+		.rowsPerImage = kBrdfTableSize,
+	};
+	gpu.queue.WriteTexture(&destination, texels.data(), texels.size() * sizeof(uint32_t), &layout, &descriptor.size);
+	return texture;
+}
+
 wgpu::BindGroupEntry BufferEntry(const uint32_t binding, const wgpu::Buffer& buffer, const uint64_t size) {
 	return {.binding = binding, .buffer = buffer, .size = size};
 }
@@ -201,7 +224,8 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 #endif
 		,
 		canvas_(gpu_, surface.Format(), asset_dir / gfx::kEngineShaderDir), timer_(gpu_),
-		layouts_(gfx::MakeSurfaceLayouts(gpu_.device)), samplers_(gpu_.device) {
+		layouts_(gfx::MakeSurfaceLayouts(gpu_.device)), samplers_(gpu_.device),
+		environment_(gpu_, asset_dir / gfx::kEngineShaderDir) {
 	if (timer_.Supported()) {
 		stats_.gpu_timing = gfx::GpuTimer::Coarse() ? GpuTiming::Coarse : GpuTiming::Precise;
 	}
@@ -260,7 +284,15 @@ WebGpuRenderer::WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::f
 		dummies_.push_back(MakeDummy(gpu_.device, kind));
 		pass.push_back(ViewEntry(i, EngineTextureView(dummies_.back(), kind)));
 	}
-	pass.push_back(SamplerEntry(gfx::pass_binding::kSampler, samplers_.For({.filter = assets::TextureFilter::Linear})));
+	pass[gfx::pass_binding::kEnvironmentSpecular].textureView =
+		EngineTextureView(environment_.Cube(), gfx::EngineTextureKind::Cube);
+	pass[gfx::pass_binding::kEnvironmentBrdf].textureView = MakeBrdfTexture(gpu_).CreateView();
+	const wgpu::SamplerDescriptor trilinear{
+		.magFilter = wgpu::FilterMode::Linear,
+		.minFilter = wgpu::FilterMode::Linear,
+		.mipmapFilter = wgpu::MipmapFilterMode::Linear,
+	};
+	pass.push_back(SamplerEntry(gfx::pass_binding::kSampler, gpu_.device.CreateSampler(&trilinear)));
 	wgpu::SamplerDescriptor shadow;
 	shadow.compare = wgpu::CompareFunction::Greater; // reversed-Z
 	shadow.magFilter = wgpu::FilterMode::Linear;     // blends the comparisons of 4 texels
@@ -548,7 +580,7 @@ bool WebGpuRenderer::ForceDeviceLoss() {
 
 bool WebGpuRenderer::Compiling() {
 	UpdateSkinningState();
-	if (skinning_ == SkinningState::Pending || canvas_.Compiling()) {
+	if (skinning_ == SkinningState::Pending || canvas_.Compiling() || environment_.Compiling()) {
 		return true;
 	}
 	// Both, so changing the sample count later leaves no Frame without its 3D view.
@@ -1156,6 +1188,10 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	timer_.BeginFrame();
 	const wgpu::CommandEncoder encoder = gpu_.device.CreateCommandEncoder();
 	EncodeSkinning(frame, encoder); // once, before every view
+	if (view != nullptr) {
+		stats_.environment_filtered = environment_.Encode(frame.environment, encoder, timer_);
+		if (!environment_.Holds(frame.environment)) ++stats_.draws_skipped;
+	}
 	EncodeShadowMaps(encoder);
 	{
 		// Opaque, then lines, then translucent, in one pass over the (multisampled) targets.

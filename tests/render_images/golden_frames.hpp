@@ -57,6 +57,7 @@ struct GoldenFrame {
 // - orm_map: spheres striped in occlusion, roughness and metalness
 // - emissive_map: a glowing checker at two strengths, and over an unlit color
 // - environment_gradient: a white sphere and cube under a blue sky and an orange ground, with no other light
+// - environment_reflections: the pbr_spheres grid in light gray under a strong gradient, with no other light
 // - canvas2d: the 2D list's shapes, a tiled texture and a clip, the Canvas letterboxed at 2x into a wider window
 // - text: the engine's font from its SDF atlas at four sizes, a label centered on a button by its measured width,
 //   translucent text and clipped text, the Canvas letterboxed at 2x

@@ -22,6 +22,7 @@
 #include "engine/render/shadow_views.hpp"
 #include "engine/render/shape_mesh.hpp"
 #include "engine/render/skin_regions.hpp"
+#include "environment_filter.hpp"
 #include "surface_pipelines.hpp"
 #include "webgpu_canvas.hpp"
 #include "webgpu_imgui.hpp"
@@ -38,6 +39,7 @@ namespace engine::render {
 // skinning pass, skinning.wgsl) poses each skinned model whose pose version moved into its region of a pooled buffer
 // (skin_regions.hpp), whether it's in view or not, and its parts draw from those posed positions and normals with the
 // mesh's own uv0 and color0. A paused model is not posed again, and a Frame with nothing to pose runs no compute pass.
+// The environment surfaces reflect is filtered ahead of the views too, only when it changed (environment_filter.hpp).
 // The main directional light's shadow views (shadow_views.hpp) each draw their casters, depth only, into a layer of the
 // cascade array. One render pass draws the opaque items, then the 3D lines (depth-tested and writing depth),
 // then the translucent items back to front (testing depth without writing it). Color is linear light. The output step
@@ -64,7 +66,8 @@ public:
 	// Why its GPU device was lost, or null while it works. A lost device draws nothing and can't come back: the caller
 	// makes a new Renderer on a new one (RecoveringRenderer).
 	[[nodiscard]] std::optional<std::string> DeviceLost() const { return gfx::DeviceLostReason(gpu_); }
-	// Whether a shader or pipeline of its own steps is still compiling (the output step, the 2D list, the skinning pass),
+	// Whether a shader or pipeline of its own steps is still compiling (the output step, the 2D list, the skinning pass,
+	// the environment filter),
 	// so a Frame drawn now would leave that part out. Polls them without waiting, starting the pipelines whose shader
 	// compiled. False once all are ready or failed. Surface pipelines don't count: they never skip a draw.
 	[[nodiscard]] bool Compiling();
@@ -179,6 +182,7 @@ private:
 	wgpu::TextureView white_;
 	wgpu::TextureView flatNormal_;
 	std::vector<wgpu::Texture> dummies_;
+	EnvironmentFilter environment_; // what surfaces reflect
 
 	wgpu::Buffer frameBuffer_;    // group 0: a block per view, kViewStride apart, grown as needed
 	wgpu::Buffer materialBuffer_; // group 2's material blocks, gfx::kMaterialBlockBytes apart, grown as needed

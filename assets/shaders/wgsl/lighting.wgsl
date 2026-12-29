@@ -128,10 +128,30 @@ fn indirect_diffuse(p: LitPoint) -> vec3f {
 	return p.diffuse * environment_diffuse(p.normal) * (frame.environment.x * p.occlusion);
 }
 
-// The light from all around that `p` reflects: none yet, so a metal is dark away from its
-// highlights.
-fn indirect_specular(p: LitPoint) -> vec3f {
-	return vec3f(0.0);
+// The share of a light from everywhere that `p` reflects to the camera. The table holds light that bounced once between a
+// rough surface's bumps; the second factor puts back what bounced on, tinted once more, so a white metal keeps it all.
+fn environment_reflectance(p: LitPoint) -> vec3f {
+	let size = vec2f(textureDimensions(environment_brdf));
+	let at = vec2f(saturate(dot(p.normal, p.view_dir)), p.roughness);
+	// The table's first and last texels stand for exactly 0 and 1.
+	let entry = textureSampleLevel(environment_brdf, engine_sampler, (at * (size - 1.0) + 0.5) / size, 0.0).xy;
+	return (p.specular * entry.x + entry.y) * (1.0 + p.specular * (1.0 / (entry.x + entry.y) - 1.0));
+}
+
+// The environment's light that `p` reflects, `reflectance` of it.
+fn indirect_specular(p: LitPoint, reflectance: vec3f) -> vec3f {
+	var toward = reflect(-p.view_dir, p.normal);
+	// Off a bent normal it can point into the surface: slide it out along the mesh's own normal.
+	toward += p.geometric * max(0.001 - dot(toward, p.geometric), 0.0);
+	let mip = p.roughness * f32(textureNumLevels(environment_specular) - 1u);
+	let light = textureSampleLevel(environment_specular, engine_sampler, toward, mip).rgb;
+	return reflectance * light * (frame.environment.x * p.occlusion);
+}
+
+// The environment's light: what isn't reflected is left to scatter, so a surface never sends back more than reaches it.
+fn indirect_light(p: LitPoint) -> vec3f {
+	let reflectance = environment_reflectance(p);
+	return indirect_diffuse(p) * (1.0 - reflectance) + indirect_specular(p, reflectance);
 }
 
 // Interleaved gradient noise (Jimenez): from 0 up to 1, spread evenly over any few neighboring pixels.
@@ -146,8 +166,7 @@ fn scene_lighting(p: LitPoint, pixel: vec2f) -> vec3f {
 	if (frame.cluster_grid.w > 0u) {
 		direct += clustered_lights(p, pixel);
 	}
-	let indirect = indirect_diffuse(p) + indirect_specular(p);
-	var total = direct + indirect;
+	var total = direct + indirect_light(p);
 	if (frame.shadow.y == 1u) {
 		total *= cascade_tint(shadow);
 	}

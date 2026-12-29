@@ -152,6 +152,56 @@ TEST(SkinningPass, AModelWhosePoseHoldsStillIsNotPosedAgain) {
 	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";
 }
 
+// --- The environment filter's cost -----------------------------------------------------------------------------------
+
+TEST(EnvironmentFilter, RunsOnceForEachVersionAndNeverForAnIntensity) {
+	const TestGpu* gpu = SharedGpu();
+	ASSERT_NE(gpu, nullptr);
+	const auto golden_frame = MakeGoldenFrame("environment_reflections");
+	ASSERT_NE(golden_frame, nullptr);
+	engine::render::RenderFrame& frame = golden_frame->frame;
+	frame.environment.version = 0; // what a world that sets no Environment draws with
+	const int errors_before = ErrorCount();
+	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, golden_frame->width, golden_frame->height);
+	int filtered = 0;
+	const auto draw = [&](engine::render::WebGpuRenderer& renderer) {
+		filtered = 0;
+		auto image = DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const engine::render::RenderFrame& {
+			filtered += renderer.Stats().environment_filtered ? 1 : 0; // the Frame before
+			return frame;
+		});
+		filtered += renderer.Stats().environment_filtered ? 1 : 0;
+		return image;
+	};
+	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
+	const auto first = draw(renderer);
+	ASSERT_TRUE(first) << first.error();
+	EXPECT_EQ(filtered, 1);
+	renderer.Render(frame);
+	EXPECT_FALSE(renderer.Stats().environment_filtered);
+
+	frame.environment.intensity = 0.2F;
+	renderer.Render(frame);
+	EXPECT_FALSE(renderer.Stats().environment_filtered);
+
+	frame.environment.sky = {.r = 0, .g = 255, .b = 0, .a = 255};
+	++frame.environment.version;
+	renderer.Render(frame);
+	EXPECT_TRUE(renderer.Stats().environment_filtered);
+	renderer.Render(frame);
+	EXPECT_FALSE(renderer.Stats().environment_filtered);
+
+	// After a device loss a new Renderer draws the same world, whose version didn't move.
+	const auto changed = draw(renderer);
+	ASSERT_TRUE(changed) << changed.error();
+	engine::render::WebGpuRenderer replacement(gpu->gpu, surface, GetOptions().assets);
+	const auto recovered = draw(replacement);
+	ASSERT_TRUE(recovered) << recovered.error();
+	EXPECT_EQ(filtered, 1);
+	EXPECT_EQ(Compare(*recovered, *changed, {.channel = 0, .share = 0.0}).over, 0);
+	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";
+}
+
 // --- Instancing ------------------------------------------------------------------------------------------------------
 
 // A horde whose entities each carry a Material of their own costs one draw call, and each keeps its own color.

@@ -20,6 +20,8 @@ inline constexpr auto kOutputShaderFile = "output.wgsl";
 inline constexpr auto kLinesShaderFile = "lines.wgsl";
 // The skinning pass, a compute shader that poses each skinned model's vertices once a Frame.
 inline constexpr auto kSkinningShaderFile = "skinning.wgsl";
+// The environment filter, which blurs the environment into the cube map surfaces reflect.
+inline constexpr auto kEnvironmentShaderFile = "environment.wgsl";
 // The 2D list, drawn onto the window's surface after the output step: shapes by signed distance and textured rects.
 inline constexpr auto kCanvasShaderFile = "canvas.wgsl";
 

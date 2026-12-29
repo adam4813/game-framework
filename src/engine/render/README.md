@@ -148,8 +148,8 @@ Primitives are drawn as **lit meshes** through the standard surface shader (`ass
   `emissive` (a color, black by default) times `emissive_strength` (1) is light it gives off, added to an unlit
   surface too, and brighter than white above a strength of 1. In a level:
   `"material": {"metallic": 1.0, "roughness": 0.3, "emissive": [255, 120, 0, 255], "emissive_strength": 4.0}`.
-  Emissive lights nothing around it. A metal scatters no light, so it is dark away from its highlights: surfaces
-  don't reflect the `Environment` yet.
+  Emissive lights nothing around it. A metal scatters no light: away from its highlights it
+  shows what it reflects of the `Environment`.
 - **Point lights** — a `point_light` entity (`PointLight { color, intensity, constant, linear, quadratic, range }`, all
   optional in level JSON) lights primitives, models (skinned ones too), instanced batches and translucent draws from its
   `WorldTransform` position, on top of the environment and directional terms. Any number; see "Many point lights" below.
@@ -273,6 +273,17 @@ doesn't reach aren't black. In a level's `"singletons"`:
 
 The CPU turns the gradient into 9 spherical harmonics per Frame (`GradientDiffuse`), which go up with the view's uniforms.
 `indirect_diffuse()` looks them up by the shading normal and applies `intensity` and the surface's `occlusion`.
+
+Surfaces also reflect the environment: sharply when smooth, blurred when rough. `EnvironmentFilter`
+(`environment.wgsl`) draws it into a cube map, 256 texels a side (128 on the web), and filters a mip chain by
+roughness. That runs only in a Frame whose `environment.version` isn't the one the cube holds, so
+changing `intensity` costs nothing and animating a color refilters every Frame; `RenderStats::environment_filtered`
+says when it ran. `indirect_specular()` reads the mip for the surface's roughness, dimmed by `occlusion` too, along a
+direction kept out of the surface where a normal map bends it in.
+
+How much is reflected comes from a small table made at start-up (`brdf_table.hpp`), with the light a rough surface's
+bumps pass on put back, and the diffuse part scatters only the rest. So a white surface, metal or not and at any
+roughness, sends back exactly the light of an even environment, and never more. Direct lights have neither correction.
 
 ## Exposure and the tone curve
 
@@ -607,18 +618,19 @@ once the window is open, and the context destroys it before the window closes. T
 1. **Assets.** Each kind's `AssetCache` diffs `RenderFrame::assets` against the GPU copies (`webgpu_meshes.hpp`,
    `webgpu_textures.hpp`): it uploads what is new, rewrites what is newer, and frees what is gone.
 2. **Skinning**: one compute pass poses the models whose pose moved ("Skinning" above).
-3. **The sun's shadow maps**, a depth-only pass per `SunShadowViews` view, one for each cascade, into a layer of a
+3. **The environment filter**, only when the environment changed ("Environment light" above).
+4. **The sun's shadow maps**, a depth-only pass per `SunShadowViews` view, one for each cascade, into a layer of a
    `depth32float` array: the items `CollectCasters` keeps, batched by pipeline and mesh. None when the light casts nothing
    (`RenderStats::shadow_views` is 0).
-4. **The 3D pass** of `views[0]`, when there is one, into RGBA16F linear color and reversed-Z depth targets of
+5. **The 3D pass** of `views[0]`, when there is one, into RGBA16F linear color and reversed-Z depth targets of
    `RenderSettings.msaa_samples` samples: lighting (one `DirectionalLight`, `MainDirectionalLight`, and its shadow, plus the
    clustered point lights), then the opaque items `SplitDrawPasses` keeps, one instanced draw per run that shares a
    pipeline, textures and mesh part; the lines; and the translucent items, farthest first.
-5. **The output step**, which exposes, tone-maps and sRGB-encodes the color target into the Canvas's letterbox on the
+6. **The output step**, which exposes, tone-maps and sRGB-encodes the color target into the Canvas's letterbox on the
    window's surface. With MSAA it reads the samples and tone-maps each before averaging them, so a very bright sample
    can't take over an edge's pixel; there is no separate resolve.
-6. **The Canvas list** (`canvas`), over it ("The Canvas" below).
-7. **The debug UI** (`debug_ui`, `webgpu_imgui.hpp`) last, over the whole window.
+7. **The Canvas list** (`canvas`), over it ("The Canvas" below).
+8. **The debug UI** (`debug_ui`, `webgpu_imgui.hpp`) last, over the whole window.
 
 Its pipeline cache (`surface_pipelines.hpp`) is warmed up ahead of the draws ("Pipeline warm-up" above). The pure CPU
 half (`render_passes.hpp`, `shadow_views.hpp`, `draw_batches.hpp`, `asset_cache.hpp`, `light_clusters.hpp`, `pipeline_warm_up.hpp`, `skin_regions.hpp`,
@@ -665,7 +677,7 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
 - **line_queue.hpp** — `Line3D` and the `LineQueue` singleton.
 - **renderer.hpp** — the `Renderer` interface; **webgpu/** — the `WebGpuRenderer` (`webgpu_renderer.hpp`: the Frame's
-  passes), its `SurfacePipelines`, `WebGpuCanvas`, `WebGpuImGui`, mesh and texture uploads, and the
+  passes), its `SurfacePipelines`, `EnvironmentFilter`, `WebGpuCanvas`, `WebGpuImGui`, mesh and texture uploads, and the
   `RecoveringRenderer` that replaces it after a device loss.
 - **render_passes.hpp/cpp** — the Renderer's pure CPU half: the draw projection, the main directional light, and the
   split of the Frame's items into passes (culling, the translucent sort).
@@ -674,6 +686,7 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
 - **shadow_debug.hpp/cpp** — the `ShadowDebug` singleton and the outlines of the cascades ("Shadow debug views").
 - **draw_batches.hpp/cpp** — `DrawBatcher`: groups one view's draws into instanced draw calls.
 - **environment_light.hpp/cpp** — the `Environment` gradient's definition and its diffuse light, as SH9.
+- **brdf_table.hpp/cpp** — how much of the environment a surface reflects, by roughness and view angle.
 - **tone_curve.hpp/cpp** — the tone curve, its inverse and the exposure scale, as `color.wgsl` has them.
 - **render_settings.hpp/cpp** — the `RenderSettings` singleton and its `config/render.json`.
 - **pipeline_warm_up.hpp/cpp** — the surface pipelines a Frame needs (`DeriveWarmUp`) and the asset list's version.
@@ -691,7 +704,7 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
 - **render_stats.hpp** — `RenderStats`, what the last Render did, readable over the Remote API
   (`engine.render.RenderModule.RenderStats`, all but `gpu_name` and `gpu_passes`), including GPU time per pass (`gpu_timing`,
   `gpu_passes`; `src/engine/gfx/README.md`), which `RenderStatsPlot` plots as `gpu/<pass>`
-  in ms, the adapter for the debug panel's GPU line (`gpu_name`, `gpu_software`), `skins_posed` (models the skinning pass posed), and `draws_skipped`: what the Renderer left out because its shader was still compiling or failed (the
+  in ms, the adapter for the debug panel's GPU line (`gpu_name`, `gpu_software`), `skins_posed` (models the skinning pass posed), `environment_filtered`, and `draws_skipped`: what the Renderer left out because its shader was still compiling or failed (the
   image tests, `tests/render_images/`, draw until a Frame has none).
 - **render_module.hpp/cpp** — reflection, scripting registration (`ScriptTraversal` tagging), observers, systems.
 - **render.hpp** — public umbrella header.
