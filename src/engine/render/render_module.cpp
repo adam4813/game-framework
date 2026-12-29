@@ -230,11 +230,14 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		e.set<PointLight>(pl);
 	});
 
-	level::RegisterSingletonLoader(world, "ambient_light", [](const flecs::world& w, const json& j) {
-		AmbientLight al{};
-		al.color = JRgba(j, "color", al.color);
-		al.intensity = j.value("intensity", al.intensity);
-		w.set<AmbientLight>(al);
+	level::RegisterSingletonLoader(world, "environment", [](const flecs::world& w, const json& j) {
+		Environment environment{};
+		environment.sky = JRgba(j, "sky", environment.sky);
+		environment.horizon = JRgba(j, "horizon", environment.horizon);
+		environment.ground = JRgba(j, "ground", environment.ground);
+		environment.intensity = j.value("intensity", environment.intensity);
+		environment.rotation = j.value("rotation", environment.rotation);
+		w.set<Environment>(environment);
 	});
 
 	level::RegisterSingletonLoader(world, "post_process", [](const flecs::world& w, const json& j) {
@@ -363,7 +366,12 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.component<SpherePrimitive>().member<float>("radius");
 	world.component<QuadPrimitive>().member<glm::vec2>("size");
 	world.component<CapsulePrimitive>().member<float>("radius").member<float>("height");
-	world.component<AmbientLight>().member<core::Rgba>("color").member<float>("intensity");
+	world.component<Environment>()
+		.member<core::Rgba>("sky")
+		.member<core::Rgba>("horizon")
+		.member<core::Rgba>("ground")
+		.member<float>("intensity")
+		.member<float>("rotation");
 	world.component<PostProcess>().member<float>("exposure").member<float>("tone_desaturation");
 	world.component<ExposureDebug>().member<bool>("false_color");
 	world.set<ExposureDebug>({});
@@ -409,7 +417,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 	scripting::RegisterComponentForScripts(world, world.component<SpherePrimitive>());
 	scripting::RegisterComponentForScripts(world, world.component<QuadPrimitive>());
 	scripting::RegisterComponentForScripts(world, world.component<CapsulePrimitive>());
-	scripting::RegisterComponentForScripts(world, world.component<AmbientLight>());
+	scripting::RegisterComponentForScripts(world, world.component<Environment>());
 	scripting::RegisterComponentForScripts(world, world.component<PostProcess>());
 	scripting::RegisterComponentForScripts(world, world.component<DirectionalLight>());
 	scripting::RegisterComponentForScripts(world, world.component<PointLight>());
@@ -503,7 +511,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.event(flecs::OnRemove)
 		.with<scene::SceneComponent>()
 		.each([](const flecs::iter& it, size_t, scene::Active) {
-			it.stage().remove<AmbientLight>();
+			it.stage().remove<Environment>();
 			it.stage().remove<PostProcess>();
 		});
 

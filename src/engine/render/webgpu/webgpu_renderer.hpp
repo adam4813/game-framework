@@ -180,7 +180,7 @@ private:
 	wgpu::TextureView flatNormal_;
 	std::vector<wgpu::Texture> dummies_;
 
-	wgpu::Buffer frameBuffer_;    // group 0: a block per view, gfx::kUniformStride apart, grown as needed
+	wgpu::Buffer frameBuffer_;    // group 0: a block per view, kViewStride apart, grown as needed
 	wgpu::Buffer materialBuffer_; // group 2's material blocks, gfx::kMaterialBlockBytes apart, grown as needed
 	wgpu::Buffer drawBuffer_;     // group 3's Draw array, grown as needed
 	wgpu::Buffer lightBuffer_;    // the point lights, kMaxVisibleLights of them at most

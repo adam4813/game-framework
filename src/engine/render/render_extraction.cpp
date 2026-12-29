@@ -403,6 +403,22 @@ void RegisterViewExtraction(const flecs::world& world) {
 		.add<scene::GameScene>();
 }
 
+// Compares values rather than watching for sets, so a scene switch that sets the same light changes no version, and a
+// write in place isn't missed.
+void UpdateEnvironment(RenderEnvironment& drawn, const Environment& authored) {
+	const RenderEnvironment last = drawn;
+	drawn = {
+		.sky = authored.sky,
+		.horizon = authored.horizon,
+		.ground = authored.ground,
+		.intensity = last.intensity,
+		.rotation = authored.rotation,
+		.version = last.version,
+	};
+	if (drawn != last) ++drawn.version;
+	drawn.intensity = authored.intensity;
+}
+
 void RegisterLightExtraction(const flecs::world& world) {
 	// Cached, like the draw systems' queries, so their Hidden term costs nothing until a Hidden is added or removed.
 	const auto directional_query =
@@ -418,10 +434,8 @@ void RegisterLightExtraction(const flecs::world& world) {
 		.run([directional_query, point_query](const flecs::iter& it) {
 			profiling::Zone _zone{"RenderExtract::Lights"};
 			auto& frame = it.stage().get_mut<RenderFrame>();
-			if (it.stage().has<AmbientLight>()) {
-				const auto& ambient = it.stage().get<AmbientLight>();
-				frame.environment = {.ambient_color = ambient.color, .ambient_intensity = ambient.intensity};
-			}
+			const auto* environment = it.stage().try_get<Environment>();
+			UpdateEnvironment(frame.environment, environment != nullptr ? *environment : Environment{});
 			directional_query.each([&frame](const flecs::entity e, const DirectionalLight& dl) {
 				frame.lights.push_back({
 					.kind = LightKind::Directional,

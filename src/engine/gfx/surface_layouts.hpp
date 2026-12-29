@@ -13,7 +13,7 @@
 // limits (4 bind groups, 8 storage buffers a stage, 16 sampled textures a stage). assets/shaders/wgsl/bindings.wgsl
 // and gfx::MaterialDeclarations declare the same bindings; change them together.
 //
-//   0  frame/view   one uniform buffer holding every view, picked by dynamic offset (kUniformStride apart)
+//   0  frame/view   one uniform buffer holding every view, picked by dynamic offset
 //   1  pass         the 9 engine textures (1x1 dummies until their passes come), 2 samplers, and storage for the point
 //                   lights, the cluster ranges, the cluster light indices and the shadow matrices
 //   2  material     one layout per surface shader, generated from its shaders.json entry (MakeMaterialLayout): its
@@ -29,7 +29,7 @@ inline constexpr wgpu::TextureFormat kColorFormat = wgpu::TextureFormat::RGBA16F
 inline constexpr wgpu::TextureFormat kDepthFormat = wgpu::TextureFormat::Depth32Float;
 inline constexpr float kDepthClear = 0.0F;
 
-// Bytes between the blocks of a uniform buffer picked by dynamic offset (group 0's views): its alignment.
+// The alignment of a dynamic offset into a uniform buffer: blocks picked by one lie a multiple of this many bytes apart.
 inline constexpr uint64_t kUniformStride = 256;
 
 namespace pass_binding {

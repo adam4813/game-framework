@@ -173,7 +173,12 @@ add_engine_test(tone_curve_test
     tone_curve_test.cpp
 )
 
-# PostProcess: a level's exposure and tone settings, from its JSON into the RenderFrame, gone with its scene
+# Environment light: the SH9 of a sky, horizon and ground gradient
+add_engine_test(environment_light_test
+    environment_light_test.cpp
+)
+
+# PostProcess and Environment: a level's exposure, tone settings and environment light, from its JSON into the RenderFrame, gone with its scene
 add_engine_test(post_process_test
     post_process_test.cpp
 )

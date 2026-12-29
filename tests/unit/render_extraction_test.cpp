@@ -18,7 +18,6 @@
 #include "gltf_writer.hpp"
 
 using engine::render::Albedo;
-using engine::render::AmbientLight;
 using engine::render::CapsulePrimitive;
 using engine::render::CubePrimitive;
 using engine::render::DirectionalLight;
@@ -481,14 +480,38 @@ TEST(RenderExtraction, LightsAreCompleteAndUnsortedInAuthoredUnits) {
 	EXPECT_FLOAT_EQ(find(far).range, 12.0F);
 }
 
-TEST(RenderExtraction, TheEnvironmentIsTheAmbientLight) {
+TEST(RenderExtraction, TheEnvironmentsVersionFollowsEveryFieldButIntensity) {
+	using engine::render::Environment;
 	ExtractionWorld w;
-	w.World().set<AmbientLight>({.color = {.r = 1, .g = 2, .b = 3, .a = 255}, .intensity = 0.75F});
+	const auto version_after = [&w](const Environment& environment) {
+		w.World().set<Environment>(environment);
+		w.Step();
+		return w.Frame().environment.version;
+	};
+	Environment light{};
+	const uint32_t first = version_after(light);
 
+	light.intensity = 2.0F;
+	EXPECT_EQ(version_after(light), first);
+	EXPECT_FLOAT_EQ(w.Frame().environment.intensity, 2.0F);
+
+	light.sky.b = 1;
+	EXPECT_EQ(version_after(light), first + 1);
+	light.horizon.g = 2;
+	EXPECT_EQ(version_after(light), first + 2);
+	light.ground.r = 3;
+	EXPECT_EQ(version_after(light), first + 3);
+	light.rotation = 1.0F;
+	EXPECT_EQ(version_after(light), first + 4);
+
+	// A scene switch that ends with the same light.
+	w.World().remove<Environment>();
+	EXPECT_EQ(version_after(light), first + 4);
+
+	w.World().remove<Environment>();
 	w.Step();
-
-	EXPECT_EQ(w.Frame().environment.ambient_color.g, 2);
-	EXPECT_FLOAT_EQ(w.Frame().environment.ambient_intensity, 0.75F);
+	EXPECT_EQ(w.Frame().environment.version, first + 5);
+	EXPECT_EQ(w.Frame().environment.sky, Environment{}.sky);
 }
 
 TEST(RenderExtraction, ViewsListTheFirstCameraOnly) {

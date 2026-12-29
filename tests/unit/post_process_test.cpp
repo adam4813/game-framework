@@ -1,4 +1,4 @@
-// PostProcess: a level's exposure and tone curve settings, from its JSON into the RenderFrame, for that level only.
+// PostProcess and Environment: a level's exposure, tone curve and environment light, from its JSON into the RenderFrame, for that level only.
 
 #include <memory>
 
@@ -7,7 +7,7 @@
 #include "engine/engine.hpp"
 #include "engine_world.hpp"
 
-using engine::render::AmbientLight;
+using engine::render::Environment;
 using engine::render::PostProcess;
 using engine::render::RenderFrame;
 
@@ -15,7 +15,8 @@ namespace {
 
 constexpr auto kBrightLevel = R"({"singletons": {
 	"post_process": {"exposure": 1.5, "tone_desaturation": 0.1},
-	"ambient_light": {"color": [1, 2, 3, 255], "intensity": 0.9}
+	"environment": {"sky": [1, 2, 3, 255], "horizon": [4, 5, 6, 255], "ground": [7, 8, 9, 255],
+		"intensity": 0.9, "rotation": 0.5}
 }, "entities": []})";
 constexpr auto kPlainLevel = R"({"singletons": {}, "entities": []})";
 
@@ -47,6 +48,28 @@ TEST(PostProcess, ALevelsExposureReachesTheFrameAndALevelWithoutOneGetsZero) {
 	EXPECT_FLOAT_EQ(Drawn(bright.World()).tone_desaturation, 0.1F);
 }
 
+TEST(Environment, ALevelsGradientReachesTheFrameAndALevelWithoutOneGetsTheDefault) {
+	test_support::EngineWorld plain;
+	engine::level::LoadLevelFromSource(plain.World(), kPlainLevel);
+	plain.Step();
+	const auto& unset = plain.World().get<RenderFrame>().environment;
+	constexpr engine::core::Rgba kDefault{.r = 120, .g = 130, .b = 150, .a = 255};
+	EXPECT_EQ(unset.sky, kDefault);
+	EXPECT_EQ(unset.horizon, kDefault);
+	EXPECT_EQ(unset.ground, kDefault);
+	EXPECT_FLOAT_EQ(unset.intensity, 0.35F);
+
+	test_support::EngineWorld bright;
+	engine::level::LoadLevelFromSource(bright.World(), kBrightLevel);
+	bright.Step();
+	const auto& set = bright.World().get<RenderFrame>().environment;
+	EXPECT_EQ(set.sky.r, 1);
+	EXPECT_EQ(set.horizon.r, 4);
+	EXPECT_EQ(set.ground.r, 7);
+	EXPECT_FLOAT_EQ(set.intensity, 0.9F);
+	EXPECT_FLOAT_EQ(set.rotation, 0.5F);
+}
+
 TEST(PostProcess, ValuesTheTargetCantHoldAreClamped) {
 	test_support::EngineWorld w;
 	w.World().set<PostProcess>({.exposure = -50.0F, .tone_desaturation = -1.0F});
@@ -68,7 +91,8 @@ TEST(PostProcess, TheNextSceneDoesNotInheritTheLevelsLook) {
 	engine::scene::ActivateScene<PlainTag>(world);
 	w.Step();
 	EXPECT_EQ(Drawn(world).exposure, 0.0F);
-	EXPECT_EQ(world.get<RenderFrame>().environment.ambient_color.r, AmbientLight{}.color.r);
+	EXPECT_EQ(world.get<RenderFrame>().environment.sky, Environment{}.sky);
+	EXPECT_EQ(world.get<RenderFrame>().environment.intensity, Environment{}.intensity);
 
 	engine::scene::ActivateScene<BrightTag>(world); // a scene that comes back has its own again
 	w.Step();

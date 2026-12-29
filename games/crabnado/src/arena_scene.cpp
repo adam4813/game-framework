@@ -183,7 +183,7 @@ void ArenaScene::Load(flecs::world& world) {
 }
 
 void ArenaScene::BuildStage(const flecs::world& world) {
-	world.set<render::AmbientLight>({.color = {.r = 120, .g = 130, .b = 150, .a = 255}, .intensity = 0.45F});
+	world.set<render::Environment>(render::Environment::Constant({.r = 120, .g = 130, .b = 150, .a = 255}, 0.45F));
 
 	const std::array<RockCircle, 1> keepClear{{{.center = glm::vec2{0.0F}, .radius = constants::kStartClearance}}};
 	BuildArena(world, sceneRoot_, keepClear);

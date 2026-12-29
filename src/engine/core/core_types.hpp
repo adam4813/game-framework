@@ -23,6 +23,8 @@ struct Rgba {
 	uint8_t g = 0;
 	uint8_t b = 0;
 	uint8_t a = 255;
+
+	bool operator==(const Rgba&) const = default;
 };
 
 } // namespace engine::core

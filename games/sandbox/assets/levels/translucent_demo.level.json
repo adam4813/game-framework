@@ -1,7 +1,9 @@
 {
 	"singletons": {
-		"ambient_light": {
-			"color": [90, 105, 130, 255],
+		"environment": {
+			"sky": [90, 105, 130, 255],
+			"horizon": [90, 105, 130, 255],
+			"ground": [90, 105, 130, 255],
 			"intensity": 0.4
 		}
 	},

@@ -30,7 +30,7 @@ engine. Hand-authoring `WorldTransform` is error-prone and will be overwritten.
 | `render::RendererRef`               | render    | Non-owning `Renderer*`, null in a world nothing draws; gates drawing-only setup.                              |
 | `EngineContextRef`                  | engine    | Non-owning `EngineContext*` for world-only module ctors.                                                      |
 | `input::InputState`                 | input     | Full keyboard/mouse state for the current frame.                                                              |
-| `render::AmbientLight`              | render    | Global ambient term for the lit shader.                                                                       |
+| `render::Environment`               | render    | The light from all around: a sky, horizon and ground gradient. Singleton, per level.                          |
 | `render::PostProcess`               | render    | A level's exposure and tone curve settings; removed with its scene.                                           |
 | `assets::AssetRegistry`             | assets    | Path-to-Asset map and the `assets` root (ADR 0012).                                                           |
 | `save::SaveRegistry`                | save      | Schema of what persists and how.                                                                              |
@@ -64,7 +64,7 @@ exclusive pair to a mesh Asset, see `src/engine/assets/README.md`). Material/app
 Asset Role (a pair to a Surface Shader Asset), and the texture Asset Roles `Albedo`, `NormalMap`, `OrmMap`, `EmissiveMap`
 (exclusive pairs to texture Assets); the Renderer keeps the GPU copies of those Assets itself (a Surface Shader is data
 only for now). Sprite atlases: `SpriteAtlas` (texture path + pixel dimensions; an atlas entity also
-carries an `Albedo` pair and `Material` directly so it serves as a material source). Lights: `AmbientLight` (singleton), `DirectionalLight`,
+carries an `Albedo` pair and `Material` directly so it serves as a material source). Lights: `Environment` (singleton), `DirectionalLight`,
 `PointLight` (any number; clustered). `PostProcess` (singleton): a level's exposure and tone curve.
 View: `Camera` (+ an `ecs::Transform` as the eye). `CameraFollow` + `(FollowTarget, entity)` moves the camera to track an entity.
 

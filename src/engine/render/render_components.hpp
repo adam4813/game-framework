@@ -126,15 +126,28 @@ struct EmissiveMap {
 	static constexpr auto kLoad = &assets::LoadTexture;
 };
 
-// Ambient light singleton: a uniform base illumination applied to every lit surface so shadowed
-// faces never go fully black. Set one on the world.
-struct AmbientLight {
-	core::Rgba color{.r = 120, .g = 130, .b = 150, .a = 255};
-	float intensity{0.35F};
+// Singleton, authored per level: the light that reaches it from far away in every direction, as a gradient from the
+// ground up to the sky (environment_light.hpp says exactly how the colors blend). It doesn't follow the
+// DirectionalLight. A world that sets none uses these defaults, and leaving a scene removes it. Level JSON, under
+// "singletons":
+//
+//   "environment": {"sky": [120, 150, 200, 255], "horizon": [150, 150, 150, 255], "ground": [70, 60, 50, 255],
+//                   "intensity": 0.5}
+struct Environment {
+	core::Rgba sky{.r = 120, .g = 130, .b = 150, .a = 255}; // straight up
+	core::Rgba horizon{.r = 120, .g = 130, .b = 150, .a = 255};
+	core::Rgba ground{.r = 120, .g = 130, .b = 150, .a = 255}; // straight down
+	float intensity{0.35F}; // at 1, a white surface under white light from everywhere shows as 1
+	float rotation{0.0F};   // around the up axis, in radians; a gradient looks the same at any
+
+	// The same light from every direction.
+	[[nodiscard]] static constexpr Environment Constant(const core::Rgba color, const float intensity) {
+		return {.sky = color, .horizon = color, .ground = color, .intensity = intensity};
+	}
 };
 
 // Singleton, authored per level: how the Frame's light becomes the picture. A world that sets none uses these defaults,
-// and leaving a scene removes it (and AmbientLight), so the next scene doesn't inherit it. Unlit colors, 3D lines, the
+// and leaving a scene removes it (and Environment), so the next scene doesn't inherit it. Unlit colors, 3D lines, the
 // clear color, the 2D list and the UI don't change with `exposure`. Level JSON, under "singletons":
 //
 //   "post_process": {"exposure": 0.5, "tone_desaturation": 0.0}
@@ -164,7 +177,7 @@ struct DirectionalLight {
 	float shadow_distance{80.0F}; // how far from the camera its shadows reach, in meters; shorter is sharper
 };
 
-// A local light at the entity's WorldTransform position, adding diffuse and specular on top of the ambient and
+// A local light at the entity's WorldTransform position, adding diffuse and specular on top of the environment and
 // directional terms. Attenuation is 1 / (constant + linear*d + quadratic*d^2); the defaults fade out over about
 // 50 m. `range` is where the light ends: it falls off smoothly to zero there, and nothing farther is lit or pays for
 // the light. 0 derives it from the other terms (EffectiveRange). A scene can hold any number; the frame's budgets are
