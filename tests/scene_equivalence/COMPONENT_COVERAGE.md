@@ -136,11 +136,18 @@ Legend:
 
 ---
 
-## ai
+## core
 
 | Component        | Meta fields                                                                 | Status | Notes                                                                        |
 |------------------|-----------------------------------------------------------------------------|--------|------------------------------------------------------------------------------|
 | `Blackboard`     | (none registered)                                                           | 🚫     | `floats`/`bools`/`strings` maps are not meta-reflected; serializes as `null` |
+
+---
+
+## ai
+
+| Component        | Meta fields                                                                 | Status | Notes                                                                        |
+|------------------|-----------------------------------------------------------------------------|--------|------------------------------------------------------------------------------|
 | `BehaviorTree`   | tick_interval, tick_timer                                                   | ✅     | Fixed from sequential → pointer-to-member offset in bt_module.cpp            |
 | `FSMAgent`       | current_state(string), previous_state(string), state_elapsed, state_changed | ✅     | Fixed from sequential → pointer-to-member offset in fsm_module.cpp           |
 | `GOAPAgent`      | needs_replan, plan_failed                                                   | ✅     | Fixed from sequential → pointer-to-member offset in goap_module.cpp          |

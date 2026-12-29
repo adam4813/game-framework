@@ -69,6 +69,14 @@ void RegisterCoreTypesForScripts(const flecs::world& world) {
 			 .value_str = "vec3(0.0, 0.0, -1.0)"},
 		}
 	);
+
+	RegisterComponentForScripts(world, world.component<core::Blackboard>());
+	RegisterComponentMethodForScripts<&core::Blackboard::GetFloat>(world, "GetFloat");
+	RegisterComponentMethodForScripts<&core::Blackboard::SetFloat>(world, "SetFloat");
+	RegisterComponentMethodForScripts<&core::Blackboard::GetBool>(world, "GetBool");
+	RegisterComponentMethodForScripts<&core::Blackboard::SetBool>(world, "SetBool");
+	RegisterComponentMethodForScripts<&core::Blackboard::GetString>(world, "GetString");
+	RegisterComponentMethodForScripts<&core::Blackboard::SetString>(world, "SetString");
 }
 
 } // namespace engine::scripting

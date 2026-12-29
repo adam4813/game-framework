@@ -14,7 +14,7 @@
 // writes edits back), so JSON- or script-authored UI stays in sync with game state.
 //
 // Sources are a Strategy over three kinds (see BindSource):
-//   - Blackboard:   a key in an entity's ai::Blackboard (the engine's existing shared key-value
+//   - Blackboard:   a key in an entity's core::Blackboard (the engine's existing shared key-value
 //                   store — this binding is just an adapter to it, not a new registry).
 //   - EntityField:  a reflected member of a component on another entity (via Flecs meta), e.g. bind
 //                   a Label to Health.current — no copy, reads live ECS state.
@@ -59,7 +59,7 @@ enum class BindMode : std::uint8_t {
 };
 
 // Relationship: `widget.add<BindsTo>(sourceEntity)` links a DataBinding widget to the entity that
-// owns its data — the entity carrying ai::Blackboard (Blackboard source) or the `component`
+// owns its data — the entity carrying core::Blackboard (Blackboard source) or the `component`
 // (EntityField source). A relationship (rather than a stored flecs::entity field) is used because it
 // is resolved deferred-safely during JSON level loading: the pair can be added in the ref pass even
 // though the DataBinding component set earlier in the same deferred batch isn't applied yet.
@@ -73,7 +73,7 @@ struct DataBinding {
 	BindSource source{BindSource::Blackboard};
 	BindMode mode{BindMode::TwoWay};
 
-	// Blackboard source: the key within the BindsTo target's ai::Blackboard.
+	// Blackboard source: the key within the BindsTo target's core::Blackboard.
 	std::string key;
 
 	// EntityField source: the reflected `member` of `component` on the BindsTo target.
@@ -89,13 +89,13 @@ struct DataBinding {
 };
 
 // Register the UIDataBindingSync system. Called by UIModule. The shared key-value store itself is
-// ai::Blackboard, registered by AIModule — this binding only reads/writes it.
+// core::Blackboard, registered by CoreModule — this binding only reads/writes it.
 void RegisterUIBindings(const flecs::world& world);
 
 // === Convenience binders ===
 // Attach a DataBinding to a UI entity `e`, returning `e` for chaining.
 
-/// Bind the widget to `key` within `blackboard`'s ai::Blackboard component.
+/// Bind the widget to `key` within `blackboard`'s core::Blackboard component.
 flecs::entity
 BindToBlackboard(flecs::entity e, flecs::entity blackboard, std::string key, BindMode mode = BindMode::TwoWay);
 

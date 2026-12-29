@@ -8,7 +8,7 @@
 
 #include <flecs.h>
 
-#include "../ai_components.hpp"
+#include "engine/core/core.hpp"
 #include "engine/graph/graph.hpp"
 
 namespace engine::ai {
@@ -38,7 +38,7 @@ struct BTNodeDef {
 };
 
 /// Behavior Tree definition + per-entity runtime state.
-/// Attach alongside a Blackboard (from ai_components.hpp).
+/// Attach alongside a core::Blackboard.
 struct BehaviorTree {
 	graph::Tree<BTNodeDef> tree;
 	/// Per-node status from the last tick, indexed by NodeId (size = node_count+1).
@@ -52,9 +52,9 @@ struct BehaviorTree {
 // ── Singleton registries ────────────────────────────────────────────────────
 
 /// Called for Action leaves. Return the node's new status.
-using BTActionHandler = std::function<BTStatus(flecs::entity, Blackboard&, float /*dt*/)>;
+using BTActionHandler = std::function<BTStatus(flecs::entity, core::Blackboard&, float /*dt*/)>;
 /// Called for Condition leaves. Return true → Success, false → Failure.
-using BTConditionHandler = std::function<bool(flecs::entity, const Blackboard&)>;
+using BTConditionHandler = std::function<bool(flecs::entity, const core::Blackboard&)>;
 
 /// Singleton: maps string keys to BT leaf handlers.
 /// Register handlers before entities with BehaviorTree are created.

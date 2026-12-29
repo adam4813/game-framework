@@ -27,6 +27,7 @@ the bottom of everything that uses them.
 |-----|-----|---------|
 | `window::AssetRoot` | `core::AssetRoot` | `engine/core/core.hpp` |
 | `assets::ResolveAsset(world, path)` | nothing, or `core::ResolvePath(world.get<core::AssetRoot>(), path)`: see [Behavior](#behavior) | `engine/core/core.hpp` |
+| `ai::Blackboard` | `core::Blackboard` | `engine/core/core.hpp` (was `engine/ai/ai_components.hpp`) |
 | `scripting::RegisterAssetRoleForScripts` | `assets::RegisterAssetRoleForScripts` | `engine/assets/assets.hpp` |
 | `engine::ecs::InitializeRemoteAPI`, `RestPortEnv`, `kRestPortEnv`, `kRestApiEnabled` | the same names in `engine::` | `engine/app/flecs_remote.hpp` (was `engine/ecs/`) |
 
@@ -64,4 +65,5 @@ Full component paths, as the Remote API, `tools/flecs-api.js` and saved Explorer
 | Old | New |
 |-----|-----|
 | `engine.spatial.SpatialModule.RigidBody` | `engine.physics.PhysicsModule.RigidBody` |
+| `engine.ui.UIModule.Blackboard` | `engine.core.CoreModule.Blackboard` |
 | `engine.window.WindowModule.AssetRoot` | `engine.core.CoreModule.AssetRoot` |

@@ -10,7 +10,6 @@
 #include "engine/scene/scene.hpp"
 #include "engine/scripting/scripting.hpp"
 
-#include "../ai_components.hpp"
 #include "bt_components.hpp"
 
 namespace engine::ai {
@@ -32,7 +31,7 @@ BTStatus TickBTNode(
 	const graph::Tree<BTNodeDef>& tree,
 	const graph::NodeId id,
 	const flecs::entity e,
-	Blackboard& bb,
+	core::Blackboard& bb,
 	const BTHandlerRegistry& reg,
 	const float dt,
 	std::vector<BTStatus>& statuses
@@ -184,14 +183,14 @@ BTModule::BTModule(flecs::world& world) {
 		}
 		e.set<BehaviorTree>(std::move(bt));
 		// Ensure a Blackboard exists — BT callbacks need it.
-		if (!e.has<Blackboard>()) e.set<Blackboard>({});
+		if (!e.has<core::Blackboard>()) e.set<core::Blackboard>({});
 	});
 
 	// === System ===
 	std::ignore =
-		world.system<BehaviorTree, Blackboard>("BTExecution")
+		world.system<BehaviorTree, core::Blackboard>("BTExecution")
 			.kind(flecs::OnUpdate)
-			.each([](const flecs::iter& it, const size_t i, BehaviorTree& bt, Blackboard& bb) {
+			.each([](const flecs::iter& it, const size_t i, BehaviorTree& bt, core::Blackboard& bb) {
 				bt.tick_timer -= it.delta_time();
 				if (bt.tick_timer > 0.0F) return;
 				bt.tick_timer = bt.tick_interval;

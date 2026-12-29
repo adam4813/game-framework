@@ -6,7 +6,7 @@
 
 #include <flecs.h>
 
-#include "engine/ai/ai.hpp"
+#include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "ui_components.hpp"
 
@@ -120,16 +120,16 @@ void SetWidgetValue(const flecs::entity e, const BindingValue& v) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
-// Source strategies: Blackboard (ai::Blackboard), EntityField (Flecs meta), Script (callbacks).
+// Source strategies: Blackboard (core::Blackboard), EntityField (Flecs meta), Script (callbacks).
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 BindingValue ReadBlackboard(const flecs::entity bb_entity, const std::string& key) {
 	// is_valid (not is_alive): a binding source may legitimately be 0/destroyed; is_alive(0) asserts
 	// (debug) / reads out of bounds (release) under flecs 4.x, whereas is_valid returns false safely.
-	if (!bb_entity.is_valid() || !bb_entity.has<ai::Blackboard>()) {
+	if (!bb_entity.is_valid() || !bb_entity.has<core::Blackboard>()) {
 		return {};
 	}
-	const auto& bb = bb_entity.get<ai::Blackboard>();
+	const auto& bb = bb_entity.get<core::Blackboard>();
 	// Probe the typed maps in a fixed order so a key resolves to whatever kind it was stored as.
 	if (const auto it = bb.strings.find(key); it != bb.strings.end()) return BindingValue::FromText(it->second);
 	if (const auto it = bb.floats.find(key); it != bb.floats.end()) return BindingValue::FromNumber(it->second);
@@ -138,10 +138,10 @@ BindingValue ReadBlackboard(const flecs::entity bb_entity, const std::string& ke
 }
 
 void WriteBlackboard(const flecs::entity bb_entity, const std::string& key, const BindingValue& v) {
-	if (!bb_entity.is_valid() || !bb_entity.has<ai::Blackboard>()) {
+	if (!bb_entity.is_valid() || !bb_entity.has<core::Blackboard>()) {
 		return;
 	}
-	auto& bb = bb_entity.get_mut<ai::Blackboard>();
+	auto& bb = bb_entity.get_mut<core::Blackboard>();
 	switch (v.kind) {
 	case BindingValue::Kind::Text:
 	{
@@ -287,8 +287,6 @@ void RegisterUIBindings(const flecs::world& world) {
 	// Source-entity relationship: exclusive so a binding has a single source.
 	world.component<BindsTo>().add(flecs::Exclusive);
 	world.component<DataBinding>();
-	// A blackboard binding reads and creates ai::Blackboard, which works without the AI module.
-	world.component<ai::Blackboard>();
 
 	// === SYSTEM: Data binding sync (OnUpdate) ===
 	// Runs after the widget interaction systems (registered earlier) so it sees this frame's edits,
@@ -333,8 +331,8 @@ void RegisterUIBindings(const flecs::world& world) {
 
 flecs::entity
 BindToBlackboard(const flecs::entity e, const flecs::entity blackboard, std::string key, const BindMode mode) {
-	if (blackboard.is_valid() && !blackboard.has<ai::Blackboard>()) {
-		blackboard.set<ai::Blackboard>({});
+	if (blackboard.is_valid() && !blackboard.has<core::Blackboard>()) {
+		blackboard.set<core::Blackboard>({});
 	}
 	e.add<BindsTo>(blackboard);
 	e.set<DataBinding>({.source = BindSource::Blackboard, .mode = mode, .key = std::move(key)});

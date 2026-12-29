@@ -8,6 +8,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include "asset_root.hpp"
+#include "blackboard.hpp"
 #include "core_types.hpp"
 #include "engine/ecs/ecs.hpp"
 
@@ -34,6 +35,7 @@ CoreModule::CoreModule(const flecs::world& world) {
 		.member<std::uint8_t>("b")
 		.member<std::uint8_t>("a");
 
+	world.component<Blackboard>(); // its maps have no Flecs reflection
 	world.component<AssetRoot>().member<std::string>("path");
 	world.set<AssetRoot>({}); // the working directory, until the WindowModule sets it
 

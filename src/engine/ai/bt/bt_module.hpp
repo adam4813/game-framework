@@ -8,7 +8,7 @@ namespace engine::ai {
 ///
 /// Registers: BehaviorTree component, BTHandlerRegistry singleton,
 /// "BTExecution" system (OnUpdate / Pausable).
-/// Import AIModule first (or separately) to get Blackboard registered.
+/// CoreModule registers the Blackboard its handlers read and write.
 ///
 /// JSON component loader — entity:
 /// ```json

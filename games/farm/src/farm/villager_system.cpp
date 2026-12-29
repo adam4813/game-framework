@@ -96,7 +96,7 @@ static void RegisterDialogInventoryHandlers(const flecs::world& world) {
 
 static void RegisterVillagerBtHandlers(const flecs::world& world) {
 	auto& reg = world.get_mut<ai::BTHandlerRegistry>();
-	reg.actions["villager_waypoint"] = [](flecs::entity e, ai::Blackboard&, float) -> ai::BTStatus {
+	reg.actions["villager_waypoint"] = [](flecs::entity e, core::Blackboard&, float) -> ai::BTStatus {
 		if (!e.has<VillagerSchedule>() || !e.has<tilemap::GridPosition>()) return ai::BTStatus::Failure;
 
 		const auto& schedule = e.get<VillagerSchedule>();
@@ -236,7 +236,7 @@ static flecs::entity SpawnOneVillager(flecs::world& world, flecs::entity sceneRo
 	e.set<tilemap::GridPosition>({.x = startWp.x, .z = startWp.y});
 
 	// Attach a behavior tree for waypoint movement.
-	e.set<ai::Blackboard>({});
+	e.set<core::Blackboard>({});
 	e.set<ai::BehaviorTree>(MakeVillagerBtTree());
 
 	// Build and attach the dialog tree. A villager becomes a shopkeeper-style vendor whenever it
