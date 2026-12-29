@@ -407,8 +407,7 @@ json BuildCppWorld() {
 			.specular_strength = 0.35F,
 			.shininess = 24.0F,
 			.casts_shadows = true,
-			.shadow_ground_y = 0.0F,
-			.shadow_color = {.r = 8, .g = 10, .b = 14, .a = 115},
+			.shadow_distance = 60.0F,
 		});
 
 	test_world.World()

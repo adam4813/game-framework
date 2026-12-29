@@ -1,6 +1,9 @@
 #include "render_settings.hpp"
 
+#include <algorithm>
+#include <array>
 #include <filesystem>
+#include <string_view>
 
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
@@ -11,23 +14,53 @@ namespace engine::render {
 
 uint32_t MsaaSamples(const int32_t requested) { return requested == kMsaaOff ? kMsaaOff : kMsaaSamples; }
 
+uint32_t ShadowCascades(const int32_t requested) {
+	return static_cast<uint32_t>(std::clamp(requested, 1, kMaxShadowCascades));
+}
+
+uint32_t ShadowMapSize(const int32_t requested) {
+	return static_cast<uint32_t>(std::clamp(requested, kMinShadowMapSize, kMaxShadowMapSize));
+}
+
+namespace {
+
+// One setting of the config file. It accepts the values `drawn_as` leaves as they are.
+struct SettingField {
+	std::string_view name;
+	int32_t RenderSettings::* value;
+	uint32_t (*drawn_as)(int32_t requested);
+	std::string_view range;
+};
+const std::array<SettingField, 3> kFields{{
+	{"msaa_samples", &RenderSettings::msaa_samples, MsaaSamples, "1 or 4"},
+	{"shadow_cascades", &RenderSettings::shadow_cascades, ShadowCascades, "1 to 4"},
+	{"shadow_map_size", &RenderSettings::shadow_map_size, ShadowMapSize, "256 to 4096"},
+}};
+
+} // namespace
+
 RenderSettings ParseRenderSettings(const nlohmann::json& doc) {
 	RenderSettings settings;
 	for (const auto& [key, value] : doc.items()) {
-		if (key != "msaa_samples") {
+		const auto field = std::ranges::find(kFields, key, &SettingField::name);
+		if (field == kFields.end()) {
 			spdlog::warn("[render] {}: unknown setting '{}'", kRenderSettingsFile, key);
 			continue;
 		}
-		const int32_t samples = value.is_number_integer() ? value.get<int32_t>() : 0;
-		if (samples != kMsaaOff && samples != kMsaaSamples) {
+		const int64_t requested = value.is_number_integer() ? value.get<int64_t>() : -1;
+		const auto narrowed = static_cast<int32_t>(requested);
+		if (requested != narrowed || requested != int64_t{field->drawn_as(narrowed)}) {
 			spdlog::warn(
-				"[render] {}: msaa_samples is 1 or 4, not {}; drawing with 4",
+				"[render] {}: {} is {}, not {}; drawing with {}",
 				kRenderSettingsFile,
-				value.dump()
+				field->name,
+				field->range,
+				value.dump(),
+				settings.*field->value
 			);
 			continue;
 		}
-		settings.msaa_samples = samples;
+		settings.*field->value = narrowed;
 	}
 	return settings;
 }

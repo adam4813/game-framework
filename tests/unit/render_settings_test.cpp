@@ -61,4 +61,27 @@ TEST(RenderSettings, ASampleCountOtherThanOneOrFourDrawsWithFour) {
 	EXPECT_EQ(w.World().get<RenderFrame>().settings.msaa_samples, 4U);
 }
 
+TEST(RenderSettings, ShadowSettingsComeFromTheGamesConfigAndReachTheFrame) {
+	const test_support::TempDirectory assets("render_settings_shadows");
+	assets.Write("config/render.json", R"({"shadow_cascades": 2, "shadow_map_size": 512})");
+	test_support::EngineWorld w(assets.Path().string());
+	w.Step();
+	EXPECT_EQ(w.World().get<RenderFrame>().settings.shadow_cascades, 2U);
+	EXPECT_EQ(w.World().get<RenderFrame>().settings.shadow_map_size, 512U);
+}
+
+TEST(RenderSettings, AShadowSettingOutOfRangeIsReplacedInAFileAndClampedInCode) {
+	const RenderSettings defaults;
+	EXPECT_EQ(defaults.shadow_cascades, 4);
+	const RenderSettings parsed = ParseRenderSettings({{"shadow_cascades", 5}, {"shadow_map_size", 100000}});
+	EXPECT_EQ(parsed.shadow_cascades, defaults.shadow_cascades);
+	EXPECT_EQ(parsed.shadow_map_size, defaults.shadow_map_size);
+
+	test_support::EngineWorld w;
+	w.World().set<RenderSettings>({.shadow_cascades = 0, .shadow_map_size = 1});
+	w.Step();
+	EXPECT_EQ(w.World().get<RenderFrame>().settings.shadow_cascades, 1U);
+	EXPECT_EQ(w.World().get<RenderFrame>().settings.shadow_map_size, 256U);
+}
+
 } // namespace

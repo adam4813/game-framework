@@ -12,11 +12,18 @@ A tile is redrawn only when its light changed, a caster's old or new bounds touc
 `Renderer`'s `DrawTracker`), the tile was reassigned or resized, or everything was invalidated. Cascades follow the
 camera and are redrawn every Frame.
 
+Culling is one independent job per view (`CollectCasters`). The Renderer runs after the world's Frame and can't use
+Flecs's workers, so in a Frame of 4,096 draws or more it starts a `std::async` task for each view but the first.
+Smaller Frames, and the web, whose build has no threads, cull on the calling thread. Four cascades over 20,000 draws
+took 1.22 ms on one thread and 0.41 ms this way; at 1,000 draws one thread takes 0.04 ms (Release, Windows desktop).
+
 Every lookup takes a world position and can answer "not covered", so phase 6 can sample the same cascades and atlas at
 probe hits, in compute, with one more coarse cascade layer added to the array.
 
 Rejected:
 
+- **A thread pool for culling.** The engine has none, and threads started per Frame already get the time back where it
+  matters. A pool would only save their start-up cost.
 - **`depth-clip-control` (`unclippedDepth`) for casters in front of a cascade.** It's missing on some GPUs (ARM Bifrost),
   so a fallback is needed anyway, and two paths would both need testing. Clamping depth in the vertex shader
   ("pancaking") skews large triangles that cross the near plane.

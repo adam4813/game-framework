@@ -575,12 +575,30 @@ What a player or author sees change:
 ### Planar sun shadows → shadow maps (#343)
 
 Old: the sun's shadows fell only on a flat ground at `shadow_ground_y`, in `shadow_color`, and only from what the camera saw
-New: they fall on every lit surface within 80 m of the camera, from everything whose `Material.cast_shadow` is on
+New: they fall on every lit surface within `shadow_distance` of the camera (80 m unless set), from everything whose
+`Material.cast_shadow` is on
 Used by: every game with a `DirectionalLight`.
 
 Nothing to change in code. Look at each level: walls and characters now receive shadows, a ground that only faked one
 may want `"cast_shadow": false` on what is above it, and `unlit` surfaces show none. With several `DirectionalLight`s
 the one with the lowest entity id shades and casts (it was the first extracted), and only its `casts_shadows` counts.
+
+### `DirectionalLight::shadow_ground_y` and `shadow_color` → removed; `shadow_distance` (#344)
+
+Old: `.shadow_ground_y = 0.0F, .shadow_color = {8, 10, 14, 115}`; in scripts `light.shadow_ground_y = 0.0f;`
+New: delete them. `.shadow_distance = 40.0F` (new, default 80 m) sets how far from the camera shadows reach
+Used by: no game's code; levels, see "JSON fields".
+
+A shorter distance gives sharper shadows. Set it to about how far the camera can see ground: a small arena wants less.
+
+### `RenderSettings::shadow_cascades` and `shadow_map_size` → new (#344)
+
+Old: none
+New: `{"shadow_cascades": 4, "shadow_map_size": 2048}` in the game's `config/render.json`, both optional
+Used by: Sandbox (`shadow_cascades`).
+
+Nothing to change: the defaults are 4 cascades of 2048 texels a side, 1024 on the web. Lower either one if shadows cost
+a game too much.
 
 ### Building a game in its own repository: `ENGINE_RENDERER`, the `*-webgpu` presets and the wasm triplet → removed (#301)
 
@@ -770,7 +788,7 @@ Used by: Sandbox (`RaycastScene`'s swept sphere, now translucent).
 
 Old: reading them from the `RenderFrame`
 New: a posed model's joints are `joint_count` entries of `RenderFrame::joint_matrices`; a model that isn't posed has no
-`skins` entry. The `DirectionalLight` component keeps both shadow fields, which do nothing, until phase 4.
+`skins` entry. The `DirectionalLight` component lost both shadow fields too (#344).
 Used by: no game.
 
 ## JSON fields
@@ -783,11 +801,13 @@ Old: `"material": {"wireframe": true}`
 New: nothing. An old level that still has the key loads, and the key is ignored.
 Used by: no game's levels.
 
-### `"directional_light"`'s `shadow_ground_y` and `shadow_color` → still load, do nothing (#301)
+### `"directional_light": {"shadow_ground_y": ..., "shadow_color": ...}` → removed; `"shadow_distance"` (#344)
 
-Old: the height and color of the planar shadows
-New: leave them; phase 4 removes them
-Used by: Sandbox, Signal Room.
+Old: `"directional_light": {"casts_shadows": true, "shadow_ground_y": 0.0, "shadow_color": [8, 10, 14, 115]}`
+New: `"directional_light": {"casts_shadows": true}`, adding `"shadow_distance": 40.0` for a reach other than 80 m
+Used by: Sandbox, Signal Room (both done).
+
+An old level that still has the two keys loads, and they are ignored.
 
 ### `"shader": {"stages": [...]}` → `"material"` fields, or `"shader": {"path": ...}` (#220)
 

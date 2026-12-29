@@ -45,10 +45,9 @@ namespace engine::render {
 // window's real pixels (window::FitCanvas): the color and depth targets are the letterbox's size, the output step
 // draws into it and leaves black bars around it, and the 2D list draws on top in window pixels, cut to the letterbox
 // (webgpu_canvas.hpp). The debug UI draws last, over the whole window. The surface pipelines a
-// Frame needs are warmed up ahead of their draws whenever the asset list, the sample count or whether the sun casts changes
-// (pipeline_warm_up.hpp). Construct it after the window's surface exists (window::SdlWindow::AttachGpu); the window
-// outlives it. `asset_dir` is the root of the game's assets, whose
-// shaders/wgsl/ holds the engine's WGSL.
+// Frame needs are warmed up ahead of their draws whenever the asset list, the sample count or whether the sun casts
+// changes (pipeline_warm_up.hpp). Construct it after the window's surface exists (window::SdlWindow::AttachGpu); the
+// window outlives it. `asset_dir` is the root of the game's assets, whose shaders/wgsl/ holds the engine's WGSL.
 class WebGpuRenderer final : public Renderer {
 public:
 	WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::filesystem::path& asset_dir);
@@ -116,8 +115,9 @@ private:
 	// Writes group 0's blocks: `view`'s in slot 0, then each of shadowViews_, the same but for its matrix, so
 	// vertex_offset moves a caster in its shadow map as it does on screen.
 	void WriteViews(const RenderFrame& frame, const View& view, const RenderLight& sun);
-	// Makes the cascade array fit shadowViews_ and writes their lookup matrices. Nothing without any.
-	void PrepareShadowMaps();
+	// Makes the cascade array fit shadowViews_, `size` texels a side, and writes their lookup matrices. Nothing without
+	// any.
+	void PrepareShadowMaps(uint32_t size);
 	void EncodeShadowMaps(const wgpu::CommandEncoder& encoder);
 	void WriteLights();
 	void WriteMaterials(const RenderFrame& frame);
@@ -182,6 +182,7 @@ private:
 	wgpu::BindGroup passGroup_;
 	wgpu::BindGroup depthPassGroup_; // all stand-ins, for a pass that draws the shadow maps passGroup_ reads
 	std::vector<wgpu::TextureView> shadowLayers_; // the cascade array's layers, to draw into
+	uint32_t shadowMapSize_{0};
 	wgpu::BindGroup drawGroup_;
 	// A material group by what it binds: [0] its shader (0 for one on the standard layout), then each texture it binds
 	// in binding order (0 for the white stand-in).
@@ -239,7 +240,7 @@ private:
 	std::vector<uint32_t> drawGroups_;        // scratch: DrawGroupOf per drawMaterials_ entry, kNoGroup until asked for
 	std::map<flecs::entity_t, uint32_t> casterGroups_; // scratch: a material group with each shader's layout
 	std::vector<ShadowView> shadowViews_;              // the Frame's sun shadow maps
-	std::vector<uint32_t> casters_;                    // scratch: one shadow view's draws
+	std::vector<std::vector<uint32_t>> casters_;       // scratch: each shadow view's draws
 	std::vector<SurfaceDraw> draws_;      // scratch: the Frame's opaque draws, its translucent ones, each shadow view's
 	std::vector<uint32_t> drawInstances_; // scratch: each of draws_'s index in instances_
 	std::vector<uint32_t> itemInstances_; // scratch: each DrawItem's first index in instances_, once a view drew it

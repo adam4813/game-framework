@@ -34,6 +34,9 @@ public:
 		golden_->width = kWidth;
 		golden_->height = kHeight;
 		Frame().settings.canvas = {kWidth, kHeight}; // the whole surface, unless Window says otherwise
+		// The same on every target: the default map size is smaller on the web.
+		Frame().settings.shadow_cascades = 4;
+		Frame().settings.shadow_map_size = 1024;
 	}
 
 	// Draws the Frame into a `width` x `height` window instead, which the Canvas is letterboxed into.

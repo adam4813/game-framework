@@ -147,6 +147,13 @@ wgpu::BindGroup MakeGroup(
 // The smallest power of two at least `needed` (and at least `floor`), so a growing buffer is remade rarely.
 uint64_t GrownSize(const uint64_t needed, const uint64_t floor) { return std::bit_ceil(std::max(needed, floor)); }
 
+// The name cascade `layer`'s pass is timed under.
+const char* CascadeName(const uint32_t layer) {
+	constexpr std::array<const char*, kMaxShadowCascades>
+		kNames{"sun shadows 0", "sun shadows 1", "sun shadows 2", "sun shadows 3"};
+	return layer < kNames.size() ? kNames[layer] : "sun shadows";
+}
+
 constexpr uint32_t kOutputVertices = 3; // the output step's one triangle
 
 // The skinning pass's per-model block, laid out as skinning.wgsl's Skin.
@@ -635,14 +642,15 @@ void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, cons
 	gpu_.queue.WriteBuffer(frameBuffer_, 0, uniformData_.data(), bytes);
 }
 
-void WebGpuRenderer::PrepareShadowMaps() {
+void WebGpuRenderer::PrepareShadowMaps(const uint32_t size) {
 	if (shadowViews_.empty()) return; // the shaders skip the lookup
-	if (shadowLayers_.size() != shadowViews_.size()) {
+	if (shadowLayers_.size() != shadowViews_.size() || shadowMapSize_ != size) {
+		shadowMapSize_ = size;
 		const auto layers = static_cast<uint32_t>(shadowViews_.size());
 		const wgpu::TextureDescriptor descriptor{
 			.label = "shadow cascades",
 			.usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding,
-			.size = {.width = kSunShadowMapSize, .height = kSunShadowMapSize, .depthOrArrayLayers = layers},
+			.size = {.width = size, .height = size, .depthOrArrayLayers = layers},
 			.format = gfx::kDepthFormat,
 		};
 		const wgpu::Texture cascades = gpu_.device.CreateTexture(&descriptor);
@@ -680,9 +688,9 @@ void WebGpuRenderer::EncodeShadowMaps(const wgpu::CommandEncoder& encoder) {
 			.depthClearValue = gfx::kDepthClear,
 		};
 		const wgpu::RenderPassDescriptor descriptor{
-			.label = "sun shadows",
+			.label = CascadeName(i),
 			.depthStencilAttachment = &depth,
-			.timestampWrites = timer_.TimePass("sun shadows"),
+			.timestampWrites = timer_.TimePass(CascadeName(i)),
 		};
 		const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
 		DrawSurfaces(pass, shadowRuns_[i], shadowRuns_[i + 1], i + 1, depthPassGroup_);
@@ -887,10 +895,10 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 	stats_.batched = static_cast<int>(draws_.size());
 
 	shadowRuns_.assign(1, runs_.size());
-	for (const ShadowView& shadow : shadowViews_) {
+	CollectCasters(frame, shadowViews_, casters_);
+	for (const std::vector<uint32_t>& casters : casters_) {
 		const auto first = static_cast<uint32_t>(draws_.size());
-		CollectCasters(frame, shadow, casters_);
-		for (const uint32_t index : casters_) {
+		for (const uint32_t index : casters) {
 			CollectItem(frame, index, true);
 		}
 		batcher_.Append(draws_, first, drawOrder_, runs_);
@@ -1067,7 +1075,7 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		ReportLightClusters(frame.lights, clusters_, stats_, warnedLights_);
 		WriteLights();
 		shadowViews_ = SunShadowViews(frame, *view, sun);
-		PrepareShadowMaps();
+		PrepareShadowMaps(frame.settings.shadow_map_size);
 		WriteViews(frame, *view, sun);
 		CollectDraws(frame, *view); // merges each model part's material into drawMaterials_
 		WriteMaterials(frame);

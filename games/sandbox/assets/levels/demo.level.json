@@ -67,14 +67,7 @@
 					"intensity": 1.0,
 					"specular_strength": 0.35,
 					"shininess": 24.0,
-					"casts_shadows": true,
-					"shadow_ground_y": 0.25,
-					"shadow_color": [
-						8,
-						10,
-						14,
-						115
-					]
+					"casts_shadows": true
 				}
 			},
 			"children": [

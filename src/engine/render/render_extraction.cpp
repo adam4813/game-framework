@@ -429,6 +429,7 @@ void RegisterLightExtraction(const flecs::world& world) {
 					.color = dl.color,
 					.intensity = dl.intensity,
 					.casts_shadows = dl.casts_shadows,
+					.shadow_distance = dl.shadow_distance,
 					.specular_strength = dl.specular_strength,
 					.shininess = dl.shininess,
 				});
@@ -524,7 +525,10 @@ void RegisterRenderExtraction(const flecs::world& world) {
 	world.system("ClearRenderFrame").kind(flecs::OnStore).run([](const flecs::iter& it) {
 		auto& frame = it.stage().get_mut<RenderFrame>();
 		frame.Clear();
-		frame.settings.msaa_samples = MsaaSamples(it.stage().get<RenderSettings>().msaa_samples);
+		const auto& settings = it.stage().get<RenderSettings>();
+		frame.settings.msaa_samples = MsaaSamples(settings.msaa_samples);
+		frame.settings.shadow_cascades = ShadowCascades(settings.shadow_cascades);
+		frame.settings.shadow_map_size = ShadowMapSize(settings.shadow_map_size);
 		frame.settings.canvas = it.stage().get<window::Canvas>();
 		it.stage().get_mut<MaterialIndexCache>().indices.clear();
 	});
