@@ -30,10 +30,10 @@ struct SurfaceOut {
 	alpha: f32,       // opacity
 	coverage: f32,    // with ALPHA_MASK, below the material's cutoff drops the fragment: the texture's alpha, so the
 	                  // vertex and material alpha stay plain opacity and a translucent cutout keeps its silhouette
-	emissive: vec3f,  // added after lighting; can be brighter than 1
+	emissive: vec3f,  // added after lighting, to an unlit surface too; can be brighter than 1
 	normal: vec3f,    // the shading normal, world space, unit length
-	metallic: f32,    // unused until PBR (phase 3)
-	roughness: f32,   // unused until PBR (phase 3)
+	metallic: f32,    // 0 to 1: a metal scatters no light and reflects in its albedo
+	roughness: f32,   // 0 (mirror) to 1, as glTF's: the square root of GGX's alpha
 	occlusion: f32,   // touches indirect light only
 }
 

@@ -404,8 +404,6 @@ json BuildCppWorld() {
 			.direction = {-0.55F, -1.0F, -0.4F},
 			.color = {.r = 255, .g = 245, .b = 220, .a = 255},
 			.intensity = 1.0F,
-			.specular_strength = 0.35F,
-			.shininess = 24.0F,
 			.casts_shadows = true,
 			.shadow_distance = 60.0F,
 		});
@@ -629,6 +627,10 @@ json BuildCppWorld() {
 			.cast_shadow = true,
 			.double_sided = true,
 			.alpha_cutoff = 0.5F,
+			.metallic = 0.75F,
+			.roughness = 0.25F,
+			.emissive = {.r = 255, .g = 120, .b = 0, .a = 255},
+			.emissive_strength = 4.0F,
 		});
 
 	test_world.World()

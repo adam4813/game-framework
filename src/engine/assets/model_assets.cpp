@@ -41,8 +41,20 @@ ImageAsset(const flecs::world& world, const std::string_view file, const Importe
 	});
 }
 
+// A glTF color factor, which is linear, as a Material's color, which is sRGB-encoded.
+core::Rgba FactorColor(const glm::vec4& factor) {
+	const glm::vec4 c = glm::clamp(factor, 0.0F, 1.0F);
+	const auto channel = [](const float value) { return static_cast<uint8_t>(value * core::kRgbaChannelMax + 0.5F); };
+	return {
+		.r = channel(core::LinearToSrgb(c.r)),
+		.g = channel(core::LinearToSrgb(c.g)),
+		.b = channel(core::LinearToSrgb(c.b)),
+		.a = channel(c.a),
+	};
+}
+
 // The material Asset at "<file>#material/<name>": render::Material from the glTF factors, Translucent for BLEND, and a
-// texture Asset Role pair per map. Metallic, roughness and emissive factors wait for phase 3's PBR fields.
+// texture Asset Role pair per map.
 flecs::entity MaterialAsset(
 	const flecs::world& world,
 	const std::string_view file,
@@ -51,19 +63,14 @@ flecs::entity MaterialAsset(
 ) {
 	const std::string path = std::string{file} + "#material/" + material.name;
 	return LoadPathAsset(world, AssetType::Material, path, [&](const flecs::entity asset) {
-		// glTF's factor is linear, a Material's color sRGB-encoded.
-		glm::vec4 c = glm::clamp(material.base_color, 0.0F, 1.0F);
-		c = glm::vec4(core::LinearToSrgb(c.r), core::LinearToSrgb(c.g), core::LinearToSrgb(c.b), c.a) * 255.0F;
 		asset.set<render::Material>({
-			.color =
-				{
-					.r = static_cast<uint8_t>(c.r + 0.5F),
-					.g = static_cast<uint8_t>(c.g + 0.5F),
-					.b = static_cast<uint8_t>(c.b + 0.5F),
-					.a = static_cast<uint8_t>(c.a + 0.5F),
-				},
+			.color = FactorColor(material.base_color),
 			.double_sided = material.double_sided,
 			.alpha_cutoff = material.alpha_mode == AlphaMode::Mask ? material.alpha_cutoff : 0.0F,
+			.metallic = material.metallic,
+			.roughness = material.roughness,
+			.emissive = FactorColor({material.emissive, 1.0F}),
+			.emissive_strength = material.emissive_strength,
 		});
 		if (material.alpha_mode == AlphaMode::Blend) {
 			asset.add<render::Translucent>();

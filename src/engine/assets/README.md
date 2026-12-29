@@ -120,10 +120,11 @@ material.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world,
 
 - **How a model file splits** — a mesh Asset and an animation-set Asset, both at the file's path (the registry keys by
   type). Each glTF material a part uses is a material Asset at `<file>#material/<name>` (its index when unnamed),
-  holding `render::Material` (base color, `doubleSided`, MASK's cutoff), `render::Translucent` for BLEND, and its maps as
+  holding `render::Material` (base color, metallic, roughness and emissive factors, `doubleSided`,
+  MASK's cutoff), `render::Translucent` for BLEND, and its maps as
   texture Asset Role pairs: base color as `Albedo`, normal as `NormalMap`, metallic-roughness (or occlusion) as `OrmMap`,
   emissive as `EmissiveMap`. An occlusion map apart from the metallic-roughness map is
-  ignored, with a warning, until phase 3 gives it a role. Each image is a texture Asset: an embedded one at `<file>#image/<index>`, an external one
+  ignored, with a warning, since it has no Asset Role. Each image is a texture Asset: an embedded one at `<file>#image/<index>`, an external one
   at its own path, shared with anything else that loads that file. The mesh holds its materials through `PartMaterial`
   pairs and each `MeshPart` names its own, so destroying the mesh lets its materials go, and then their images. Level
   JSON names models as before, and can edit a material Asset in its `"assets"` section (`engine/level/README.md`;

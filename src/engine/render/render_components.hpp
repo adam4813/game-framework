@@ -89,6 +89,14 @@ struct Material {
 	// (sprite gaps, leaves). 0 is off. Unlike glTF, only the texture's alpha is tested, not the color's or the vertex
 	// alpha, so a Translucent cutout keeps its silhouette while they fade it.
 	float alpha_cutoff{0.0F};
+	// 0 for plastic, wood or stone, 1 for bare metal, which scatters no light and reflects in `color`.
+	float metallic{0.0F};
+	// 0 is a mirror, 1 is chalk: how wide and dim the highlights are.
+	float roughness{0.6F};
+	// Light the surface gives off, added to what it reflects and, on an unlit surface, to its color. It lights nothing
+	// around it. `emissive`'s alpha is ignored; a strength above 1 makes it brighter than white.
+	core::Rgba emissive{.r = 0, .g = 0, .b = 0, .a = 255};
+	float emissive_strength{1.0F};
 };
 
 // Asset Roles for textures (ADR 0012): exclusive relationships from a material (or an entity with an inline Material)
@@ -146,13 +154,11 @@ struct ExposureDebug {
 };
 
 // Directional light (like the sun): parallel rays travelling along `direction`. The one with the lowest entity id
-// drives Phong shading, and casts shadows when its `casts_shadows` is on.
+// shades, and casts shadows when its `casts_shadows` is on. At intensity 1 a white, rough surface facing it shows as 1.
 struct DirectionalLight {
 	glm::vec3 direction{-0.5F, -1.0F, -0.35F}; // direction the light travels
 	core::Rgba color{.r = 255, .g = 244, .b = 214, .a = 255};
 	float intensity{1.0F};
-	float specular_strength{0.4F};
-	float shininess{24.0F};
 	bool casts_shadows{true};
 	float shadow_distance{80.0F}; // how far from the camera its shadows reach, in meters; shorter is sharper
 };

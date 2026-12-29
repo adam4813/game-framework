@@ -132,13 +132,24 @@ space, so keep a following camera unparented. Aim still comes from `LookAt` or t
 ## Lighting, Shadows, and Textures
 
 Primitives are drawn as **lit meshes** through the standard surface shader (`assets/shaders/wgsl/standard.wgsl`), lit by
-Phong (`lighting.wgsl`), the same source on desktop and the web (see "Surface shaders" below).
+`lighting.wgsl`, the same source on desktop and the web (see "Surface shaders" below).
 
 - **Linear light** — every authored color (an `Rgba`, a vertex color, an albedo map) is sRGB-encoded. The Renderer
   converts them to linear light, adds the lights up with no upper limit, and brings the sum to the screen through a
   tone curve ("Exposure and the tone curve" below).
-- **Phong shading** — ambient + one directional light + specular, configured from `AmbientLight` and `DirectionalLight`.
-  With several `DirectionalLight`s, the one with the lowest entity id is used, for shading and for shadows.
+- **Shading** — physically based (GGX, Smith, Schlick) for the one `DirectionalLight` and the point lights, plus the flat
+  `AmbientLight`. Direct and indirect light are separate sums (`direct_light()`; `indirect_diffuse()` and
+  `indirect_specular()`), and a surface shader's `occlusion` dims the indirect one only. With several
+  `DirectionalLight`s, the one with the lowest entity id is used, for shading and for shadows.
+- **What an intensity means** — a light of intensity 1 makes a white, rough, non-metal surface facing it show as 1 (white,
+  before the tone curve). So the diffuse term is the albedo, **not** divided by pi, and the specular term is
+  multiplied by pi to match. In physical units an intensity of 1 is an irradiance of pi. There is no global light scale. Ambient light of intensity 1 also shows on a white surface as 1.
+- **Materials** — `Material.metallic` (0 by default) and `roughness` (0.6) set how a lit surface reflects;
+  `emissive` (a color, black by default) times `emissive_strength` (1) is light it gives off, added to an unlit
+  surface too, and brighter than white above a strength of 1. In a level:
+  `"material": {"metallic": 1.0, "roughness": 0.3, "emissive": [255, 120, 0, 255], "emissive_strength": 4.0}`.
+  Emissive lights nothing around it. A metal scatters no light, so it is dark away from its highlights: there is no
+  environment to reflect yet.
 - **Point lights** — a `point_light` entity (`PointLight { color, intensity, constant, linear, quadratic, range }`, all
   optional in level JSON) lights primitives, models (skinned ones too), instanced batches and translucent draws from its
   `WorldTransform` position, on top of the ambient and directional terms. Any number; see "Many point lights" below.
@@ -160,7 +171,8 @@ Phong (`lighting.wgsl`), the same source on desktop and the web (see "Surface sh
   `<file>#material/<name>` (`engine/assets/README.md`), and each part draws with its own under the entity's material
   (`MaterialForPart`, `part_material.hpp`): the entity's `color` multiplies every part's base color; its `Albedo` (and
   other maps) replace every part's; `double_sided` and `unlit` are on when either sets them; `cast_shadow: false` turns
-  shadows off for every part; an `alpha_cutoff` above 0 replaces the part's. A glTF `BLEND` material makes its parts
+  shadows off for every part; an `alpha_cutoff` above 0 replaces the part's; metallic, roughness and
+  emissive always come from the part, so the entity's do nothing on a model. A glTF `BLEND` material makes its parts
   translucent. To change one material of a model, edit its Asset in the level's `"assets"` section; fields left out keep
   the file's values, and the edit shows on every entity drawing that model while its Asset lives, in any scene
   (`engine/level/README.md`, "Editing Assets"):
@@ -196,7 +208,7 @@ Phong (`lighting.wgsl`), the same source on desktop and the web (see "Surface sh
   the same on every target, so they are softer far away, and neighboring cascades dither into each other in a short
   band. A single-sided surface facing away from the light casts nothing, as it would draw nothing seen from there.
   `DirectionalLight.casts_shadows` turns them off, and the default light of a world with none casts none. A shadow dims
-  that light's diffuse and specular only, never the ambient or the point lights.
+  that light only, never the ambient or the point lights.
 - **Unlit** — `Material.unlit` draws the color exactly as given, skipping the scene light, the exposure and the tone
   curve (flat white art, markers, tilemaps and sprite sheets). It is independent of `cast_shadow`. Exact means opaque
   and one color: a tint times a texture multiplies as light, and a `Translucent` one blends as light before the tone
@@ -245,7 +257,7 @@ Phong (`lighting.wgsl`), the same source on desktop and the web (see "Surface sh
 ```
 
 - `exposure` brightens the scene's light by that many stops (EV): 1 doubles it, -1 halves it. 0 by default, and clamped
-  to 10 either way. There is no auto exposure.
+  to 8 either way. There is no auto exposure.
 - `tone_desaturation` moves light too bright for the screen toward white. 0 by default; Khronos' own curve uses 0.15.
 
 A scene that sets none gets the defaults: leaving a scene removes `PostProcess` and `AmbientLight` (`ResetLevelLook`), so
@@ -520,7 +532,8 @@ interface:
 - **Textures** are read as `tex_<name>` with `samp_<name>`: up to 3 beside the 4 PBR maps, or 7 with
   `"pbr_maps": false`, which also leaves out `standard_surface()` (it reads the maps).
 - **Params** (`f32`, `vec2`, `vec3`, `vec4`, `color`; a color is authored in 0..255 and read in 0..1) are members of
-  the material block, read as `material.<name>` beside the engine's `material.color` and `material.alpha_cutoff`.
+  the material block, read as `material.<name>` beside the engine's `material.color`, `emissive` (times its
+  strength), `alpha_cutoff`, `metallic` and `roughness`, whose names a param can't take.
 - **Colors are linear** in a shader: the albedo map, material and vertex colors and `color` params arrive converted, and
   `albedo` and `emissive` are linear. The shader's own textures arrive as stored, since they may hold data: pass a color
   one through `srgb_to_linear()`.

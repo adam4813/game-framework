@@ -39,12 +39,33 @@ TEST(MaterialData, AnAlphaCutoffLoadsFromLevelJson) {
 	EXPECT_FLOAT_EQ(w.World().lookup("Stone").get<Material>().alpha_cutoff, 0.0F); // 0: no alpha test
 }
 
-TEST(MaterialData, RetiredShadowAndWireframeFieldsStillLoad) {
-	// The planar shadows' fields and "wireframe" are gone: a level that still has them loads without them.
+TEST(MaterialData, MetallicRoughnessAndEmissiveLoadFromLevelJson) {
+	const test_support::EngineWorld w;
+	engine::level::LoadLevelFromSource(w.World(), R"({"entities": [
+		{"name": "Lamp", "components": {"material": {
+			"metallic": 0.5, "roughness": 0.25, "emissive": [255, 120, 0, 255], "emissive_strength": 8.0}}},
+		{"name": "Stone", "components": {"material": {}}}
+	]})");
+
+	const auto& lamp = w.World().lookup("Lamp").get<Material>();
+	EXPECT_FLOAT_EQ(lamp.metallic, 0.5F);
+	EXPECT_FLOAT_EQ(lamp.roughness, 0.25F);
+	EXPECT_EQ(lamp.emissive.g, 120);
+	EXPECT_FLOAT_EQ(lamp.emissive_strength, 8.0F);
+	const auto& stone = w.World().lookup("Stone").get<Material>();
+	EXPECT_FLOAT_EQ(stone.metallic, 0.0F);
+	EXPECT_FLOAT_EQ(stone.roughness, 0.6F);
+	EXPECT_EQ(stone.emissive.r + stone.emissive.g + stone.emissive.b, 0);
+	EXPECT_FLOAT_EQ(stone.emissive_strength, 1.0F);
+}
+
+TEST(MaterialData, RetiredLightAndMaterialFieldsStillLoad) {
+	// The planar shadows' and Phong's fields and "wireframe" are gone: a level that still has them loads without them.
 	const test_support::EngineWorld w;
 	engine::level::LoadLevelFromSource(w.World(), R"({"entities": [
 		{"name": "Sun", "components": {"directional_light": {
-			"intensity": 0.5, "shadow_ground_y": -2.0, "shadow_color": [8, 10, 14, 115], "shadow_distance": 25.0}}},
+			"intensity": 0.5, "shadow_ground_y": -2.0, "shadow_color": [8, 10, 14, 115],
+			"specular_strength": 0.35, "shininess": 24.0, "shadow_distance": 25.0}}},
 		{"name": "Crate", "components": {"material": {"wireframe": true, "unlit": true}}}
 	]})");
 

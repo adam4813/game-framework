@@ -128,7 +128,7 @@ struct View {
 enum class LightKind { Directional, Point };
 
 // One light, in the units it was authored in. A point light's `range` is EffectiveRange (its authored range, or the
-// one derived from its attenuation when that is 0). The directional-only fields carry today's Phong.
+// one derived from its attenuation when that is 0).
 struct RenderLight {
 	LightKind kind{LightKind::Point};
 	flecs::entity_t id{0};
@@ -140,8 +140,6 @@ struct RenderLight {
 	glm::vec3 attenuation{0.0F}; // point lights: constant, linear, quadratic
 	bool casts_shadows{false};
 	float shadow_distance{DirectionalLight{}.shadow_distance}; // directional: how far from the camera shadows reach
-	float specular_strength{0.0F}; // directional
-	float shininess{0.0F};         // directional
 };
 
 // The light every surface gets: the world's AmbientLight, or its defaults when the world sets none.

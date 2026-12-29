@@ -186,6 +186,10 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		m.unlit = j.value("unlit", m.unlit);
 		m.double_sided = j.value("double_sided", m.double_sided);
 		m.alpha_cutoff = j.value("alpha_cutoff", m.alpha_cutoff);
+		m.metallic = j.value("metallic", m.metallic);
+		m.roughness = j.value("roughness", m.roughness);
+		m.emissive = JRgba(j, "emissive", m.emissive);
+		m.emissive_strength = j.value("emissive_strength", m.emissive_strength);
 		e.set<Material>(m);
 	});
 	// A level's "assets" section edits a model's material Assets, named "<file>#material/<name>" (#149 section 5).
@@ -201,8 +205,6 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		dl.direction = JVec3(j, "direction", dl.direction);
 		dl.color = JRgba(j, "color", dl.color);
 		dl.intensity = j.value("intensity", dl.intensity);
-		dl.specular_strength = j.value("specular_strength", dl.specular_strength);
-		dl.shininess = j.value("shininess", dl.shininess);
 		dl.casts_shadows = j.value("casts_shadows", dl.casts_shadows);
 		dl.shadow_distance = j.value("shadow_distance", dl.shadow_distance);
 		e.set<DirectionalLight>(dl);
@@ -362,8 +364,6 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member<glm::vec3>("direction")
 		.member<core::Rgba>("color")
 		.member<float>("intensity")
-		.member<float>("specular_strength")
-		.member<float>("shininess")
 		.member<bool>("casts_shadows")
 		.member<float>("shadow_distance");
 	world.component<PointLight>()
@@ -379,6 +379,10 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member<bool>("unlit")
 		.member<bool>("double_sided")
 		.member<float>("alpha_cutoff")
+		.member<float>("metallic")
+		.member<float>("roughness")
+		.member<core::Rgba>("emissive")
+		.member<float>("emissive_strength")
 		.add<scripting::ScriptTraversal>(world.component<RenderWith>());
 	world.component<SurfaceParam>().member<std::string>("name").member<glm::vec4>("value");
 	ecs::RegisterVector<SurfaceParam>(world);

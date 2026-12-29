@@ -630,6 +630,16 @@ A tint or a vertex shade over a texture shifts slightly: mid-gray (128) over a m
 White times anything, and a color alone, are exact. File textures seen from afar keep the brightness they have up close
 instead of darkening, since their mips average light.
 
+### Phong lighting → physically based, with metallic and roughness (#348)
+
+Old: every lit surface had the same highlight, set by the directional light
+New: each material's `metallic` and `roughness` shape its highlights, from the sun and the point lights alike
+Used by: every game with a 3D scene.
+
+Nothing to change in code. A matte surface keeps its brightness: intensity 1 still shows a white surface facing the
+light as 1. Highlights differ: at the default roughness of 0.6 they are wider, and strongest at grazing angles. Set
+`roughness` nearer 1 for a flat look, or lower for a shiny one. A `metallic` of 1 is dark away from its highlights for now.
+
 ### `render::AmbientLight` → removed when its scene is left (#346)
 
 Old: it stayed in the world until something removed it, so the next scene inherited it
@@ -823,6 +833,28 @@ Used by: no game yet.
 
 Per level, unlike `RenderSettings`: set it in a scene's `Load()` or its level JSON (see "JSON fields").
 
+### `DirectionalLight::specular_strength` and `shininess` → `Material::roughness` (#348)
+
+Old: `.specular_strength = 0.35F, .shininess = 24.0F`; in scripts `light.shininess = 24.0f;`
+New: delete them. A highlight belongs to the material: `Material{.roughness = 0.4F}`
+Used by: no game's code; levels, see "JSON fields".
+
+### `Material::metallic`, `roughness`, `emissive`, `emissive_strength` → new (#348)
+
+Old: none
+New: `Material{.metallic = 1.0F, .roughness = 0.3F, .emissive = {255, 120, 0, 255}, .emissive_strength = 4.0F}`; the
+defaults are 0, 0.6, black and 1
+Used by: no game yet.
+
+### glTF metallic, roughness and emissive factors → drawn (#348)
+
+Old: a model's factors were read and dropped
+New: they are on its `<file>#material/<name>` Assets and always win over the entity's own `Material`
+Used by: any game with a glTF model (Sandbox's robot).
+
+glTF's defaults are metallic 1 and roughness 1, so a file that leaves `metallicFactor` out is a metal, and dark. Export it
+as 0, or set `"material": {"metallic": 0.0}` on that Asset in the level's `"assets"` section.
+
 ### glTF base color factors and `COLOR_0` → converted to sRGB on import (#346)
 
 Old: the file's linear values were stored as they are, so a flat-colored model drew too dark
@@ -869,6 +901,20 @@ New: `"directional_light": {"casts_shadows": true}`, adding `"shadow_distance": 
 Used by: Sandbox, Signal Room (both done).
 
 An old level that still has the two keys loads, and they are ignored.
+
+### `"directional_light": {"specular_strength": ..., "shininess": ...}` → removed (#348)
+
+Old: `"directional_light": {"intensity": 1.0, "specular_strength": 0.35, "shininess": 24.0}`
+New: `"directional_light": {"intensity": 1.0}`, and `"roughness"` on the materials
+Used by: Sandbox (done).
+
+An old level that still has the two keys loads, and they are ignored.
+
+### `"material"`: `"metallic"`, `"roughness"`, `"emissive"`, `"emissive_strength"` → new (#348)
+
+Old: none
+New: `"material": {"metallic": 1.0, "roughness": 0.3, "emissive": [255, 120, 0, 255], "emissive_strength": 4.0}`, all optional
+Used by: no level yet.
 
 ### `"post_process"` → new, in a level's `"singletons"` (#346)
 
@@ -952,6 +998,15 @@ Used by: Sandbox (`stripes.wgsl`, migrated in #346).
   texture (noise, a mask) needs no change.
 - A color written as a WGSL literal was sRGB: wrap it in `srgb_to_linear(vec3f(...))`.
 - A vertex color used as data (a sway weight, say) is converted too, in `vertex_offset` as well. Its alpha isn't.
+
+### `SurfaceOut.metallic` and `roughness` → drawn; `standard_surface()` fills them (#348)
+
+Old: nothing read them, and `standard_surface()` returned a black `emissive`
+New: they shape the lighting, and `standard_surface()` returns the material's `metallic`, `roughness` and emissive
+Used by: Sandbox (`stripes.wgsl`, nothing to change).
+
+A shader that builds its own `SurfaceOut` must set both: left at 0, a roughness of 0 is a mirror. `emissive`,
+`metallic` and `roughness` are the engine's names now, so a param in `shaders.json` can't use them.
 
 ## Asset paths
 

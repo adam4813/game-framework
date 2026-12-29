@@ -33,7 +33,7 @@ bool IsIdentifier(const std::string_view name) {
 // The PBR maps' names, in binding order: a shader's own textures can't take them.
 constexpr std::array<std::string_view, kPbrMapCount> kPbrMaps{"albedo", "normal", "orm", "emissive"};
 // The engine's Material members: a shader's params can't take these names.
-constexpr std::array<std::string_view, 2> kEngineParams{"color", "alpha_cutoff"};
+constexpr std::array<std::string_view, 5> kEngineParams{"color", "emissive", "alpha_cutoff", "metallic", "roughness"};
 
 struct ParamTypeInfo {
 	std::string_view name;
@@ -241,7 +241,10 @@ std::string VariantPrelude(const ManifestEntry& entry, const ShaderVariant& vari
 std::string MaterialDeclarations(const ManifestEntry& entry) {
 	std::string wgsl = "struct Material {\n"
 					   "\tcolor: vec4f,      // the material color, 0..1\n"
-					   "\talpha_cutoff: f32, // ALPHA_MASK drops a fragment whose SurfaceOut.coverage is below it\n";
+					   "\temissive: vec3f,   // times emissive_strength\n"
+					   "\talpha_cutoff: f32, // ALPHA_MASK drops a fragment whose SurfaceOut.coverage is below it\n"
+					   "\tmetallic: f32,\n"
+					   "\troughness: f32,\n";
 	for (const ManifestParam& param : entry.params) {
 		wgsl += std::format("\t{}: {},\n", param.name, InfoOf(param.type).wgsl);
 	}

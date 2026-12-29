@@ -149,6 +149,40 @@ TEST(ExactColors, UnlitLinesAndTheClearColorComeOutAsAuthored) {
 	EXPECT_EQ(ErrorCount(), errors_before) << "WebGPU errors while drawing (see the log)";
 }
 
+// Emissive light, 1.5 of it at -2 EV: 0.375 of white, which is 165 on the screen. Cut off at white it would be 137.
+TEST(ExactColors, EmissiveLightGoesPastWhiteAndAddsToAnUnlitColor) {
+	const TestGpu* gpu = SharedGpu();
+	ASSERT_NE(gpu, nullptr);
+	RenderFrame frame = FlatFrame();
+	frame.settings.clear_color = {0, 0, 0, 255};
+	frame.post_process.exposure = -2.0F;
+	frame.lights.push_back(
+		{.kind = engine::render::LightKind::Directional, .id = 2, .direction = {0, 0, -1}, .intensity = 0}
+	);
+	Cover(
+		frame,
+		0,
+		0,
+		32,
+		{.fields = {.color = {0, 0, 0, 255}, .emissive = {255, 255, 255, 255}, .emissive_strength = 1.5F}}
+	);
+	frame.materials.back().fields.unlit = false;
+	Cover(
+		frame,
+		64,
+		0,
+		32,
+		{.fields = {.color = {0, 90, 0, 255}, .emissive = {255, 0, 0, 255}, .emissive_strength = 1.5F}}
+	);
+
+	engine::gfx::Surface surface = engine::gfx::Surface::Offscreen(gpu->gpu, kSide, kSide);
+	engine::render::WebGpuRenderer renderer(gpu->gpu, surface, GetOptions().assets);
+	const auto drawn = DrawUntilComplete(gpu->gpu, surface, renderer, [&]() -> const RenderFrame& { return frame; });
+	ASSERT_TRUE(drawn) << drawn.error();
+	EXPECT_EQ(PixelAt(*drawn, 16, 16), "165,165,165") << "lit";
+	EXPECT_EQ(PixelAt(*drawn, 80, 16), "165,90,0") << "unlit";
+}
+
 // The same image Asset, drawn a quarter of its size: a material averages its light, the 2D list its stored values.
 TEST(ExactColors, AShrunkImageIsAveragedInLinearLightByMaterialsAndAsStoredByTheCanvas) {
 	const TestGpu* gpu = SharedGpu();

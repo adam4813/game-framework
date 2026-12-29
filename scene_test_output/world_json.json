@@ -417,9 +417,7 @@
             "z": -0.400000006
           },
           "intensity": 1,
-          "shadow_distance": 60,
-          "shininess": 24,
-          "specular_strength": 0.349999994
+          "shadow_distance": 60
         },
         "Transform": {
           "position": {
@@ -472,6 +470,15 @@
             "r": 200
           },
           "double_sided": true,
+          "emissive": {
+            "a": 255,
+            "b": 0,
+            "g": 120,
+            "r": 255
+          },
+          "emissive_strength": 4,
+          "metallic": 0.75,
+          "roughness": 0.25,
           "unlit": false
         }
       },
@@ -967,6 +974,15 @@
             "r": 255
           },
           "double_sided": false,
+          "emissive": {
+            "a": 255,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          },
+          "emissive_strength": 1,
+          "metallic": 0,
+          "roughness": 0.6000000238,
           "unlit": false
         },
         "SpriteAtlas": {

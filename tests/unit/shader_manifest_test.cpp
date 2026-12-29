@@ -108,7 +108,7 @@ TEST(ShaderManifest, AnEntryDeclaresItsOwnTexturesAndParams) {
 	EXPECT_EQ(entry.FindParam("nope"), nullptr);
 }
 
-// The material block starts with the engine's color (vec4f, bytes 0-15) and alpha_cutoff (f32, 16-19); the params
+// The material block starts with the engine's 40 bytes (color, emissive, alpha_cutoff, metallic, roughness); the params
 // follow in name order, each at WGSL's uniform alignment: f32 4, vec2 8, vec3/vec4/color 16.
 TEST(ShaderManifest, ParamsLandAtTheirWgslOffsetsAfterTheEngineFields) {
 	const auto manifest = ParseShaderManifest(nlohmann::json::parse(R"({
@@ -126,11 +126,11 @@ TEST(ShaderManifest, ParamsLandAtTheirWgslOffsetsAfterTheEngineFields) {
 
 	ASSERT_TRUE(manifest) << manifest.error();
 	const auto& entry = manifest->shaders[0];
-	EXPECT_EQ(entry.FindParam("a")->offset, 20U);
-	EXPECT_EQ(entry.FindParam("b")->offset, 24U);
-	EXPECT_EQ(entry.FindParam("c")->offset, 32U);
-	EXPECT_EQ(entry.FindParam("d")->offset, 44U); // in vec3's last 4 bytes, as WGSL packs it
-	EXPECT_EQ(entry.FindParam("e")->offset, 48U);
+	EXPECT_EQ(entry.FindParam("a")->offset, 40U);
+	EXPECT_EQ(entry.FindParam("b")->offset, 48U);
+	EXPECT_EQ(entry.FindParam("c")->offset, 64U);
+	EXPECT_EQ(entry.FindParam("d")->offset, 76U); // in vec3's last 4 bytes, as WGSL packs it
+	EXPECT_EQ(entry.FindParam("e")->offset, 80U);
 }
 
 TEST(ShaderManifest, PbrMapsOffFreesAllSevenTextureBindings) {
@@ -163,6 +163,7 @@ TEST(ShaderManifest, RejectsATextureOrParamNamedLikeTheEngines) {
 			 R"({ "path": "a.wgsl", "textures": ["no ise"] })",
 			 R"({ "path": "a.wgsl", "params": { "color": { "type": "f32" } } })",
 			 R"({ "path": "a.wgsl", "params": { "alpha_cutoff": { "type": "f32" } } })",
+			 R"({ "path": "a.wgsl", "params": { "roughness": { "type": "f32" } } })",
 			 R"({ "path": "a.wgsl", "params": { "bad name": { "type": "f32" } } })",
 		 }) {
 		nlohmann::json doc;
@@ -190,8 +191,8 @@ TEST(ShaderManifest, RejectsAParamWithAnUnknownTypeOrAMisshapenDefault) {
 
 TEST(ShaderManifest, RejectsParamsThatOverflowTheMaterialBlock) {
 	nlohmann::json params;
-	for (int i = 0; i < 15; ++i) {
-		params["p" + std::to_string(i)] = {{"type", "vec4"}}; // 32 + 15 * 16 = 272 bytes, past 256
+	for (int i = 0; i < 14; ++i) {
+		params["p" + std::to_string(i)] = {{"type", "vec4"}}; // 48 + 14 * 16 = 272 bytes, past 256
 	}
 	nlohmann::json doc;
 	doc["shaders"] = {{{"path", "a.wgsl"}, {"params", params}}};

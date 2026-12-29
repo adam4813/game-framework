@@ -73,8 +73,6 @@ public:
 			.color = Color(255, 244, 214),
 			.casts_shadows = casts_shadows,
 			.shadow_distance = shadow_distance,
-			.specular_strength = 0.4F,
-			.shininess = 24.0F,
 		});
 	}
 
@@ -734,7 +732,9 @@ void BrightEdge(Builder& b) {
 	b.Camera({0.0F, 0.0F, 4.0F}, {0.0F, 0.0F, 0.0F});
 	b.Sun({0.0F, 0.0F, -1.0F});
 	b.Frame().lights.back().intensity = 20.0F;
-	b.Shape(DrawShape::Cube, {8.0F, 8.0F, 0.1F}, Place({0.0F, 0.0F, -0.5F}), b.Material(Color(4, 4, 6)), 6.0F);
+	// A rough metal, so the wall has no highlight: this much light makes any other black surface's a bright one.
+	const uint32_t wall = b.MaterialOf({.fields = {.color = Color(4, 4, 6), .metallic = 1.0F, .roughness = 1.0F}});
+	b.Shape(DrawShape::Cube, {8.0F, 8.0F, 0.1F}, Place({0.0F, 0.0F, -0.5F}), wall, 6.0F);
 	const uint32_t white = b.Material(Color(255, 250, 240));
 	const auto tilted = [](const glm::vec3 at, const float degrees) {
 		return glm::rotate(Place(at), glm::radians(degrees), {0.0F, 0.0F, 1.0F});
@@ -745,13 +745,40 @@ void BrightEdge(Builder& b) {
 	b.Shape(DrawShape::Sphere, glm::vec3(0.02F), Place({0.9F, -0.3F, 0.0F}), white, 0.02F);
 }
 
+// Spheres rougher from left to right and more metallic from bottom to top, under the sun, a point light and the ambient.
+void PbrSpheres(Builder& b) {
+	constexpr int kColumns = 5;
+	constexpr int kRows = 3;
+	constexpr float kSpacing = 0.52F;
+	b.Camera({0.0F, 0.0F, 3.2F}, {0.0F, 0.0F, 0.0F});
+	b.Sun({-0.4F, -0.6F, -1.0F});
+	b.PointLight({-1.6F, -0.6F, 1.2F}, Color(90, 150, 255), 6.0F);
+	for (int row = 0; row < kRows; ++row) {
+		for (int column = 0; column < kColumns; ++column) {
+			const uint32_t material = b.MaterialOf({
+				.fields = {
+					.color = Color(230, 150, 70),
+					.metallic = static_cast<float>(row) / (kRows - 1),
+					.roughness = static_cast<float>(column) / (kColumns - 1),
+				},
+			});
+			const glm::vec3 at{
+				(static_cast<float>(column) - (kColumns - 1) / 2.0F) * kSpacing,
+				(static_cast<float>(row) - (kRows - 1) / 2.0F) * kSpacing * 1.4F,
+				0.0F,
+			};
+			b.Shape(DrawShape::Sphere, glm::vec3(0.23F), Place(at), material, 0.23F);
+		}
+	}
+}
+
 // Each golden's builder, by name.
 struct GoldenEntry {
 	std::string_view name;
 	void (*build)(Builder&);
 	bool per_adapter{false};
 };
-constexpr std::array<GoldenEntry, 15> kGoldens = {{
+constexpr std::array<GoldenEntry, 16> kGoldens = {{
 	{"rough", Rough},
 	{"depth_msaa_edges", DepthMsaaEdges},
 	{"texture_filtering", TextureFiltering},
@@ -767,6 +794,7 @@ constexpr std::array<GoldenEntry, 15> kGoldens = {{
 	{"shadow_cascade_band", ShadowCascadeBand},
 	{"bright_edge", BrightEdge},
 	{"false_color", FalseColor},
+	{"pbr_spheres", PbrSpheres},
 	{"canvas2d", Canvas2D},
 	{"text", Text},
 }};
