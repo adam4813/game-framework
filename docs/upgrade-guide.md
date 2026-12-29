@@ -63,4 +63,5 @@ Full component paths, as the Remote API, `tools/flecs-api.js` and saved Explorer
 
 | Old | New |
 |-----|-----|
+| `engine.spatial.SpatialModule.RigidBody` | `engine.physics.PhysicsModule.RigidBody` |
 | `engine.window.WindowModule.AssetRoot` | `engine.core.CoreModule.AssetRoot` |

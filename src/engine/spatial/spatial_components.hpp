@@ -48,6 +48,10 @@ struct WorldTransform {
 	}
 };
 
+// Tag: another module writes this entity's WorldTransform each Frame, so TransformPropagation leaves it alone. The module
+// that moves the entity adds and removes it (physics does, with RigidBody). Setting Transform still seeds WorldTransform.
+struct WorldTransformOwned {};
+
 // Computes `world_transform` from a local Transform and the parent's WorldTransform (nullptr for a
 // root entity). Shared by TransformPropagation and the OnSet seed so both agree on the result.
 void ComposeWorldTransform(const Transform& local, const WorldTransform* parent_wt, WorldTransform& world_transform);

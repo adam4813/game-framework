@@ -67,7 +67,7 @@ through the cached `IScriptInstance*` (no backend lookup in the hot path).
 
 **Transform propagation**: Cascades `Transform` (local space) changes to `WorldTransform` (world space) for
 parented and root entities. Respects parent matrix when computing world-space values. Runs in `PreStore` so
-`WorldTransform` is ready for rendering and physics. Skips rigid bodies (physics backend owns their `WorldTransform`).
+`WorldTransform` is ready for rendering and physics. Skips entities tagged `WorldTransformOwned`, which physics puts on every rigid body (the backend owns their `WorldTransform`).
 
 **Transform seeding**: When an entity gets its first `Transform` component, the observer seeds its `WorldTransform`
 once so entities always have both components.
@@ -87,6 +87,7 @@ once so entities always have both components.
 | `PhysicsCollisionEvents`        | system `.run()`  | `PostFrame`   | GameScene | ✔       |
 | `PhysicsSyncBody`, `PhysicsSyncBodyOnCollisionShape`, `PhysicsSetBodyTransform` | observer | `OnSet` | — | — |
 | `PhysicsRemoveBody`             | observer         | `OnRemove`    | —         | —        |
+| `ReleaseWorldTransform`         | observer         | `OnRemove`    | —         | —        |
 | `PhysicsDebugRender`            | system           | `PreStore`    | —         | ✘       |
 | `PhysicsDebugRenderSync`        | system           | `OnUpdate`    | GameScene | —        |
 

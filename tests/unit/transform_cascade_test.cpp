@@ -136,4 +136,27 @@ TEST(TransformCascade, AChildSetBeforeItsParentComposesAgainstIt) {
 	EXPECT_NEAR(c.get<WorldTransform>().position.x, 11.0F, 1e-4F);
 }
 
+TEST(TransformCascade, AnEntityFollowsItsParentAgainOnceItsRigidBodyIsRemoved) {
+	CascadeWorld w;
+	const flecs::entity child =
+		w.World().query_builder<const Transform>().with(flecs::ChildOf, w.parent).build().first();
+	const float local = child.get<Transform>().position.x;
+
+	// A Transform written in place raises no OnSet, so only TransformPropagation can carry it to the children.
+	const auto move_parent = [&w](const float x) {
+		w.parent.get_mut<Transform>().position.x = x;
+		w.Frame();
+	};
+	move_parent(5.0F);
+	EXPECT_NEAR(child.get<WorldTransform>().position.x, local + 1.0F, 1e-4F) << "physics owns the body's transform";
+
+	child.remove<RigidBody>();
+	move_parent(7.0F);
+	EXPECT_NEAR(child.get<WorldTransform>().position.x, local + 7.0F, 1e-4F);
+
+	child.set<RigidBody>({.motion_type = MotionType::Static});
+	move_parent(9.0F);
+	EXPECT_NEAR(child.get<WorldTransform>().position.x, local + 7.0F, 1e-4F) << "and owns it again";
+}
+
 } // namespace

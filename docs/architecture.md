@@ -114,9 +114,9 @@ engine computes and maintains `WorldTransform` exclusively.
 
 - **`TransformSeedWorldTransform` observer** (`OnSet Transform`): every time `Transform` is set, this observer seeds
   `WorldTransform` from it, composed with the parent's current `WorldTransform`. This is the **only** place
-  `WorldTransform` is hand-authored, and for rigid bodies (which `TransformPropagation` skips) it is how a set
+  `WorldTransform` is hand-authored, and for rigid bodies (which `TransformPropagation` skips, by the `spatial::WorldTransformOwned` tag physics gives them) it is how a set
   `Transform` reaches the physics body.
-- **`TransformPropagation` system** (`OnUpdate`): For parented and unparented entities carrying `Transform`, this system
+- **`TransformPropagation` system** (`PreStore`): For parented and unparented entities carrying `Transform`, this system
   computes the parent's `WorldTransform` matrix (if parented) or uses `Transform` directly (if root), and applies it.
   This is the canonical writer for `WorldTransform` in simulation.
 - **Physics backend**: For dynamic rigid bodies, Jolt owns `WorldTransform` after each physics step (via

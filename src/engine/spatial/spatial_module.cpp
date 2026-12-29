@@ -7,7 +7,6 @@
 #include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
-#include "engine/physics/physics.hpp"
 #include "engine/scene/scene_components.hpp"
 #include "engine/scripting/scripting_module.hpp"
 
@@ -123,6 +122,8 @@ SpatialModule::SpatialModule(const flecs::world& world) {
 		.member<glm::vec3>("scale");
 	world.component<Transform>().add(flecs::With, world.component<WorldTransform>());
 
+	world.component<WorldTransformOwned>();
+
 	scripting::RegisterComponentForScripts(world, world.component<Transform>());
 	scripting::RegisterComponentForScripts(world, world.component<WorldTransform>());
 
@@ -147,14 +148,12 @@ SpatialModule::SpatialModule(const flecs::world& world) {
 	// before its children within this system's run. That ordering is what makes the multiply correct:
 	// without it, children could read a stale (previous-frame) parent matrix. The pointer type makes
 	// the term optional, so unparented/root entities match with `parent_wt == nullptr`.
-	// Physics is optional, so register the RigidBody this system skips; PhysicsModule adds its reflection.
-	world.component<physics::RigidBody>();
 	std::ignore =
 		world.system<const Transform, WorldTransform, const WorldTransform*>("TransformPropagation")
 			.term_at(2)
 			.cascade(flecs::ChildOf)
 			.kind(flecs::PreStore)
-			.without<physics::RigidBody>()
+			.without<WorldTransformOwned>()
 			.each([](const Transform& local, WorldTransform& world_transform, const WorldTransform* parent_wt) {
 				ComposeWorldTransform(local, parent_wt, world_transform);
 			})
@@ -164,8 +163,9 @@ SpatialModule::SpatialModule(const flecs::world& world) {
 	// OnSet, not OnAdd: outside a deferred merge (an undeferred scene Load, a script), set<Transform>
 	// adds the component default-constructed and fires OnAdd before the value is copied in, so an
 	// OnAdd seed would read the defaults and leave the entity at the origin. Rigid bodies are skipped
-	// by TransformPropagation, so this seed is their only Transform -> WorldTransform path: setting a
-	// rigid body's Transform teleports it (PhysicsSetBodyTransform reacts to the WorldTransform set).
+	// by TransformPropagation (WorldTransformOwned), so this seed is their only Transform -> WorldTransform
+	// path: setting a rigid body's Transform teleports it (PhysicsSetBodyTransform reacts to the
+	// WorldTransform set).
 	// Children already in the hierarchy are re-seeded after their parent: a child whose Transform was set
 	// before its parent's (a deferred spawn runs commands as written) composed against no parent
 	// WorldTransform, so it would sit at its local offset until propagation runs.
