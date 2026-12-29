@@ -155,7 +155,8 @@ land exactly where opaque's do: `vs_main` alone, or with `fs_depth_only` for a c
 
 `ShaderBuild` compiles a source and reads its compilation info. `PipelineBuild` makes a pipeline one of two ways
 (`PipelineMode`): `Sync` (`CreateRenderPipeline` in an error scope), whose pipeline a draw can use at once, or `Async`
-(`CreateRenderPipelineAsync`), whose pipeline exists once it is `Ready`; `Usable()` says which applies. Both are checked
+(`CreateRenderPipelineAsync`), whose pipeline exists once it is `Ready`; `Usable()` says which applies. A compute
+pipeline is always `Sync`. One refused pipeline voids the whole submission that used it, so most steps wait for `Ready`. Both are checked
 with `WaitAny` at a timeout of 0, so nothing waits: Dawn answers at once, a browser a Frame or so later (`Pending` until
 then). A compile error is logged as `[gfx] <file>:<line>:<column>: <message>`, the line found
 through the source's line map; the build is `Failed`, and the Renderer draws what used it with the fallback, magenta.

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <string>
 
 #include <spdlog/spdlog.h>
 
@@ -87,10 +88,7 @@ wgpu::BindGroup Bloom::MakeGroup(const wgpu::TextureView& read) const {
 	return gpu_.device.CreateBindGroup(&descriptor);
 }
 
-bool Bloom::Compiling() {
-	if (ready_ || shader_ == nullptr) return false;
-	const gfx::BuildState state = shader_->Poll(gpu_.instance);
-	if (state != gfx::BuildState::Ready) return state == gfx::BuildState::Pending;
+void Bloom::MakePipelines() {
 	const auto make = [this](const char* entry_point, const wgpu::BlendState* blend) {
 		const wgpu::ColorTargetState target{.format = gfx::kColorFormat, .blend = blend};
 		const wgpu::FragmentState fragment{
@@ -105,7 +103,7 @@ bool Bloom::Compiling() {
 		descriptor.vertex.module = shader_->Module();
 		descriptor.vertex.entryPoint = "vs_main";
 		descriptor.fragment = &fragment;
-		return gpu_.device.CreateRenderPipeline(&descriptor);
+		return gfx::PipelineBuild(gpu_, descriptor, std::string("bloom ") + entry_point);
 	};
 	const wgpu::BlendComponent by_constant{
 		.srcFactor = wgpu::BlendFactor::Constant,
@@ -115,8 +113,19 @@ bool Bloom::Compiling() {
 	firstPipeline_ = make("fs_first", nullptr);
 	downPipeline_ = make("fs_down", nullptr);
 	upPipeline_ = make("fs_up", &mix);
-	ready_ = true;
-	return false;
+}
+
+gfx::BuildState Bloom::Poll() {
+	if (shader_ == nullptr) return gfx::BuildState::Failed;
+	if (const auto state = shader_->Poll(gpu_.instance); state != gfx::BuildState::Ready) return state;
+	if (!started_) MakePipelines();
+	started_ = true;
+	gfx::BuildState all = gfx::BuildState::Ready;
+	for (gfx::PipelineBuild* pipeline : {&firstPipeline_, &downPipeline_, &upPipeline_}) {
+		const gfx::BuildState state = pipeline->Poll(gpu_.instance);
+		if (state != gfx::BuildState::Ready) all = state;
+	}
+	return all;
 }
 
 void Bloom::Release() {
@@ -138,7 +147,7 @@ bool Bloom::Prepare(
 	const uint32_t height,
 	const uint32_t samples
 ) {
-	if (Compiling() || !ready_) return false;
+	if (Poll() != gfx::BuildState::Ready) return false;
 	if (color_ && color_.Get() == color.Get()) return true;
 	Release();
 	color_ = color;
@@ -165,7 +174,7 @@ void Bloom::Encode(const wgpu::CommandEncoder& encoder, gfx::GpuTimer& timer, co
 	const uint32_t count = chain_.mips + last - chain_.first;
 	uint32_t index = 0;
 	const auto draw =
-		[&](const wgpu::RenderPipeline& pipeline, const wgpu::BindGroup& read, const uint32_t mip, const float blend) {
+		[&](const gfx::PipelineBuild& pipeline, const wgpu::BindGroup& read, const uint32_t mip, const float blend) {
 			const wgpu::RenderPassColorAttachment target{
 				.view = mips_[mip],
 				.loadOp = blend < 1.0F ? wgpu::LoadOp::Load : wgpu::LoadOp::Clear,
@@ -180,7 +189,7 @@ void Bloom::Encode(const wgpu::CommandEncoder& encoder, gfx::GpuTimer& timer, co
 			const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
 			const wgpu::Color share{.r = blend, .g = blend, .b = blend, .a = blend};
 			pass.SetBlendConstant(&share);
-			pass.SetPipeline(pipeline);
+			pass.SetPipeline(pipeline.Pipeline());
 			pass.SetBindGroup(0, read);
 			pass.Draw(3);
 			pass.End();

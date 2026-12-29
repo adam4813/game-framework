@@ -61,7 +61,7 @@ void ShadowAtlasView::Draw(const wgpu::CommandEncoder& encoder, const wgpu::Text
 		descriptor.fragment = &fragment;
 		pipeline_ = gfx::PipelineBuild(gpu_, descriptor, "shadow atlas view");
 	}
-	if (started_) pipeline_.Poll(gpu_.instance);
+	const bool ready = started_ && pipeline_.Poll(gpu_.instance) == gfx::BuildState::Ready;
 
 	const wgpu::RenderPassColorAttachment color{
 		.view = picture_,
@@ -75,7 +75,7 @@ void ShadowAtlasView::Draw(const wgpu::CommandEncoder& encoder, const wgpu::Text
 		.colorAttachments = &color,
 	};
 	const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
-	if (atlas && started_ && pipeline_.Usable()) {
+	if (atlas && ready) {
 		const wgpu::BindGroupEntry entry{.binding = 0, .textureView = atlas};
 		const wgpu::BindGroupDescriptor group{.layout = groupLayout_, .entryCount = 1, .entries = &entry};
 		pass.SetPipeline(pipeline_.Pipeline());

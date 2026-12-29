@@ -23,6 +23,7 @@ struct ShaderBuild::Result {
 struct PipelineBuild::Result {
 	BuildState state{BuildState::Pending};
 	wgpu::RenderPipeline pipeline;
+	wgpu::ComputePipeline compute;
 };
 
 ShaderBuild::ShaderBuild(const Gpu& gpu, const ShaderSource& source, const std::string_view label) :
@@ -108,6 +109,20 @@ PipelineBuild::PipelineBuild(
 	}
 	gpu.device.PushErrorScope(wgpu::ErrorFilter::Validation);
 	result_->pipeline = gpu.device.CreateRenderPipeline(&descriptor);
+	PopScope(gpu, label);
+}
+
+PipelineBuild::PipelineBuild(
+	const Gpu& gpu,
+	const wgpu::ComputePipelineDescriptor& descriptor,
+	const std::string_view label
+) : result_(std::make_shared<Result>()) {
+	gpu.device.PushErrorScope(wgpu::ErrorFilter::Validation);
+	result_->compute = gpu.device.CreateComputePipeline(&descriptor);
+	PopScope(gpu, label);
+}
+
+void PipelineBuild::PopScope(const Gpu& gpu, const std::string_view label) {
 	future_ = gpu.device.PopErrorScope(
 		wgpu::CallbackMode::WaitAnyOnly,
 		[result = result_,
@@ -149,6 +164,11 @@ bool PipelineBuild::Usable() const {
 const wgpu::RenderPipeline& PipelineBuild::Pipeline() const {
 	static const wgpu::RenderPipeline kNone;
 	return result_ != nullptr ? result_->pipeline : kNone;
+}
+
+const wgpu::ComputePipeline& PipelineBuild::ComputePipeline() const {
+	static const wgpu::ComputePipeline kNone;
+	return result_ != nullptr ? result_->compute : kNone;
 }
 
 } // namespace engine::gfx

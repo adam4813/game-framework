@@ -333,7 +333,7 @@ void WebGpuRenderer::BuildLinesShader(const std::filesystem::path& shader_dir) {
 	linesShader_ = std::make_unique<gfx::ShaderBuild>(gpu_, source, gfx::kLinesShaderFile);
 }
 
-const wgpu::RenderPipeline* WebGpuRenderer::LinesPipeline() {
+const gfx::PipelineBuild* WebGpuRenderer::LinesPipeline() {
 	if (linesShader_ == nullptr || linesShader_->Poll(gpu_.instance) == gfx::BuildState::Failed) return nullptr;
 	auto [it, added] = linesPipelines_.try_emplace(samples_);
 	if (added) {
@@ -374,7 +374,7 @@ const wgpu::RenderPipeline* WebGpuRenderer::LinesPipeline() {
 		it->second = gfx::PipelineBuild(gpu_, descriptor, "lines");
 	}
 	it->second.Poll(gpu_.instance);
-	return it->second.Usable() ? &it->second.Pipeline() : nullptr;
+	return it->second.Usable() ? &it->second : nullptr;
 }
 
 void WebGpuRenderer::BuildSkinning(const std::filesystem::path& shader_dir) {
@@ -412,13 +412,17 @@ void WebGpuRenderer::UpdateSkinningState() {
 		return;
 	case gfx::BuildState::Ready: break;
 	}
-	wgpu::ComputePipelineDescriptor descriptor;
-	descriptor.label = "skinning";
-	descriptor.layout = skinningPipelineLayout_;
-	descriptor.compute.module = skinningShader_->Module();
-	descriptor.compute.entryPoint = "cs_main";
-	skinningPipeline_ = gpu_.device.CreateComputePipeline(&descriptor);
-	skinning_ = SkinningState::Ready;
+	if (!skinningPipeline_) {
+		wgpu::ComputePipelineDescriptor descriptor;
+		descriptor.label = "skinning";
+		descriptor.layout = skinningPipelineLayout_;
+		descriptor.compute.module = skinningShader_->Module();
+		descriptor.compute.entryPoint = "cs_main";
+		skinningPipeline_.emplace(gpu_, descriptor, "skinning");
+	}
+	const gfx::BuildState state = skinningPipeline_->Poll(gpu_.instance);
+	if (state == gfx::BuildState::Pending) return;
+	skinning_ = state == gfx::BuildState::Ready ? SkinningState::Ready : SkinningState::Failed;
 }
 
 const wgpu::BindGroup& WebGpuRenderer::SkinGroup(const flecs::entity_t mesh, const GpuMesh& gpu_mesh) {
@@ -513,7 +517,7 @@ void WebGpuRenderer::EncodeSkinning(const RenderFrame& frame, const wgpu::Comman
 	if (skinJobs_.empty()) return;
 	const wgpu::ComputePassDescriptor descriptor{.label = "skinning", .timestampWrites = timer_.TimePass("skinning")};
 	const wgpu::ComputePassEncoder pass = encoder.BeginComputePass(&descriptor);
-	pass.SetPipeline(skinningPipeline_);
+	pass.SetPipeline(skinningPipeline_->ComputePipeline());
 	for (size_t i = 0; i < skinJobs_.size(); ++i) {
 		const SkinJob& job = skinJobs_[i];
 		const flecs::entity_t mesh = frame.skins[job.skin].mesh;
@@ -1219,8 +1223,7 @@ void WebGpuRenderer::DrawSurfaces(
 		}
 
 		if (const auto* build = pipelines_->Get(prepass ? PrepassKeyOf(head.key) : head.key)) {
-			pipelinesSettled_ = pipelinesSettled_ && build->State() == gfx::BuildState::Ready;
-			const wgpu::RenderPipeline* pipeline = &build->Pipeline();
+			const wgpu::RenderPipeline* pipeline = &Use(*build);
 			if (pipeline != bound_pipeline) {
 				pass.SetPipeline(*pipeline);
 				bound_pipeline = pipeline;
@@ -1256,13 +1259,20 @@ void WebGpuRenderer::DrawSurfaces(
 	stats_.draw_ms += MillisecondsSince(start);
 }
 
+const wgpu::RenderPipeline& WebGpuRenderer::Use(const gfx::PipelineBuild& build) {
+	pipelinesSettled_ = pipelinesSettled_ && build.State() == gfx::BuildState::Ready;
+	return build.Pipeline();
+}
+
 void WebGpuRenderer::DrawSky(
 	const wgpu::RenderPassEncoder& pass,
 	const View& view,
 	const RenderEnvironment& environment
 ) {
 	// A cube never filtered is black: the clear color shows until it is.
-	if (environment_.Filled() && sky_.Draw(pass, view, environment.intensity, samples_)) {
+	const gfx::PipelineBuild* pipeline = environment_.Filled() ? sky_.Pipeline(samples_) : nullptr;
+	if (pipeline != nullptr) {
+		sky_.Draw(pass, Use(*pipeline), view, environment.intensity);
 		++stats_.draw_calls;
 	}
 	else {
@@ -1272,13 +1282,13 @@ void WebGpuRenderer::DrawSky(
 
 void WebGpuRenderer::DrawLines(const wgpu::RenderPassEncoder& pass) {
 	if (lineVertices_ == 0) return;
-	const wgpu::RenderPipeline* pipeline = LinesPipeline();
+	const gfx::PipelineBuild* pipeline = LinesPipeline();
 	if (pipeline == nullptr) {
 		++stats_.draws_skipped;
 		return;
 	}
 	const uint32_t no_offset = 0;
-	pass.SetPipeline(*pipeline);
+	pass.SetPipeline(Use(*pipeline));
 	pass.SetBindGroup(0, frameGroup_, 1, &no_offset);
 	pass.SetVertexBuffer(0, lineBuffer_, 0, uint64_t{lineVertices_} * sizeof(LineVertex));
 	pass.Draw(lineVertices_);

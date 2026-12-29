@@ -180,7 +180,9 @@ private:
 	// The step for the targets' sample count.
 	[[nodiscard]] OutputStep& CurrentOutput() { return samples_ > 1 ? msaaOutput_ : singleOutput_; }
 	// The lines step's pipeline at the targets' sample count; null when lines.wgsl failed.
-	[[nodiscard]] const wgpu::RenderPipeline* LinesPipeline();
+	[[nodiscard]] const gfx::PipelineBuild* LinesPipeline();
+	// `build`'s pipeline, to draw with this Frame. The steps that wait until theirs is Ready don't need it.
+	const wgpu::RenderPipeline& Use(const gfx::PipelineBuild& build);
 
 	gfx::Gpu gpu_;
 	gfx::Surface& surface_;
@@ -267,7 +269,7 @@ private:
 	std::unique_ptr<gfx::ShaderBuild> skinningShader_;
 	wgpu::BindGroupLayout skinningLayout_;
 	wgpu::PipelineLayout skinningPipelineLayout_;
-	wgpu::ComputePipeline skinningPipeline_;
+	std::optional<gfx::PipelineBuild> skinningPipeline_;
 	SkinningState skinning_{SkinningState::Pending};
 	SkinRegions skinRegions_;
 	std::vector<SkinJob> skinJobs_; // scratch: the models posed this Frame

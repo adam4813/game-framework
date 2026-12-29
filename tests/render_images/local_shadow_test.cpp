@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -476,6 +477,45 @@ TEST_F(LocalShadowImages, AReloadedShaderReachesKeptTiles) {
 	EXPECT_GT(LargestDifference(gone, whole), 50);
 	Restart();
 	EXPECT_EQ(LargestDifference(Draw(frame), gone), 0);
+}
+
+// A pipeline the device refuses voids every pass of the Frame that first used it, also one that drew a tile. A browser
+// says so only after that Frame, by when the tile must not count as drawn.
+TEST_F(LocalShadowImages, ATileDrawnInAFrameTheDeviceRefusedIsDrawnAgain) {
+	const test_support::TempDirectory dir("local_shadow_refused");
+	std::filesystem::copy(GetOptions().assets, dir.Path(), std::filesystem::copy_options::recursive);
+	// It compiles, but nothing can write whole numbers into the scene's target.
+	dir.Write(
+		"shaders/wgsl/sky.wgsl",
+		"@group(0) @binding(0) var<uniform> sky: vec4f;\n"
+		"@vertex fn vs_main() -> @builtin(position) vec4f { return sky; }\n"
+		"@fragment fn fs_main() -> @location(0) vec4u { return vec4u(1u); }\n"
+	);
+	renderer_ = std::make_unique<WebGpuRenderer>(gpu_->gpu, *surface_, dir.Path());
+
+	RenderFrame frame = FloorFrame(6.0F);
+	frame.environment.draw_background = false;
+	frame.draws[0].entity = 10;
+	frame.lights.push_back(Spot(2, {0.0F, 3.0F, 0.0F}, {0.0F, 0.0F, 0.0F}, 35.0F, 8.0F));
+	AddBox(frame, {1.0F, 1.0F, 0.0F}, glm::vec3{0.6F});
+	frame.draws.back().entity = 11;
+	for (int i = 0; i < 1000 && (i == 0 || renderer_->Stats().shadow_tiles_drawn > 0); ++i) {
+		Draw(frame);
+		PumpGpu(gpu_->gpu);
+	}
+
+	frame.draws[1].transform = glm::translate(glm::mat4{1.0F}, {-1.0F, 1.0F, 0.0F});
+	frame.draws[1].bounds.center.x = -1.0F;
+	frame.environment.draw_background = true;
+	renderer_->Render(frame);
+	EXPECT_EQ(renderer_->Stats().shadow_tiles_drawn, 1);
+	PumpGpu(gpu_->gpu);
+	errors_ = ErrorCount(); // the refused Frame's
+
+	frame.environment.draw_background = false;
+	const auto kept = Draw(frame);
+	Restart();
+	EXPECT_EQ(LargestDifference(Draw(frame), kept), 0);
 }
 
 // A point light over a plane 1 m away, which sees the cube corners on that side of the light, at (+-1, +-1), the four

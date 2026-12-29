@@ -156,8 +156,7 @@ const wgpu::RenderPipeline* WebGpuCanvas::Pipeline() {
 		descriptor.fragment = &fragment;
 		pipeline_.emplace(gpu_, descriptor, "canvas");
 	}
-	pipeline_->Poll(gpu_.instance);
-	return pipeline_->Usable() ? &pipeline_->Pipeline() : nullptr;
+	return pipeline_->Poll(gpu_.instance) == gfx::BuildState::Ready ? &pipeline_->Pipeline() : nullptr;
 }
 
 void WebGpuCanvas::Prepare(
