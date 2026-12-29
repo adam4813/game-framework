@@ -104,6 +104,8 @@ private:
 	// is still compiling (a browser's a Frame or more later), so posed parts are left out and counted as skipped.
 	// Failed: skinning.wgsl didn't compile (logged), so posed parts draw in their bind pose.
 	enum class SkinningState : uint8_t { Ready, Pending, Failed };
+	// What surfaces are drawn for: to be seen, or their depth alone, ahead of the scene's pass or into a shadow map.
+	enum class DrawFor : uint8_t { Scene, Prepass, ShadowMap };
 
 	void SyncAssets(const RenderFrame& frame);
 	void BuildSkinning(const std::filesystem::path& shader_dir);
@@ -139,21 +141,14 @@ private:
 	// The drawMaterials_ index standing for every material that binds what `material` does (SurfaceDraw::group).
 	uint32_t DrawGroupOf(uint32_t material);
 	[[nodiscard]] static DrawData InstanceOf(const glm::mat4& model, uint32_t material);
-	// Adds the draws of frame.draws[index] to draws_: the scene's, or depth-only ones into a shadow map.
-	void CollectItem(const RenderFrame& frame, uint32_t index, bool shadow_caster);
+	// Adds the draws of frame.draws[index] to draws_. The prepass draws the scene's.
+	void CollectItem(const RenderFrame& frame, uint32_t index, DrawFor purpose);
 	// Batches what `view` and then each shadow map to draw holds into runs_, and writes group 3.
 	void CollectDraws(const RenderFrame& frame, const View& view);
 	void WriteLines(const RenderFrame& frame);
-	// Draws runs_[first, last), one instanced draw each, seen from the view in group 0's `slot`: with `prepass`, opaque
-	// ones, their depth alone.
-	void DrawSurfaces(
-		const wgpu::RenderPassEncoder& pass,
-		size_t first,
-		size_t last,
-		uint32_t slot,
-		const wgpu::BindGroup& pass_group,
-		bool prepass = false
-	);
+	// Draws runs_[first, last), one instanced draw each, seen from the view in group 0's `slot`. The
+	// prepass takes the scene's opaque ones.
+	void DrawSurfaces(const wgpu::RenderPassEncoder& pass, size_t first, size_t last, uint32_t slot, DrawFor purpose);
 	void DrawSky(const wgpu::RenderPassEncoder& pass, const View& view, const RenderEnvironment& environment);
 	void DrawLines(const wgpu::RenderPassEncoder& pass);
 	void BuildOutputPipeline(const std::filesystem::path& shader_dir);

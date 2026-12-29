@@ -772,7 +772,7 @@ void WebGpuRenderer::WriteViews(const RenderFrame& frame, const View& view, cons
 void WebGpuRenderer::EncodeShadowMaps(const wgpu::CommandEncoder& encoder) {
 	const auto draw = [this](const wgpu::RenderPassEncoder& pass, ShadowMap& map, const uint32_t index) {
 		const int skipped = stats_.draws_skipped;
-		DrawSurfaces(pass, map.first_run, map.last_run, index + 1, depthPassGroup_);
+		DrawSurfaces(pass, map.first_run, map.last_run, index + 1, DrawFor::ShadowMap);
 		if (stats_.draws_skipped != skipped) map.whole = false;
 	};
 	shadows_.Encode(encoder, timer_, draw);
@@ -791,7 +791,7 @@ void WebGpuRenderer::EncodeDepthPrepass(const wgpu::CommandEncoder& encoder) {
 		.timestampWrites = timer_.TimePass("depth prepass"),
 	};
 	const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
-	DrawSurfaces(pass, 0, opaqueRuns_, 0, passGroup_, true);
+	DrawSurfaces(pass, 0, opaqueRuns_, 0, DrawFor::Prepass);
 	pass.End();
 }
 
@@ -910,11 +910,12 @@ WebGpuRenderer::DrawData WebGpuRenderer::InstanceOf(const glm::mat4& model, cons
 	};
 }
 
-void WebGpuRenderer::CollectItem(const RenderFrame& frame, const uint32_t index, const bool shadow_caster) {
+void WebGpuRenderer::CollectItem(const RenderFrame& frame, const uint32_t index, const DrawFor purpose) {
 	const DrawItem& item = frame.draws[index];
 	if (item.material >= frame.materials.size()) return;
 	const uint32_t material = DrawMaterialOf(frame, item);
 	const RenderMaterial& drawn = drawMaterials_[material];
+	const bool shadow_caster = purpose == DrawFor::ShadowMap;
 	uint32_t group = kNoGroup;
 	if (shadow_caster && drawn.fields.alpha_cutoff <= 0.0F) {
 		// It reads no texture, so any group of its shader's layout does, and materials don't split the batch.
@@ -967,7 +968,7 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 	itemInstances_.assign(frame.draws.size(), kNoInstance);
 	const auto collect = [&](const uint32_t index) {
 		const size_t before = draws_.size();
-		CollectItem(frame, index, false);
+		CollectItem(frame, index, DrawFor::Scene);
 		BatchedCount(stats_, frame.draws[index].shape) += static_cast<int>(draws_.size() - before);
 	};
 	for (const uint32_t index : passes_.opaque) {
@@ -998,7 +999,7 @@ void WebGpuRenderer::CollectDraws(const RenderFrame& frame, const View& view) {
 		const int skipped = stats_.draws_skipped;
 		const auto first = static_cast<uint32_t>(draws_.size());
 		for (const uint32_t index : casters) {
-			CollectItem(frame, index, true);
+			CollectItem(frame, index, DrawFor::ShadowMap);
 		}
 		map.whole = stats_.draws_skipped == skipped;
 		map.first_run = runs_.size();
@@ -1048,14 +1049,13 @@ void WebGpuRenderer::DrawSurfaces(
 	const size_t first,
 	const size_t last,
 	const uint32_t slot,
-	const wgpu::BindGroup& pass_group,
-	const bool prepass
+	const DrawFor purpose
 ) {
 	if (first == last) return;
 	const auto start = std::chrono::steady_clock::now();
 	const auto view_offset = static_cast<uint32_t>(slot * kViewStride);
 	pass.SetBindGroup(0, frameGroup_, 1, &view_offset);
-	pass.SetBindGroup(1, pass_group);
+	pass.SetBindGroup(1, purpose == DrawFor::ShadowMap ? depthPassGroup_ : passGroup_);
 	pass.SetBindGroup(3, drawGroup_);
 
 	const wgpu::RenderPipeline* bound_pipeline = nullptr;
@@ -1085,7 +1085,7 @@ void WebGpuRenderer::DrawSurfaces(
 			continue; // a mesh not uploaded yet, or one with no triangles: nothing to draw
 		}
 
-		if (const auto* build = pipelines_->Get(prepass ? PrepassKeyOf(head.key) : head.key)) {
+		if (const auto* build = pipelines_->Get(purpose == DrawFor::Prepass ? PrepassKeyOf(head.key) : head.key)) {
 			const wgpu::RenderPipeline* pipeline = &Use(*build);
 			if (pipeline != bound_pipeline) {
 				pass.SetPipeline(*pipeline);
@@ -1260,11 +1260,11 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 		const wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
 		if (view != nullptr) {
 			profiling::Zone _draw{"Renderer::Scene"};
-			DrawSurfaces(pass, 0, opaqueRuns_, 0, passGroup_);
+			DrawSurfaces(pass, 0, opaqueRuns_, 0, DrawFor::Scene);
 			// Before the lines, which blend with it.
 			if (frame.environment.draw_background) DrawSky(pass, *view, frame.environment);
 			DrawLines(pass);
-			DrawSurfaces(pass, opaqueRuns_, sceneRuns_, 0, passGroup_);
+			DrawSurfaces(pass, opaqueRuns_, sceneRuns_, 0, DrawFor::Scene);
 		}
 		pass.End();
 	}
