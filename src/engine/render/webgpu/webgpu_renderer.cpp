@@ -1313,8 +1313,13 @@ void WebGpuRenderer::Render(const RenderFrame& frame) {
 	const wgpu::CommandBuffer commands = encoder.Finish();
 	gpu_.queue.Submit(1, &commands);
 	timer_.Submitted();
-	// One refused pipeline voids the whole Frame's commands, the tiles' too.
-	if (pipelinesSettled_) shadows_.Submitted();
+	// One refused pipeline voids the whole Frame's commands: the tiles' and the environment's passes too.
+	if (pipelinesSettled_) {
+		shadows_.Submitted();
+	}
+	else if (stats_.environment_filtered) {
+		environment_.Discard();
+	}
 }
 
 } // namespace engine::render

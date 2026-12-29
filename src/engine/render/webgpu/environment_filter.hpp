@@ -40,6 +40,8 @@ public:
 	[[nodiscard]] bool Holds(const RenderEnvironment& environment) const { return version_ == environment.version; }
 	// Records the passes when the cube doesn't hold `environment` and the pipelines are ready. True when it did.
 	bool Encode(const RenderEnvironment& environment, const wgpu::CommandEncoder& encoder, gfx::GpuTimer& timer);
+	// The passes last recorded may never run, so the next Encode records them again.
+	void Discard() { version_.reset(); }
 
 private:
 	void MakePipelines();

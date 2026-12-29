@@ -479,9 +479,9 @@ TEST_F(LocalShadowImages, AReloadedShaderReachesKeptTiles) {
 	EXPECT_EQ(LargestDifference(Draw(frame), gone), 0);
 }
 
-// A pipeline the device refuses voids every pass of the Frame that first used it, also one that drew a tile. A browser
-// says so only after that Frame, by when the tile must not count as drawn.
-TEST_F(LocalShadowImages, ATileDrawnInAFrameTheDeviceRefusedIsDrawnAgain) {
+// A pipeline the device refuses voids every pass of the Frame that first used it, also ones that drew a tile or filled
+// the environment's cube. A browser says so only after that Frame, by when neither must count as drawn.
+TEST_F(LocalShadowImages, WhatAFrameTheDeviceRefusedDrewIsDrawnAgain) {
 	const test_support::TempDirectory dir("local_shadow_refused");
 	std::filesystem::copy(GetOptions().assets, dir.Path(), std::filesystem::copy_options::recursive);
 	// It compiles, but nothing can write whole numbers into the scene's target.
@@ -507,6 +507,9 @@ TEST_F(LocalShadowImages, ATileDrawnInAFrameTheDeviceRefusedIsDrawnAgain) {
 	frame.draws[1].transform = glm::translate(glm::mat4{1.0F}, {-1.0F, 1.0F, 0.0F});
 	frame.draws[1].bounds.center.x = -1.0F;
 	frame.environment.draw_background = true;
+	frame.environment.sky = {255, 60, 40, 255};
+	frame.environment.intensity = 1.0F;
+	++frame.environment.version;
 	renderer_->Render(frame);
 	EXPECT_EQ(renderer_->Stats().shadow_tiles_drawn, 1);
 	PumpGpu(gpu_->gpu);
