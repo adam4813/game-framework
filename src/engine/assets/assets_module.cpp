@@ -77,7 +77,7 @@ flecs::entity NewRuntimeAsset(const flecs::world& world, const AssetType type) {
 	return asset;
 }
 
-AssetModule::AssetModule(flecs::world& world) {
+AssetsModule::AssetsModule(flecs::world& world) {
 	world.import<core::CoreModule>(); // the AssetRoot paths resolve against
 	world.component<AssetRegistry>();
 	world.component<AssetRole>();
@@ -175,14 +175,14 @@ AssetModule::AssetModule(flecs::world& world) {
 
 	RegisterRuntimeAssetScripts(world);
 
-	ecs::Log(world).info("[AssetModule] Registered asset registry");
+	ecs::Log(world).info("[AssetsModule] Registered asset registry");
 }
 
 flecs::entity LoadTexture(const flecs::world& world, const std::string_view path) {
 	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture, const std::string& file) {
 		std::optional<DecodedImage> decoded = DecodeImageFile(file);
 		if (!decoded) {
-			ecs::Log(world).warn("[AssetModule] Failed to load texture '{}'", file);
+			ecs::Log(world).warn("[AssetsModule] Failed to load texture '{}'", file);
 		}
 		texture.set<ImageData>(FileImageData(std::move(decoded)));
 	});
@@ -201,7 +201,7 @@ void ReadSurfaceInterfaceAt(const flecs::entity shader, const std::string_view p
 				 : std::vector<gfx::ManifestEntry>::const_iterator{};
 	if (!manifest || entry == manifest->shaders.end()) {
 		ecs::Log(world).error(
-			"[AssetModule] Surface shader '{}': {}; its draws are magenta",
+			"[AssetsModule] Surface shader '{}': {}; its draws are magenta",
 			file.generic_string(),
 			manifest ? manifest_path.generic_string() + " doesn't list it" : manifest.error()
 		);
@@ -217,7 +217,7 @@ void ReadSurfaceInterfaceAt(const flecs::entity shader, const std::string_view p
 		const flecs::entity role = SurfaceTextureRole(world, texture);
 		if (!role.is_valid()) {
 			ecs::Log(world).error(
-				"[AssetModule] Surface shader '{}': texture role '{}' can't be made on a stage; load the shader in a "
+				"[AssetsModule] Surface shader '{}': texture role '{}' can't be made on a stage; load the shader in a "
 				"level or OnInit",
 				file.generic_string(),
 				texture
@@ -285,7 +285,8 @@ void UpdateImage(const flecs::entity image, std::vector<uint8_t> rgba) {
 flecs::entity CreateMesh(const flecs::world& world, MeshData data) {
 	if (data.positions.empty() || data.indices.empty() || data.positions.size() > kMaxMeshVertices) {
 		ecs::Log(world).warn(
-			"[AssetModule] Runtime mesh with {} vertices and {} indices won't draw: it needs 1 to {} vertices and some "
+			"[AssetsModule] Runtime mesh with {} vertices and {} indices won't draw: it needs 1 to {} vertices and "
+			"some "
 			"indices",
 			data.positions.size(),
 			data.indices.size(),

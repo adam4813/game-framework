@@ -67,7 +67,7 @@ Target names its own. Flecs asserts and errors go there too, tagged `[Flecs]`.
   (fails at its frame limit), `IsActive<SceneTag>()`, `Lookup`, `Click` (deferred, like the UI system) and
   `Hold`/`Release`/`Tap` (through `KeyOverride`). Any target linking `engine_test_main` can include it. A Game's own
   helpers wrap it. `tests/scene_equivalence` and `tests/unit/engine_world_test.cpp` use it.
-- `window::Window` (`engine/window/window_backend.hpp`) is the null window and takes an asset directory, so headless
+- `window::IWindow` (`engine/window/window_backend.hpp`) is the null window and takes an asset directory, so headless
   loads resolve real asset files. An `EngineContext` created with no Window gets one with asset directory `.`.
 
 ## Crash tripwire

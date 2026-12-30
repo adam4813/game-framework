@@ -19,7 +19,7 @@ Two emission paths exist:
 |-----------------------------|------------------------------------------------------------------------------|
 | `profiling_trace.hpp/.cpp`  | Consumer API: `Zone`, `Plot`, `MarkFrame`, module filter. Hides the backend. |
 | `profiling_components.hpp`  | `PlotEntry`, `ProfileStats` component, `ProfilerConfig` singleton.           |
-| `profiling_module.hpp/.cpp` | `ProfilerModule`, the flush phase/systems, and `RegisterStatsEmitter`.       |
+| `profiling_module.hpp/.cpp` | `ProfilingModule`, the flush phase/systems, and `RegisterStatsEmitter`.       |
 | `system_stats.hpp/.cpp`     | `SystemStats` / `StatsTelemetry` singletons and the `SystemStatsSample` system. |
 | `profiling.hpp`             | Public umbrella header.                                                      |
 
@@ -130,7 +130,7 @@ Loaded once at startup (`EngineContext` calls `profiling::LoadModuleFilter`); ev
 Imported as a required module in `EngineContext` (after render/ui/timer):
 
 ```cpp
-world_.import<engine::profiling::ProfilerModule>();
+world_.import<engine::profiling::ProfilingModule>();
 ```
 
 Flecs system-level timeline instrumentation (bracketing each system with a zone) is wired into the

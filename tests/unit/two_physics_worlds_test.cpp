@@ -39,7 +39,7 @@ constexpr float kRestTolerance = 0.05F;
 constexpr int kFramesToSettle = 120;
 
 // A Renderer that draws nothing, so its world installs the debug renderer like a game's would.
-class BlankRenderer final : public engine::render::Renderer {
+class BlankRenderer final : public engine::render::IRenderer {
 public:
 	void Render(const engine::render::RenderFrame&) override {}
 	[[nodiscard]] const engine::render::RenderStats& Stats() const override { return stats_; }
@@ -52,7 +52,7 @@ private:
 struct PhysicsWorld {
 	std::unique_ptr<engine::EngineContext> ctx;
 
-	explicit PhysicsWorld(std::unique_ptr<engine::render::Renderer> renderer = nullptr) :
+	explicit PhysicsWorld(std::unique_ptr<engine::render::IRenderer> renderer = nullptr) :
 			ctx(std::make_unique<engine::EngineContext>()) {
 		ctx->SetRenderer(std::move(renderer));
 		ctx->GetModuleRegistry().Import(World(), {"physics"});

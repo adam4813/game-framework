@@ -27,7 +27,7 @@ engine. Hand-authoring `WorldTransform` is error-prone and will be overwritten.
 | `window::QuitRequest`               | window    | Ends the main loop while `wanted`; a `CloseRequested` handler clears it to stay open.                         |
 | `audio::AudioBackendSingleton`      | audio     | Owns the audio backend, never null; games call `audio::PlaySound` and friends.                                |
 | `debug::DebugUiSingleton`           | debug     | Owns the debug UI, never null; panels reach it with `debug::GetDebugUi(world)`.                               |
-| `render::RendererRef`               | render    | Non-owning `Renderer*`, null in a world nothing draws; gates drawing-only setup.                              |
+| `render::RendererRef`               | render    | Non-owning `IRenderer*`, null in a world nothing draws; gates drawing-only setup.                              |
 | `EngineContextRef`                  | engine    | Non-owning `EngineContext*` for world-only module ctors.                                                      |
 | `input::InputState`                 | input     | Full keyboard/mouse state for the current frame.                                                              |
 | `render::Environment`               | render    | The light from all around: a gradient, or an `.hdr` through `EnvironmentImage`. Singleton, per level.         |
@@ -113,7 +113,7 @@ music Asset through a `(UseSound, sound)` / `(UseMusic, music)` pair. The module
 
 `Timer` (one-shot/repeat), `Cooldown` (`Ready()`), `Tween` (`EasingType` easing), tag `TimerExpired`.
 
-### particles (`src/engine/particles/particle_components.hpp`)
+### particles (`src/engine/particles/particles_components.hpp`)
 
 `ParticleEmitter` (rate/lifetime/speed/spread/direction/colour) and `Particle`. A particle reuses
 `WorldTransform` + `SpherePrimitive` + `Material`, so the render systems draw it with no new code.

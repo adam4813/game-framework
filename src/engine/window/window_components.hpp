@@ -2,12 +2,12 @@
 
 namespace engine::window {
 
-class Window;
+class IWindow;
 
 // Singleton: the world's Window, owned by the EngineContext and never null. Games read and write the data below
 // instead; engine code that drives the Window (PollWindow, App) uses this.
 struct WindowRef {
-	Window* ptr{nullptr};
+	IWindow* ptr{nullptr};
 };
 
 // ── What the Window reports ──

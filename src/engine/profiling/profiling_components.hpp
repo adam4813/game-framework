@@ -9,7 +9,7 @@
 
 namespace engine::profiling {
 
-// A single named numeric measurement queued for emission by the ProfilerModule.
+// A single named numeric measurement queued for emission by the ProfilingModule.
 // `module_key` is checked against the profiling module filter (assets/config/profiling.json) to
 // gate plot output; it is also the module label shown by profiling tooling.
 struct PlotEntry {
@@ -19,7 +19,7 @@ struct PlotEntry {
 };
 
 // Attach this component to any entity to route its stats through the profiling pipeline.
-// Owning systems push entries each frame; ProfilerModule flushes them to Tracy and/or a file
+// Owning systems push entries each frame; ProfilingModule flushes them to Tracy and/or a file
 // in the ProfilerFlushPhase (after PostFrame), then clears the list.
 struct ProfileStats {
 	std::vector<PlotEntry> entries;
@@ -36,7 +36,7 @@ struct ProfileStats {
 };
 
 // World singleton — optional file output configuration. Set via world.set<ProfilerConfig>({...}).
-// The ProfilerModule's OnSet observer opens `file` when this is set with `file_enabled = true`, so
+// The ProfilingModule's OnSet observer opens `file` when this is set with `file_enabled = true`, so
 // the stream is ready before the (readonly) flush runs. Absent by default — file output is opt-in.
 struct ProfilerConfig {
 	bool file_enabled{false};

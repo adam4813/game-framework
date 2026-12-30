@@ -1,7 +1,7 @@
 #pragma once
 
 #include <memory>
-#include "scene-base.hpp"
+#include "scene_base.hpp"
 
 namespace engine::scene {
 

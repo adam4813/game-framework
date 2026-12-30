@@ -17,9 +17,9 @@ BuiltinNoiseModule::BuiltinNoiseModule(const flecs::world& world) {
 	registry.Register("perlin", [] { return std::make_unique<PerlinGenerator>(); });
 	registry.Register("simplex", [] { return std::make_unique<SimplexGenerator>(); });
 	registry.Register("value", [] { return std::make_unique<ValueGenerator>(); });
-	registry.Register("worley_f1", [] { return std::make_unique<WorkleyGenerator>(WorkleyMode::F1); });
-	registry.Register("worley_f2", [] { return std::make_unique<WorkleyGenerator>(WorkleyMode::F2); });
-	registry.Register("worley_f2_f1", [] { return std::make_unique<WorkleyGenerator>(WorkleyMode::F2MinusF1); });
+	registry.Register("worley_f1", [] { return std::make_unique<WorleyGenerator>(WorkleyMode::F1); });
+	registry.Register("worley_f2", [] { return std::make_unique<WorleyGenerator>(WorkleyMode::F2); });
+	registry.Register("worley_f2_f1", [] { return std::make_unique<WorleyGenerator>(WorkleyMode::F2MinusF1); });
 	ecs::Log(world).info("[BuiltinNoiseModule] Registered generators: perlin, simplex, value, worley_f1/f2/f2_f1");
 }
 

@@ -1,4 +1,4 @@
-#include "debug_ui_module.hpp"
+#include "debug_module.hpp"
 
 #include <flecs.h>
 
@@ -8,7 +8,7 @@
 
 namespace engine::debug {
 
-DebugUiModule::DebugUiModule(flecs::world& world) {
+DebugModule::DebugModule(flecs::world& world) {
 	world.import<input::InputModule>(); // DebugUiCapture
 	// No backend set before import: the null adapter, until RunApp sets the build's.
 	if (!ecs::HasSingleton<DebugUiSingleton>(world)) {

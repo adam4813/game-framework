@@ -17,18 +17,18 @@ namespace engine::assets {
 
 namespace {
 
+using scripting::IScriptCallContext;
 using scripting::ReadScriptArray;
-using scripting::ScriptCallContext;
 using scripting::ScriptEntityRef;
 using scripting::ScriptReceiver;
 using scripting::ScriptValueType;
 
-void ReturnEntity(ScriptCallContext& ctx, const flecs::entity entity) {
+void ReturnEntity(IScriptCallContext& ctx, const flecs::entity entity) {
 	new (ctx.GetReturnObjectLocation()) ScriptEntityRef(entity);
 }
 
 // An array<Rgba> argument as an image's bytes.
-std::vector<uint8_t> ReadPixels(const ScriptCallContext& ctx, const int index) {
+std::vector<uint8_t> ReadPixels(const IScriptCallContext& ctx, const int index) {
 	const std::vector<const void*> pixels = ctx.GetArgArray(index);
 	std::vector<uint8_t> rgba;
 	rgba.reserve(pixels.size() * 4);
@@ -68,7 +68,7 @@ bool FitsMesh(const flecs::entity mesh, const MeshData& data, const size_t count
 	return false;
 }
 
-void CreateImageMethod(ScriptCallContext& ctx) {
+void CreateImageMethod(IScriptCallContext& ctx) {
 	const flecs::entity owner = ScriptReceiver(ctx);
 	const int width = ctx.GetArgInt(0);
 	const int height = ctx.GetArgInt(1);
@@ -86,7 +86,7 @@ void CreateImageMethod(ScriptCallContext& ctx) {
 	ReturnEntity(ctx, CreateImage(owner.world(), width, height, std::move(rgba)).add<OwnedBy>(owner));
 }
 
-void CreateMeshMethod(ScriptCallContext& ctx) {
+void CreateMeshMethod(IScriptCallContext& ctx) {
 	const flecs::entity owner = ScriptReceiver(ctx);
 	std::vector<glm::vec3> positions = ReadScriptArray<glm::vec3>(ctx, 0);
 	const std::vector<int> indices = ReadScriptArray<int>(ctx, 1);
@@ -124,7 +124,7 @@ void CreateMeshMethod(ScriptCallContext& ctx) {
 	ReturnEntity(ctx, mesh.add<OwnedBy>(owner));
 }
 
-void UpdateImageMethod(ScriptCallContext& ctx) {
+void UpdateImageMethod(IScriptCallContext& ctx) {
 	const flecs::entity image = ScriptReceiver(ctx);
 	const auto* data = WritableData<ImageData>(image, "UpdateImage");
 	if (data == nullptr) {
@@ -142,7 +142,7 @@ void UpdateImageMethod(ScriptCallContext& ctx) {
 // Replaces one per-vertex array of the receiver mesh through `update` (UpdateMeshUVs, UpdateMeshColors).
 template<typename T>
 void UpdateVertices(
-	const ScriptCallContext& ctx,
+	const IScriptCallContext& ctx,
 	const char* method,
 	void (*update)(flecs::entity mesh, std::vector<T> values)
 ) {
@@ -157,13 +157,13 @@ void UpdateVertices(
 	}
 }
 
-void UpdateMeshUVsMethod(ScriptCallContext& ctx) { UpdateVertices<glm::vec2>(ctx, "UpdateMeshUVs", &UpdateMeshUVs); }
+void UpdateMeshUVsMethod(IScriptCallContext& ctx) { UpdateVertices<glm::vec2>(ctx, "UpdateMeshUVs", &UpdateMeshUVs); }
 
-void UpdateMeshColorsMethod(ScriptCallContext& ctx) {
+void UpdateMeshColorsMethod(IScriptCallContext& ctx) {
 	UpdateVertices<glm::vec4>(ctx, "UpdateMeshColors", &UpdateMeshColors);
 }
 
-void UpdateMeshMethod(ScriptCallContext& ctx) {
+void UpdateMeshMethod(IScriptCallContext& ctx) {
 	const flecs::entity mesh = ScriptReceiver(ctx);
 	const auto* data = WritableData<MeshData>(mesh, "UpdateMesh");
 	if (data == nullptr) {
@@ -178,7 +178,7 @@ void UpdateMeshMethod(ScriptCallContext& ctx) {
 
 // Only an Asset an entity owns, as every script-made one is: a path Asset belongs to its users, and C++ destroys a
 // runtime Asset it gave no owner.
-void DestroyAssetMethod(ScriptCallContext& ctx) {
+void DestroyAssetMethod(IScriptCallContext& ctx) {
 	const flecs::entity asset = ScriptReceiver(ctx);
 	if (!asset.is_valid()) {
 		return;

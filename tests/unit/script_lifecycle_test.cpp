@@ -23,8 +23,8 @@ struct ScriptWorld {
 	std::unique_ptr<engine::EngineContext> ctx = std::make_unique<engine::EngineContext>();
 	flecs::entity script;
 	// Callbacks scripts bound through SetPing, in binding order. Declared after ctx so it is released first.
-	std::shared_ptr<std::vector<std::shared_ptr<engine::scripting::ScriptFunctionHandle>>> pings =
-		std::make_shared<std::vector<std::shared_ptr<engine::scripting::ScriptFunctionHandle>>>();
+	std::shared_ptr<std::vector<std::shared_ptr<engine::scripting::IScriptFunctionHandle>>> pings =
+		std::make_shared<std::vector<std::shared_ptr<engine::scripting::IScriptFunctionHandle>>>();
 
 	// The world the script's last NoteWorld() call received.
 	std::shared_ptr<const flecs::world_t*> seenWorld = std::make_shared<const flecs::world_t*>(nullptr);
@@ -39,15 +39,15 @@ struct ScriptWorld {
 				 {.funcdef_name = "PingCallback",
 				  .params = {{.type = engine::scripting::ScriptValueType::MakeInt(), .name = "amount"}}}},
 			[bound = pings](
-				engine::scripting::ScriptCallContext&,
+				engine::scripting::IScriptCallContext&,
 				flecs::world&,
-				engine::scripting::ScriptFunctionHandle* handle
+				engine::scripting::IScriptFunctionHandle* handle
 			) {
 				if (!handle) {
 					return;
 				}
 				handle->AddRef();
-				bound->emplace_back(handle, [](engine::scripting::ScriptFunctionHandle* h) { h->Release(); });
+				bound->emplace_back(handle, [](engine::scripting::IScriptFunctionHandle* h) { h->Release(); });
 			}
 		);
 		world.component<ScriptProbe>()
@@ -65,7 +65,7 @@ struct ScriptWorld {
 		engine::scripting::RegisterGlobalFunctionForScripts(
 			world,
 			{.name = "NoteWorld", .return_type = engine::scripting::ScriptValueType::MakeVoid(), .params = {}},
-			[seen = seenWorld](engine::scripting::ScriptCallContext&, const flecs::world& w) { *seen = w.c_ptr(); }
+			[seen = seenWorld](engine::scripting::IScriptCallContext&, const flecs::world& w) { *seen = w.c_ptr(); }
 		);
 		const auto host = world.entity("Host").set<ScriptProbe>({});
 		script = world.entity().child_of(host);

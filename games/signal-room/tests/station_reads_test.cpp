@@ -5,7 +5,7 @@
 #include <gtest/gtest.h>
 
 #include "engine/input/input.hpp"
-#include "engine/particles/particle_components.hpp"
+#include "engine/particles/particles_components.hpp"
 #include "engine/spatial/spatial_components.hpp"
 #include "room/item_components.hpp"
 #include "room/operator_components.hpp"

@@ -10,7 +10,7 @@
 #include "window/window.hpp"
 
 namespace engine::render {
-class Renderer;
+class IRenderer;
 } // namespace engine::render
 
 namespace engine {
@@ -27,21 +27,21 @@ class EngineContext {
 public:
 	// With no `window` the world runs headless, on the null Window (asset root "."), so WindowRef is never null; the
 	// modules install their own null backends. A headless world that loads files by asset path passes
-	// `std::make_unique<window::Window>(asset_root)`. A real Window is opened (Init) before it is passed in.
-	explicit EngineContext(std::unique_ptr<window::Window> window = nullptr);
+	// `std::make_unique<window::IWindow>(asset_root)`. A real Window is opened (Init) before it is passed in.
+	explicit EngineContext(std::unique_ptr<window::IWindow> window = nullptr);
 	~EngineContext();
 
 	// Accessors
 	flecs::world* GetWorld() { return &world_; }
 	[[nodiscard]] const flecs::world* GetWorld() const { return &world_; }
 
-	window::Window* GetWindow() { return window_.get(); }
-	[[nodiscard]] const window::Window* GetWindow() const { return window_.get(); }
+	window::IWindow* GetWindow() { return window_.get(); }
+	[[nodiscard]] const window::IWindow* GetWindow() const { return window_.get(); }
 
 	// What draws the world's RenderFrame each Frame (App::Tick), or null for a world nothing draws (a server, the
 	// tests). Set after the Window is open, and before importing a module that asks for one (physics' debug drawing).
-	void SetRenderer(std::unique_ptr<render::Renderer> renderer);
-	render::Renderer* GetRenderer() { return renderer_.get(); }
+	void SetRenderer(std::unique_ptr<render::IRenderer> renderer);
+	render::IRenderer* GetRenderer() { return renderer_.get(); }
 
 	core::DeferredTaskQueue& GetDeferredTaskQueue() { return deferredTasks_; }
 	[[nodiscard]] const core::DeferredTaskQueue& GetDeferredTaskQueue() const { return deferredTasks_; }
@@ -53,8 +53,8 @@ public:
 
 private:
 	// Destroyed bottom up: the world first (and the backends its singletons own), then the Renderer, the Window last.
-	std::unique_ptr<window::Window> window_;
-	std::unique_ptr<render::Renderer> renderer_;
+	std::unique_ptr<window::IWindow> window_;
+	std::unique_ptr<render::IRenderer> renderer_;
 	flecs::world world_;
 	core::DeferredTaskQueue deferredTasks_;
 	core::ModuleRegistry moduleRegistry_;

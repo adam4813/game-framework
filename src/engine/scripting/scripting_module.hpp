@@ -53,7 +53,7 @@ inline void RegisterSingletonForScripts(
 
 // Free helper — associate a "normal" method with a reflected component value type, deduced
 // from a member function pointer passed as a template argument. Bound through a generated thunk
-// that marshals via the backend's ScriptCallContext (portable, no native calling convention):
+// that marshals via the backend's IScriptCallContext (portable, no native calling convention):
 //
 //   RegisterComponentMethodForScripts<&InputState::WasKeyPressed>(world, "WasKeyPressed");
 //
@@ -73,7 +73,7 @@ void RegisterComponentMethodForScripts(const flecs::world& world, std::string na
 }
 
 // Free helper — expose a global (free) script function visible to all scripts.
-// `sig` describes the function signature; `thunk` is called with the active ScriptCallContext
+// `sig` describes the function signature; `thunk` is called with the active IScriptCallContext
 // and the script's calling world each time the function is invoked. Reach services through that
 // world, never a captured one (see GlobalFunctionThunk). Call
 // once per function after the backend is initialized.
@@ -81,7 +81,7 @@ void RegisterComponentMethodForScripts(const flecs::world& world, std::string na
 //   RegisterGlobalFunctionForScripts(world,
 //       {.name="PlaySoundHandle", .return_type=ScriptValueType::MakeVoid(),
 //        .params={{ScriptValueType::MakeInt(), false, "handle"}}},
-//       [](ScriptCallContext& ctx, const flecs::world& w) { audio::PlaySound(w, ctx.GetArgInt(0)); });
+//       [](IScriptCallContext& ctx, const flecs::world& w) { audio::PlaySound(w, ctx.GetArgInt(0)); });
 inline void RegisterGlobalFunctionForScripts(
 	const flecs::world& world,
 	const ScriptMethodSignature& sig,
@@ -151,7 +151,7 @@ inline void RegisterObjectConstructorForScripts(
 // Free helper — register a callback-binding free function. See
 // IScriptBackend::RegisterCallbackFunction for full documentation. The function is declared to
 // scripts as `void <name>(<fixed_params...>, <callback funcdef>@)`; `sink` receives the fixed
-// arguments (via the ScriptCallContext) plus a ScriptFunctionHandle wrapping the passed script
+// arguments (via the IScriptCallContext) plus a IScriptFunctionHandle wrapping the passed script
 // function, and decides how to retain and invoke it (typically by wrapping it in a std::function
 // stored on a component or descriptor).
 inline void RegisterCallbackFunctionForScripts(
@@ -167,7 +167,7 @@ inline void RegisterCallbackFunctionForScripts(
 // Free helper — register a non-owning reference-view type with plain fields and write-only callback
 // properties. See IScriptBackend::RegisterCallbackViewType. Instances are handles into C++-owned
 // storage (e.g. returned by a component method); `view.Set<Name>(@fn)` calls the property's sink
-// with the C++ object and a ScriptFunctionHandle wrapping the script function.
+// with the C++ object and a IScriptFunctionHandle wrapping the script function.
 inline void RegisterCallbackViewTypeForScripts(
 	const flecs::world& world,
 	const flecs::entity& type_entity,
@@ -203,7 +203,7 @@ int CalculateOffset(FieldType ClassType::* field) {
 // Free helper — register a component/value-type method backed by a custom thunk (rather than a
 // deduced member-function pointer). Use this when the method needs bespoke marshalling, e.g.
 // returning a reference-view handle into C++ storage. `sig` is the neutral signature; `thunk`
-// marshals one call through a ScriptCallContext the backend supplies.
+// marshals one call through a IScriptCallContext the backend supplies.
 inline void RegisterComponentMethodForScripts(
 	const flecs::world& world,
 	const flecs::entity& component_entity,
@@ -226,13 +226,13 @@ inline void RegisterEntityMethodForScripts(
 }
 
 // The entity an Entity method was called on; invalid for a null Entity or a destroyed one.
-[[nodiscard]] inline flecs::entity ScriptReceiver(const ScriptCallContext& ctx) {
+[[nodiscard]] inline flecs::entity ScriptReceiver(const IScriptCallContext& ctx) {
 	const auto* ref = static_cast<const ScriptEntityRef*>(ctx.GetObject());
 	return ref != nullptr && ref->GetEntity().is_valid() ? ref->GetEntity() : flecs::entity{};
 }
 
 // The entity passed as Entity argument `index`; invalid for a null Entity or a destroyed one.
-[[nodiscard]] inline flecs::entity ScriptEntityArg(const ScriptCallContext& ctx, const int index) {
+[[nodiscard]] inline flecs::entity ScriptEntityArg(const IScriptCallContext& ctx, const int index) {
 	const auto* ref = static_cast<const ScriptEntityRef*>(ctx.GetArgObject(index));
 	return ref != nullptr && ref->GetEntity().is_valid() ? ref->GetEntity() : flecs::entity{};
 }

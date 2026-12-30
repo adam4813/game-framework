@@ -52,7 +52,7 @@ flecs::entity MaterialSourceOf(const flecs::entity e) {
 namespace {
 
 // The entity a script's surface input methods act on: the receiver's material source (MaterialSourceOf), else itself.
-flecs::entity SurfaceHolder(const scripting::ScriptCallContext& ctx) {
+flecs::entity SurfaceHolder(const scripting::IScriptCallContext& ctx) {
 	const flecs::entity receiver = scripting::ScriptReceiver(ctx);
 	const flecs::entity holder = receiver.is_valid() ? MaterialSourceOf(receiver) : flecs::entity{};
 	return holder.is_valid() ? holder : receiver;
@@ -72,7 +72,7 @@ void RegisterSurfaceInputScripts(const flecs::world& world) {
 		{.name = "SetSurfaceFlag",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {name_param("flag"), {.type = ScriptValueType::MakeBool(), .by_reference = false, .name = "on"}}},
-		[](scripting::ScriptCallContext& ctx) {
+		[](scripting::IScriptCallContext& ctx) {
 			if (const flecs::entity holder = SurfaceHolder(ctx); holder.is_valid()) {
 				SetSurfaceFlag(holder, ctx.GetArgString(0), ctx.GetArgBool(1));
 			}
@@ -87,7 +87,7 @@ void RegisterSurfaceInputScripts(const flecs::world& world) {
 			  {.type = ScriptValueType::MakeObject(world.component<glm::vec4>()),
 			   .by_reference = true,
 			   .name = "value"}}},
-		[](scripting::ScriptCallContext& ctx) {
+		[](scripting::IScriptCallContext& ctx) {
 			if (const flecs::entity holder = SurfaceHolder(ctx); holder.is_valid()) {
 				SetSurfaceParam(holder, ctx.GetArgString(0), *static_cast<const glm::vec4*>(ctx.GetArgObject(1)));
 			}
@@ -98,7 +98,7 @@ void RegisterSurfaceInputScripts(const flecs::world& world) {
 		{.name = "SetSurfaceTexture",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {name_param("name"), name_param("path")}},
-		[](scripting::ScriptCallContext& ctx) {
+		[](scripting::IScriptCallContext& ctx) {
 			const flecs::entity holder = SurfaceHolder(ctx);
 			if (!holder.is_valid()) return;
 			SetSurfaceTexture(holder, ctx.GetArgString(0), assets::LoadTexture(holder.world(), ctx.GetArgString(1)));
@@ -114,7 +114,7 @@ void RegisterEnvironmentImageScripts(const flecs::world& world) {
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		{.name = "GetEnvironmentImage", .return_type = ScriptValueType::MakeString(), .params = {}},
-		[](scripting::ScriptCallContext& ctx, const flecs::world& w) {
+		[](scripting::IScriptCallContext& ctx, const flecs::world& w) {
 			ctx.SetReturnString(assets::PathOf<EnvironmentImage>(w.entity<Environment>()));
 		}
 	);
@@ -123,7 +123,7 @@ void RegisterEnvironmentImageScripts(const flecs::world& world) {
 		{.name = "SetEnvironmentImage",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {{.type = ScriptValueType::MakeString(), .by_reference = true, .name = "path"}}},
-		[](const scripting::ScriptCallContext& ctx, const flecs::world& w) {
+		[](const scripting::IScriptCallContext& ctx, const flecs::world& w) {
 			assets::UsePath<EnvironmentImage>(w.entity<Environment>(), ctx.GetArgString(0));
 		}
 	);
@@ -499,7 +499,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 				  .by_reference = true,
 				  .name = "color"}},
 		},
-		[](const scripting::ScriptCallContext& ctx, const flecs::world& w) {
+		[](const scripting::IScriptCallContext& ctx, const flecs::world& w) {
 			w.get_mut<LineQueue>().lines.push_back({
 				.from = *static_cast<const glm::vec3*>(ctx.GetArgObject(0)),
 				.to = *static_cast<const glm::vec3*>(ctx.GetArgObject(1)),
@@ -520,7 +520,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 				{{.type = entity_type, .by_reference = false, .name = "entity"},
 				 {.type = scripting::ScriptValueType::MakeBool(), .by_reference = false, .name = "hidden"}},
 		},
-		[](const scripting::ScriptCallContext& ctx, const flecs::world&) {
+		[](const scripting::IScriptCallContext& ctx, const flecs::world&) {
 			const flecs::entity e = scripting::ScriptEntityArg(ctx, 0);
 			if (!e.is_valid()) return;
 			if (ctx.GetArgBool(1)) {
@@ -599,7 +599,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 	// this Frame's Render, which recovers.
 	std::ignore = world.system("RunDeviceLossDrill").kind(flecs::OnStore).run([](const flecs::iter& it) {
 		auto& drill = it.stage().get_mut<DeviceLossDrill>();
-		Renderer* renderer = it.stage().get<RendererRef>().ptr;
+		IRenderer* renderer = it.stage().get<RendererRef>().ptr;
 		if (drill.losses <= 0 || renderer == nullptr) {
 			return;
 		}
@@ -611,7 +611,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 	// === Emit render pipeline metrics ===
 	// Runs PostFrame. The values are the RenderStats App copied from the Renderer after the last Frame's Render, and
 	// the window's FrameClock, so this adds zero compute cost to the hot path. RegisterStatsEmitter owns
-	// the ProfileStats entity + plumbing; ProfilerModule flushes it each frame.
+	// the ProfileStats entity + plumbing; ProfilingModule flushes it each frame.
 	std::ignore =
 		profiling::RegisterStatsEmitter(
 			world,

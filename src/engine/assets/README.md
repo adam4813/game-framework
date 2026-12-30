@@ -13,7 +13,7 @@ Fonts are Assets too, owned by the font module (`src/engine/font/`), which makes
   the `AssetType` enum, and the `AssetRegistry` singleton.
   Every Asset, path or runtime, carries its `AssetKind`, so the render module's `ExtractAssets` lists them all in the
   `RenderFrame`.
-- **assets_module.hpp/cpp** — `AssetModule` (owns the registry and the `assets` root), the Asset API (`LoadTexture`,
+- **assets_module.hpp/cpp** — `AssetsModule` (owns the registry and the `assets` root), the Asset API (`LoadTexture`,
   `LoadMesh`, `LoadAnimationSet`, `LoadSurfaceShader`, `LoadSound`, `LoadMusic`, `RegisterAssetRole`, `Use`, `UsePath`,
   `PathOf`), the runtime Asset API (`CreateImage`, `UpdateImage`, `CreateMesh`, `UpdateMeshUVs`,
   `UpdateMeshColors`, `UpdateMesh`, the `OwnedBy` relationship) and the helpers a module that owns an Asset kind builds on (`LoadPathAsset`,

@@ -157,7 +157,7 @@ TilemapModule::TilemapModule(const flecs::world& world) {
 			 .funcdef_name = "TileEnterCallbackOnEnter",
 			 .params = tile_enter_params,
 			 .sink =
-				 [](void* object, scripting::ScriptFunctionHandle* handle) {
+				 [](void* object, scripting::IScriptFunctionHandle* handle) {
 					 auto* desc = static_cast<TileDescriptor*>(object);
 					 if (!desc) return;
 					 if (!handle) {
@@ -165,9 +165,9 @@ TilemapModule::TilemapModule(const flecs::world& world) {
 						 return;
 					 }
 					 handle->AddRef();
-					 const auto handle_sp = std::shared_ptr<scripting::ScriptFunctionHandle>(
+					 const auto handle_sp = std::shared_ptr<scripting::IScriptFunctionHandle>(
 						 handle,
-						 [](scripting::ScriptFunctionHandle* h) {
+						 [](scripting::IScriptFunctionHandle* h) {
 							 if (h) h->Release();
 						 }
 					 );
@@ -178,7 +178,7 @@ TilemapModule::TilemapModule(const flecs::world& world) {
 					 };
 				 },
 			 .invoke =
-				 [](void* object, const scripting::ScriptCallContext& ctx) {
+				 [](void* object, const scripting::IScriptCallContext& ctx) {
 					 const auto* desc = static_cast<TileDescriptor*>(object);
 					 if (!desc || !desc->onenter) return;
 					 const auto* player = static_cast<scripting::ScriptEntityRef*>(ctx.GetArgObject(0));
@@ -191,7 +191,7 @@ TilemapModule::TilemapModule(const flecs::world& world) {
 			 .funcdef_name = "TileEnterCallbackOnLeave",
 			 .params = tile_enter_params,
 			 .sink =
-				 [](void* object, scripting::ScriptFunctionHandle* handle) {
+				 [](void* object, scripting::IScriptFunctionHandle* handle) {
 					 auto* desc = static_cast<TileDescriptor*>(object);
 					 if (!desc) return;
 					 if (!handle) {
@@ -199,9 +199,9 @@ TilemapModule::TilemapModule(const flecs::world& world) {
 						 return;
 					 }
 					 handle->AddRef();
-					 const auto handle_sp = std::shared_ptr<scripting::ScriptFunctionHandle>(
+					 const auto handle_sp = std::shared_ptr<scripting::IScriptFunctionHandle>(
 						 handle,
-						 [](scripting::ScriptFunctionHandle* h) {
+						 [](scripting::IScriptFunctionHandle* h) {
 							 if (h) h->Release();
 						 }
 					 );
@@ -212,7 +212,7 @@ TilemapModule::TilemapModule(const flecs::world& world) {
 					 };
 				 },
 			 .invoke =
-				 [](void* object, const scripting::ScriptCallContext& ctx) {
+				 [](void* object, const scripting::IScriptCallContext& ctx) {
 					 const auto* desc = static_cast<TileDescriptor*>(object);
 					 if (!desc || !desc->onleave) return;
 					 const auto* player = static_cast<scripting::ScriptEntityRef*>(ctx.GetArgObject(0));
@@ -233,7 +233,7 @@ TilemapModule::TilemapModule(const flecs::world& world) {
 			.params = {{.type = scripting::ScriptValueType::MakeInt(), .by_reference = false, .name = "id"}},
 			.is_const = false,
 		},
-		[](scripting::ScriptCallContext& ctx) {
+		[](scripting::IScriptCallContext& ctx) {
 			auto* registry = static_cast<TileSet*>(ctx.GetObject());
 			if (!registry) return;
 			const auto id = static_cast<uint32_t>(ctx.GetArgInt(0));

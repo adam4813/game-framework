@@ -160,11 +160,11 @@ void ConstructNullEntity(asIScriptGeneric* gen) { new (gen->GetObject()) ScriptE
 
 void PrintFn(const std::string& msg) { spdlog::info("[Script] {}", msg); }
 
-// Adapts AngelScript's generic-call context to the backend-neutral ScriptCallContext so a
+// Adapts AngelScript's generic-call context to the backend-neutral IScriptCallContext so a
 // factory-generated thunk can marshal a component method without knowing about AngelScript.
 // AngelScript stores registered value types (including std::string) by pointer in the generic
 // frame, so object/string arguments resolve through GetArgObject / GetAddressOfReturnLocation.
-class AngelScriptCallContext final : public ScriptCallContext {
+class AngelScriptCallContext final : public IScriptCallContext {
 public:
 	explicit AngelScriptCallContext(asIScriptGeneric* gen) : gen_(gen) {}
 
@@ -253,11 +253,11 @@ private:
 
 } // namespace
 
-// Backend-neutral ScriptFunctionHandle over an asIScriptFunction*. Created when a script passes a
+// Backend-neutral IScriptFunctionHandle over an asIScriptFunction*. Created when a script passes a
 // function handle to a callback-binding function (see RegisterCallbackFunction); the sink wraps it
 // (typically in a std::function on a component or descriptor) and fires it via Invoke(). The
 // recorded parameter list drives argument marshalling back into AngelScript at invoke time.
-class AngelScriptFunctionHandle final : public ScriptFunctionHandle {
+class AngelScriptFunctionHandle final : public IScriptFunctionHandle {
 public:
 	AngelScriptFunctionHandle(
 		asIScriptEngine* engine,

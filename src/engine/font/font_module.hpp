@@ -13,7 +13,7 @@
 namespace engine::font {
 
 // Font module: owns font Assets (`UseFont` Asset Role), their CPU metrics, the engine's own font and the world's
-// default font, and MeasureText. Import it after AssetModule.
+// default font, and MeasureText. Import it after AssetsModule.
 class FontModule {
 public:
 	explicit FontModule(const flecs::world& world);

@@ -91,15 +91,15 @@ void PlayFromStart(ma_engine& engine, ma_sound& sound) {
 	ma_node_attach_output_bus(&sound, 0, ma_engine_get_endpoint(&engine), 0);
 }
 
-// A SynthSource as a miniaudio data source: endless mono f32 at kSynthSampleRate. miniaudio casts between this and its
+// A ISynthSource as a miniaudio data source: endless mono f32 at kSynthSampleRate. miniaudio casts between this and its
 // base, which therefore comes first.
 struct SynthDataSource {
 	ma_data_source_base base{};
-	SynthSource* source{nullptr};
+	ISynthSource* source{nullptr};
 };
 
 // Runs on the audio thread (on the web: the main thread, between frames). Must not lock, allocate or log: see
-// SynthSource.
+// ISynthSource.
 ma_result ReadSynth(ma_data_source* data_source, void* out, const ma_uint64 frames, ma_uint64* frames_read) {
 	static constexpr profiling::ZoneSite
 		kSite{.name = "Audio::SynthCallback", .function = __func__, .file = __FILE__, .line = __LINE__};
@@ -127,10 +127,10 @@ ma_result SynthFormat(
 
 constexpr ma_data_source_vtable kSynthVtable{.onRead = ReadSynth, .onGetDataFormat = SynthFormat};
 
-// A SynthSource playing in the mix. Once destroyed, its Render() is guaranteed not to be running.
+// A ISynthSource playing in the mix. Once destroyed, its Render() is guaranteed not to be running.
 class SynthStream {
 public:
-	SynthStream(ma_engine& engine, SynthSource& source) {
+	SynthStream(ma_engine& engine, ISynthSource& source) {
 		data_.source = &source;
 		ma_data_source_config config = ma_data_source_config_init();
 		config.vtable = &kSynthVtable;
@@ -269,7 +269,7 @@ void MiniaudioAudio::SetMusicVolume(const int handle, const float volume) {
 
 // ── Synth ──
 
-void MiniaudioAudio::StartSynth(SynthSource& source) {
+void MiniaudioAudio::StartSynth(ISynthSource& source) {
 	if (impl_) {
 		impl_->synth.reset(); // the old source stops before the new one starts
 		impl_->synth = std::make_unique<SynthStream>(*impl_->engine, source);

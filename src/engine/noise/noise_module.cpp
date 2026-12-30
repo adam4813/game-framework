@@ -71,7 +71,7 @@ NoiseModule::NoiseModule(const flecs::world& world) {
 		{{.type = scripting::ScriptValueType::MakeInt(), .by_reference = false, .name = "octaves"},
 		 {.type = scripting::ScriptValueType::MakeFloat(), .by_reference = false, .name = "persistence"},
 		 {.type = scripting::ScriptValueType::MakeFloat(), .by_reference = false, .name = "lacunarity"}},
-		[](scripting::ScriptCallContext& ctx) {
+		[](scripting::IScriptCallContext& ctx) {
 			new (ctx.GetObject()) FractalNoiseParams{
 				.octaves = ctx.GetArgInt(0),
 				.persistence = ctx.GetArgFloat(1),
@@ -98,7 +98,7 @@ NoiseModule::NoiseModule(const flecs::world& world) {
 			.return_type = scripting::ScriptValueType::MakeObjectHandle(world.component<NoiseSampler>()),
 			.params = {},
 		},
-		[](scripting::ScriptCallContext& ctx, const flecs::world& w) {
+		[](scripting::IScriptCallContext& ctx, const flecs::world& w) {
 			ctx.SetReturnObjectHandle(GetOrRefreshScriptSampler(w));
 		}
 	);
@@ -115,7 +115,7 @@ NoiseModule::NoiseModule(const flecs::world& world) {
 				.name = "pos",
 			}},
 		},
-		[](scripting::ScriptCallContext& ctx, const flecs::world& w) {
+		[](scripting::IScriptCallContext& ctx, const flecs::world& w) {
 			const auto& pos = *static_cast<const glm::vec2*>(ctx.GetArgObject(0));
 			const NoiseSampler* sp = GetOrRefreshScriptSampler(w);
 			if (!sp) return;
@@ -135,7 +135,7 @@ NoiseModule::NoiseModule(const flecs::world& world) {
 				.name = "pos",
 			}},
 		},
-		[](scripting::ScriptCallContext& ctx, const flecs::world& w) {
+		[](scripting::IScriptCallContext& ctx, const flecs::world& w) {
 			const auto& pos = *static_cast<const glm::vec3*>(ctx.GetArgObject(0));
 			const NoiseSampler* sp = GetOrRefreshScriptSampler(w);
 			if (!sp) return;
@@ -159,7 +159,7 @@ NoiseModule::NoiseModule(const flecs::world& world) {
 					 .name = "params"},
 				},
 		},
-		[](scripting::ScriptCallContext& ctx, const flecs::world& w) {
+		[](scripting::IScriptCallContext& ctx, const flecs::world& w) {
 			const auto& pos = *static_cast<const glm::vec2*>(ctx.GetArgObject(0));
 			const auto& params = *static_cast<const FractalNoiseParams*>(ctx.GetArgObject(1));
 			const NoiseSampler* sp = GetOrRefreshScriptSampler(w);
@@ -184,7 +184,7 @@ NoiseModule::NoiseModule(const flecs::world& world) {
 					 .name = "params"},
 				},
 		},
-		[](scripting::ScriptCallContext& ctx, const flecs::world& w) {
+		[](scripting::IScriptCallContext& ctx, const flecs::world& w) {
 			const auto& pos = *static_cast<const glm::vec3*>(ctx.GetArgObject(0));
 			const auto& params = *static_cast<const FractalNoiseParams*>(ctx.GetArgObject(1));
 			const NoiseSampler* sp = GetOrRefreshScriptSampler(w);
@@ -203,7 +203,7 @@ NoiseModule::NoiseModule(const flecs::world& world) {
 			.return_type = scripting::ScriptValueType::MakeVoid(),
 			.params = {{.type = scripting::ScriptValueType::MakeInt(), .by_reference = false, .name = "seed"}},
 		},
-		[](const scripting::ScriptCallContext& ctx, const flecs::world& w) {
+		[](const scripting::IScriptCallContext& ctx, const flecs::world& w) {
 			w.get_mut<NoiseConfig>().seed = ctx.GetArgInt(0);
 		}
 	);
@@ -216,7 +216,7 @@ NoiseModule::NoiseModule(const flecs::world& world) {
 			.return_type = scripting::ScriptValueType::MakeVoid(),
 			.params = {{.type = scripting::ScriptValueType::MakeString(), .by_reference = false, .name = "name"}},
 		},
-		[](const scripting::ScriptCallContext& ctx, const flecs::world& w) {
+		[](const scripting::IScriptCallContext& ctx, const flecs::world& w) {
 			w.get_mut<NoiseConfig>().active_algorithm = ctx.GetArgString(0);
 		}
 	);

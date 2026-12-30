@@ -100,7 +100,7 @@ public:
 	// Associate a "normal" method with a reflected component value type so scripts can call
 	// it on values of that type (e.g. `input.WasKeyPressed(key)`). Flecs meta only models data
 	// members, so methods are bound through a generated thunk: `sig` is the neutral signature
-	// and `thunk` marshals one call via a ScriptCallContext the backend supplies. The backend
+	// and `thunk` marshals one call via a IScriptCallContext the backend supplies. The backend
 	// wires it into its own generic dispatch (portable to targets without native calling
 	// conventions). The component type must already be registered (via RegisterComponentType /
 	// RegisterValueType); the backend registers it on demand if not.
@@ -112,7 +112,7 @@ public:
 
 	// Register a free / global function visible to every script. `sig` is the neutral signature
 	// (same structure as component methods, without is_const); `thunk` is called with the active
-	// ScriptCallContext and the calling world each time the function is invoked from a script.
+	// IScriptCallContext and the calling world each time the function is invoked from a script.
 	virtual void RegisterGlobalFunction(const ScriptMethodSignature& sig, GlobalFunctionThunk thunk) = 0;
 
 	// Register a non-default constructor on an already-registered VALUE type.
@@ -137,7 +137,7 @@ public:
 	// Register a free function that binds a script callback to a C++ sink. Declared to scripts as
 	// `void <name>(<fixed_params...>, <callback funcdef>@)`; the trailing argument is a script
 	// function handle. When the script calls it, the backend marshals the fixed arguments into a
-	// ScriptCallContext and invokes `sink` with a ScriptFunctionHandle wrapping the passed
+	// IScriptCallContext and invokes `sink` with a IScriptFunctionHandle wrapping the passed
 	// function. This is the primitive behind callback-as-argument bindings (e.g. button onClick):
 	// the sink retains and invokes the callback however it likes (typically by wrapping it in a
 	// std::function stored on a component).
@@ -146,7 +146,7 @@ public:
 	// Register a non-owning reference-view type (script name = type_entity's name) that exposes
 	// plain fields of a C++ struct by offset plus callback slots. Instances are handles into
 	// C++-owned storage (e.g. handed out by another method). Each callback slot exposes a setter
-	// method `view.Set<Name>(@fn)` (the backend wraps the script function in a ScriptFunctionHandle
+	// method `view.Set<Name>(@fn)` (the backend wraps the script function in a IScriptFunctionHandle
 	// and calls the slot's sink, which typically stores it as a std::function on the object) and,
 	// optionally, an invoker `view.<Name>(<params>)` that fires the stored callback directly. This
 	// is the primitive behind callback-on-descriptor bindings (e.g. tile OnEnter).

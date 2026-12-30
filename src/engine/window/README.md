@@ -1,14 +1,14 @@
 # Window
 
 The surface a game is shown in and its link to the OS (ADR 0001): its size, fullscreen, how Frames are paced, the event
-poll, and showing the Canvas the Renderer drew. Games read and write data; only the engine touches the `Window` class.
+poll, and showing the Canvas the Renderer drew. Games read and write data; only the engine touches the `IWindow` class.
 
 ## Structure
 
 | File | Purpose |
 |---|---|
 | `window_components.hpp` | The singletons, the events and `WindowRef`. |
-| `window_backend.hpp` | `Window`, the interface. The base class is the null adapter a headless world runs on. |
+| `window_backend.hpp` | `IWindow`, the interface. The base class is the null adapter a headless world runs on. |
 | `window_poll.hpp/.cpp` | `PollWindow`: applies the settings, polls, stores the result, raises the events. |
 | `window_module.hpp/.cpp` | Registration, reflection and script globals. |
 | `canvas_fit.hpp` | `FitCanvas`: where the Canvas lands in a window in whole pixels, the one scale and offset the Renderer draws through and the mouse maps back through. |
@@ -77,13 +77,13 @@ An `EngineContext` created with no Window gets the null one, so every singleton 
 Canvas, a clock fixed at 1/60 s a Frame, and the asset root `.`. Give it another asset directory or Canvas size:
 
 ```cpp
-auto window = std::make_unique<engine::window::Window>(assetDirectory);
+auto window = std::make_unique<engine::window::IWindow>(assetDirectory);
 window->Init(640, 360, "");
 engine::EngineContext server{std::move(window)};
 ```
 
 A headless loop passes its own measured dt to `fixed_step::RunFrame(world, dt)`. A test that needs the window to do
-something subclasses `Window` and overrides `Poll` (`tests/unit/window_test.cpp`).
+something subclasses `IWindow` and overrides `Poll` (`tests/unit/window_test.cpp`).
 
 ## The SDL3 window
 

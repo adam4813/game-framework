@@ -35,7 +35,7 @@ void RegisterScriptGlobals(const flecs::world& world) {
 			.return_type = ScriptValueType::MakeVoid(),
 			.params = {{.type = ScriptValueType::MakeString(), .by_reference = false, .name = "name"}},
 		},
-		[](const ScriptCallContext& ctx, const flecs::world& w) { SaveGameToSlot(w, ctx.GetArgString(0)); }
+		[](const IScriptCallContext& ctx, const flecs::world& w) { SaveGameToSlot(w, ctx.GetArgString(0)); }
 	);
 
 	// LoadGame(string name) — restore the world from a named slot (no-op if the slot is missing).
@@ -46,7 +46,7 @@ void RegisterScriptGlobals(const flecs::world& world) {
 			.return_type = ScriptValueType::MakeVoid(),
 			.params = {{.type = ScriptValueType::MakeString(), .by_reference = false, .name = "name"}},
 		},
-		[](const ScriptCallContext& ctx, const flecs::world& w) { LoadGameFromSlot(w, ctx.GetArgString(0)); }
+		[](const IScriptCallContext& ctx, const flecs::world& w) { LoadGameFromSlot(w, ctx.GetArgString(0)); }
 	);
 
 	// AddParlorTokens(int amount)
@@ -57,7 +57,7 @@ void RegisterScriptGlobals(const flecs::world& world) {
 			.return_type = ScriptValueType::MakeVoid(),
 			.params = {{.type = ScriptValueType::MakeInt(), .by_reference = false, .name = "amount"}},
 		},
-		[](const ScriptCallContext& ctx, const flecs::world& w) {
+		[](const IScriptCallContext& ctx, const flecs::world& w) {
 			w.get_mut<MetaProgress>().parlorTokens += ctx.GetArgInt(0);
 		}
 	);
@@ -70,7 +70,7 @@ void RegisterScriptGlobals(const flecs::world& world) {
 			.return_type = ScriptValueType::MakeVoid(),
 			.params = {{.type = ScriptValueType::MakeInt(), .by_reference = false, .name = "amount"}},
 		},
-		[](const ScriptCallContext& ctx, const flecs::world& w) {
+		[](const IScriptCallContext& ctx, const flecs::world& w) {
 			w.get_mut<MetaProgress>().scorePoints += ctx.GetArgInt(0);
 		}
 	);
@@ -79,7 +79,7 @@ void RegisterScriptGlobals(const flecs::world& world) {
 	RegisterGlobalFunctionForScripts(
 		world,
 		ScriptMethodSignature{.name = "CompleteRun", .return_type = ScriptValueType::MakeVoid(), .params = {}},
-		[](ScriptCallContext&, const flecs::world& w) { ++w.get_mut<MetaProgress>().runsCompleted; }
+		[](IScriptCallContext&, const flecs::world& w) { ++w.get_mut<MetaProgress>().runsCompleted; }
 	);
 
 	// UnlockUpgrade(string id) — find-or-create; leveling up an existing unlock. Demonstrates the
@@ -91,7 +91,7 @@ void RegisterScriptGlobals(const flecs::world& world) {
 			.return_type = ScriptValueType::MakeVoid(),
 			.params = {{.type = ScriptValueType::MakeString(), .by_reference = false, .name = "id"}},
 		},
-		[](const ScriptCallContext& ctx, const flecs::world& w) {
+		[](const IScriptCallContext& ctx, const flecs::world& w) {
 			const std::string id = ctx.GetArgString(0);
 			if (const flecs::entity existing = FindUpgrade(w, id)) {
 				++existing.get_mut<UnlockedUpgrade>().level;
@@ -106,7 +106,7 @@ void RegisterScriptGlobals(const flecs::world& world) {
 	RegisterGlobalFunctionForScripts(
 		world,
 		ScriptMethodSignature{.name = "UpgradeCount", .return_type = ScriptValueType::MakeInt(), .params = {}},
-		[](ScriptCallContext& ctx, const flecs::world& w) {
+		[](IScriptCallContext& ctx, const flecs::world& w) {
 			int count = 0;
 			w.query_builder().with<PersistTag>().build().each([&count](flecs::entity) { ++count; });
 			ctx.SetReturnInt(count);

@@ -36,7 +36,7 @@ public:
 	void StopMusic(int handle) override;
 	void SetMusicVolume(int handle, float volume) override;
 
-	void StartSynth(SynthSource& source) override;
+	void StartSynth(ISynthSource& source) override;
 	void StopSynth() override;
 
 	// Offline only: renders the next `frames.size() / 2` frames of the mix, interleaved left, right.

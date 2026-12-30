@@ -71,7 +71,7 @@ flecs::entity DefaultFontHolder(const flecs::world& world) { return world.compon
 
 FontModule::FontModule(const flecs::world& world) {
 	// The advances stay out of reflection, like an image's pixels.
-	world.component<FontMetrics>().add(flecs::Sparse); // the RenderFrame points at it, see AssetModule
+	world.component<FontMetrics>().add(flecs::Sparse); // the RenderFrame points at it, see AssetsModule
 	world.component<DefaultFont>();
 	world.component<EngineFont>().member<flecs::entity_t>("font");
 	assets::RegisterAssetRole<UseFont>(world);
@@ -103,7 +103,7 @@ FontModule::FontModule(const flecs::world& world) {
 				 {.type = scripting::ScriptValueType::MakeString(), .by_reference = true, .name = "text"},
 				 {.type = scripting::ScriptValueType::MakeFloat(), .by_reference = false, .name = "size"}},
 		},
-		[](scripting::ScriptCallContext& ctx, const flecs::world& w) {
+		[](scripting::IScriptCallContext& ctx, const flecs::world& w) {
 			const flecs::entity e = scripting::ScriptEntityArg(ctx, 0);
 			const flecs::entity font = e.is_valid() ? FontOf(e) : flecs::entity{};
 			ctx.SetReturnFloat(MeasureText(w, font, ctx.GetArgString(1), ctx.GetArgFloat(2)));

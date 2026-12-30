@@ -5,11 +5,11 @@ scene is a `SceneBase` instance held by a `SceneComponent` on an entity that als
 
 ## Structure
 
-- **scene-base.hpp** — `SceneBase`, the interface a scene implements (`RegisterLoaders`, `InitializePipeline`, `Load`,
+- **scene_base.hpp** — `SceneBase`, the interface a scene implements (`RegisterLoaders`, `InitializePipeline`, `Load`,
   `Unload`, `Tick`, `HandleInput`, `DrawDebugUI`, `DrawUI`) and its pipeline getters.
 - **scene_components.hpp** — `SceneComponent` (holds the `shared_ptr<SceneBase>`), the `Active` and `Paused` tags and
   the `GameScene` / `MenuScene` mode tags.
-- **scene_module.hpp** — `SceneManagementModule` plus the templated helpers `RegisterScene<Tag>`, `FindScene<Tag>`,
+- **scene_module.hpp** — `SceneModule` plus the templated helpers `RegisterScene<Tag>`, `FindScene<Tag>`,
   `ActivateScene<Tag>` and `ReloadScene<Tag>`.
 - **scene_module.cpp** — Constructor: registers the components, the `OnUI` and `OnUIFlush` phases, the `PauseScene()` / `ResumeScene()`
   script functions, the lifecycle observers and the per-frame systems.
@@ -18,7 +18,7 @@ scene is a `SceneBase` instance held by a `SceneComponent` on an entity that als
 ## Usage
 
 ```cpp
-world.import<engine::scene::SceneManagementModule>();
+world.import<engine::scene::SceneModule>();
 
 struct TitleScene {};  // identity tag, one per scene
 

@@ -171,14 +171,14 @@ constants build a layer mask. See `docs/script-api-reference.md` ("Raycasts").
 ## Script-assignable callbacks
 
 Two backend primitives let scripts supply callbacks; both wrap the script function in a
-reference-counted `ScriptFunctionHandle` that C++ invokes later (typically via a `std::function`).
+reference-counted `IScriptFunctionHandle` that C++ invokes later (typically via a `std::function`).
 Callback signatures are **entity-first** — script funcdefs have no implicit receiver, so the subject
 entity is passed explicitly as the first parameter.
 
 ### Callback as an argument — `RegisterCallbackFunctionForScripts`
 
 Declares `void <name>(<fixed args...>, <funcdef>@)` — the trailing argument is the callback. The
-sink receives the fixed arguments and a `ScriptFunctionHandle`, and stores/uses it however it likes.
+sink receives the fixed arguments and a `IScriptFunctionHandle`, and stores/uses it however it likes.
 Used for per-entity handlers backed by existing component storage, e.g. the UI module's button click:
 
 ```cpp
@@ -187,11 +187,11 @@ scripting::RegisterCallbackFunctionForScripts(world,
       .fixed_params = {{ .type = MakeObject(world.component<ScriptEntityRef>()), .name = "button" }},
       .callback = { .funcdef_name = "ClickCallback",
                     .params = {{ .type = MakeObject(world.component<ScriptEntityRef>()), .name = "button" }} } },
-    [](ScriptCallContext& ctx, flecs::world&, ScriptFunctionHandle* handle) {
+    [](IScriptCallContext& ctx, flecs::world&, IScriptFunctionHandle* handle) {
         auto* ref = static_cast<ScriptEntityRef*>(ctx.GetArgObject(0));
         if (!ref || !handle) return;                 // null handle clears
         handle->AddRef();
-        auto sp = std::shared_ptr<ScriptFunctionHandle>(handle, [](auto* h){ if (h) h->Release(); });
+        auto sp = std::shared_ptr<IScriptFunctionHandle>(handle, [](auto* h){ if (h) h->Release(); });
         ref->GetEntity().set<OnClick>({[sp](flecs::entity e){
             ScriptEntityRef r{e}; const void* a[] = {&r}; sp->Invoke(e.world(), a, 1);
         }});
@@ -217,9 +217,9 @@ be script- or C++-registered. The tilemap module uses this for `TileDescriptor.S
 > coerce their value parameter to `const T &in`, which is invalid for a funcdef handle. A
 > `Set<Name>(@fn)` method is the portable form; funcdef handles work fine as normal method arguments.
 
-### ScriptFunctionHandle lifetime
+### IScriptFunctionHandle lifetime
 
-`ScriptFunctionHandle` is reference-counted (initial count 1). The backend releases its own reference
+`IScriptFunctionHandle` is reference-counted (initial count 1). The backend releases its own reference
 after the sink returns, so a sink that retains the callback must `AddRef()` it (typically by wrapping
 it in a `shared_ptr` with a `Release` deleter, as above). `Invoke(world, args, count)` runs the
 callback in the caller's `world` (see "The calling world") and marshals each `args[i]` (a pointer to the C++ value) to

@@ -146,7 +146,7 @@ struct MaterialModelWorld : test_support::EngineWorld {
 TEST(MeshAsset, AWorldWithOnlyTheAssetModuleGetsTheMaterials) {
 	const MaterialModelWorld files;
 	flecs::world world;
-	world.import<engine::assets::AssetModule>();
+	world.import<engine::assets::AssetsModule>();
 
 	const auto& parts = LoadMesh(world, files.path).get<MeshParts>().parts;
 	ASSERT_EQ(parts.size(), 2U);

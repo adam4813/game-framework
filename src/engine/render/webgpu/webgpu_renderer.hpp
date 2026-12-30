@@ -38,7 +38,7 @@ namespace engine::render {
 // window's surface. The render README's "The Renderer" lists its passes in order. Construct it after the window's
 // surface exists (window::SdlWindow::AttachGpu); the window outlives it. `asset_dir` is the root of the game's assets,
 // whose shaders/wgsl/ holds the engine's WGSL.
-class WebGpuRenderer final : public Renderer {
+class WebGpuRenderer final : public IRenderer {
 public:
 	WebGpuRenderer(gfx::Gpu gpu, gfx::Surface& surface, const std::filesystem::path& asset_dir);
 	~WebGpuRenderer() override;

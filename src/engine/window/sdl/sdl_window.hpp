@@ -15,7 +15,7 @@ namespace engine::window {
 // what the Renderer draws into, and Present shows it. On the web the browser's own pointer-lock and fullscreen
 // state are asked directly, since SDL reports what was requested rather than what the browser granted. SDL headers stay
 // in the matching .cpp.
-class SdlWindow final : public Window {
+class SdlWindow final : public IWindow {
 public:
 	// Asset paths resolve against `<exe dir>/assets` on desktop and `/assets` on the web.
 	SdlWindow();

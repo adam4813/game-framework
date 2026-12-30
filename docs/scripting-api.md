@@ -221,13 +221,13 @@ imported.
   required instead of `field = value` syntax. (Example: `button.SetOnClick(@MyHandler)` stores the script function, then
   `button.OnClick(self)` invokes it.) See each module's README for its specific callback names and signatures.
 
-Example (from `audio_module.cpp`) — a global function marshalled via `ScriptCallContext`:
+Example (from `audio_module.cpp`) — a global function marshalled via `IScriptCallContext`:
 
 ```cpp
 scripting::RegisterGlobalFunctionForScripts(world,
     {.name = "PlaySoundHandle", .return_type = ScriptValueType::MakeVoid(),
      .params = {{.type = ScriptValueType::MakeInt(), .by_reference = false, .name = "handle"}}},
-    [](const ScriptCallContext& ctx, const flecs::world& w) { PlaySound(w, ctx.GetArgInt(0)); });
+    [](const IScriptCallContext& ctx, const flecs::world& w) { PlaySound(w, ctx.GetArgInt(0)); });
 ```
 
 ## Backend notes (AngelScript)

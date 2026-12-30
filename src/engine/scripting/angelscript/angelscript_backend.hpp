@@ -147,8 +147,8 @@ private:
 
 	// Stable per-property state for a callback view slot (see RegisterCallbackViewType).
 	struct CallbackViewProperty {
-		std::function<void(void* object, ScriptFunctionHandle* handle)> sink;
-		std::function<void(void* object, ScriptCallContext& ctx)> invoke;
+		std::function<void(void* object, IScriptFunctionHandle* handle)> sink;
+		std::function<void(void* object, IScriptCallContext& ctx)> invoke;
 		std::vector<ScriptMethodParam> params;
 		asIScriptEngine* engine{nullptr};
 	};

@@ -318,7 +318,7 @@ UIModule::UIModule(const flecs::world& world) {
 					.name = "onClick",
 				},
 		},
-		[](const scripting::ScriptCallContext& ctx, flecs::world&, scripting::ScriptFunctionHandle* handle) {
+		[](const scripting::IScriptCallContext& ctx, flecs::world&, scripting::IScriptFunctionHandle* handle) {
 			const auto* ref = static_cast<scripting::ScriptEntityRef*>(ctx.GetArgObject(0));
 			if (!ref) return;
 			const flecs::entity button = ref->GetEntity();
@@ -328,7 +328,7 @@ UIModule::UIModule(const flecs::world& world) {
 			}
 			handle->AddRef();
 			const auto handle_sp =
-				std::shared_ptr<scripting::ScriptFunctionHandle>(handle, [](scripting::ScriptFunctionHandle* h) {
+				std::shared_ptr<scripting::IScriptFunctionHandle>(handle, [](scripting::IScriptFunctionHandle* h) {
 					if (h) h->Release();
 				});
 			button.set<OnClick>({[handle_sp](const flecs::entity clicked) {

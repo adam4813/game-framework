@@ -15,7 +15,7 @@ namespace {
 // The save slot functions (save_slots.hpp) as script globals: WriteSave, ReadSave, HasSave, DeleteSave,
 // ListSaves.
 void RegisterSlotScriptGlobals(const flecs::world& world) {
-	using scripting::ScriptCallContext;
+	using scripting::IScriptCallContext;
 	using scripting::ScriptMethodParam;
 	using scripting::ScriptMethodSignature;
 	using scripting::ScriptValueType;
@@ -29,35 +29,35 @@ void RegisterSlotScriptGlobals(const flecs::world& world) {
 			.return_type = ScriptValueType::MakeVoid(),
 			.params = {name_param, {.type = ScriptValueType::MakeString(), .by_reference = true, .name = "data"}},
 		},
-		[](const ScriptCallContext& ctx, const flecs::world& w) { Write(w, ctx.GetArgString(0), ctx.GetArgString(1)); }
+		[](const IScriptCallContext& ctx, const flecs::world& w) { Write(w, ctx.GetArgString(0), ctx.GetArgString(1)); }
 	);
 
 	// string ReadSave(const string &in name): "" for a missing slot
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		ScriptMethodSignature{.name = "ReadSave", .return_type = ScriptValueType::MakeString(), .params = {name_param}},
-		[](ScriptCallContext& ctx, const flecs::world& w) { ctx.SetReturnString(Read(w, ctx.GetArgString(0))); }
+		[](IScriptCallContext& ctx, const flecs::world& w) { ctx.SetReturnString(Read(w, ctx.GetArgString(0))); }
 	);
 
 	// bool HasSave(const string &in name)
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		ScriptMethodSignature{.name = "HasSave", .return_type = ScriptValueType::MakeBool(), .params = {name_param}},
-		[](ScriptCallContext& ctx, const flecs::world& w) { ctx.SetReturnBool(Has(w, ctx.GetArgString(0))); }
+		[](IScriptCallContext& ctx, const flecs::world& w) { ctx.SetReturnBool(Has(w, ctx.GetArgString(0))); }
 	);
 
 	// void DeleteSave(const string &in name)
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		ScriptMethodSignature{.name = "DeleteSave", .return_type = ScriptValueType::MakeVoid(), .params = {name_param}},
-		[](const ScriptCallContext& ctx, const flecs::world& w) { Delete(w, ctx.GetArgString(0)); }
+		[](const IScriptCallContext& ctx, const flecs::world& w) { Delete(w, ctx.GetArgString(0)); }
 	);
 
 	// array<string>@ ListSaves(): every slot's name, sorted
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		ScriptMethodSignature{.name = "ListSaves", .return_type = ScriptValueType::MakeStringArray(), .params = {}},
-		[](ScriptCallContext& ctx, const flecs::world& w) { ctx.SetReturnStringArray(List(w)); }
+		[](IScriptCallContext& ctx, const flecs::world& w) { ctx.SetReturnStringArray(List(w)); }
 	);
 }
 

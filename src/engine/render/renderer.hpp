@@ -11,9 +11,9 @@ namespace engine::render {
 // presents: the one call that crosses the seam. The Renderer pulls what it needs from the frame (it uploads new Assets
 // and evicts gone ones itself) and keeps no pointer into it once Render returns. Implementation: WebGpuRenderer
 // (render/webgpu/). A world with no Renderer (a server, the tests) still fills the RenderFrame.
-class Renderer {
+class IRenderer {
 public:
-	virtual ~Renderer() = default;
+	virtual ~IRenderer() = default;
 
 	// Draws `frame` onto the Canvas: the first view's 3D pass, its lines, the 2D list and the debug UI, in that order.
 	virtual void Render(const RenderFrame& frame) = 0;
@@ -30,7 +30,7 @@ public:
 // Singleton: the world's Renderer, owned by the EngineContext, or null in a world nothing draws (a server, the tests).
 // For engine code that sets up drawing-only state; nothing draws through it.
 struct RendererRef {
-	Renderer* ptr{nullptr};
+	IRenderer* ptr{nullptr};
 };
 
 // Singleton, a debug drill for device-loss recovery: while `losses` is above 0, the Renderer's GPU device is lost

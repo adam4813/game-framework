@@ -35,8 +35,8 @@
 
 namespace engine {
 
-EngineContext::EngineContext(std::unique_ptr<window::Window> window) :
-		window_(window ? std::move(window) : std::make_unique<window::Window>()) {
+EngineContext::EngineContext(std::unique_ptr<window::IWindow> window) :
+		window_(window ? std::move(window) : std::make_unique<window::IWindow>()) {
 	world_.component<window::WindowRef>();
 	world_.component<EngineContextRef>();
 	world_.component<ecs::RngState>();
@@ -58,8 +58,8 @@ EngineContext::EngineContext(std::unique_ptr<window::Window> window) :
 	scripting::ScriptingModule::Import<scripting::angelscript::AngelScriptBackend>(world_);
 	world_.import<window::WindowModule>(); // before assets: it sets the AssetRoot
 	world_.import<spatial::SpatialModule>();
-	world_.import<scene::SceneManagementModule>();
-	world_.import<assets::AssetModule>();
+	world_.import<scene::SceneModule>();
+	world_.import<assets::AssetsModule>();
 	world_.import<font::FontModule>(); // after assets: fonts are Assets
 	world_.import<audio::AudioModule>();
 	world_.import<input::InputModule>();
@@ -68,8 +68,8 @@ EngineContext::EngineContext(std::unique_ptr<window::Window> window) :
 	world_.import<render::RenderModule>();
 	world_.import<ui::UIModule>();
 	world_.import<timer::TimerModule>();
-	world_.import<profiling::ProfilerModule>();
-	world_.import<debug::DebugUiModule>(); // after SceneManagementModule: OnDebugUI follows OnUIFlush
+	world_.import<profiling::ProfilingModule>();
+	world_.import<debug::DebugModule>(); // after SceneModule: OnDebugUI follows OnUIFlush
 	world_.import<dev_panels::DevPanelsModule>();
 
 	// ── Optional modules ─────────────────────────────────────────────────────────────────────
@@ -84,7 +84,7 @@ EngineContext::EngineContext(std::unique_ptr<window::Window> window) :
 			w.import<level::LevelModule>();
 			scripting::ScriptingModule::Import<scripting::angelscript::AngelScriptBackend>(w);
 			w.import<spatial::SpatialModule>();
-			w.import<scene::SceneManagementModule>();
+			w.import<scene::SceneModule>();
 			import_fn(w);
 		});
 	};
@@ -120,12 +120,12 @@ EngineContext::EngineContext(std::unique_ptr<window::Window> window) :
 }
 
 EngineContext::~EngineContext() {
-	// The audio thread reads a SynthSource a scene may own, and the world frees its scenes and its audio backend in no
+	// The audio thread reads a ISynthSource a scene may own, and the world frees its scenes and its audio backend in no
 	// set order.
 	audio::StopSynth(world_);
 }
 
-void EngineContext::SetRenderer(std::unique_ptr<render::Renderer> renderer) {
+void EngineContext::SetRenderer(std::unique_ptr<render::IRenderer> renderer) {
 	renderer_ = std::move(renderer);
 	world_.set<render::RendererRef>({renderer_.get()});
 }

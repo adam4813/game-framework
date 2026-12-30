@@ -17,7 +17,7 @@ namespace test_support {
 // A Renderer with no GPU, built from the CPU half every Renderer shares: it keeps an AssetCache per kind of Asset and
 // splits each Frame with SplitDrawPasses from its first view, and records what a GPU Renderer would have uploaded,
 // freed and drawn. Tests drive a world, hand its RenderFrame to Render, and read the record.
-class RecordingRenderer final : public engine::render::Renderer {
+class RecordingRenderer final : public engine::render::IRenderer {
 public:
 	using AssetType = engine::assets::AssetType;
 	using FrameAsset = engine::render::FrameAsset;

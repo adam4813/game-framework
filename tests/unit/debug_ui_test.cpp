@@ -140,7 +140,7 @@ TEST(DebugUiCapture, RemovingTheBackendGivesTheInputBack) {
 }
 
 TEST(DebugUiFrame, AppOpensOneAtTheCanvasSizeAndFinishesIt) {
-	auto window = std::make_unique<engine::window::Window>();
+	auto window = std::make_unique<engine::window::IWindow>();
 	window->Init(640, 360, "test");
 	engine::EngineContext ctx{std::move(window)};
 	auto backend = std::make_unique<ScriptedDebugUi>();

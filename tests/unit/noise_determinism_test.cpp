@@ -53,6 +53,6 @@ TEST(NoiseDeterminismTest, GeneratorsSampleTheSameForASeedOnEveryPlatform) {
 	EXPECT_NEAR(SimplexGenerator(kSeed).Sample2D(kPointB), -0.687638283f, kTolerance);
 	EXPECT_NEAR(ValueGenerator(kSeed).Sample2D(kPointA), -0.142079964f, kTolerance);
 	EXPECT_NEAR(ValueGenerator(kSeed).Sample2D(kPointB), -0.327378511f, kTolerance);
-	EXPECT_NEAR(WorkleyGenerator(WorkleyMode::F1, kSeed).Sample2D(kPointA), -0.21395731f, kTolerance);
-	EXPECT_NEAR(WorkleyGenerator(WorkleyMode::F1, kSeed).Sample2D(kPointB), -0.341654062f, kTolerance);
+	EXPECT_NEAR(WorleyGenerator(WorkleyMode::F1, kSeed).Sample2D(kPointA), -0.21395731f, kTolerance);
+	EXPECT_NEAR(WorleyGenerator(WorkleyMode::F1, kSeed).Sample2D(kPointB), -0.341654062f, kTolerance);
 }

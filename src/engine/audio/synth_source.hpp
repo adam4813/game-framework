@@ -12,9 +12,9 @@ inline constexpr float kSynthSampleRate = 48000.0F;
 // audio::StartSynth). Render() fills `out` (mono, kSynthSampleRate) and may be asked for any
 // frame count, including odd ones. The device waits for it: it must never lock, allocate, log, or touch
 // the audio backend or Flecs. Read game input through SynthParam / SynthTrigger.
-class SynthSource {
+class ISynthSource {
 public:
-	virtual ~SynthSource() = default;
+	virtual ~ISynthSource() = default;
 	virtual void Render(std::span<float> out) noexcept = 0;
 };
 

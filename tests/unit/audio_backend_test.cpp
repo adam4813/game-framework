@@ -28,7 +28,7 @@ struct Log {
 	std::vector<Play> plays;
 	float music_volume{1.0F};
 	std::vector<float> music_starts;            // the volume each track started at
-	engine::audio::SynthSource* synth{nullptr}; // the running source
+	engine::audio::ISynthSource* synth{nullptr}; // the running source
 	bool synth_freed{false};
 	bool synth_freed_while_running{false};
 };
@@ -50,7 +50,7 @@ public:
 	int LoadMusic(std::string_view) override { return kHandle; }
 	void SetMusicVolume(int, const float volume) override { log_->music_volume = volume; }
 	void PlayMusic(int, bool) override { log_->music_starts.push_back(log_->music_volume); }
-	void StartSynth(engine::audio::SynthSource& source) override { log_->synth = &source; }
+	void StartSynth(engine::audio::ISynthSource& source) override { log_->synth = &source; }
 	void StopSynth() override { log_->synth = nullptr; }
 
 private:
@@ -59,7 +59,7 @@ private:
 	float volume_{0.0F};
 };
 
-class SilentSource final : public engine::audio::SynthSource {
+class SilentSource final : public engine::audio::ISynthSource {
 public:
 	void Render(std::span<float>) noexcept override {}
 };
@@ -155,7 +155,7 @@ TEST(AudioBackend, TheSynthStartsAndStopsOnTheBackend) {
 }
 
 // A source that notes in the log when it is destroyed while the backend still renders it.
-class WatchedSource final : public engine::audio::SynthSource {
+class WatchedSource final : public engine::audio::ISynthSource {
 public:
 	explicit WatchedSource(std::shared_ptr<Log> log) : log_(std::move(log)) {}
 	~WatchedSource() override {

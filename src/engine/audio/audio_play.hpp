@@ -44,7 +44,7 @@ bool PlaySound(const flecs::world& world, int handle, const PlayOptions& options
 // must outlive the matching StopSynth: once that returns, Render() is guaranteed not to be running. The EngineContext
 // stops the synth before its world goes, so a scene may own the source. Silent when there is no audio device. C++ only:
 // a script can't render samples.
-void StartSynth(const flecs::world& world, SynthSource& source);
+void StartSynth(const flecs::world& world, ISynthSource& source);
 void StopSynth(const flecs::world& world);
 
 // Reseeds the pitch jitter stream, so a test (or a replay) hears the same pitches every run.

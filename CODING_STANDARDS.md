@@ -144,11 +144,11 @@ Flecs code. Decisions with history behind them are in `docs/adr/`.
 ## Platform and dependencies
 
 - **Every SDL, WebGPU, miniaudio and ImGui call lives behind a seam** (ADR 0001): the window behind
-  `window::Window` (games read `window::Canvas`, `FrameClock` and `core::AssetRoot` and write `WindowSettings`), audio
+  `window::IWindow` (games read `window::Canvas`, `FrameClock` and `core::AssetRoot` and write `WindowSettings`), audio
   behind `audio::IAudioBackend` (games call `audio::PlaySound` and friends), the debug UI behind
   `debug::IDebugUiBackend` (panels draw with `debug::GetDebugUi(world)`),
   saves behind `save::ISaveBackend` (games call `save::Write` and friends), drawing behind
-  `render::Renderer` (ADR 0010; `WebGpuRenderer` in `engine/render/webgpu/`). Game and engine logic use their interfaces
+  `render::IRenderer` (ADR 0010; `WebGpuRenderer` in `engine/render/webgpu/`). Game and engine logic use their interfaces
   and POD types (`Rect`, `Rgba`, glm).
 - **Game logic reads input through the engine**: `InputState`, and in a game its action layer (key bindings
   mapped to game actions), never raw key codes in logic.
@@ -177,6 +177,9 @@ it by eye. The "Verify before calling work done" list in `AGENTS.md` has the cha
 - **Names**: `snake_case` files, `PascalCase` types/functions/methods, `camelCase` locals and fields; constants
   follow the surrounding file. Identifiers use the glossary's words (`docs/GLOSSARY.md`, and a game's own `GLOSSARY.md`), never the
   synonyms it lists under _Avoid_.
+- **Module and interface names**: a folder's Flecs module is `<Folder>Module` in `<folder>_module.hpp`, and a header of
+  its components is `<folder>_components.hpp`. An interface the engine calls through takes an `I` (`IRenderer`); a base class a
+  game extends ends in `Base` (`SceneBase`). In prose the glossary word stands: "the Renderer", "the Window".
 - **One concern per file.** A file edited for two unrelated reasons wants splitting.
 - **Shallow nesting**: early returns over deep `if`/`else` trees.
 - **Single-line bodies only for** a control statement, a return, an increment/decrement or a simple assignment;

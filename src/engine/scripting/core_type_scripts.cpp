@@ -23,7 +23,7 @@ void RegisterCoreTypesForScripts(const flecs::world& world) {
 		world.component<glm::vec2>("vec2"),
 		{{.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "x"},
 		 {.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "y"}},
-		[](ScriptCallContext& ctx) { new (ctx.GetObject()) glm::vec2(ctx.GetArgFloat(0), ctx.GetArgFloat(1)); }
+		[](IScriptCallContext& ctx) { new (ctx.GetObject()) glm::vec2(ctx.GetArgFloat(0), ctx.GetArgFloat(1)); }
 	);
 	RegisterObjectConstructorForScripts(
 		world,
@@ -31,7 +31,7 @@ void RegisterCoreTypesForScripts(const flecs::world& world) {
 		{{.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "x"},
 		 {.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "y"},
 		 {.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "z"}},
-		[](ScriptCallContext& ctx) {
+		[](IScriptCallContext& ctx) {
 			new (ctx.GetObject()) glm::vec3(ctx.GetArgFloat(0), ctx.GetArgFloat(1), ctx.GetArgFloat(2));
 		}
 	);
@@ -42,7 +42,7 @@ void RegisterCoreTypesForScripts(const flecs::world& world) {
 		 {.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "y"},
 		 {.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "z"},
 		 {.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "w"}},
-		[](ScriptCallContext& ctx) {
+		[](IScriptCallContext& ctx) {
 			new (ctx.GetObject())
 				glm::vec4(ctx.GetArgFloat(0), ctx.GetArgFloat(1), ctx.GetArgFloat(2), ctx.GetArgFloat(3));
 		}
@@ -56,7 +56,7 @@ void RegisterCoreTypesForScripts(const flecs::world& world) {
 		 {.type = ScriptValueType::MakeInt(), .by_reference = false, .name = "g"},
 		 {.type = ScriptValueType::MakeInt(), .by_reference = false, .name = "b"},
 		 {.type = ScriptValueType::MakeInt(), .by_reference = false, .name = "a"}},
-		[](ScriptCallContext& ctx) {
+		[](IScriptCallContext& ctx) {
 			const auto channel = [&ctx](const int index) {
 				return static_cast<std::uint8_t>(std::clamp(ctx.GetArgInt(index), 0, 255));
 			};

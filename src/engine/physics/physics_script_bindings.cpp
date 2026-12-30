@@ -21,7 +21,7 @@
 namespace engine::physics {
 
 namespace {
-using scripting::ScriptCallContext;
+using scripting::IScriptCallContext;
 using scripting::ScriptEntityRef;
 using scripting::ScriptMethodParam;
 using scripting::ScriptValueType;
@@ -52,17 +52,17 @@ ScriptRaycastHit ToScriptHit(const flecs::world& world, const RaycastResult& res
 	};
 }
 
-const glm::vec3& Vec3Arg(const ScriptCallContext& ctx, const int index) {
+const glm::vec3& Vec3Arg(const IScriptCallContext& ctx, const int index) {
 	return *static_cast<const glm::vec3*>(ctx.GetArgObject(index));
 }
 
 // The ray argument the casts share: (origin, direction, max_distance) as arguments 0-2.
-Ray RayArgs(const ScriptCallContext& ctx) {
+Ray RayArgs(const IScriptCallContext& ctx) {
 	return {.origin = Vec3Arg(ctx, 0), .direction = Vec3Arg(ctx, 1), .max_distance = ctx.GetArgFloat(2)};
 }
 
 // The filter argument at `index`. Its ignored entity lives in `ignore`, which must outlive the returned filter.
-RaycastFilter FilterArg(const ScriptCallContext& ctx, const int index, std::array<flecs::entity_t, 1>& ignore) {
+RaycastFilter FilterArg(const IScriptCallContext& ctx, const int index, std::array<flecs::entity_t, 1>& ignore) {
 	const auto& script_filter = *static_cast<const ScriptRaycastFilter*>(ctx.GetArgObject(index));
 	ignore[0] = script_filter.ignore.GetEntity().id();
 	return {
@@ -72,12 +72,12 @@ RaycastFilter FilterArg(const ScriptCallContext& ctx, const int index, std::arra
 }
 
 // Hands a closest-hit query's result to the script.
-void ReturnHit(ScriptCallContext& ctx, const flecs::world& world, const std::optional<RaycastResult>& hit) {
+void ReturnHit(IScriptCallContext& ctx, const flecs::world& world, const std::optional<RaycastResult>& hit) {
 	new (ctx.GetReturnObjectLocation()) ScriptRaycastHit{hit ? ToScriptHit(world, *hit) : ScriptRaycastHit{}};
 }
 
 // Hands an overlap's entities to the script as an array<Entity>.
-void ReturnEntities(ScriptCallContext& ctx, const flecs::world& world, const std::vector<flecs::entity_t>& ids) {
+void ReturnEntities(IScriptCallContext& ctx, const flecs::world& world, const std::vector<flecs::entity_t>& ids) {
 	std::vector<ScriptEntityRef> entities;
 	entities.reserve(ids.size());
 	for (const flecs::entity_t id : ids) {
@@ -122,7 +122,7 @@ void RegisterCasts(const flecs::world& world) {
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		{.name = "Raycast", .return_type = hit_type, .params = CastParams(world)},
-		[](ScriptCallContext& ctx, const flecs::world& w) {
+		[](IScriptCallContext& ctx, const flecs::world& w) {
 			std::array<flecs::entity_t, 1> ignore{};
 			ReturnHit(ctx, w, Raycast(w, RayArgs(ctx), FilterArg(ctx, 3, ignore)));
 		}
@@ -132,7 +132,7 @@ void RegisterCasts(const flecs::world& world) {
 		{.name = "RaycastAll",
 		 .return_type = ScriptValueType::MakeArray(world.component<ScriptRaycastHit>()),
 		 .params = CastParams(world)},
-		[](ScriptCallContext& ctx, const flecs::world& w) {
+		[](IScriptCallContext& ctx, const flecs::world& w) {
 			std::array<flecs::entity_t, 1> ignore{};
 			const auto results = RaycastAll(w, RayArgs(ctx), FilterArg(ctx, 3, ignore));
 			std::vector<ScriptRaycastHit> hits;
@@ -146,7 +146,7 @@ void RegisterCasts(const flecs::world& world) {
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		{.name = "SphereCast", .return_type = hit_type, .params = CastParams(world, {"radius"})},
-		[](ScriptCallContext& ctx, const flecs::world& w) {
+		[](IScriptCallContext& ctx, const flecs::world& w) {
 			std::array<flecs::entity_t, 1> ignore{};
 			ReturnHit(ctx, w, SphereCast(w, RayArgs(ctx), ctx.GetArgFloat(3), FilterArg(ctx, 4, ignore)));
 		}
@@ -154,7 +154,7 @@ void RegisterCasts(const flecs::world& world) {
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		{.name = "CapsuleCast", .return_type = hit_type, .params = CastParams(world, {"radius", "height"})},
-		[](ScriptCallContext& ctx, const flecs::world& w) {
+		[](IScriptCallContext& ctx, const flecs::world& w) {
 			std::array<flecs::entity_t, 1> ignore{};
 			const auto hit =
 				CapsuleCast(w, RayArgs(ctx), ctx.GetArgFloat(3), ctx.GetArgFloat(4), FilterArg(ctx, 5, ignore));
@@ -170,7 +170,7 @@ void RegisterOverlaps(const flecs::world& world) {
 		{.name = "OverlapSphere",
 		 .return_type = entities_type,
 		 .params = {Vec3Param(world, "center"), FloatParam("radius"), FilterParam(world)}},
-		[](ScriptCallContext& ctx, const flecs::world& w) {
+		[](IScriptCallContext& ctx, const flecs::world& w) {
 			std::array<flecs::entity_t, 1> ignore{};
 			ReturnEntities(ctx, w, OverlapSphere(w, Vec3Arg(ctx, 0), ctx.GetArgFloat(1), FilterArg(ctx, 2, ignore)));
 		}
@@ -180,7 +180,7 @@ void RegisterOverlaps(const flecs::world& world) {
 		{.name = "OverlapCapsule",
 		 .return_type = entities_type,
 		 .params = {Vec3Param(world, "center"), FloatParam("radius"), FloatParam("height"), FilterParam(world)}},
-		[](ScriptCallContext& ctx, const flecs::world& w) {
+		[](IScriptCallContext& ctx, const flecs::world& w) {
 			std::array<flecs::entity_t, 1> ignore{};
 			const auto ids =
 				OverlapCapsule(w, Vec3Arg(ctx, 0), ctx.GetArgFloat(1), ctx.GetArgFloat(2), FilterArg(ctx, 3, ignore));
@@ -193,7 +193,7 @@ void RegisterOverlaps(const flecs::world& world) {
 		{.name = "OverlapBox",
 		 .return_type = entities_type,
 		 .params = {Vec3Param(world, "center"), Vec3Param(world, "half_extents"), FilterParam(world)}},
-		[](ScriptCallContext& ctx, const flecs::world& w) {
+		[](IScriptCallContext& ctx, const flecs::world& w) {
 			std::array<flecs::entity_t, 1> ignore{};
 			const glm::quat identity{1.0F, 0.0F, 0.0F, 0.0F};
 			ReturnEntities(
@@ -234,7 +234,7 @@ void RegisterLayerLookups(const flecs::world& world) {
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		{.name = "CollisionLayerIndex", .return_type = ScriptValueType::MakeInt(), .params = name_param},
-		[](ScriptCallContext& ctx, const flecs::world& w) {
+		[](IScriptCallContext& ctx, const flecs::world& w) {
 			const auto layer = FindLayerForScript(w, ctx.GetArgString(0));
 			ctx.SetReturnInt(layer ? static_cast<int>(*layer) : -1);
 		}
@@ -242,7 +242,7 @@ void RegisterLayerLookups(const flecs::world& world) {
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		{.name = "CollisionLayerBit", .return_type = ScriptValueType::MakeInt(), .params = name_param},
-		[](ScriptCallContext& ctx, const flecs::world& w) {
+		[](IScriptCallContext& ctx, const flecs::world& w) {
 			const auto layer = FindLayerForScript(w, ctx.GetArgString(0));
 			ctx.SetReturnInt(layer ? static_cast<int>(LayerBit(*layer)) : 0);
 		}

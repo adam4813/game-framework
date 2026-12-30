@@ -30,7 +30,7 @@
  * Notes:
  *   - Anonymous entities are addressed by id as "#<id>" (e.g. "#768").
  *   - Component/type names use dot paths, e.g. "engine.ecs.Transform" or the scene activation
- *     tag "engine.scene.SceneManagementModule.Active".
+ *     tag "engine.scene.SceneModule.Active".
  *
  * Library usage:
  *   const { connect } = require("./flecs-api");
@@ -41,8 +41,8 @@
  * CLI usage:
  *   node flecs-api.js query  "engine.scripting.ScriptComponent" --entity-ids // Fully qualified component name
  *   node flecs-api.js entity FallingCube.CubeJumpScript
- *   node flecs-api.js add    "#768" engine.scene.SceneManagementModule.Active
- *   node flecs-api.js remove "#765" engine.scene.SceneManagementModule.Active
+ *   node flecs-api.js add    "#768" engine.scene.SceneModule.Active
+ *   node flecs-api.js remove "#765" engine.scene.SceneModule.Active
  *   node flecs-api.js set engine.render.RenderModule.Environment '{"intensity":0.8}'      // singleton value
  *   node flecs-api.js set engine.spatial.SpatialModule.Transform '{"position":{"x":1,"y":0,"z":2}}' Player  // one entity
  *   node flecs-api.js switch-scene Cube        // switch by scene identity name (preferred)
@@ -67,14 +67,14 @@
 
 // Application-specific full path of the scene-activation tag. Scenes are entities carrying a
 // SceneComponent; adding this tag activates one (see engine/scene/scene_module.cpp).
-const SCENE_ACTIVE_TAG = "engine.scene.SceneManagementModule.Active";
+const SCENE_ACTIVE_TAG = "engine.scene.SceneModule.Active";
 
 // Full path of the SceneComponent that marks an entity as a scene (registered inside
-// SceneManagementModule). Every scene entity carries this component plus a single identity tag
+// SceneModule). Every scene entity carries this component plus a single identity tag
 // named "<Name>SceneTag" (e.g. game.CubeSceneTag), added by scene::RegisterScene<Tag>(). Scenes
 // are resolved by that tag's short name ("Cube", "Title", "Tilemap") — stable across launches,
 // independent of runtime-assigned entity ids. See engine/scene/scene.hpp and games/sandbox/src/game/*_scene.hpp.
-const SCENE_COMPONENT = "engine.scene.SceneManagementModule.SceneComponent";
+const SCENE_COMPONENT = "engine.scene.SceneModule.SceneComponent";
 const SCENE_TAG_SUFFIX = "SceneTag";
 
 // Full path of the InputState singleton component (engine/input/input_components.hpp). The
@@ -142,7 +142,7 @@ class FlecsClient {
 	//   engine.audio.AudioModule.SoundEffect      (inside AudioModule constructor)
 	//   engine.render.RenderModule.DirectionalLight
 	//   engine.input.InputModule.InputState       (use as singleton; registered in InputModule)
-	//   engine.scene.SceneManagementModule.Active (tag, registered in SceneManagementModule)
+	//   engine.scene.SceneModule.Active (tag, registered in SceneModule)
 	query(expr, {entityIds = false, values = false, fullPaths = false, tryQuery = true} = {}) {
 		return this.request("GET", "/query", {
 			expr,

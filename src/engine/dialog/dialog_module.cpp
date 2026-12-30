@@ -236,11 +236,11 @@ void RegisterScripting(const flecs::world& world) {
 	const auto P_bool = [](const char* n) {
 		return ScriptMethodParam{.type = ScriptValueType::MakeBool(), .by_reference = false, .name = n};
 	};
-	const auto arg_ent = [](const ScriptCallContext& ctx, const int i) {
+	const auto arg_ent = [](const IScriptCallContext& ctx, const int i) {
 		auto* r = static_cast<ScriptEntityRef*>(ctx.GetArgObject(i));
 		return r ? r->GetEntity() : flecs::entity{};
 	};
-	const auto return_ent = [](ScriptCallContext& ctx, const flecs::entity e) {
+	const auto return_ent = [](IScriptCallContext& ctx, const flecs::entity e) {
 		new (ctx.GetReturnObjectLocation()) ScriptEntityRef{e};
 	};
 
@@ -270,7 +270,7 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "CreateDialogTree",
 		 .return_type = ScriptValueType::MakeObject(entity_type),
 		 .params = {P_str("name")}},
-		[make_tree, return_ent](ScriptCallContext& ctx, const flecs::world& w) {
+		[make_tree, return_ent](IScriptCallContext& ctx, const flecs::world& w) {
 			return_ent(ctx, make_tree(w, {}, ctx.GetArgString(0)));
 		}
 	);
@@ -282,7 +282,7 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "CreateDialogTree",
 		 .return_type = ScriptValueType::MakeObject(entity_type),
 		 .params = {P_str("name"), P_ent("parent")}},
-		[make_tree, arg_ent, return_ent](ScriptCallContext& ctx, const flecs::world& w) {
+		[make_tree, arg_ent, return_ent](IScriptCallContext& ctx, const flecs::world& w) {
 			return_ent(ctx, make_tree(w, arg_ent(ctx, 1), ctx.GetArgString(0)));
 		}
 	);
@@ -293,7 +293,7 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "AddDialogNode",
 		 .return_type = ScriptValueType::MakeObject(entity_type),
 		 .params = {P_ent("tree"), P_str("name")}},
-		[named_child, arg_ent, return_ent](ScriptCallContext& ctx, const flecs::world& w) {
+		[named_child, arg_ent, return_ent](IScriptCallContext& ctx, const flecs::world& w) {
 			const flecs::entity e = named_child(w, arg_ent(ctx, 0), ctx.GetArgString(1));
 			e.set<graph::GraphNode>({.label = ctx.GetArgString(1)});
 			return_ent(ctx, e);
@@ -306,7 +306,7 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "ConnectDialogNodes",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {P_ent("parent"), P_ent("child")}},
-		[arg_ent](const ScriptCallContext& ctx, flecs::world&) {
+		[arg_ent](const IScriptCallContext& ctx, flecs::world&) {
 			const flecs::entity p = arg_ent(ctx, 0);
 			const flecs::entity c = arg_ent(ctx, 1);
 			if (p.is_valid() && c.is_valid()) {
@@ -321,7 +321,7 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "SetDialogLine",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {P_ent("node"), P_str("speaker"), P_str("text"), P_str("portrait")}},
-		[arg_ent](const ScriptCallContext& ctx, flecs::world&) {
+		[arg_ent](const IScriptCallContext& ctx, flecs::world&) {
 			const flecs::entity n = arg_ent(ctx, 0);
 			if (!n.is_valid()) return;
 			n.set<DialogLine>(
@@ -337,7 +337,7 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "SetDialogChoice",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {P_ent("child"), P_str("label"), P_int("order"), P_str("requires_flag")}},
-		[arg_ent](const ScriptCallContext& ctx, flecs::world&) {
+		[arg_ent](const IScriptCallContext& ctx, flecs::world&) {
 			const flecs::entity c = arg_ent(ctx, 0);
 			if (!c.is_valid()) return;
 			c.set<DialogChoice>(
@@ -352,7 +352,7 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "SetDialogMove",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {P_ent("node"), P_flt("x"), P_flt("y"), P_flt("z"), P_flt("speed"), P_bool("wait")}},
-		[arg_ent](const ScriptCallContext& ctx, flecs::world&) {
+		[arg_ent](const IScriptCallContext& ctx, flecs::world&) {
 			const flecs::entity n = arg_ent(ctx, 0);
 			if (!n.is_valid()) return;
 			n.set<DialogMove>(
@@ -370,7 +370,7 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "SetDialogSubject",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {P_ent("node"), P_ent("subject")}},
-		[arg_ent](const ScriptCallContext& ctx, flecs::world&) {
+		[arg_ent](const IScriptCallContext& ctx, flecs::world&) {
 			const flecs::entity n = arg_ent(ctx, 0);
 			const flecs::entity s = arg_ent(ctx, 1);
 			if (n.is_valid() && s.is_valid()) {
@@ -385,7 +385,7 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "SetDialogFollow",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {P_ent("node"), P_flt("speed"), P_flt("stop_distance")}},
-		[arg_ent](const ScriptCallContext& ctx, flecs::world&) {
+		[arg_ent](const IScriptCallContext& ctx, flecs::world&) {
 			const flecs::entity n = arg_ent(ctx, 0);
 			if (!n.is_valid()) return;
 			n.set<DialogFollow>({.speed = ctx.GetArgFloat(1), .stop_distance = ctx.GetArgFloat(2)});
@@ -399,7 +399,7 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "SetDialogGiveItem",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {P_ent("node"), P_str("item"), P_int("count"), P_bool("take")}},
-		[arg_ent](const ScriptCallContext& ctx, flecs::world&) {
+		[arg_ent](const IScriptCallContext& ctx, flecs::world&) {
 			const flecs::entity n = arg_ent(ctx, 0);
 			if (!n.is_valid()) return;
 			n.set<DialogGiveItem>({.item = ctx.GetArgString(1), .count = ctx.GetArgInt(2)});
@@ -413,7 +413,7 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "SetDialogGiveCoins",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {P_ent("node"), P_int("amount"), P_bool("take")}},
-		[arg_ent](const ScriptCallContext& ctx, flecs::world&) {
+		[arg_ent](const IScriptCallContext& ctx, flecs::world&) {
 			const flecs::entity n = arg_ent(ctx, 0);
 			if (!n.is_valid()) return;
 			n.set<DialogGiveCoins>({.amount = ctx.GetArgInt(1)});
@@ -427,7 +427,7 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "SetDialogWait",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {P_ent("node"), P_flt("seconds")}},
-		[arg_ent](const ScriptCallContext& ctx, flecs::world&) {
+		[arg_ent](const IScriptCallContext& ctx, flecs::world&) {
 			const flecs::entity n = arg_ent(ctx, 0);
 			if (!n.is_valid()) return;
 			n.set<DialogWait>({.seconds = ctx.GetArgFloat(1)});
@@ -441,7 +441,7 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "SetDialogCondition",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {P_ent("node"), P_str("flag")}},
-		[arg_ent](const ScriptCallContext& ctx, flecs::world&) {
+		[arg_ent](const IScriptCallContext& ctx, flecs::world&) {
 			const flecs::entity n = arg_ent(ctx, 0);
 			if (!n.is_valid()) return;
 			n.set<DialogCondition>({.flag = ctx.GetArgString(1)});
@@ -455,7 +455,7 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "SetDialogBranch",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {P_ent("child"), P_bool("on")}},
-		[arg_ent](const ScriptCallContext& ctx, flecs::world&) {
+		[arg_ent](const IScriptCallContext& ctx, flecs::world&) {
 			const flecs::entity c = arg_ent(ctx, 0);
 			if (c.is_valid()) {
 				c.set<DialogBranch>({.on = ctx.GetArgBool(1)});
@@ -469,7 +469,7 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "SetDialogSetFlag",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {P_ent("node"), P_str("flag"), P_bool("value")}},
-		[arg_ent](const ScriptCallContext& ctx, flecs::world&) {
+		[arg_ent](const IScriptCallContext& ctx, flecs::world&) {
 			const flecs::entity n = arg_ent(ctx, 0);
 			if (!n.is_valid()) return;
 			n.set<DialogSetFlag>({.flag = ctx.GetArgString(1), .value = ctx.GetArgBool(2)});
@@ -481,7 +481,7 @@ void RegisterScripting(const flecs::world& world) {
 	RegisterGlobalFunctionForScripts(
 		world,
 		{.name = "SetDialogEnd", .return_type = ScriptValueType::MakeVoid(), .params = {P_ent("node")}},
-		[arg_ent](const ScriptCallContext& ctx, flecs::world&) {
+		[arg_ent](const IScriptCallContext& ctx, flecs::world&) {
 			const flecs::entity n = arg_ent(ctx, 0);
 			if (!n.is_valid()) return;
 			n.add<DialogEnd>();
@@ -493,7 +493,7 @@ void RegisterScripting(const flecs::world& world) {
 	RegisterGlobalFunctionForScripts(
 		world,
 		{.name = "StartDialog", .return_type = ScriptValueType::MakeVoid(), .params = {P_ent("root"), P_ent("actor")}},
-		[arg_ent](const ScriptCallContext& ctx, const flecs::world& w) {
+		[arg_ent](const IScriptCallContext& ctx, const flecs::world& w) {
 			const flecs::entity root = arg_ent(ctx, 0);
 			const flecs::entity actor = arg_ent(ctx, 1);
 			if (root.is_valid()) {
@@ -508,14 +508,14 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "SetDialogFlag",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {P_str("flag"), P_bool("value")}},
-		[](const ScriptCallContext& ctx, const flecs::world& w) {
+		[](const IScriptCallContext& ctx, const flecs::world& w) {
 			SetDialogFlag(w, ctx.GetArgString(0), ctx.GetArgBool(1));
 		}
 	);
 	RegisterGlobalFunctionForScripts(
 		world,
 		{.name = "GetDialogFlag", .return_type = ScriptValueType::MakeBool(), .params = {P_str("flag")}},
-		[](ScriptCallContext& ctx, const flecs::world& w) { ctx.SetReturnBool(GetDialogFlag(w, ctx.GetArgString(0))); }
+		[](IScriptCallContext& ctx, const flecs::world& w) { ctx.SetReturnBool(GetDialogFlag(w, ctx.GetArgString(0))); }
 	);
 
 	// SetDialogNodeHandler(type, @fn) — bind a script action callback to a node type. The
@@ -525,14 +525,14 @@ void RegisterScripting(const flecs::world& world) {
 		{.name = "SetDialogNodeHandler",
 		 .fixed_params = {P_str("type")},
 		 .callback = {.funcdef_name = "DialogActionCallback", .params = {P_ent("actor"), P_ent("node")}, .name = "fn"}},
-		[](const ScriptCallContext& ctx, const flecs::world& w, ScriptFunctionHandle* handle) {
+		[](const IScriptCallContext& ctx, const flecs::world& w, IScriptFunctionHandle* handle) {
 			const std::string type = ctx.GetArgString(0);
 			if (!handle) {
 				RegisterDialogNodeHandler(w, type, {});
 				return;
 			}
 			handle->AddRef();
-			auto sp = std::shared_ptr<ScriptFunctionHandle>(handle, [](ScriptFunctionHandle* h) {
+			auto sp = std::shared_ptr<IScriptFunctionHandle>(handle, [](IScriptFunctionHandle* h) {
 				if (h) {
 					h->Release();
 				}

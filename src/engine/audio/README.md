@@ -8,7 +8,7 @@ Two kinds of audio, both played through the world's `IAudioBackend`:
   backend's handle on the Asset (`SoundHandle` / `MusicHandle`), and unloads it with the Asset (`UnloadSound` /
   `UnloadMusic`). `SoundHandleOf(e)` / `MusicHandleOf(e)` read an entity's handle; scripts get `e.GetSound()` /
   `e.SetSound(path)` and `e.GetMusicTrack()` / `e.SetMusicTrack(path)`.
-- **Procedural**: one synthesized stream that the backend pulls from a `SynthSource` on the
+- **Procedural**: one synthesized stream that the backend pulls from a `ISynthSource` on the
   audio thread.
 
 ## Backend
@@ -71,7 +71,7 @@ file-based sound goes through `PlaySound`: `SoundEffect`, UI widget clicks and t
 ## Procedural audio
 
 ```
-SynthSource   — interface: Render(std::span<float> out) fills mono f32 at kSynthSampleRate (48 kHz)
+ISynthSource   — interface: Render(std::span<float> out) fills mono f32 at kSynthSampleRate (48 kHz)
 SynthParam    — game→audio continuous control (std::atomic<float> target)
 SynthTrigger  — game→audio one-shot (atomic counter; fires between renders coalesce into one)
 dsp/          — library-free building blocks: SineOsc, WhiteNoise, Biquad (RBJ LP/HP/BP),
@@ -79,12 +79,12 @@ dsp/          — library-free building blocks: SineOsc, WhiteNoise, Biquad (RBJ
 ```
 
 `audio::StartSynth(world, source)` opens the stream and `audio::StopSynth(world)` closes it. There is one stream,
-so mix all voices inside one `SynthSource`. The source must outlive `StopSynth`, which closing the world also
+so mix all voices inside one `ISynthSource`. The source must outlive `StopSynth`, which closing the world also
 calls. Once that call returns, `Render()` is guaranteed not to be running. See `game/synth_scene.cpp` for a worked
 example, reachable from the sandbox title screen ("Synth Demo").
 
 ```cpp
-class Radio final : public engine::audio::SynthSource {
+class Radio final : public engine::audio::ISynthSource {
 public:
 	engine::audio::SynthParam pitchHz{440.0F};
 	engine::audio::SynthTrigger click;

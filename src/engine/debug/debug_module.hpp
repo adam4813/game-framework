@@ -10,9 +10,9 @@ namespace engine::debug {
 //
 // The engine's panels are in the dev_panels module. Game panels are plain systems that call GetDebugUi(world)'s widgets,
 // usually in OnUpdate.
-class DebugUiModule {
+class DebugModule {
 public:
-	explicit DebugUiModule(flecs::world& world);
+	explicit DebugModule(flecs::world& world);
 };
 
 } // namespace engine::debug

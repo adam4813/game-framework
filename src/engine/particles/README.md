@@ -6,7 +6,7 @@ code. This module only spawns, simulates, fades and culls particles.
 
 ## Structure
 
-- **particle_components.hpp** — `ParticleEmitter` and `Particle` plain-data components.
+- **particles_components.hpp** — `ParticleEmitter` and `Particle` plain-data components.
 - **particles_module.hpp/cpp** — `ParticlesModule` registering the emit + update systems.
 - **particles.hpp** — public umbrella header.
 

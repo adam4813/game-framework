@@ -132,7 +132,7 @@ struct StatsTelemetry {
 void SetTelemetryRecording(StatsTelemetry& telemetry, bool enabled);
 
 // Register SystemStats and StatsTelemetry, turn on Flecs' system and frame time measurement, and add the
-// SystemStatsSample system (PostFrame). ProfilerModule calls it.
+// SystemStatsSample system (PostFrame). ProfilingModule calls it.
 void RegisterSystemStatsSampler(const flecs::world& world);
 
 } // namespace engine::profiling
