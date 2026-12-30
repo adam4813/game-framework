@@ -35,6 +35,21 @@ which makes the call a no-op; CI's game artifacts build that way.
 The **game** layer is a separate Flecs module (`game::GameModule`, `games/sandbox/src/game/game.cpp`) imported on top of the engine.
 It reads `EngineContextRef`, registers the save schema, registers scenes, and activates the title scene.
 
+## Folder layers
+
+Each folder of `src/engine/` includes only folders in the layers below it:
+
+| Layer | Folders |
+|---|---|
+| Shell | `app`, and `engine_context.*` and `engine.hpp` beside the folders |
+| Features | `ai`, `dev_panels`, `dialog`, `particles`, `pathfinding`, `physics`, `settings`, `tilemap`, `ui` |
+| Rendering | `render` |
+| Services | `animation`, `assets`, `audio`, `debug`, `fixed_step`, `font`, `graph`, `input`, `noise`, `profiling`, `save`, `scene`, `spatial`, `timer`, `window` |
+| Foundation | `ecs`, `core`, `draw2d`, `gfx`, `level`, `scripting` |
+
+Folders of one layer may include each other, but never in a loop: `tests/unit/engine_folders_test.cpp` fails on one and
+names the includes that close it. When two folders need the same type, move the type into the lower one.
+
 ## The frame loop
 
 `engine::App` (`src/engine/app/app.cpp`) is intentionally tiny — the whole Frame is one `fixed_step::RunFrame`

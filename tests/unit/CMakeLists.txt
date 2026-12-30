@@ -606,3 +606,9 @@ add_engine_test(sdl_input_test
 add_engine_test(ai_asset_paths_test
     ai_asset_paths_test.cpp
 )
+
+# The engine's folders form layers: a loop between them fails, naming the includes that close it
+add_engine_test(engine_folders_test
+    engine_folders_test.cpp
+)
+target_compile_definitions(engine_folders_test PRIVATE ENGINE_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/engine")
