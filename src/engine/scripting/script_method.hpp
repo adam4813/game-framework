@@ -252,10 +252,10 @@ using ScriptCallbackSink =
 	std::function<void(ScriptCallContext& ctx, flecs::world& world, ScriptFunctionHandle* handle)>;
 
 // A plain (non-callback) member field of a script-registered type.
-// decl:   backend type + name declaration, e.g. "bool walkable" or "float r".
 // offset: byte offset of the field within the C++ struct.
 struct ScriptTypeField {
-	std::string decl;
+	std::string name;
+	ScriptValueType type;
 	int offset{0};
 };
 

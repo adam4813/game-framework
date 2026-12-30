@@ -116,14 +116,14 @@ public:
 	virtual void RegisterGlobalFunction(const ScriptMethodSignature& sig, GlobalFunctionThunk thunk) = 0;
 
 	// Register a non-default constructor on an already-registered VALUE type.
-	// `params_signature` is the backend-native parameter list, e.g. "float x, float y, float z".
+	// `params` are its parameters, as in a ScriptMethodSignature.
 	// `ctor_thunk` — GetObject() points to uninitialized memory; use placement-new to construct.
 	// `dtor_thunk` — GetObject() points to the live object; call its destructor. Pass a no-op
 	// thunk (or nullptr for POD types where the destructor is trivial and unneeded by AngelScript).
 	// Both thunks use the same ScriptGenericThunk type as component methods.
 	virtual void RegisterObjectConstructor(
 		flecs::entity type_entity,
-		std::string_view params_signature,
+		const std::vector<ScriptMethodParam>& params,
 		ScriptGenericThunk ctor_thunk,
 		ScriptGenericThunk dtor_thunk
 	) = 0;

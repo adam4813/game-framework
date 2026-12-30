@@ -68,7 +68,9 @@ NoiseModule::NoiseModule(const flecs::world& world) {
 	scripting::RegisterObjectConstructorForScripts(
 		world,
 		world.component<FractalNoiseParams>(),
-		"int octaves, float persistence, float lacunarity",
+		{{.type = scripting::ScriptValueType::MakeInt(), .by_reference = false, .name = "octaves"},
+		 {.type = scripting::ScriptValueType::MakeFloat(), .by_reference = false, .name = "persistence"},
+		 {.type = scripting::ScriptValueType::MakeFloat(), .by_reference = false, .name = "lacunarity"}},
 		[](scripting::ScriptCallContext& ctx) {
 			new (ctx.GetObject()) FractalNoiseParams{
 				.octaves = ctx.GetArgInt(0),
