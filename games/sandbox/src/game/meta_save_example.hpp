@@ -37,7 +37,8 @@ void RegisterMetaSaveExample(const flecs::world& world);
 
 // Slot-based save API shared by the UI and the script verbs. Storage goes through the save slot
 // functions (save::Write and friends), so a slot is a file on desktop and a localStorage entry on the web.
-std::string SaveGameToSlot(const flecs::world& world, const std::string& name); // serialize -> slot; returns name
+std::string
+SaveGameToSlot(const flecs::world& world, const std::string& name); // serialize -> slot; returns name, "" on failure
 bool LoadGameFromSlot(const flecs::world& world, const std::string& name);      // false if the slot is missing
 void DeleteSaveSlot(const flecs::world& world, const std::string& name);
 [[nodiscard]] std::vector<std::string> ListSaveSlots(const flecs::world& world);

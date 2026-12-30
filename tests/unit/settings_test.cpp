@@ -54,9 +54,9 @@ class CountingSaveStore final : public engine::save::ISaveBackend {
 public:
 	explicit CountingSaveStore(const std::filesystem::path& directory) : files_(directory) {}
 
-	void Write(const std::string_view name, const std::string_view data) override {
-		files_.Write(name, data);
+	bool Write(const std::string_view name, const std::string_view data) override {
 		++*writes;
+		return files_.Write(name, data);
 	}
 	[[nodiscard]] std::string Read(const std::string_view name) const override { return files_.Read(name); }
 	[[nodiscard]] bool Has(const std::string_view name) const override { return files_.Has(name); }

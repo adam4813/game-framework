@@ -21,8 +21,9 @@ class MemorySaveBackend final : public engine::save::ISaveBackend {
 public:
 	explicit MemorySaveBackend(std::map<std::string, std::string, std::less<>>& slots) : slots_(slots) {}
 
-	void Write(const std::string_view name, const std::string_view data) override {
+	bool Write(const std::string_view name, const std::string_view data) override {
 		slots_.insert_or_assign(std::string{name}, std::string{data});
+		return true;
 	}
 	[[nodiscard]] std::string Read(const std::string_view name) const override {
 		const auto it = slots_.find(name);

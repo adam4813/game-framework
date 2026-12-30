@@ -65,12 +65,12 @@ void LoadSettings(const flecs::world& world, const std::string_view slot) {
 	}
 }
 
-void SaveSettings(const flecs::world& world) {
+bool SaveSettings(const flecs::world& world) {
 	auto& registry = world.get_mut<SettingsRegistry>();
 	for (const SettingsSection& section : registry.sections) {
 		registry.document[section.key] = ReadFields(world, section.component);
 	}
-	save::Write(world, registry.slot, registry.document.dump());
+	return save::Write(world, registry.slot, registry.document.dump());
 }
 
 } // namespace engine::settings

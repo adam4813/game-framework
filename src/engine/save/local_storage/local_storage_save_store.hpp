@@ -13,7 +13,7 @@ namespace engine::save {
 // browser but with no durability promise beyond what the browser gives. Built only for Emscripten.
 class LocalStorageSaveStore final : public ISaveBackend {
 public:
-	void Write(std::string_view name, std::string_view data) override;
+	bool Write(std::string_view name, std::string_view data) override;
 	[[nodiscard]] std::string Read(std::string_view name) const override;
 	[[nodiscard]] bool Has(std::string_view name) const override;
 	void Delete(std::string_view name) override;

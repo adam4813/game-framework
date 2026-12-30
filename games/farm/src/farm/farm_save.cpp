@@ -146,7 +146,10 @@ std::string SaveFarmSlot(const flecs::world& world, const int slot) {
 	}
 
 	const std::string name = FarmSlotName(slot);
-	save::Write(world, name, doc.dump());
+	if (!save::Write(world, name, doc.dump())) {
+		engine::ecs::Log(world).error("[FarmSave] Farm world not saved to slot '{}'", name);
+		return {};
+	}
 	WriteLastPlayedSlot(world, slot);
 	engine::ecs::Log(world).info("[FarmSave] Saved farm world to slot '{}'", name);
 	return name;

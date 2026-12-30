@@ -144,7 +144,7 @@ fs::path FileSaveStore::SlotPath(const std::string_view name) const {
 	return directory_ / (std::string{name} + std::string{kSlotExtension});
 }
 
-void FileSaveStore::Write(const std::string_view name, const std::string_view data) {
+bool FileSaveStore::Write(const std::string_view name, const std::string_view data) {
 	std::error_code ec;
 	fs::create_directories(directory_, ec);
 	const fs::path slot = SlotPath(name);
@@ -152,16 +152,17 @@ void FileSaveStore::Write(const std::string_view name, const std::string_view da
 	temp += kTempSuffix;
 	if (!WriteDurably(temp, data)) {
 		fs::remove(temp, ec);
-		return;
+		return false;
 	}
 	// std::filesystem::rename replaces an existing target (MoveFileEx with MOVEFILE_REPLACE_EXISTING on Windows).
 	fs::rename(temp, slot, ec);
 	if (ec) {
 		spdlog::error("[Save] Cannot replace '{}': {}", slot.string(), ec.message());
 		fs::remove(temp, ec);
-		return;
+		return false;
 	}
 	SyncDirectory(directory_);
+	return true;
 }
 
 std::string FileSaveStore::Read(const std::string_view name) const {

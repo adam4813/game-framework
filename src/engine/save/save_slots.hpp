@@ -13,7 +13,9 @@ namespace engine::save {
 // backend set. A slot name is a simple identifier: an invalid one (IsValidSaveName) writes nothing and reads as
 // missing. A world without the save module behaves as one with no backend.
 
-void Write(const flecs::world& world, std::string_view name, std::string_view data);
+// Whether the slot now holds `data`, so a game can tell the player when it doesn't: the disk or the browser's storage is
+// full, the name is invalid, or the world has no backend. A failed write keeps what the slot held before.
+bool Write(const flecs::world& world, std::string_view name, std::string_view data);
 // The slot's contents, or "" for a missing slot.
 [[nodiscard]] std::string Read(const flecs::world& world, std::string_view name);
 [[nodiscard]] bool Has(const flecs::world& world, std::string_view name);

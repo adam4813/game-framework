@@ -83,11 +83,22 @@ TEST(SaveSlots, ListReturnsSlotNamesSorted) {
 	EXPECT_EQ(engine::save::List(w.World()), (std::vector<std::string>{"alpha", "mid", "zeta"}));
 }
 
+TEST(SaveSlots, AWriteSaysWhetherItSaved) {
+	const TempDirectory dir{"save_slots_test_result"};
+	const SaveWorld w{dir.Path()};
+	EXPECT_TRUE(engine::save::Write(w.World(), "world", "v1"));
+
+	// A slot that can't be replaced: a directory with something in it has its name.
+	std::filesystem::create_directories(dir.Path() / "blocked.json" / "inside");
+	EXPECT_FALSE(engine::save::Write(w.World(), "blocked", "v1"));
+	EXPECT_EQ(engine::save::List(w.World()), std::vector<std::string>{"world"}) << "no half-written slot is left";
+}
+
 TEST(SaveSlots, AnInvalidSlotNameWritesNothing) {
 	const TempDirectory dir{"save_slots_test_invalid"};
 	const SaveWorld w{dir.Path()};
 
-	engine::save::Write(w.World(), "../escape", "x");
+	EXPECT_FALSE(engine::save::Write(w.World(), "../escape", "x"));
 
 	EXPECT_FALSE(engine::save::Has(w.World(), "../escape"));
 	EXPECT_FALSE(std::filesystem::exists(dir.Path().parent_path() / "escape.json"));
@@ -122,7 +133,7 @@ TEST(SaveSlots, AHeadlessWorldWithNoSetupSavesNowhere) {
 	auto& world = *ctx.GetWorld();
 	world.import<engine::save::SaveModule>();
 
-	engine::save::Write(world, "world", "v1");
+	EXPECT_FALSE(engine::save::Write(world, "world", "v1"));
 
 	EXPECT_FALSE(engine::save::Has(world, "world"));
 	EXPECT_EQ(engine::save::Read(world, "world"), "");
@@ -133,7 +144,7 @@ TEST(SaveSlots, AWorldWithoutTheSaveModuleSavesNowhere) {
 	engine::EngineContext ctx;
 	auto& world = *ctx.GetWorld();
 
-	engine::save::Write(world, "world", "v1");
+	EXPECT_FALSE(engine::save::Write(world, "world", "v1"));
 	engine::save::Delete(world, "world");
 
 	EXPECT_FALSE(engine::save::Has(world, "world"));

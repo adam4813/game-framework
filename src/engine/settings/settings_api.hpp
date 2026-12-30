@@ -59,7 +59,8 @@ void RegisterSettings(
 // world has its save backend (RunApp sets it before the game module).
 void LoadSettings(const flecs::world& world, std::string_view slot);
 
-// Writes every registered section into the slot, keeping the slot's sections that nothing registered.
-void SaveSettings(const flecs::world& world);
+// Writes every registered section into the slot, keeping the slot's sections that nothing registered. Whether it was
+// saved (save::Write).
+bool SaveSettings(const flecs::world& world);
 
 } // namespace engine::settings

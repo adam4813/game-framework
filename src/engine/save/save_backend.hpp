@@ -24,7 +24,8 @@ public:
 	ISaveBackend& operator=(ISaveBackend&&) = delete;
 	virtual ~ISaveBackend() = default;
 
-	virtual void Write(std::string_view /*name*/, std::string_view /*data*/) {}
+	// Whether the slot now holds `data`. A backend that fails logs why and keeps what the slot held before.
+	virtual bool Write(std::string_view /*name*/, std::string_view /*data*/) { return false; }
 	// The slot's contents, or "" for a missing slot.
 	[[nodiscard]] virtual std::string Read(std::string_view /*name*/) const { return {}; }
 	[[nodiscard]] virtual bool Has(std::string_view /*name*/) const { return false; }
