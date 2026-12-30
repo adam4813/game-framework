@@ -47,8 +47,14 @@ constexpr float kBobHeight = 3.0F;
 glm::vec2 Heading(const float angle) { return {std::cos(angle), std::sin(angle)}; }
 
 // A thick capsule from `a` to `b`, with a navy outline under it.
-void PushLimb(ui::UIDrawList& list, const glm::vec2 a, const glm::vec2 b, const float thickness, const core::Rgba color,
-	const bool outline) {
+void PushLimb(
+	draw2d::DrawList& list,
+	const glm::vec2 a,
+	const glm::vec2 b,
+	const float thickness,
+	const core::Rgba color,
+	const bool outline
+) {
 	const float t = outline ? thickness + 2.0F * kOutlineWidth : thickness;
 	const core::Rgba c = outline ? kOutline : color;
 	list.PushLine(a, b, t, c);
@@ -58,8 +64,15 @@ void PushLimb(ui::UIDrawList& list, const glm::vec2 a, const glm::vec2 b, const 
 
 // One finger of a crescent claw: an arc of circle `center`/`radius` from `from` to `to` radians, tapering from
 // `thick` at the palm to a point at the tip. Returns the tip.
-glm::vec2 PushFinger(ui::UIDrawList& list, const glm::vec2 center, const float radius, const float from, const float to,
-	const float thick, const bool outline) {
+glm::vec2 PushFinger(
+	draw2d::DrawList& list,
+	const glm::vec2 center,
+	const float radius,
+	const float from,
+	const float to,
+	const float thick,
+	const bool outline
+) {
 	constexpr int kSegments = 10;
 	glm::vec2 previous = center + Heading(from) * radius;
 	for (int i = 1; i <= kSegments; ++i) {
@@ -74,7 +87,7 @@ glm::vec2 PushFinger(ui::UIDrawList& list, const glm::vec2 center, const float r
 
 // A crescent-moon crab claw shaped like a C: two fingers curve around the circle `center`/`radius` from the palm on its
 // left and stop `gap` radians short of meeting on its right. Drawn twice: the navy outline pass, then the orange fill.
-void PushClaw(ui::UIDrawList& list, const glm::vec2 center, const float radius, const float gap) {
+void PushClaw(draw2d::DrawList& list, const glm::vec2 center, const float radius, const float gap) {
 	const float scale = radius / 1.5F; // the palm's radius
 	const float back = std::numbers::pi_v<float>;
 	const float sweep = std::numbers::pi_v<float> - gap / 2.0F;
@@ -91,7 +104,7 @@ void PushClaw(ui::UIDrawList& list, const glm::vec2 center, const float radius, 
 }
 
 // A hermit crab's spiral shell resting on `base`, with two eyes and tiny claws peeking out of its mouth.
-void PushShell(ui::UIDrawList& list, const glm::vec2 base, const float r) {
+void PushShell(draw2d::DrawList& list, const glm::vec2 base, const float r) {
 	const glm::vec2 c = base - glm::vec2{0.0F, r * 0.35F};
 	for (const float side : {-1.0F, 1.0F}) {
 		list.PushCircle(c + glm::vec2{side * r * 0.85F, r * 0.55F}, r * 0.3F + kOutlineWidth / 2.0F, kOutline);
@@ -121,7 +134,7 @@ void RegisterTitleLogo(const flecs::world& world) {
 		.each([](const flecs::iter& it, size_t, TitleLogo& logo) {
 			logo.time += it.delta_time();
 			const flecs::world world = it.stage();
-			auto& list = world.get_mut<ui::UIDrawList>();
+			auto& list = world.get_mut<draw2d::DrawList>();
 			list.SetLayer(0);
 
 			const std::string title(constants::kWindowTitle);

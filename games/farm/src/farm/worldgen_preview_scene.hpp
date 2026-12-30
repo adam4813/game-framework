@@ -32,7 +32,7 @@ public:
 	void Unload(flecs::world& world) override;
 	void HandleInput(const flecs::world& world, const engine::input::InputState& input) override;
 	void
-	DrawUI(const flecs::world& world, const engine::input::InputState& input, engine::ui::UIDrawList& list) override;
+	DrawUI(const flecs::world& world, const engine::input::InputState& input, engine::draw2d::DrawList& list) override;
 
 private:
 	WorldData world_{};
@@ -85,7 +85,7 @@ private:
 	void ExportImage(const flecs::world& world);
 
 	[[nodiscard]] glm::vec2 CellToScreen(glm::vec2 cell) const;
-	void DrawMap(const flecs::world& world, engine::ui::UIDrawList& list) const;
+	void DrawMap(const flecs::world& world, engine::draw2d::DrawList& list) const;
 };
 
 } // namespace game::farm

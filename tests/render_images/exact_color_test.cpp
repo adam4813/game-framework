@@ -480,7 +480,7 @@ TEST(ExactColors, AShrunkImageIsAveragedInLinearLightByMaterialsAndAsStoredByThe
 		{.id = kTexture, .kind = engine::assets::AssetType::Texture, .version = 1, .data = &checker}
 	);
 	Cover(frame, 0, 0, kSize / 4, {.fields = {.color = {255, 255, 255, 255}}, .albedo = kTexture});
-	engine::ui::UIDrawList list;
+	engine::draw2d::DrawList list;
 	list.PushTexturedRect(
 		kTexture,
 		{.x = 64, .y = 0, .w = kSize / 4.0F, .h = kSize / 4.0F},

@@ -4,7 +4,7 @@ Data-driven 2D UI for Flecs. A UI element is an entity pairing a `UIRect` (posit
 components (`Panel`/`Label`/`Button`/`ProgressBar`/`Slider`/`Spinner`), input widgets (`Checkbox`/`Radio`/`TextInput`/
 `TextArea`/`Dropdown`) and/or layout/behaviour components (`Stack`/`ScrollRect`/`Modal`/`OnClick`/`audio::SoundEffect`).
 The module splits **view** (building the UI tree into an ordered draw list in `PreStore`) from **presentation**
-(submitting it in `OnUIFlush`). The list (`UIDrawList`) is the Frame's only 2D list: scene and debug overlays push onto
+(submitting it in `OnUIFlush`). The list (`DrawList`) is the Frame's only 2D list: scene and debug overlays push onto
 it in `OnUI` at their own layers, and nothing else draws in 2D; draw order is a total order over `(layer, seq)` — `UIElement.z_index` layer, then tree
 pre-order — so children paint over parents independent of archetype/iteration order. UI can be bound to data points
 (`DataBinding`) and authored from C++, JSON, or scripts.
@@ -43,8 +43,8 @@ Every `on_change` and `on_submit` callback receives the widget entity first, the
 through it (`widget.world()`), never through one captured when the widget was built: the UI systems run the callback, so
 its changes must go to their stage.
 
-Deferred-render types (`UIDrawCommand`, `UIDrawList` with `Push*`/`BeginClip`/`EndClip`) live in
-`ui_draw_list.hpp` (`SetLayer` sets the compositing layer); game/scripting code may enqueue custom overlay draws.
+Deferred-render types (`DrawCommand`, `DrawList` with `Push*`/`BeginClip`/`EndClip`) live in
+`engine/draw2d/draw_list.hpp` (`SetLayer` sets the compositing layer); game/scripting code may enqueue custom overlay draws.
 
 ## Factories
 
@@ -116,7 +116,7 @@ The fit mode is resolved into a source and destination rectangle when the draw l
 (`ResolveImageRects`, `ui_image.hpp`) from the texture's size in its `assets::ImageData`, so the `TexturedRect` draw
 command (which carries the image Asset) and the `RenderFrame`'s 2D list carry the final
 rects and tests can assert on them headlessly. An `Image` clips under a `ScrollRect`
-and paints on a `Modal`'s layer like any other element. `UIDrawList::PushTexturedRect(texture, dest, tint)`, with `texture` the image Asset's id, keeps its
+and paints on a `Modal`'s layer like any other element. `DrawList::PushTexturedRect(texture, dest, tint)`, with `texture` the image Asset's id, keeps its
 tiling behavior; an overload takes an explicit `src`.
 
 JSON: `"image": {"texture": "ui/icons.png", "fit": "fit", "source": [32, 0, 32, 32], "tint": [255, 255, 255, 255]}`

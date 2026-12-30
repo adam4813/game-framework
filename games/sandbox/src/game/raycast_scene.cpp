@@ -143,7 +143,7 @@ void RaycastScene::Tick(const flecs::world& world, const float deltaTime) {
 	}
 }
 
-void RaycastScene::DrawUI(const flecs::world& world, const input::InputState&, ui::UIDrawList& list) {
+void RaycastScene::DrawUI(const flecs::world& world, const input::InputState&, draw2d::DrawList& list) {
 	const auto& demo = world.get<RaycastDemo>();
 	const std::string status = demo.hit ? std::format(
 											  "Hit {}   distance {:.2f}   point ({:.2f}, {:.2f}, {:.2f})",

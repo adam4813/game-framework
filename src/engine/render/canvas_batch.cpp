@@ -8,8 +8,8 @@ namespace engine::render {
 namespace {
 
 using core::Rect;
-using ui::UIDrawCommand;
-using ui::UIDrawKind;
+using draw2d::DrawCommand;
+using draw2d::DrawKind;
 
 // How far a shape's quad reaches past it, in window pixels: room for its anti-aliased edge.
 constexpr float kEdge = 1.0F;
@@ -76,10 +76,10 @@ glm::vec4 QuadAround(const std::span<const glm::vec2> points, const float pad) {
 }
 
 // The instance `cmd` draws into `out`, or false for a command that draws nothing.
-bool InstanceOf(const UIDrawCommand& cmd, const window::CanvasFit& viewport, CanvasInstance& out) {
+bool InstanceOf(const DrawCommand& cmd, const window::CanvasFit& viewport, CanvasInstance& out) {
 	switch (cmd.kind) {
-	case UIDrawKind::Rect: out = Box(viewport, cmd.rect, 0.0F, 0.0F, cmd.color); return true;
-	case UIDrawKind::RoundedRect:
+	case DrawKind::Rect: out = Box(viewport, cmd.rect, 0.0F, 0.0F, cmd.color); return true;
+	case DrawKind::RoundedRect:
 	{
 		// No roundness, or a rect under a unit wide, draws a plain rect.
 		const bool rounded = cmd.roundness > 0.0F && cmd.rect.w >= 1.0F && cmd.rect.h >= 1.0F;
@@ -87,14 +87,14 @@ bool InstanceOf(const UIDrawCommand& cmd, const window::CanvasFit& viewport, Can
 		out = Box(viewport, cmd.rect, radius, 0.0F, cmd.color);
 		return true;
 	}
-	case UIDrawKind::RectLines:
+	case DrawKind::RectLines:
 	{
 		const float width = OutlineWidth(cmd.rect, cmd.thickness);
 		if (!(width > 0.0F)) return false;
 		out = Box(viewport, cmd.rect, 0.0F, width, cmd.color);
 		return true;
 	}
-	case UIDrawKind::RoundedRectLines:
+	case DrawKind::RoundedRectLines:
 	{
 		// Drawn outside the rect: the outline's outer corners are rounder by its width. With no roundness,
 		// it is a plain outline inside the rect grown by the width.
@@ -116,7 +116,7 @@ bool InstanceOf(const UIDrawCommand& cmd, const window::CanvasFit& viewport, Can
 		out = Box(viewport, outer, radius + thickness, thickness, cmd.color);
 		return true;
 	}
-	case UIDrawKind::Line:
+	case DrawKind::Line:
 	{
 		const glm::vec2 ends[2] = {viewport.ToWindow(cmd.p0), viewport.ToWindow(cmd.p1)};
 		const float half = cmd.thickness * viewport.scale * 0.5F;
@@ -130,7 +130,7 @@ bool InstanceOf(const UIDrawCommand& cmd, const window::CanvasFit& viewport, Can
 		};
 		return true;
 	}
-	case UIDrawKind::Circle:
+	case DrawKind::Circle:
 	{
 		const glm::vec2 center = viewport.ToWindow(cmd.p0);
 		const float radius = cmd.radius * viewport.scale;
@@ -143,7 +143,7 @@ bool InstanceOf(const UIDrawCommand& cmd, const window::CanvasFit& viewport, Can
 		};
 		return true;
 	}
-	case UIDrawKind::Triangle:
+	case DrawKind::Triangle:
 	{
 		const glm::vec2 corners[3] = {viewport.ToWindow(cmd.p0), viewport.ToWindow(cmd.p1), viewport.ToWindow(cmd.p2)};
 		out = {
@@ -155,7 +155,7 @@ bool InstanceOf(const UIDrawCommand& cmd, const window::CanvasFit& viewport, Can
 		};
 		return true;
 	}
-	case UIDrawKind::TexturedRect:
+	case DrawKind::TexturedRect:
 	{
 		const Rect window = viewport.RectToWindow(cmd.rect);
 		out = {
@@ -166,9 +166,9 @@ bool InstanceOf(const UIDrawCommand& cmd, const window::CanvasFit& viewport, Can
 		};
 		return true;
 	}
-	case UIDrawKind::Text:
-	case UIDrawKind::BeginClip:
-	case UIDrawKind::EndClip: return false;
+	case DrawKind::Text:
+	case DrawKind::BeginClip:
+	case DrawKind::EndClip: return false;
 	}
 	return false;
 }
@@ -191,7 +191,7 @@ void Append(CanvasDraws& out, const CanvasInstance& instance, const uint64_t tex
 
 // Adds a glyph instance for each inked glyph of text command `cmd` in `font`, where LayoutText puts it.
 void AppendText(
-	const UIDrawCommand& cmd,
+	const DrawCommand& cmd,
 	const CanvasFont& font,
 	const window::CanvasFit& viewport,
 	const ScissorRect& scissor,
@@ -226,7 +226,7 @@ void AppendText(
 } // namespace
 
 void BuildCanvasDraws(
-	const std::span<const UIDrawCommand> commands,
+	const std::span<const DrawCommand> commands,
 	const window::CanvasFit& viewport,
 	CanvasDraws& out,
 	const CanvasFonts& fonts
@@ -238,18 +238,18 @@ void BuildCanvasDraws(
 	const ScissorRect whole{.x = viewport.x, .y = viewport.y, .width = viewport.width, .height = viewport.height};
 	ScissorRect scissor = whole;
 
-	for (const UIDrawCommand& cmd : commands) {
-		if (cmd.kind == UIDrawKind::BeginClip) {
+	for (const DrawCommand& cmd : commands) {
+		if (cmd.kind == DrawKind::BeginClip) {
 			out.clips.push_back(out.clips.empty() ? cmd.rect : Intersect(out.clips.back(), cmd.rect));
 			scissor = ScissorOf(out.clips.back(), viewport);
 			continue;
 		}
-		if (cmd.kind == UIDrawKind::EndClip) {
+		if (cmd.kind == DrawKind::EndClip) {
 			if (!out.clips.empty()) out.clips.pop_back();
 			scissor = out.clips.empty() ? whole : ScissorOf(out.clips.back(), viewport);
 			continue;
 		}
-		if (cmd.kind == UIDrawKind::Text) {
+		if (cmd.kind == DrawKind::Text) {
 			const CanvasFont* font = fonts ? fonts(cmd.font) : nullptr;
 			if (font != nullptr) {
 				AppendText(cmd, *font, viewport, scissor, out);
@@ -258,7 +258,7 @@ void BuildCanvasDraws(
 		}
 		CanvasInstance instance;
 		if (!InstanceOf(cmd, viewport, instance)) continue;
-		Append(out, instance, cmd.kind == UIDrawKind::TexturedRect ? cmd.texture : 0, scissor);
+		Append(out, instance, cmd.kind == DrawKind::TexturedRect ? cmd.texture : 0, scissor);
 	}
 }
 

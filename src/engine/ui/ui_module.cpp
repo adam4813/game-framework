@@ -8,11 +8,11 @@
 #include <glm/glm.hpp>
 
 #include "engine/assets/assets.hpp"
+#include "engine/draw2d/draw2d.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "ui_binding.hpp"
 #include "ui_components.hpp"
-#include "ui_draw_list.hpp"
 #include "ui_events.hpp"
 #include "ui_json.hpp"
 #include "ui_scripting.hpp"
@@ -40,8 +40,8 @@ void RegisterTextureRoles(const flecs::world& world) {
 
 UIModule::UIModule(const flecs::world& world) {
 	// (1) Singletons.
-	world.component<UIDrawList>();
-	world.set<UIDrawList>({});
+	world.component<draw2d::DrawList>();
+	world.set<draw2d::DrawList>({});
 	world.component<UIConfig>();
 	world.set<UIConfig>({});
 	RegisterTextureRoles(world);

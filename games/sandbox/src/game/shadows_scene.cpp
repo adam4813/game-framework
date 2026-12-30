@@ -78,7 +78,7 @@ void ShadowsScene::Tick(const flecs::world& world, const float deltaTime) {
 	world.entity(hand).set<spatial::Transform>(at);
 }
 
-void ShadowsScene::DrawUI(const flecs::world& world, const input::InputState&, ui::UIDrawList& list) {
+void ShadowsScene::DrawUI(const flecs::world& world, const input::InputState&, draw2d::DrawList& list) {
 	list.PushRect({.x = 8.0F, .y = 8.0F, .w = 780.0F, .h = 56.0F}, core::colors::PanelBg);
 	list.PushText(world.has<ecs::Paused>() ? "Shadows (paused)" : "Shadows", 16.0F, 14.0F, 20.0F, core::colors::Title);
 	list.PushText(

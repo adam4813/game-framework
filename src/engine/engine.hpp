@@ -7,6 +7,7 @@
 #include "core/core.hpp"
 #include "debug/debug.hpp"
 #include "dialog/dialog.hpp"
+#include "draw2d/draw2d.hpp"
 #include "ecs/ecs.hpp"
 #include "engine_context.hpp"
 #include "fixed_step/fixed_step.hpp"

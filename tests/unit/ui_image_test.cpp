@@ -14,12 +14,12 @@
 
 using engine::core::Rect;
 using engine::core::Rgba;
+using engine::draw2d::DrawCommand;
+using engine::draw2d::DrawKind;
+using engine::draw2d::DrawList;
 using engine::ui::FitMode;
 using engine::ui::Image;
 using engine::ui::ImageTexture;
-using engine::ui::UIDrawCommand;
-using engine::ui::UIDrawKind;
-using engine::ui::UIDrawList;
 
 namespace {
 
@@ -57,10 +57,10 @@ struct UiWorld {
 	}
 
 	// The textured commands the build pass queued.
-	std::vector<UIDrawCommand> Build(const UIDrawKind kind = UIDrawKind::TexturedRect) const {
+	std::vector<DrawCommand> Build(const DrawKind kind = DrawKind::TexturedRect) const {
 		RunSystem("UIBuildDrawList");
-		std::vector<UIDrawCommand> out;
-		for (const auto& c : World().get<UIDrawList>().commands) {
+		std::vector<DrawCommand> out;
+		for (const auto& c : World().get<DrawList>().commands) {
 			if (c.kind == kind) {
 				out.push_back(c);
 			}
@@ -183,16 +183,16 @@ TEST(UiImage, AnImageUnderAScrollRectIsOffsetByTheScrollAndClipped) {
 	w.Add("Icon", {.x = 5, .y = 50, .w = 20, .h = 20}, {}).child_of(scroll);
 
 	w.RunSystem("UIBuildDrawList");
-	const auto& commands = w.World().get<UIDrawList>().commands;
+	const auto& commands = w.World().get<DrawList>().commands;
 
 	int begin = -1;
 	int image = -1;
 	int end = -1;
 	for (int i = 0; i < static_cast<int>(commands.size()); ++i) {
 		switch (commands[static_cast<size_t>(i)].kind) {
-		case UIDrawKind::BeginClip: begin = i; break;
-		case UIDrawKind::TexturedRect: image = i; break;
-		case UIDrawKind::EndClip: end = i; break;
+		case DrawKind::BeginClip: begin = i; break;
+		case DrawKind::TexturedRect: image = i; break;
+		case DrawKind::EndClip: end = i; break;
 		default: break;
 		}
 	}
@@ -243,7 +243,7 @@ TEST(UiImage, TheFrameHandsTheRendererTheResolvedSourceAndDestination) {
 
 	const auto& canvas = w.World().get<engine::render::RenderFrame>().canvas;
 	ASSERT_EQ(canvas.size(), 1U);
-	EXPECT_EQ(canvas[0].kind, UIDrawKind::TexturedRect);
+	EXPECT_EQ(canvas[0].kind, DrawKind::TexturedRect);
 	EXPECT_EQ(canvas[0].texture, w.wide.id());
 	ExpectRect(canvas[0].rect, {.x = 10, .y = 45, .w = 100, .h = 50});
 	ExpectRect(canvas[0].src, {.x = 0, .y = 0, .w = 64, .h = 32});
@@ -349,7 +349,7 @@ TEST(UiButtonIcon, AButtonWithoutAnIconDrawsOnlyItsLabel) {
 	w.World().entity("B").set<engine::ui::UIRect>({{.x = 0, .y = 0, .w = 120, .h = 40}}).set<Button>({.label = "Go"});
 
 	EXPECT_TRUE(w.Build().empty());
-	EXPECT_EQ(w.Build(UIDrawKind::Text).size(), 1U);
+	EXPECT_EQ(w.Build(DrawKind::Text).size(), 1U);
 }
 
 TEST(UiButtonIcon, AnIconBesideTheLabelDrawsBothWithTheIconLeftOfTheText) {
@@ -370,7 +370,7 @@ TEST(UiButtonIcon, AnIconBesideTheLabelDrawsBothWithTheIconLeftOfTheText) {
 		.add<engine::font::UseFont>(font);
 
 	const auto icons = w.Build();
-	const auto texts = w.Build(UIDrawKind::Text);
+	const auto texts = w.Build(DrawKind::Text);
 
 	ASSERT_EQ(icons.size(), 1U);
 	ASSERT_EQ(texts.size(), 1U);
@@ -392,7 +392,7 @@ TEST(UiButtonIcon, AnIconOnlyButtonDrawsNoLabel) {
 
 	ASSERT_EQ(icons.size(), 1U);
 	ExpectRect(icons[0].rect, {.x = 6, .y = 6, .w = 28, .h = 28});
-	EXPECT_TRUE(w.Build(UIDrawKind::Text).empty());
+	EXPECT_TRUE(w.Build(DrawKind::Text).empty());
 }
 
 TEST(UiButtonIcon, TheIconHonorsSourceRectAndTint) {
@@ -569,7 +569,7 @@ TEST(UiNineSlice, InsetsAuthoredInLevelJsonLoad) {
 constexpr Rect kFillRect{.x = 10, .y = 20, .w = 100, .h = 80};
 
 // The solid rects the build pass queued, in order. An unfilled Image queues none.
-std::vector<UIDrawCommand> Overlays(const UiWorld& w) { return w.Build(UIDrawKind::Rect); }
+std::vector<DrawCommand> Overlays(const UiWorld& w) { return w.Build(DrawKind::Rect); }
 
 TEST(UiImageFill, VerticalOverlayCoversTheTopUnfilledPart) {
 	const UiWorld w;
@@ -601,7 +601,7 @@ TEST(UiImageFill, HorizontalOverlayCoversTheRightUnfilledPart) {
 }
 
 // The area the queued Triangle commands cover (they fan from the center, so they never overlap).
-float TriangleArea(const std::vector<UIDrawCommand>& tris) {
+float TriangleArea(const std::vector<DrawCommand>& tris) {
 	float area = 0.0F;
 	for (const auto& t : tris) {
 		const glm::vec2 a = t.p1 - t.p0;
@@ -615,7 +615,7 @@ TEST(UiImageFill, RadialOverlayAtHalfCoversTheLeftHalfSweptFromTheTop) {
 	const UiWorld w;
 	w.Add("Icon", kFillRect, {.fill = 0.5F, .fill_mode = engine::ui::FillMode::Radial});
 
-	const auto tris = w.Build(UIDrawKind::Triangle);
+	const auto tris = w.Build(DrawKind::Triangle);
 
 	EXPECT_TRUE(Overlays(w).empty());
 	ASSERT_EQ(tris.size(), 3U);
@@ -632,13 +632,13 @@ TEST(UiImageFill, RadialOverlayAtHalfCoversTheLeftHalfSweptFromTheTop) {
 TEST(UiImageFill, RadialOverlayAtEmptyCoversTheWholeImageAndFullDrawsNothing) {
 	const UiWorld empty;
 	empty.Add("Icon", kFillRect, {.fill = 0.0F, .fill_mode = engine::ui::FillMode::Radial});
-	const auto all = empty.Build(UIDrawKind::Triangle);
+	const auto all = empty.Build(DrawKind::Triangle);
 	EXPECT_EQ(all.size(), 5U);
 	EXPECT_NEAR(TriangleArea(all), 100.0F * 80.0F, 0.5F);
 
 	const UiWorld full;
 	full.Add("Icon", kFillRect, {.fill = 1.0F, .fill_mode = engine::ui::FillMode::Radial});
-	EXPECT_TRUE(full.Build(UIDrawKind::Triangle).empty());
+	EXPECT_TRUE(full.Build(DrawKind::Triangle).empty());
 }
 
 TEST(UiImageFill, RadialOverlayAreaShrinksAsTheFillGrows) {
@@ -649,7 +649,7 @@ TEST(UiImageFill, RadialOverlayAreaShrinksAsTheFillGrows) {
 		{.x = 0, .y = 0, .w = 100, .h = 100},
 		{.fill = 0.25F, .fill_mode = engine::ui::FillMode::Radial}
 	);
-	EXPECT_NEAR(TriangleArea(quarter.Build(UIDrawKind::Triangle)), 7500.0F, 0.5F);
+	EXPECT_NEAR(TriangleArea(quarter.Build(DrawKind::Triangle)), 7500.0F, 0.5F);
 
 	const UiWorld eighth;
 	eighth.Add(
@@ -657,7 +657,7 @@ TEST(UiImageFill, RadialOverlayAreaShrinksAsTheFillGrows) {
 		{.x = 0, .y = 0, .w = 100, .h = 100},
 		{.fill = 0.125F, .fill_mode = engine::ui::FillMode::Radial}
 	);
-	EXPECT_NEAR(TriangleArea(eighth.Build(UIDrawKind::Triangle)), 8750.0F, 0.5F);
+	EXPECT_NEAR(TriangleArea(eighth.Build(DrawKind::Triangle)), 8750.0F, 0.5F);
 }
 
 TEST(UiImageFill, RadialFillBindsToABlackboardValue) {
@@ -668,7 +668,7 @@ TEST(UiImageFill, RadialFillBindsToABlackboardValue) {
 	engine::ui::BindToBlackboard(icon, bb, "charge", engine::ui::BindMode::ToUI);
 	w.RunSystem("UIDataBindingSync");
 
-	EXPECT_NEAR(TriangleArea(w.Build(UIDrawKind::Triangle)), 50.0F * 80.0F, 0.5F);
+	EXPECT_NEAR(TriangleArea(w.Build(DrawKind::Triangle)), 50.0F * 80.0F, 0.5F);
 }
 
 TEST(UiImageFill, EmptyFillCoversTheWholeImageAndFullFillDrawsNoOverlay) {

@@ -61,10 +61,10 @@ struct UiWorld {
 	[[nodiscard]] std::vector<std::string> Canvas() const {
 		std::vector<std::string> draws;
 		for (const auto& cmd : World().get<engine::render::RenderFrame>().canvas) {
-			if (cmd.kind == engine::ui::UIDrawKind::Text) {
+			if (cmd.kind == engine::draw2d::DrawKind::Text) {
 				draws.push_back("text:" + cmd.text);
 			}
-			else if (cmd.kind == engine::ui::UIDrawKind::Rect && (draws.empty() || draws.back() != "rect")) {
+			else if (cmd.kind == engine::draw2d::DrawKind::Rect && (draws.empty() || draws.back() != "rect")) {
 				draws.emplace_back("rect");
 			}
 		}

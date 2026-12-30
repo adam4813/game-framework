@@ -1,4 +1,4 @@
-// The 2D batcher (render phase 2, #149 section 8): the Frame's UIDrawList commands, in Canvas units, become one stream
+// The 2D batcher (render phase 2, #149 section 8): the Frame's DrawList commands, in Canvas units, become one stream
 // of window-pixel quad instances for the SDF pipeline, cut into batches only where the texture or the clip changes.
 // Pure CPU: no GPU.
 
@@ -9,10 +9,10 @@
 #include "engine/render/canvas_batch.hpp"
 
 using engine::core::Rgba;
+using engine::draw2d::DrawList;
 using engine::render::CanvasDraws;
 using engine::render::CanvasShape;
 using engine::render::ScissorRect;
-using engine::ui::UIDrawList;
 using engine::window::Canvas;
 using engine::window::CanvasFit;
 using engine::window::FitCanvas;
@@ -27,14 +27,14 @@ constexpr uint64_t kPanel = 502;
 const CanvasFit kViewport = FitCanvas(Canvas{.width = 1280, .height = 720}, 2000, 900);
 constexpr ScissorRect kWholeCanvas{.x = 200, .y = 0, .width = 1600, .height = 900};
 
-CanvasDraws Build(const UIDrawList& list, const CanvasFit& viewport = kViewport) {
+CanvasDraws Build(const DrawList& list, const CanvasFit& viewport = kViewport) {
 	CanvasDraws draws;
 	BuildCanvasDraws(list.commands, viewport, draws);
 	return draws;
 }
 
 TEST(CanvasBatch, ShapesWithNoClipDrawAsOneBatchCutToTheCanvas) {
-	UIDrawList list;
+	DrawList list;
 	list.PushRect({.x = 0, .y = 0, .w = 10, .h = 10}, kWhite);
 	list.PushCircle({50, 50}, 8, kWhite);
 	list.PushLine({0, 0}, {20, 20}, 2, kWhite);
@@ -49,7 +49,7 @@ TEST(CanvasBatch, ShapesWithNoClipDrawAsOneBatchCutToTheCanvas) {
 }
 
 TEST(CanvasBatch, AnEmptyListHasNoBatch) {
-	const CanvasDraws draws = Build(UIDrawList{});
+	const CanvasDraws draws = Build(DrawList{});
 
 	EXPECT_TRUE(draws.batches.empty());
 	EXPECT_TRUE(draws.instances.empty());
@@ -57,7 +57,7 @@ TEST(CanvasBatch, AnEmptyListHasNoBatch) {
 
 // A shape samples no texture, so it rides along in whatever batch is open.
 TEST(CanvasBatch, ATexturedRectJoinsTheShapesAroundIt) {
-	UIDrawList list;
+	DrawList list;
 	list.PushRect({.x = 0, .y = 0, .w = 10, .h = 10}, kWhite);
 	list.PushTexturedRect(kIcons, {.x = 0, .y = 0, .w = 16, .h = 16}, kWhite);
 	list.PushRect({.x = 0, .y = 0, .w = 10, .h = 10}, kWhite);
@@ -71,7 +71,7 @@ TEST(CanvasBatch, ATexturedRectJoinsTheShapesAroundIt) {
 }
 
 TEST(CanvasBatch, ADifferentTextureStartsANewBatch) {
-	UIDrawList list;
+	DrawList list;
 	list.PushTexturedRect(kIcons, {.x = 0, .y = 0, .w = 16, .h = 16}, kWhite);
 	list.PushRect({.x = 0, .y = 0, .w = 10, .h = 10}, kWhite);
 	list.PushTexturedRect(kPanel, {.x = 0, .y = 0, .w = 16, .h = 16}, kWhite);
@@ -89,7 +89,7 @@ TEST(CanvasBatch, ADifferentTextureStartsANewBatch) {
 }
 
 TEST(CanvasBatch, AClipStartsABatchWithItsRectInWindowPixels) {
-	UIDrawList list;
+	DrawList list;
 	list.PushRect({.x = 0, .y = 0, .w = 10, .h = 10}, kWhite);
 	list.PushBeginClip({.x = 100, .y = 40, .w = 80, .h = 8});
 	list.PushRect({.x = 0, .y = 0, .w = 10, .h = 10}, kWhite);
@@ -106,7 +106,7 @@ TEST(CanvasBatch, AClipStartsABatchWithItsRectInWindowPixels) {
 }
 
 TEST(CanvasBatch, ANestedClipIsCutToTheOneAroundIt) {
-	UIDrawList list;
+	DrawList list;
 	list.PushBeginClip({.x = 0, .y = 0, .w = 100, .h = 100});
 	list.PushBeginClip({.x = 80, .y = 80, .w = 100, .h = 100});
 	list.PushRect({.x = 0, .y = 0, .w = 10, .h = 10}, kWhite);
@@ -120,7 +120,7 @@ TEST(CanvasBatch, ANestedClipIsCutToTheOneAroundIt) {
 }
 
 TEST(CanvasBatch, AClipWithNothingDrawnInsideMakesNoBatch) {
-	UIDrawList list;
+	DrawList list;
 	list.PushRect({.x = 0, .y = 0, .w = 10, .h = 10}, kWhite);
 	list.PushBeginClip({.x = 100, .y = 40, .w = 80, .h = 8});
 	list.PushEndClip();
@@ -133,7 +133,7 @@ TEST(CanvasBatch, AClipWithNothingDrawnInsideMakesNoBatch) {
 }
 
 TEST(CanvasBatch, AClipReachingOffTheCanvasIsCutToIt) {
-	UIDrawList list;
+	DrawList list;
 	list.PushBeginClip({.x = -100, .y = 700, .w = 200, .h = 100});
 	list.PushRect({.x = 0, .y = 0, .w = 10, .h = 10}, kWhite);
 
@@ -144,7 +144,7 @@ TEST(CanvasBatch, AClipReachingOffTheCanvasIsCutToIt) {
 }
 
 TEST(CanvasBatch, AnEndClipWithNoClipOpenIsIgnored) {
-	UIDrawList list;
+	DrawList list;
 	list.PushEndClip();
 	list.PushRect({.x = 0, .y = 0, .w = 10, .h = 10}, kWhite);
 
@@ -157,7 +157,7 @@ TEST(CanvasBatch, AnEndClipWithNoClipOpenIsIgnored) {
 // --- Instances: what each command asks the SDF shader to draw, in window pixels ---
 
 TEST(CanvasBatch, ARectBecomesABoxInWindowPixels) {
-	UIDrawList list;
+	DrawList list;
 	list.PushRect({.x = 100, .y = 40, .w = 80, .h = 8}, kWhite);
 
 	const CanvasDraws draws = Build(list);
@@ -170,7 +170,7 @@ TEST(CanvasBatch, ARectBecomesABoxInWindowPixels) {
 
 // The corner radius is roundness times half the shorter side.
 TEST(CanvasBatch, ARoundedRectsCornerRadiusIsRoundnessTimesHalfItsShorterSide) {
-	UIDrawList list;
+	DrawList list;
 	list.PushRoundedRect({.x = 0, .y = 0, .w = 80, .h = 20}, 0.5F, kWhite);
 
 	const CanvasDraws draws = Build(list);
@@ -181,7 +181,7 @@ TEST(CanvasBatch, ARoundedRectsCornerRadiusIsRoundnessTimesHalfItsShorterSide) {
 
 // A rect's outline is inside it, but a rounded rect's outside it, its outer corners rounder by the width.
 TEST(CanvasBatch, ARectOutlineIsInsideTheRectAndARoundedOneOutside) {
-	UIDrawList list;
+	DrawList list;
 	list.PushRectLines({.x = 0, .y = 0, .w = 80, .h = 20}, 4.0F, kWhite);
 	list.PushRoundedRectLines({.x = 0, .y = 0, .w = 80, .h = 20}, 0.5F, 4.0F, kWhite);
 
@@ -196,7 +196,7 @@ TEST(CanvasBatch, ARectOutlineIsInsideTheRectAndARoundedOneOutside) {
 }
 
 TEST(CanvasBatch, AnOutlineWiderThanHalfTheRectIsCutToIt) {
-	UIDrawList list;
+	DrawList list;
 	list.PushRectLines({.x = 0, .y = 0, .w = 80, .h = 20}, 30.0F, kWhite);
 
 	const CanvasDraws draws = Build(list);
@@ -207,7 +207,7 @@ TEST(CanvasBatch, AnOutlineWiderThanHalfTheRectIsCutToIt) {
 
 // The quad reaches a pixel past the shape, so its anti-aliased edge isn't cut off.
 TEST(CanvasBatch, AShapesQuadReachesAPixelPastIt) {
-	UIDrawList list;
+	DrawList list;
 	list.PushCircle({100, 100}, 8, kWhite);
 
 	const CanvasDraws draws = Build(list);
@@ -218,7 +218,7 @@ TEST(CanvasBatch, AShapesQuadReachesAPixelPastIt) {
 }
 
 TEST(CanvasBatch, ATexturedRectCarriesItsSourceTexelsAndDrawsExactlyItsRect) {
-	UIDrawList list;
+	DrawList list;
 	list.PushTexturedRect(kIcons, {.x = 100, .y = 40, .w = 80, .h = 8}, {.x = 16, .y = 0, .w = 32, .h = 32}, kWhite);
 
 	const CanvasDraws draws = Build(list);
@@ -231,14 +231,14 @@ TEST(CanvasBatch, ATexturedRectCarriesItsSourceTexelsAndDrawsExactlyItsRect) {
 
 // Text is drawn in a later change (the SDF text atlas); for now it adds nothing.
 TEST(CanvasBatch, TextAddsNoInstanceYet) {
-	UIDrawList list;
+	DrawList list;
 	list.PushText("Play", 10, 10, 20, kWhite);
 
 	EXPECT_TRUE(Build(list).instances.empty());
 }
 
 TEST(CanvasBatch, NothingDrawsIntoAnEmptyViewport) {
-	UIDrawList list;
+	DrawList list;
 	list.PushRect({.x = 0, .y = 0, .w = 10, .h = 10}, kWhite);
 
 	EXPECT_TRUE(Build(list, FitCanvas(Canvas{.width = 1280, .height = 720}, 0, 0)).batches.empty());

@@ -52,7 +52,7 @@ float WrapAround(const float value, const float center) {
 }
 
 void PushCenteredText(
-	ui::UIDrawList& list,
+	draw2d::DrawList& list,
 	const flecs::world& world,
 	const std::string& text,
 	const glm::vec2 center,
@@ -155,7 +155,7 @@ void RegisterWind(const flecs::world& world) {
 		.each([](const flecs::iter& it, size_t, const WindCompass& compass) {
 			const flecs::world world = it.stage();
 			const auto& wind = world.get<Wind>();
-			auto& list = world.get_mut<ui::UIDrawList>();
+			auto& list = world.get_mut<draw2d::DrawList>();
 			list.SetLayer(0);
 
 			const glm::vec2 c = compass.center;

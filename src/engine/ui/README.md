@@ -6,7 +6,7 @@ components (`Stack`, `ScrollRect`, `Modal`, `OnClick`, `audio::SoundEffect`).
 
 The module separates **view** (constructing the UI tree / resolving layout + building ordered draw
 commands) from **presentation** (handing those commands to the Renderer in the `RenderFrame`). The build walk runs in
-`PreStore` and fills the `UIDrawList` singleton, the Frame's one 2D list: scene overlays and debug overlays push onto
+`PreStore` and fills the `DrawList` singleton, the Frame's one 2D list: scene overlays and debug overlays push onto
 it in `OnUI` too (see "The 2D list" below), and one flush system draws it in `OnUIFlush`. Draw order is
 a total order over `(layer, seq)`: `layer` is the inherited `UIElement.z_index` (so a `Modal`
 composites above base UI), and `seq` is the tree pre-order position stamped on each pushed command.
@@ -25,7 +25,7 @@ order; the ones added afterward follow in order. Top-level elements (no `UIRect`
 
 - **ui_components.hpp** — Plain-data components (`UIRect`, `Panel`, `Label`, `Button`, `Slider`,
   `ProgressBar`, `Spinner`, `Stack`, `ScrollRect`, `Modal`) and pure-data singletons/tags.
-- **ui_draw_list.hpp** — Deferred-render types (`UIDrawCommand`, `UIDrawList` with its `Push*`
+- **`engine/draw2d/draw_list.hpp`** (its own folder) — Deferred-render types (`DrawCommand`, `DrawList` with its `Push*`
   helpers, `SetLayer`, and `BeginClip`/`EndClip`), sorted by `(layer, seq)`.
 - **ui_events.hpp** — Callback/behaviour components (`OnClick`).
 - **ui_factories.hpp/cpp** — The `Create*` convenience factories + `SetDefaultClickSound`.
@@ -165,7 +165,7 @@ The fit mode is resolved into a source and destination rectangle when the draw l
 (`ResolveImageRects`, `ui_image.hpp`) from the texture's size in its `assets::ImageData`, so the `TexturedRect` draw
 command (which carries the image Asset) and the `RenderFrame`'s 2D list carry the final
 rects and tests can assert on them headlessly. An `Image` clips under a `ScrollRect` and paints on a `Modal`'s layer
-like any other element. `UIDrawList::PushTexturedRect(texture, dest, tint)`, with `texture` the image Asset's id, keeps
+like any other element. `DrawList::PushTexturedRect(texture, dest, tint)`, with `texture` the image Asset's id, keeps
 its tiling behavior; an overload takes an explicit `src`.
 
 JSON: `"image": {"texture": "ui/icons.png", "fit": "fit", "source": [32, 0, 32, 32], "tint": [255, 255, 255, 255]}`
@@ -291,20 +291,20 @@ Available factory globals: `CreatePanel`, `CreateLabel`, `CreateButton`, `Create
 
 ## The 2D list
 
-`UIDrawList` is the Frame's only 2D list: every 2D draw is a command pushed onto it, and nothing else draws in 2D. The
+`DrawList` is the Frame's only 2D list: every 2D draw is a command pushed onto it, and nothing else draws in 2D. The
 UI tree's commands are built in `PreStore`. Overlays drawn from outside the tree push in `OnUI` at a layer, and
 `UIExtractDrawList` hands the whole list to the Renderer in `OnUIFlush`:
 
 | Pushed by                          | Layer                     | Paints                          |
 |------------------------------------|---------------------------|---------------------------------|
-| a scene's `SceneBase::DrawUI`      | `ui::kSceneOverlayLayer`  | under every UI element          |
+| a scene's `SceneBase::DrawUI`      | `draw2d::kSceneOverlayLayer`  | under every UI element          |
 | the UI tree                        | `UIElement.z_index`       | by `z_index`, then tree order   |
-| the path debug draw (pathfinding)  | `ui::kDebugOverlayLayer`  | over all of it                  |
+| the path debug draw (pathfinding)  | `draw2d::kDebugOverlayLayer`  | over all of it                  |
 
 A scene's `DrawUI` is handed the list already at its layer:
 
 ```cpp
-void DrawUI(const flecs::world& world, const input::InputState&, ui::UIDrawList& list) override {
+void DrawUI(const flecs::world& world, const input::InputState&, draw2d::DrawList& list) override {
     list.PushText(std::format("Lights {}", count), 16.0F, 14.0F, 20.0F, core::colors::Title); // the default font
 }
 ```
@@ -361,6 +361,6 @@ clears the per-frame flags)
 Button state components (`hovered`/`pressed`/`clicked`) are written in `OnUpdate` and read by the `PreStore`
 build, so the draw list reflects the same-frame interaction with no lag.
 
-Game or scripting code may also enqueue custom overlay draws through `UIDrawList`'s `Push*` helpers (call
+Game or scripting code may also enqueue custom overlay draws through `DrawList`'s `Push*` helpers (call
 `SetLayer` first to choose the compositing layer); anything pushed after the `PreStore` build paints above it
 within the same layer.

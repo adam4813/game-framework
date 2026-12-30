@@ -17,13 +17,13 @@
 // a "button" is simply the composition UIRect + Button + OnClick + SoundEffect — no bespoke widget
 // classes.
 //
-// Rendering is deferred (see ui_draw_list.hpp): the visual systems draw nothing
-// themselves. They append draw commands to the UIDrawList singleton, then a single flush system
+// Rendering is deferred (see engine/draw2d/draw_list.hpp): the visual systems draw nothing
+// themselves. They append draw commands to the draw2d::DrawList singleton, then a single flush system
 // moves them into the RenderFrame in order. Draw order is FIFO, refined by the entity hierarchy (a
 // child composites on top of its parent) and an optional UIElement.z_index layer.
 //
 // This header holds only plain-data components (and pure-data singletons/tags). The deferred-render
-// types live in ui_draw_list.hpp, callback/behaviour components in ui_events.hpp, the Create*
+// types live in engine/draw2d, callback/behaviour components in ui_events.hpp, the Create*
 // factories in ui_factories.hpp, and the systems in ui_systems.hpp.
 namespace engine::ui {
 

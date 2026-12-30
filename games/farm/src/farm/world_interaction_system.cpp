@@ -355,8 +355,8 @@ void RegisterWorldInteractionSystems(flecs::world& world, flecs::entity sceneRoo
 			const float textX = (screenW - textW) * 0.5F;
 			const float textY = screenH - 120.0F;
 
-			auto& list = w.get_mut<ui::UIDrawList>();
-			list.SetLayer(ui::kDebugOverlayLayer); // over the whole UI
+			auto& list = w.get_mut<draw2d::DrawList>();
+			list.SetLayer(draw2d::kDebugOverlayLayer); // over the whole UI
 			list.PushRect({.x = textX - 8.0F, .y = textY - 4.0F, .w = textW + 16.0F, .h = kFontSize + 8.0F}, kHintBg);
 			list.PushText(hint.label, textX, textY, kFontSize, kHintColor);
 		}

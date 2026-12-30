@@ -17,13 +17,13 @@
 
 #include "engine/ai/ai.hpp"
 #include "engine/core/core.hpp"
+#include "engine/draw2d/draw2d.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/input/input.hpp"
 #include "engine/level/level.hpp"
 #include "engine/render/render.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "engine/spatial/spatial.hpp"
-#include "engine/ui/ui.hpp"
 
 #include "algorithms/astar_algorithm.hpp"
 #include "algorithms/dijkstra_algorithm.hpp"
@@ -468,7 +468,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 									.run([debug_camera_query](flecs::iter& it) {
 										const flecs::world world = it.stage();
 										const auto cam_e = debug_camera_query.first();
-										if (!cam_e || !ecs::HasSingleton<ui::UIDrawList>(world)) {
+										if (!cam_e || !ecs::HasSingleton<draw2d::DrawList>(world)) {
 											while (it.next()) {
 												// Drain the iterator so the system completes cleanly when there is nothing to draw.
 											}
@@ -483,8 +483,8 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 										);
 
 										// Pushed onto the 2D list over everything else, like the overlay it is.
-										auto& list = world.get_mut<ui::UIDrawList>();
-										list.SetLayer(ui::kDebugOverlayLayer);
+										auto& list = world.get_mut<draw2d::DrawList>();
+										list.SetLayer(draw2d::kDebugOverlayLayer);
 										while (it.next()) {
 											const auto agents = it.field<const PathAgent>(0);
 											for (const auto i : it) {

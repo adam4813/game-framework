@@ -193,7 +193,7 @@ TEST(EnvironmentImage, AMaterialAndTheCanvasDrawAnHdrAsNoTexture) {
 	AddSphere(frame, 0.5F);
 	frame.materials.front().fields.unlit = true;
 	frame.assets.push_back({.id = kImage, .kind = engine::assets::AssetType::Texture, .data = &image});
-	engine::ui::UIDrawList list;
+	engine::draw2d::DrawList list;
 	list.PushTexturedRect(kImage, {.x = 0, .y = 0, .w = 8, .h = 8}, {200, 100, 50, 255});
 	frame.canvas = list.commands;
 	frame.materials.front().albedo = kImage;

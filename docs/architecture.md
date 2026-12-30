@@ -93,7 +93,7 @@ world.component<ecs::OnUI>().add(flecs::Phase).add(flecs::DependsOn, flecs::OnSt
 world.component<ecs::OnUIFlush>().add(flecs::Phase).add(flecs::DependsOn, world.component<ecs::OnUI>());
 ```
 
-All 2D drawing goes through one list, `ui::UIDrawList`: the UI tree, a scene's overlay and debug overlays push
+All 2D drawing goes through one list, `draw2d::DrawList`: the UI tree, a scene's overlay and debug overlays push
 commands at a layer, and `UIExtractDrawList` hands them to the frame in `(layer, seq)` order. See
 [`src/engine/ui/README.md`](../src/engine/ui/README.md#the-2d-list).
 

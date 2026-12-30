@@ -3,7 +3,7 @@
 namespace engine::ecs {
 
 // Engine-defined pipeline phase: runs after all flecs::OnStore systems complete.
-// Use this phase (via `.kind<ecs::OnUI>()`) to push 2D overlays onto the Frame's one 2D list (ui::UIDrawList): a
+// Use this phase (via `.kind<ecs::OnUI>()`) to push 2D overlays onto the Frame's one 2D list (draw2d::DrawList): a
 // scene's DrawUI and the path debug draw push here. Nothing draws in 2D directly. UI *layout* runs in PreUpdate, UI
 // *interaction* in OnUpdate and the UI's own draw commands are built in PreStore, so input is consumed before
 // InputResetFrameState clears it.

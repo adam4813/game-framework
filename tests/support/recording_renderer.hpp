@@ -51,7 +51,7 @@ public:
 	std::vector<Drawn> opaque;
 	std::vector<Drawn> translucent;
 	std::vector<engine::render::Line3D> lines;
-	std::vector<engine::ui::UIDrawCommand> canvas;
+	std::vector<engine::draw2d::DrawCommand> canvas;
 	bool drew3D{false};
 	int renders{0};
 

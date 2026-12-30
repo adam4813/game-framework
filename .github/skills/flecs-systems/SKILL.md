@@ -128,7 +128,7 @@ registration order.
 | `flecs::OnUpdate` | gameplay, AI, physics, UI interaction, debug panels |
 | `flecs::PostUpdate` | per-frame cleanup |
 | `flecs::OnStore` | 3D rendering |
-| `ecs::OnUI` (`.kind<ecs::OnUI>()`) | push 2D overlays onto `ui::UIDrawList`; depends on `OnStore` |
+| `ecs::OnUI` (`.kind<ecs::OnUI>()`) | push 2D overlays onto `draw2d::DrawList`; depends on `OnStore` |
 | `ecs::OnUIFlush` | the UI module draws the 2D list (nothing else draws in 2D); depends on `OnUI` |
 | `ecs::OnDebugUI` | the debug UI; depends on `OnUIFlush` |
 | `flecs::PostFrame` | end-of-frame bookkeeping (stats emitters, physics debug draw) |

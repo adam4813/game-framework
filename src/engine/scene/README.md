@@ -29,7 +29,7 @@ public:
     }
     void Load(flecs::world& world) override { /* create the scene's entities */ }
     void Unload(flecs::world& world) override { /* destroy them */ }
-    void DrawUI(const flecs::world& world, const engine::input::InputState& input, engine::ui::UIDrawList& list)
+    void DrawUI(const flecs::world& world, const engine::input::InputState& input, engine::draw2d::DrawList& list)
         override { /* push an overlay: list.PushText(...) */ }
 };
 
@@ -66,10 +66,10 @@ Scripts pause with `PauseScene()` and `ResumeScene()`.
 | `ActiveSceneTick`    | `flecs::OnUpdate` | the `Active` scene | `SceneBase::Tick(world, dt)`                      |
 | `ActiveSceneInput`   | `flecs::OnUpdate` | the `Active` scene | `SceneBase::HandleInput` with `input::InputState` |
 | `ActiveSceneDebugUI` | `ecs::OnUI`       | the `Active` scene | `SceneBase::DrawDebugUI`                          |
-| `ActiveSceneUI`      | `ecs::OnUI`       | the `Active` scene | `SceneBase::DrawUI` with `input::InputState` and the 2D list at `ui::kSceneOverlayLayer` |
+| `ActiveSceneUI`      | `ecs::OnUI`       | the `Active` scene | `SceneBase::DrawUI` with `input::InputState` and the 2D list at `draw2d::kSceneOverlayLayer` |
 
 `ecs::OnUI` depends on `flecs::OnStore`, and `ecs::OnUIFlush` on `OnUI`, so 2D UI composites over 3D output whatever the
-module import order. A scene's `DrawUI` pushes onto the Frame's one 2D list (`ui::UIDrawList`) and never draws: the
+module import order. A scene's `DrawUI` pushes onto the Frame's one 2D list (`draw2d::DrawList`) and never draws: the
 UI module draws the list in `OnUIFlush`, the scene's overlay under every UI element.
 
 Observers: `OnSceneComponentAdded`, `OnSceneActivate`, `OnSceneDeactivate`, `OnPauseStateChanged`.

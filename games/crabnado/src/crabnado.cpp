@@ -244,7 +244,7 @@ void RegisterCrabnado(const flecs::world& world) {
 			const float reach = std::min(half.x / std::max(std::abs(dir.x), 1e-4F), half.y / std::max(std::abs(dir.y), 1e-4F));
 			const glm::vec2 pos = centre + dir * reach;
 
-			auto& list = world.get_mut<ui::UIDrawList>();
+			auto& list = world.get_mut<draw2d::DrawList>();
 			list.SetLayer(0);
 			constexpr core::Rgba kRim{.r = 20, .g = 28, .b = 36, .a = 200};
 			constexpr core::Rgba kArrow{.r = 255, .g = 209, .b = 102, .a = 255};

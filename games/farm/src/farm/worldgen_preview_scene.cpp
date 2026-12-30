@@ -685,7 +685,7 @@ void WorldGenPreviewScene::HandleInput(const flecs::world&, const input::InputSt
 	}
 }
 
-void WorldGenPreviewScene::DrawMap(const flecs::world& world, ui::UIDrawList& list) const {
+void WorldGenPreviewScene::DrawMap(const flecs::world& world, draw2d::DrawList& list) const {
 	list.PushBeginClip(mapRect_);
 	list.PushRect(mapRect_, {.r = 12, .g = 14, .b = 18, .a = 255});
 
@@ -837,7 +837,7 @@ void WorldGenPreviewScene::DrawMap(const flecs::world& world, ui::UIDrawList& li
 	list.PushRectLines(mapRect_, 1.0f, core::colors::Border);
 }
 
-void WorldGenPreviewScene::DrawUI(const flecs::world& world, const input::InputState&, ui::UIDrawList& list) {
+void WorldGenPreviewScene::DrawUI(const flecs::world& world, const input::InputState&, draw2d::DrawList& list) {
 	DrawMap(world, list);
 }
 

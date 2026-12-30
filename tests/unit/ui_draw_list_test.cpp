@@ -12,7 +12,7 @@
 #include "engine_world.hpp"
 
 // The one 2D list: everything a Frame draws in 2D (a scene's overlay, the UI, debug overlays) is pushed onto the
-// UIDrawList and reaches the Renderer as RenderFrame::canvas, in layer order.
+// draw2d::DrawList and reaches the Renderer as RenderFrame::canvas, in layer order.
 namespace {
 
 using engine::core::Rect;
@@ -27,12 +27,12 @@ constexpr Rgba kWhite{.r = 255, .g = 255, .b = 255, .a = 255};
 // Each 2D command of the Frame's Canvas as a short line: "text:<text>", "line", "circle", "rect".
 std::vector<std::string> CanvasOf(const flecs::world& world) {
 	std::vector<std::string> draws;
-	for (const engine::ui::UIDrawCommand& cmd : world.get<engine::render::RenderFrame>().canvas) {
+	for (const engine::draw2d::DrawCommand& cmd : world.get<engine::render::RenderFrame>().canvas) {
 		switch (cmd.kind) {
-		case engine::ui::UIDrawKind::Text: draws.push_back("text:" + cmd.text); break;
-		case engine::ui::UIDrawKind::Line: draws.emplace_back("line"); break;
-		case engine::ui::UIDrawKind::Circle: draws.emplace_back("circle"); break;
-		case engine::ui::UIDrawKind::Rect: draws.emplace_back("rect"); break;
+		case engine::draw2d::DrawKind::Text: draws.push_back("text:" + cmd.text); break;
+		case engine::draw2d::DrawKind::Line: draws.emplace_back("line"); break;
+		case engine::draw2d::DrawKind::Circle: draws.emplace_back("circle"); break;
+		case engine::draw2d::DrawKind::Rect: draws.emplace_back("rect"); break;
 		default: break;
 		}
 	}
@@ -49,7 +49,7 @@ struct OverlaySceneTag {};
 // A scene whose DrawUI pushes one text: the Lights scene's frame stats, say.
 class OverlayScene final : public SceneBase {
 public:
-	void DrawUI(const flecs::world&, const engine::input::InputState&, engine::ui::UIDrawList& list) override {
+	void DrawUI(const flecs::world&, const engine::input::InputState&, engine::draw2d::DrawList& list) override {
 		list.PushText("overlay", 16.0F, 14.0F, 20.0F, kWhite);
 	}
 };
@@ -111,7 +111,7 @@ TEST(UiDrawList, TheListIsEmptyAfterAFrame) {
 	w.Step();
 
 	EXPECT_EQ(std::ranges::count(CanvasOf(w.World()), "text:overlay"), 1);
-	EXPECT_TRUE(w.World().get<engine::ui::UIDrawList>().commands.empty());
+	EXPECT_TRUE(w.World().get<engine::draw2d::DrawList>().commands.empty());
 }
 
 // A Text command with no font of its own names the world's default font, so the Renderer needs no world to find it.
@@ -120,7 +120,7 @@ TEST(UiDrawList, TextWithNoFontNamesTheDefaultFont) {
 	w.Step();
 
 	const auto& canvas = w.World().get<engine::render::RenderFrame>().canvas;
-	const auto overlay = std::ranges::find(canvas, std::string{"overlay"}, &engine::ui::UIDrawCommand::text);
+	const auto overlay = std::ranges::find(canvas, std::string{"overlay"}, &engine::draw2d::DrawCommand::text);
 	ASSERT_NE(overlay, canvas.end());
 	EXPECT_EQ(overlay->font, engine::font::DefaultFontOf(w.World()).id());
 }
@@ -135,7 +135,7 @@ TEST(UiDrawList, AnOverlayPushedWithoutALayerIsOnLayerZero) {
 		.set<engine::ui::Panel>({});
 	test_support::RunSystem(w.World(), "UIBuildDrawList");
 
-	auto& list = w.World().get_mut<engine::ui::UIDrawList>();
+	auto& list = w.World().get_mut<engine::draw2d::DrawList>();
 	list.PushRect({.x = 0, .y = 0, .w = 10, .h = 10}, kWhite);
 
 	EXPECT_EQ(list.commands.front().layer, 50);

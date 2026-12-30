@@ -1,4 +1,4 @@
-// The 2D list (render phase 2, #149 section 8): one instanced quad pipeline for every UIDrawList shape and textured
+// The 2D list (render phase 2, #149 section 8): one instanced quad pipeline for every draw2d::DrawList shape and textured
 // rect, drawn onto the window's surface after the output step, in window pixels. Each instance (canvas_batch.hpp's
 // CanvasInstance) is a quad and a shape: a shape's edge is anti-aliased by its signed distance in pixels, a textured
 // rect samples its texels, tinted, and a glyph reads its distance from its font's SDF atlas. Blended on the surface's
