@@ -34,12 +34,15 @@ the bottom of everything that uses them.
 | `render::Albedo`, `render::NormalMap`, `render::OrmMap`, `render::EmissiveMap` | the same names in `assets::` | `engine/assets/material.hpp` |
 | `render::UseShader`, `render::SurfaceInputs`, `render::SurfaceParam` | the same names in `assets::` | `engine/assets/material.hpp` |
 | `scene::GameScene`, `scene::MenuScene`, `scene::Paused` | the same names in `ecs::` | `engine/ecs/ecs.hpp` |
+| `physics::jolt::JoltModule` | the same name | `engine/physics/jolt/jolt_module.hpp` (`engine.hpp` and `physics.hpp` no longer include it) |
+| `physics::RestoreCharacter`, `physics::StepCharacterTick` | the same names | `engine/physics/character_replay.hpp` (was `engine/physics/jolt/character_step.hpp`) |
 | `debug::GpuTimingsHistory`, `debug::RegisterGpuTimingsPanel`, `debug::RegisterSystemStatsPanel` | the same names in `dev_panels::` | `engine/dev_panels/` (was `engine/debug/`) |
 | `scripting::RegisterAssetRoleForScripts` | `assets::RegisterAssetRoleForScripts` | `engine/assets/assets.hpp` |
 | `engine::ecs::InitializeRemoteAPI`, `RestPortEnv`, `kRestPortEnv`, `kRestApiEnabled` | the same names in `engine::` | `engine/app/flecs_remote.hpp` (was `engine/ecs/`) |
 
-A game that includes `engine/engine.hpp` needs no include change, except for `flecs_remote.hpp`, which it doesn't cover.
-A game started with `RunApp` doesn't call `InitializeRemoteAPI` itself.
+A game that includes `engine/engine.hpp` needs no include change, except for two headers it doesn't cover:
+`flecs_remote.hpp` and `jolt_module.hpp`. A game started with `RunApp` that takes physics from the `ModuleRegistry` needs
+neither.
 
 ### Behavior
 

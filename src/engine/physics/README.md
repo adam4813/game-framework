@@ -14,11 +14,12 @@ Concise Jolt Physics integration with Flecs ECS using standard C++ headers/sourc
 - **physics_script_bindings.hpp/cpp** — the queries' AngelScript bindings, `Layer_*` constants and layer-name lookups
 - **jolt/jolt_backend.hpp/cpp** — Low-level Jolt API wrapper (physics shape/body creation, stepping, queries)
 - **jolt/jolt_module.hpp/cpp** — Jolt-specific Flecs systems (sync, step, collision events)
-- **jolt/character_step.hpp/cpp** — `RestoreCharacter` and `StepCharacterTick` (put one character back to a given
-  state, then step it one Tick at a time, for replay) and the input and write-back helpers they share with
-  `PhysicsStep` and `CharacterSyncFromBackend`
+- **jolt/character_step.hpp/cpp** — the character replay functions on Jolt, and the input and write-back helpers they share
+  with `PhysicsStep` and `CharacterSyncFromBackend`
 - **jolt/jolt_debug_renderer.cpp** — Debug visualization support
-- **physics.hpp** — Main public API header
+- **character_replay.hpp** — `RestoreCharacter` and `StepCharacterTick`: put one character back to a given state, then step
+  it one Tick at a time
+- **physics.hpp** — Main public API header. It includes nothing from `jolt/`
 
 ## Usage
 
@@ -189,7 +190,7 @@ After the step, `CharacterSyncFromBackend` (PostUpdate) writes the position to `
 the character there. Rotation is ignored, so a game can drive facing every frame.
 
 **Replay** (re-simulating a predicted character after a correction): put it back to the Server's state with
-`RestoreCharacter`, then step it alone, one Tick per call, with `StepCharacterTick` (both in `jolt/character_step.hpp`,
+`RestoreCharacter`, then step it alone, one Tick per call, with `StepCharacterTick` (both in `character_replay.hpp`,
 exported by `engine/engine.hpp`).
 
 - `RestoreCharacter(character, position, velocity)` moves the character, re-detects its ground contacts, and writes the
