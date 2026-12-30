@@ -228,7 +228,10 @@ void RegisterMetaSaveExample(const flecs::world& world) {
 // ── Slot-based save API (shared by UI + scripts), backed by the save slot functions ──
 
 std::string SaveGameToSlot(const flecs::world& world, const std::string& name) {
-	save::Write(world, name, save::SaveToString(world));
+	if (!save::Write(world, name, save::SaveToString(world))) {
+		ecs::Log(world).error("[SaveDemo] Slot '{}' not saved", name);
+		return {};
+	}
 	ecs::Log(world).info("[SaveDemo] Saved slot '{}'", name);
 	return name;
 }

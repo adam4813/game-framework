@@ -78,6 +78,12 @@ These now resolve the path they are given against the `core::AssetRoot`: `assets
   `{.name = "walkable", .type = ScriptValueType::MakeBool(), .offset = o}`.
 - A script backend of your own changes the matching parameter of `IScriptBackend::RegisterObjectConstructor`.
 
+#### `save::Write` says whether it saved
+
+`save::Write` and `settings::SaveSettings` return `bool`: false when the disk or the browser's storage is full, the slot
+name is invalid, or the world has no save backend. Existing calls compile as they are; check the result where the player
+should hear about it. A save backend of your own returns it from `ISaveBackend::Write`.
+
 #### `assets::LoadPathAsset` passes `fill` the resolved path
 
 For a module that makes its own Asset kind: `fill` is now `void(flecs::entity asset, const std::string& file)`. Read

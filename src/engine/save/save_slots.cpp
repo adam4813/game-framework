@@ -17,10 +17,9 @@ ISaveBackend* Backend(const flecs::world& world) {
 
 } // namespace
 
-void Write(const flecs::world& world, const std::string_view name, const std::string_view data) {
-	if (auto* backend = Backend(world); backend != nullptr && IsValidSaveName(name)) {
-		backend->Write(name, data);
-	}
+bool Write(const flecs::world& world, const std::string_view name, const std::string_view data) {
+	auto* backend = Backend(world);
+	return backend != nullptr && IsValidSaveName(name) && backend->Write(name, data);
 }
 
 std::string Read(const flecs::world& world, const std::string_view name) {

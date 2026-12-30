@@ -11,8 +11,15 @@
 // The localStorage bridge. Strings are marshalled through the heap; the char* the read and list helpers return is
 // owned by the caller (freed with std::free).
 // clang-format off
-EM_JS(void, js_write_save, (const char* key, const char* data), {
-	localStorage.setItem('game_save_' + UTF8ToString(key), UTF8ToString(data));
+EM_JS(int, js_write_save, (const char* key, const char* data), {
+	// setItem throws when the site's quota is full or the browser blocks storage.
+	try {
+		localStorage.setItem('game_save_' + UTF8ToString(key), UTF8ToString(data));
+		return 1;
+	} catch (e) {
+		console.error('[Save] Cannot write "' + UTF8ToString(key) + '": ' + e);
+		return 0;
+	}
 });
 EM_JS(char*, js_read_save, (const char* key), {
 	var v = localStorage.getItem('game_save_' + UTF8ToString(key));
@@ -45,8 +52,8 @@ EM_JS(char*, js_list_saves, (), {
 
 namespace engine::save {
 
-void LocalStorageSaveStore::Write(const std::string_view name, const std::string_view data) {
-	js_write_save(std::string(name).c_str(), std::string(data).c_str());
+bool LocalStorageSaveStore::Write(const std::string_view name, const std::string_view data) {
+	return js_write_save(std::string(name).c_str(), std::string(data).c_str()) != 0;
 }
 
 std::string LocalStorageSaveStore::Read(const std::string_view name) const {

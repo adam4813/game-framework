@@ -25,7 +25,7 @@ class FileSaveStore final : public ISaveBackend {
 public:
 	explicit FileSaveStore(std::filesystem::path directory) : directory_(std::move(directory)) {}
 
-	void Write(std::string_view name, std::string_view data) override;
+	bool Write(std::string_view name, std::string_view data) override;
 	[[nodiscard]] std::string Read(std::string_view name) const override;
 	[[nodiscard]] bool Has(std::string_view name) const override;
 	void Delete(std::string_view name) override;

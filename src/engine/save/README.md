@@ -50,7 +50,9 @@ save.Field("meta.playtimeSeconds")
 Save / load explicitly (e.g. from a menu action), keeping the text in a slot:
 
 ```cpp
-engine::save::Write(world, "slot1", engine::save::SaveToString(world));
+if (!engine::save::Write(world, "slot1", engine::save::SaveToString(world))) {
+    // tell the player: the disk or the browser's storage is full
+}
 engine::save::LoadFromString(world, engine::save::Read(world, "slot1"));
 ```
 
