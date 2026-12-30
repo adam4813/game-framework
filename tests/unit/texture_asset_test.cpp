@@ -291,6 +291,20 @@ TEST(TextureScript, SetAlbedoPointsTheEntityItselfWhenItHasItsOwnMaterial) {
 	EXPECT_FALSE(w.material.has<Albedo>(flecs::Wildcard));
 }
 
+// What Get returns is under the AssetRoot already, so setting it back names the same Asset (#382).
+TEST(TextureScript, APathReadFromARoleCanBeSetBack) {
+	const ScriptWorld w("", R"(
+		void Tick(Entity self, float dt) {
+			self.SetAlbedo("textures/x.png");
+			self.SetNormalMap(self.GetAlbedo());
+		}
+	)");
+
+	const flecs::entity texture = w.material.target<Albedo>();
+	EXPECT_EQ(texture.get<AssetPath>().path, "./textures/x.png");
+	EXPECT_EQ(w.material.target<NormalMap>(), texture);
+}
+
 TEST(TextureScript, TheOtherMaterialRolesReachTheMaterialToo) {
 	const ScriptWorld w("", R"(
 		void Tick(Entity self, float dt) {
