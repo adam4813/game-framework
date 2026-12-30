@@ -48,8 +48,8 @@ In C++, the same pattern:
 // Create a named material (child of the scene root for auto-cleanup)
 auto mat = world.entity("Material::Floor")
     .child_of(sceneRoot)
-    .set<render::Material>({.color = {235, 240, 235, 255}, .cast_shadow = false})
-    .add<render::Albedo>(assets::LoadTexture(world, "textures/checker.png"));
+    .set<assets::Material>({.color = {235, 240, 235, 255}, .cast_shadow = false})
+    .add<assets::Albedo>(assets::LoadTexture(world, "textures/checker.png"));
 
 // Declare what the object renders with
 floor.set<render::CubePrimitive>({.size = {1.0F, 1.0F, 1.0F}})
@@ -821,11 +821,11 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
 - **render_extraction.hpp/cpp** — the systems that clear and fill the `RenderFrame`.
 - **skeleton_posing.hpp/cpp** — `AttachSkeletonPoses` and `PoseSkeletons`, which keep each skinned model's
   `animation::SkeletonPose` current.
-- **render_components.hpp** — plain-data components: shape primitives, `Material`, the texture Asset Roles (`Albedo`,
-  `NormalMap`, `OrmMap`, `EmissiveMap`), the `EnvironmentImage`, `UseMesh` and `UseShader` Asset Roles,
+- **render_components.hpp** — plain-data components: shape primitives, the `EnvironmentImage` and `UseMesh` Asset Roles,
   `RenderWith` (relationship tag), `LookAt` (relationship tag), lights (`Environment`, `DirectionalLight`, `PointLight`,
   `SpotLight`),
-  `PostProcess` (a level's exposure, tone and bloom settings), `Camera`, and the `Translucent` tag.
+  `PostProcess` (a level's exposure, tone and bloom settings) and `Camera`. `Material`, its textures and shader, and
+  `Translucent` are the assets module's (`assets/material.hpp`).
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
 - **spot_cone.hpp** — the cone a `SpotLight` is drawn with, and how it fades.
 - **line_queue.hpp** — `Line3D` and the `LineQueue` singleton.
@@ -884,11 +884,11 @@ e.set<engine::render::CubePrimitive>({.size = {1.0F, 1.0F, 1.0F}});
 // Create a material entity (child of scene root for auto-cleanup)
 auto mat = world.entity("Material::MyObject")
     .child_of(sceneRoot)
-    .set<engine::render::Material>({.color = {200, 120, 60, 255}, .cast_shadow = true});
+    .set<engine::assets::Material>({.color = {200, 120, 60, 255}, .cast_shadow = true});
 
 // Optional: diffuse texture and/or surface shader on the material entity
-engine::assets::UsePath<engine::render::Albedo>(mat, "textures/checker.png");
-// mat.add<engine::render::UseShader>(engine::assets::LoadSurfaceShader(world, "shaders/water.wgsl"));
+engine::assets::UsePath<engine::assets::Albedo>(mat, "textures/checker.png");
+// mat.add<engine::assets::UseShader>(engine::assets::LoadSurfaceShader(world, "shaders/water.wgsl"));
 
 // Link the renderable to its material
 e.add<engine::render::RenderWith>(mat);
@@ -909,7 +909,7 @@ in place.
 world.entity().child_of(crab)
     .set<spatial::Transform>({.position = {0.85F, 0.5F, 0.7F}})
     .set<render::SpherePrimitive>({.radius = 0.32F})
-    .set<render::Material>({.color = {216, 69, 43, 255}});
+    .set<assets::Material>({.color = {216, 69, 43, 255}});
 ```
 
 Working example: `games/crabnado/src/horde.cpp`. `RenderStats` (`batched`, `draw_calls`, `instances`) confirms the

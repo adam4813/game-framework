@@ -41,7 +41,7 @@ namespace engine::render {
 using json = nlohmann::json;
 
 flecs::entity MaterialSourceOf(const flecs::entity e) {
-	if (e.has<Material>()) return e;
+	if (e.has<assets::Material>()) return e;
 	const flecs::entity mat = e.target<RenderWith>();
 	if (mat.is_valid()) return mat;
 	// Overflow chunk entities are children of a carrier that owns the RenderWith relationship.
@@ -220,13 +220,13 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 	level::RegisterComponentLoader(world, "mesh", [](const flecs::entity e, const json& j) {
 		assets::UsePath<UseMesh>(e, j.value("path", std::string{}));
 	});
-	level::RegisterTag<Translucent>(world, "translucent");
+	level::RegisterTag<assets::Translucent>(world, "translucent");
 	level::RegisterTag<Hidden>(world, "hidden");
 	// On an Asset (a level's "assets" edit of a model's material Asset), fields left out keep the Asset's own values, the
 	// file's; on an entity they take Material's defaults.
 	level::RegisterComponentLoader(world, "material", [](const flecs::entity e, const json& j) {
 		const bool asset = ecs::IsRegistered<assets::AssetKind>(e.world()) && e.has<assets::AssetKind>();
-		Material m = asset && e.owns<Material>() ? e.get<Material>() : Material{};
+		assets::Material m = asset && e.owns<assets::Material>() ? e.get<assets::Material>() : assets::Material{};
 		m.color = JRgba(j, "color", m.color);
 		m.cast_shadow = j.value("cast_shadow", m.cast_shadow);
 		m.unlit = j.value("unlit", m.unlit);
@@ -238,16 +238,16 @@ void RegisterRenderLevelLoaders(const flecs::world& world) {
 		m.occlusion_strength = j.value("occlusion_strength", m.occlusion_strength);
 		m.emissive = JRgba(j, "emissive", m.emissive);
 		m.emissive_strength = j.value("emissive_strength", m.emissive_strength);
-		e.set<Material>(m);
+		e.set<assets::Material>(m);
 	});
 	// A level's "assets" section edits a model's material Assets, named "<file>#material/<name>" (#149 section 5).
 	level::SetAssetFinder(world, [](const flecs::world& w, const std::string_view path) {
 		return assets::FindPathAsset(w, assets::AssetType::Material, path);
 	});
-	RegisterMapLoader<Albedo>(world, "albedo");
-	RegisterMapLoader<NormalMap>(world, "normal_map");
-	RegisterMapLoader<OrmMap>(world, "orm_map");
-	RegisterMapLoader<EmissiveMap>(world, "emissive_map");
+	RegisterMapLoader<assets::Albedo>(world, "albedo");
+	RegisterMapLoader<assets::NormalMap>(world, "normal_map");
+	RegisterMapLoader<assets::OrmMap>(world, "orm_map");
+	RegisterMapLoader<assets::EmissiveMap>(world, "emissive_map");
 	level::RegisterComponentLoader(world, "shader", LoadShaderComponent);
 	level::RegisterComponentLoader(world, "directional_light", [](const flecs::entity e, const json& j) {
 		DirectionalLight dl{};
@@ -373,13 +373,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.set<RenderSettings>(LoadRenderSettings(world.get<core::AssetRoot>().path));
 
 	// === Asset Roles ===
-	assets::RegisterAssetRole<Albedo>(world);
-	assets::RegisterAssetRole<NormalMap>(world);
-	assets::RegisterAssetRole<OrmMap>(world);
-	assets::RegisterAssetRole<EmissiveMap>(world);
 	assets::RegisterAssetRole<EnvironmentImage>(world);
 	assets::RegisterAssetRole<UseMesh>(world);
-	assets::RegisterAssetRole<UseShader>(world);
 
 	// === Reflection ===
 	world.component<RenderWith>().add(flecs::Exclusive);
@@ -426,7 +421,6 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.component<PostProcess>().member<float>("exposure").member<float>("tone_desaturation").member<float>("bloom");
 	world.component<ExposureDebug>().member<bool>("false_color");
 	world.set<ExposureDebug>({});
-	world.component<Translucent>();
 	world.component<Hidden>();
 	world.component<DirectionalLight>()
 		.member<glm::vec3>("direction")
@@ -452,27 +446,8 @@ RenderModule::RenderModule(const flecs::world& world) {
 		.member<float>("inner_angle")
 		.member<float>("outer_angle")
 		.member<bool>("casts_shadows");
-	world.component<Material>()
-		.member<core::Rgba>("color")
-		.member<bool>("cast_shadow")
-		.member<bool>("unlit")
-		.member<bool>("double_sided")
-		.member<float>("alpha_cutoff")
-		.member<float>("metallic")
-		.member<float>("roughness")
-		.member<float>("normal_scale")
-		.member<float>("occlusion_strength")
-		.member<core::Rgba>("emissive")
-		.member<float>("emissive_strength")
-		.add<scripting::ScriptTraversal>(world.component<RenderWith>());
-	world.component<SurfaceParam>().member<std::string>("name").member<glm::vec4>("value");
-	ecs::RegisterVector<SurfaceParam>(world);
-	if (!ecs::IsRegistered<std::vector<std::string>>(world)) {
-		ecs::RegisterVector<std::string>(world);
-	}
-	world.component<SurfaceInputs>().member<std::vector<std::string>>("flags").member<std::vector<SurfaceParam>>(
-		"params"
-	);
+	// A script reads and writes the Material the entity draws with, its own or its RenderWith target's.
+	world.component<assets::Material>().add<scripting::ScriptTraversal>(world.component<RenderWith>());
 
 	// === Scripting ===
 	scripting::RegisterComponentForScripts(world, world.component<Camera>());
@@ -484,7 +459,7 @@ RenderModule::RenderModule(const flecs::world& world) {
 	scripting::RegisterComponentForScripts(world, world.component<DirectionalLight>());
 	scripting::RegisterComponentForScripts(world, world.component<PointLight>());
 	scripting::RegisterComponentForScripts(world, world.component<SpotLight>());
-	scripting::RegisterComponentForScripts(world, world.component<Material>());
+	scripting::RegisterComponentForScripts(world, world.component<assets::Material>());
 	scripting::RegisterComponentForScripts(world, world.component<SpriteAtlas>());
 	scripting::RegisterSingletonForScripts(
 		world,
@@ -500,11 +475,11 @@ RenderModule::RenderModule(const flecs::world& world) {
 
 	// === Asset Roles on Entity: string Get<name>() and Set<name>(path or Asset) ===
 	// A material's roles act on the entity the renderer draws the material from (MaterialSourceOf).
-	assets::RegisterAssetRoleForScripts<Albedo, MaterialSourceOf>(world, "Albedo");
-	assets::RegisterAssetRoleForScripts<NormalMap, MaterialSourceOf>(world, "NormalMap");
-	assets::RegisterAssetRoleForScripts<OrmMap, MaterialSourceOf>(world, "OrmMap");
-	assets::RegisterAssetRoleForScripts<EmissiveMap, MaterialSourceOf>(world, "EmissiveMap");
-	assets::RegisterAssetRoleForScripts<UseShader, MaterialSourceOf>(world, "SurfaceShader");
+	assets::RegisterAssetRoleForScripts<assets::Albedo, MaterialSourceOf>(world, "Albedo");
+	assets::RegisterAssetRoleForScripts<assets::NormalMap, MaterialSourceOf>(world, "NormalMap");
+	assets::RegisterAssetRoleForScripts<assets::OrmMap, MaterialSourceOf>(world, "OrmMap");
+	assets::RegisterAssetRoleForScripts<assets::EmissiveMap, MaterialSourceOf>(world, "EmissiveMap");
+	assets::RegisterAssetRoleForScripts<assets::UseShader, MaterialSourceOf>(world, "SurfaceShader");
 	RegisterSurfaceInputScripts(world);
 	assets::RegisterAssetRoleForScripts<UseMesh>(world, "Mesh");
 
@@ -564,12 +539,12 @@ RenderModule::RenderModule(const flecs::world& world) {
 	world.observer<const SpriteAtlas>("SpriteAtlasAutoMaterial")
 		.event(flecs::OnSet)
 		.each([](const flecs::entity e, const SpriteAtlas& sa) {
-			if (e.has<Albedo>(flecs::Wildcard)) return; // already set up
+			if (e.has<assets::Albedo>(flecs::Wildcard)) return; // already set up
 			// Keep a material the level authored (an atlas's "material" loads before its "sprite_atlas").
-			if (!e.has<Material>()) {
-				e.set<Material>({.color = {.r = 255, .g = 255, .b = 255, .a = 255}});
+			if (!e.has<assets::Material>()) {
+				e.set<assets::Material>({.color = {.r = 255, .g = 255, .b = 255, .a = 255}});
 			}
-			assets::UsePath<Albedo>(e, sa.texture_path);
+			assets::UsePath<assets::Albedo>(e, sa.texture_path);
 		});
 
 	world.observer<>("LinkSpriteAtlasToRenderWith")

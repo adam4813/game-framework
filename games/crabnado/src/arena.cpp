@@ -69,7 +69,7 @@ void DressRock(const flecs::world& world, const flecs::entity rock, const float 
 					  .child_of(rock)
 					  .set<spatial::Transform>({.scale = {1.0F, kRockFlatten, 1.0F}})
 					  .set<render::SpherePrimitive>({.radius = radius})
-					  .set<render::Material>({.color = kRockColor, .roughness = kRockRoughness});
+					  .set<assets::Material>({.color = kRockColor, .roughness = kRockRoughness});
 }
 
 RockBand ParseBand(const nlohmann::json& j) {
@@ -162,7 +162,7 @@ flecs::entity AddGlow(
 	return world.entity()
 		.child_of(parent)
 		.set<spatial::Transform>({.position = position, .rotation = {0.0F, -angle, 0.0F}})
-		.set<render::Material>({.color = kWardViolet, .cast_shadow = false, .unlit = true})
+		.set<assets::Material>({.color = kWardViolet, .cast_shadow = false, .unlit = true})
 		.set<BarrierGlow>({.angle = angle, .rest_y = position.y, .bob = bob});
 }
 
@@ -181,11 +181,12 @@ void SpawnBarrier(const flecs::world& world, const flecs::entity parent, const A
 	for (int i = 0; i < edge.pillars; ++i) {
 		const float angle = (static_cast<float>(i) + 0.5F) / static_cast<float>(edge.pillars) * tau;
 		const glm::vec2 at{std::cos(angle) * radius, std::sin(angle) * radius};
-		std::ignore = world.entity()
-						  .child_of(barrier)
-						  .set<spatial::Transform>({.position = {at.x, kPillarY, at.y}, .rotation = {0.0F, -angle, 0.0F}})
-						  .set<render::CubePrimitive>({.size = kPillarSize})
-						  .set<render::Material>({.color = kPillarColor});
+		std::ignore =
+			world.entity()
+				.child_of(barrier)
+				.set<spatial::Transform>({.position = {at.x, kPillarY, at.y}, .rotation = {0.0F, -angle, 0.0F}})
+				.set<render::CubePrimitive>({.size = kPillarSize})
+				.set<assets::Material>({.color = kPillarColor});
 		std::ignore = AddGlow(world, barrier, angle, {at.x, kRuneBandY, at.y}, 0.0F).set<render::CubePrimitive>({.size = kRuneBandSize});
 		const flecs::entity orb =
 			AddGlow(world, barrier, angle, {at.x, kOrbY, at.y}, kOrbBob).set<render::SpherePrimitive>({.radius = kOrbRadius});
@@ -275,13 +276,13 @@ void RegisterArena(const flecs::world& world) {
 
 	// The barrier's colour bands and a bright flash circle the ring while each piece bobs. Not pausable, so the
 	// barrier keeps shimmering behind the pause menu.
-	world.system<const BarrierGlow, spatial::Transform, render::Material>("BarrierShimmer")
+	world.system<const BarrierGlow, spatial::Transform, assets::Material>("BarrierShimmer")
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it,
 				 size_t,
 				 const BarrierGlow& glow,
 				 spatial::Transform& transform,
-				 render::Material& material) {
+				 assets::Material& material) {
 			const auto time = static_cast<float>(it.stage().get_info()->world_time_total);
 			const float band = 0.5F + 0.5F * std::sin(glow.angle * kShimmerBands - time * kShimmerSpeed);
 			const float flash = std::pow(std::max(0.0F, std::cos(glow.angle - time * kFlashSpeed)), kFlashSharpness);

@@ -47,7 +47,7 @@ struct MaterialIndexCache {
 	std::vector<PartEntry> parts;
 };
 
-uint32_t MaterialFlags(const Material& m) {
+uint32_t MaterialFlags(const assets::Material& m) {
 	uint32_t flags = 0;
 	if (m.cast_shadow) flags |= draw_flags::kCastsShadow;
 	if (m.double_sided) flags |= draw_flags::kDoubleSided;
@@ -73,7 +73,7 @@ void ResolveSurfaceInputs(
 	for (std::size_t i = 0; i < surface.roles.size() && i < material.textures.size(); ++i) {
 		material.textures[i] = source.target(surface.roles[i]).id();
 	}
-	const auto* inputs = source.try_get<SurfaceInputs>();
+	const auto* inputs = source.try_get<assets::SurfaceInputs>();
 	const auto& entry = surface.entry;
 	material.own_flags = 0;
 	if (inputs != nullptr) {
@@ -88,7 +88,7 @@ void ResolveSurfaceInputs(
 	for (const gfx::ManifestParam& param : entry.params) {
 		glm::vec4 value = param.value;
 		if (inputs != nullptr) {
-			const auto set = std::ranges::find(inputs->params, param.name, &SurfaceParam::name);
+			const auto set = std::ranges::find(inputs->params, param.name, &assets::SurfaceParam::name);
 			if (set != inputs->params.end()) value = set->value;
 		}
 		frame.surface_params.push_back(value);
@@ -97,19 +97,19 @@ void ResolveSurfaceInputs(
 
 // The roles of material source `source` (inherited ones included) with `fields` as its Material. What it sets on its
 // surface shader is left to ResolveSurfaceInputs.
-RenderMaterial MaterialOf(const flecs::entity source, const Material& fields) {
+RenderMaterial MaterialOf(const flecs::entity source, const assets::Material& fields) {
 	return {
 		.fields = fields,
-		.albedo = source.target<Albedo>().id(),
-		.normal_map = source.target<NormalMap>().id(),
-		.orm_map = source.target<OrmMap>().id(),
-		.emissive_map = source.target<EmissiveMap>().id(),
-		.surface_shader = source.target<UseShader>().id(),
+		.albedo = source.target<assets::Albedo>().id(),
+		.normal_map = source.target<assets::NormalMap>().id(),
+		.orm_map = source.target<assets::OrmMap>().id(),
+		.emissive_map = source.target<assets::EmissiveMap>().id(),
+		.surface_shader = source.target<assets::UseShader>().id(),
 	};
 }
 
 // MaterialOf, with what `source` sets on its surface shader.
-RenderMaterial ResolvedMaterialOf(const flecs::entity source, const Material& fields, RenderFrame& frame) {
+RenderMaterial ResolvedMaterialOf(const flecs::entity source, const assets::Material& fields, RenderFrame& frame) {
 	RenderMaterial material = MaterialOf(source, fields);
 	if (const auto* surface = InterfaceOf(source.world(), material)) {
 		ResolveSurfaceInputs(source, *surface, material, frame);
@@ -129,7 +129,7 @@ uint32_t PushMaterial(RenderFrame& frame, const RenderMaterial& material) {
 // entry; otherwise the material source (RenderWith, or the parent's) is a pair in the table's type, so the whole table
 // shares one entry, resolved once per Frame.
 struct TableMaterial {
-	const Material* column{nullptr}; // the inline Material column, or null for a shared source
+	const assets::Material* column{nullptr}; // the inline Material column, or null for a shared source
 	RenderMaterial roles{};          // an inline material's roles, the same for the whole table
 	// An inline material's surface shader interface: its SurfaceInputs are a column, so each row resolves its own.
 	const assets::SurfaceInterface* surface{nullptr};
@@ -141,7 +141,7 @@ struct TableMaterial {
 	TableMaterial(const flecs::iter& it, const int8_t material_field, RenderFrame& frame, MaterialIndexCache& cache) {
 		const flecs::entity first = it.entity(0);
 		if (it.is_set(material_field)) {
-			column = &it.field<const Material>(material_field)[0];
+			column = &it.field<const assets::Material>(material_field)[0];
 			roles = MaterialOf(first, {});
 			surface = InterfaceOf(it.world(), roles);
 			iter = &it;
@@ -149,8 +149,8 @@ struct TableMaterial {
 		}
 		const flecs::entity source = MaterialSourceOf(first);
 		has_source = source.is_valid();
-		const auto* fields = source.is_valid() ? source.try_get<Material>() : nullptr;
-		const Material resolved = fields != nullptr ? *fields : Material{};
+		const auto* fields = source.is_valid() ? source.try_get<assets::Material>() : nullptr;
+		const assets::Material resolved = fields != nullptr ? *fields : assets::Material{};
 		shared_flags = MaterialFlags(resolved);
 		const auto [entry, added] = cache.indices.try_emplace(source.is_valid() ? source.id() : 0);
 		if (added) {
@@ -188,10 +188,10 @@ struct ShapeExtent {
 template<typename TPrim, typename Extent>
 void RegisterShapeExtraction(const flecs::world& world, const char* name, const DrawShape shape, Extent extent) {
 	world.system<const spatial::WorldTransform, const TPrim>(name)
-		.template with<const Material>()
+		.template with<const assets::Material>()
 		.self()
 		.optional() // field 2: an inline Material
-		.template with<Translucent>()
+		.template with<assets::Translucent>()
 		.optional() // field 3
 		.template without<Hidden>()
 		.self()
@@ -274,14 +274,14 @@ void ResolvePartMaterials(
 	for (const assets::MeshPart& part : parts.parts) {
 		PartEntry entry;
 		const flecs::entity asset = part.material != 0 ? stage.entity(part.material) : flecs::entity{};
-		const auto* fields = asset.is_valid() && asset.is_alive() ? asset.try_get<Material>() : nullptr;
+		const auto* fields = asset.is_valid() && asset.is_alive() ? asset.try_get<assets::Material>() : nullptr;
 		if (fields != nullptr) {
 			const auto [index, added] = cache.indices.try_emplace(asset.id());
 			if (added) {
 				index->second = PushMaterial(frame, ResolvedMaterialOf(asset, *fields, frame));
 			}
 			entry.material = index->second;
-			entry.translucent = asset.has<Translucent>() ? draw_flags::kTranslucent : 0U;
+			entry.translucent = asset.has<assets::Translucent>() ? draw_flags::kTranslucent : 0U;
 		}
 		out.push_back(entry);
 	}
@@ -295,10 +295,10 @@ void RegisterMeshExtraction(const flecs::world& world) {
 		.with<UseMesh>(flecs::Wildcard) // field 1: self or inherited through IsA, one target per table
 		.with<animation::UseAnimationSet>(flecs::Wildcard)
 		.optional() // field 2: skinned
-		.with<const Material>()
+		.with<const assets::Material>()
 		.self()
 		.optional() // field 3
-		.with<Translucent>()
+		.with<assets::Translucent>()
 		.optional() // field 4
 		.with<const animation::SkeletonPose>()
 		.self()

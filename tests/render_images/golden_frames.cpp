@@ -1026,7 +1026,7 @@ void EmissiveMapped(Builder& b) {
 		return (x / 2 + y / 2) % 2 == 0 ? Color(200, 200, 200) : Color(0, 0, 0);
 	});
 	const core::Rgba white = Color(255, 255, 255);
-	const std::array<render::Material, 3> materials = {{
+	const std::array<assets::Material, 3> materials = {{
 		{.color = Color(120, 120, 120), .emissive = white},
 		{.color = Color(120, 120, 120), .emissive = Color(255, 150, 60), .emissive_strength = 3.0F},
 		{.color = Color(20, 40, 120), .unlit = true, .emissive = white, .emissive_strength = 0.5F},

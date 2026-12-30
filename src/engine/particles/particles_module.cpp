@@ -114,7 +114,7 @@ ParticlesModule::ParticlesModule(const flecs::world& world) {
 
 					// Material entity is a child of the particle so it is destroyed automatically
 					// when the particle dies — same RenderWith pattern used by all scene objects.
-					particle.add<render::RenderWith>(it.stage().entity().child_of(particle).set<render::Material>(
+					particle.add<render::RenderWith>(it.stage().entity().child_of(particle).set<assets::Material>(
 						{.color = emitter.colorStart, .cast_shadow = false}
 					));
 				}
@@ -148,7 +148,7 @@ ParticlesModule::ParticlesModule(const flecs::world& world) {
 				sphere.radius = particle.startSize * (1.0F - k);
 				// Fade colour via the particle's material entity (same RenderWith pattern as render systems).
 				if (const auto mat_e = it.entity(i).target<render::RenderWith>(); mat_e.is_valid()) {
-					mat_e.get_mut<render::Material>().color = LerpRgba(particle.colorStart, particle.colorEnd, k);
+					mat_e.get_mut<assets::Material>().color = LerpRgba(particle.colorStart, particle.colorEnd, k);
 				}
 			})
 			.add<ecs::Pausable>()

@@ -108,7 +108,7 @@ void AddClawSnap(const flecs::world& world, const flecs::entity player) {
 						  .child_of(ring)
 						  .set<spatial::Transform>({.position = {std::cos(angle), 0.0F, std::sin(angle)}})
 						  .set<render::SpherePrimitive>({.radius = kRingBeadRadius})
-						  .set<render::Material>({.color = kRingColor, .cast_shadow = false, .unlit = true});
+						  .set<assets::Material>({.color = kRingColor, .cast_shadow = false, .unlit = true});
 	}
 }
 

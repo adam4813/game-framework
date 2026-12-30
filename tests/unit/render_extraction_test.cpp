@@ -17,7 +17,9 @@
 #include "engine_world.hpp"
 #include "gltf_writer.hpp"
 
-using engine::render::Albedo;
+using engine::assets::Albedo;
+using engine::assets::Material;
+using engine::assets::Translucent;
 using engine::render::CapsulePrimitive;
 using engine::render::CubePrimitive;
 using engine::render::DirectionalLight;
@@ -25,13 +27,11 @@ using engine::render::DrawItem;
 using engine::render::DrawShape;
 using engine::render::Hidden;
 using engine::render::LightKind;
-using engine::render::Material;
 using engine::render::PointLight;
 using engine::render::QuadPrimitive;
 using engine::render::RenderFrame;
 using engine::render::RenderWith;
 using engine::render::SpherePrimitive;
-using engine::render::Translucent;
 using engine::render::UseMesh;
 using engine::spatial::Transform;
 namespace draw_flags = engine::render::draw_flags;
@@ -558,7 +558,7 @@ TEST(RenderExtraction, AssetsListEveryLiveAssetAndDropADestroyedOne) {
 	ExtractionWorld w;
 	const auto image = engine::assets::CreateImage(w.World(), 2, 1, {0, 0, 0, 255, 255, 255, 255, 255});
 	const auto shader = engine::assets::LoadSurfaceShader(w.World(), "shaders/water.wgsl");
-	w.World().entity().set<Material>({}).add<engine::render::UseShader>(shader);
+	w.World().entity().set<Material>({}).add<engine::assets::UseShader>(shader);
 
 	w.Step();
 

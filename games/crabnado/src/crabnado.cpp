@@ -282,11 +282,11 @@ void RegisterCrabnado(const flecs::world& world) {
 		.add<ecs::GameScene>();
 
 	// FunnelStorm sits on the crabnado, two levels up (crabnado -> ring -> part).
-	world.system<const FunnelTint, render::Material, const FunnelStorm>("FunnelTint")
+	world.system<const FunnelTint, assets::Material, const FunnelStorm>("FunnelTint")
 		.term_at(2)
 		.up()
 		.kind(flecs::OnUpdate)
-		.each([](const FunnelTint& tint, render::Material& material, const FunnelStorm& storm) {
+		.each([](const FunnelTint& tint, assets::Material& material, const FunnelStorm& storm) {
 			const float dark = storm.storm * (1.0F - storm.flash);
 			const auto mix = [dark](const uint8_t from, const uint8_t to) {
 				return static_cast<uint8_t>(static_cast<float>(from) + (static_cast<float>(to) - static_cast<float>(from)) * dark);
@@ -456,7 +456,7 @@ void AddFunnel(const flecs::world& world, const flecs::entity crabnado) {
 								  )
 								  .set<render::SpherePrimitive>({.radius = 1.0F})
 								  .set<FunnelTint>({.base = color})
-								  .set<render::Material>({.color = color, .cast_shadow = false});
+								  .set<assets::Material>({.color = color, .cast_shadow = false});
 			}
 		}
 	}
@@ -474,14 +474,15 @@ void AddFunnel(const flecs::world& world, const flecs::entity crabnado) {
 		for (int blob = 0; blob < kPuffBlobs; ++blob) {
 			const glm::vec3 offset{rng.NextFloatRange(-0.7F, 0.7F), rng.NextFloatRange(-0.35F, 0.35F),
 				rng.NextFloatRange(-0.7F, 0.7F)};
-			std::ignore = world.entity()
-							  .child_of(pivot)
-							  .set<spatial::Transform>(
-								  {.position = center + offset * size, .scale = {1.0F, rng.NextFloatRange(0.6F, 0.85F), 1.0F}}
-							  )
-							  .set<render::SpherePrimitive>({.radius = size * rng.NextFloatRange(0.6F, 1.0F)})
-							  .set<FunnelTint>({.base = kPuffColor})
-							  .set<render::Material>({.color = kPuffColor, .cast_shadow = false});
+			std::ignore =
+				world.entity()
+					.child_of(pivot)
+					.set<spatial::Transform>(
+						{.position = center + offset * size, .scale = {1.0F, rng.NextFloatRange(0.6F, 0.85F), 1.0F}}
+					)
+					.set<render::SpherePrimitive>({.radius = size * rng.NextFloatRange(0.6F, 1.0F)})
+					.set<FunnelTint>({.base = kPuffColor})
+					.set<assets::Material>({.color = kPuffColor, .cast_shadow = false});
 		}
 	}
 	for (int i = 0; i < kSpecks; ++i) {
@@ -492,13 +493,12 @@ void AddFunnel(const flecs::world& world, const flecs::entity crabnado) {
 		const int ring = NearestRing(h * height);
 		const flecs::entity pivot = pivots[static_cast<size_t>(ring)];
 		const float y = h * height - RingHeight(ring);
-		std::ignore = world.entity()
-						  .child_of(pivot)
-						  .set<spatial::Transform>(
-							  {.position = {std::cos(angle) * radius, y, std::sin(angle) * radius}}
-						  )
-						  .set<render::SpherePrimitive>({.radius = 0.45F})
-						  .set<render::Material>({.color = kSpeckColor});
+		std::ignore =
+			world.entity()
+				.child_of(pivot)
+				.set<spatial::Transform>({.position = {std::cos(angle) * radius, y, std::sin(angle) * radius}})
+				.set<render::SpherePrimitive>({.radius = 0.45F})
+				.set<assets::Material>({.color = kSpeckColor});
 	}
 }
 

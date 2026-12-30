@@ -84,7 +84,7 @@ flecs::entity SpawnCubeStress(const flecs::world& world, const flecs::entity par
 	// an untextured cube (it tests the texture's alpha), but it is part of the key.
 	std::array<flecs::entity, kMaterialColors.size()> materials;
 	for (size_t i = 0; i < materials.size(); ++i) {
-		materials[i] = world.entity().child_of(root).set<render::Material>(
+		materials[i] = world.entity().child_of(root).set<assets::Material>(
 			{.color = kMaterialColors[i],
 			 .cast_shadow = false,
 			 .unlit = (i & 2U) != 0,
@@ -113,7 +113,7 @@ flecs::entity SpawnCubeStress(const flecs::world& world, const flecs::entity par
 				.child_of(root)
 				.set<spatial::Transform>({.position = grid.Next()})
 				.set(cube)
-				.set<render::Material>({.color = {.r = shade, .g = 90, .b = 90, .a = 255}, .cast_shadow = false});
+				.set<assets::Material>({.color = {.r = shade, .g = 90, .b = 90, .a = 255}, .cast_shadow = false});
 	}
 	const render::CubePrimitive small{.size = glm::vec3{kGroupCubeFill * grid.cell}};
 	const float offset = kGroupOffset * grid.cell;

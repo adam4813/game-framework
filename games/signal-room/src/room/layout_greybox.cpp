@@ -45,7 +45,7 @@ void BuildFloor(const flecs::world& world, const FloorGrid& grid, const FloorSty
 			{.position = grid.origin + glm::vec3{floorW * 0.5F, -kFloorThickness * 0.5F, floorD * 0.5F}}
 		)
 		.set<render::CubePrimitive>({.size = {floorW, kFloorThickness, floorD}})
-		.set<render::Material>({.color = style.grout, .cast_shadow = false});
+		.set<assets::Material>({.color = style.grout, .cast_shadow = false});
 
 	const float tileSize = grid.cellSize - kFloorTileInset;
 	for (int y = 0; y < grid.height; ++y) {
@@ -56,7 +56,7 @@ void BuildFloor(const flecs::world& world, const FloorGrid& grid, const FloorSty
 				.add<FloorTile>()
 				.set<spatial::Transform>({.position = grid.CellCentre({x, y}) + glm::vec3{0.0F, 0.005F, 0.0F}})
 				.set<render::CubePrimitive>({.size = {tileSize, 0.01F, tileSize}})
-				.set<render::Material>({.color = alt ? style.tileAlt : style.tile, .cast_shadow = false});
+				.set<assets::Material>({.color = alt ? style.tileAlt : style.tile, .cast_shadow = false});
 		}
 	}
 }
@@ -76,7 +76,7 @@ void BuildWall(const flecs::entity e, const FloorGrid& grid, const Wall& wall, c
 
 	e.set<spatial::Transform>({.position = {centre.x, grid.origin.y + style.height * 0.5F, centre.y}})
 		.set<render::CubePrimitive>({.size = {extent.x, style.height, extent.y}})
-		.set<render::Material>({.color = style.colour});
+		.set<assets::Material>({.color = style.colour});
 }
 
 } // namespace

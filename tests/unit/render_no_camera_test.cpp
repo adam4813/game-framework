@@ -49,7 +49,7 @@ TEST(RenderNoCamera, FramesWithoutACameraLeakNoIteratorAndLogTheMissingCameraOnc
 		world.entity("Floor")
 			.set<engine::spatial::Transform>({.position = {0, 0, 0}})
 			.set<engine::render::CubePrimitive>({})
-			.set<engine::render::Material>({});
+			.set<engine::assets::Material>({});
 
 		for (int frame = 0; frame < 30; ++frame) {
 			engine::fixed_step::RunFrame(world, 1.0F / 60.0F);
@@ -80,7 +80,7 @@ TEST(RenderNoCamera, WholeFramesWithoutACameraStillExtractTheDrawsAndLogAtMostOn
 	const auto floor = world.entity("Floor")
 						   .set<engine::spatial::Transform>({})
 						   .set<engine::render::CubePrimitive>({})
-						   .set<engine::render::Material>({});
+						   .set<engine::assets::Material>({});
 	int lines = 0;
 	{
 		const CapturedLog log;

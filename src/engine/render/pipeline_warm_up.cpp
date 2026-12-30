@@ -18,7 +18,7 @@ gfx::SurfacePipelineKey SurfaceKeyOf(
 	const uint32_t samples,
 	const bool prepassed
 ) {
-	const Material& material = surface.fields;
+	const assets::Material& material = surface.fields;
 	const bool translucent = (item.flags & draw_flags::kTranslucent) != 0U;
 	return {
 		.shader = surface.surface_shader,

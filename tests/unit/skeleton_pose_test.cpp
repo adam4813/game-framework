@@ -18,8 +18,8 @@
 using engine::animation::AnimationPlayer;
 using engine::animation::SkeletonPose;
 using engine::animation::UseAnimationSet;
+using engine::assets::Material;
 using engine::render::DrawItem;
-using engine::render::Material;
 using engine::render::RenderFrame;
 using engine::render::UseMesh;
 using engine::spatial::Transform;

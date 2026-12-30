@@ -104,7 +104,7 @@ void AddSuctionRing(const flecs::world& world, const flecs::entity crabnado, con
 							   .scale = {half, kRingBeadHeight, kRingBeadThickness}}
 						  )
 						  .set<render::SpherePrimitive>({.radius = 1.0F})
-						  .set<render::Material>({.color = kRingColor, .cast_shadow = false, .unlit = true});
+						  .set<assets::Material>({.color = kRingColor, .cast_shadow = false, .unlit = true});
 	}
 }
 
@@ -310,15 +310,16 @@ void ThrowVolley(const flecs::world& world, const glm::vec2 from, const glm::vec
 			at *= reach / glm::length(at);
 		}
 		const flecs::entity crab = ThrowEnemyAt(world, horde, typeIndex, from, at, spec.flight);
-		std::ignore = world.entity()
-						  .child_of(horde)
-						  .set<spatial::Transform>(
-							  {.position = {at.x, kDiscHeight, at.y}, .scale = {discRadius, kDiscThickness, discRadius}}
-						  )
-						  .set<VolleyDisc>({.enemy = crab.id(), .landing = at, .radius = discRadius, .damage = spec.impact})
-						  .set<render::SpherePrimitive>({.radius = 1.0F})
-						  .set<render::Material>({.color = kDiscColor, .cast_shadow = false, .unlit = true})
-						  .add<render::Translucent>();
+		std::ignore =
+			world.entity()
+				.child_of(horde)
+				.set<spatial::Transform>(
+					{.position = {at.x, kDiscHeight, at.y}, .scale = {discRadius, kDiscThickness, discRadius}}
+				)
+				.set<VolleyDisc>({.enemy = crab.id(), .landing = at, .radius = discRadius, .damage = spec.impact})
+				.set<render::SpherePrimitive>({.radius = 1.0F})
+				.set<assets::Material>({.color = kDiscColor, .cast_shadow = false, .unlit = true})
+				.add<assets::Translucent>();
 	}
 }
 

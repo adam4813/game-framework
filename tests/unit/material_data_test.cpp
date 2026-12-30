@@ -20,11 +20,11 @@
 using test_support::ScopedDefaultLogger;
 
 using engine::assets::AssetPath;
+using engine::assets::Material;
+using engine::assets::SurfaceInputs;
 using engine::assets::SurfaceInterface;
-using engine::render::Material;
-using engine::render::SurfaceInputs;
-using engine::render::SurfaceParam;
-using engine::render::UseShader;
+using engine::assets::SurfaceParam;
+using engine::assets::UseShader;
 
 namespace {
 
@@ -363,7 +363,7 @@ TEST(MaterialData, ASpriteAtlasWithNoMaterialGetsAWhiteOne) {
 	EXPECT_EQ(material.color.r, 255);
 	EXPECT_EQ(material.color.g, 255);
 	EXPECT_EQ(material.color.b, 255);
-	EXPECT_TRUE(w.World().lookup("Sheet").target<engine::render::Albedo>().is_valid());
+	EXPECT_TRUE(w.World().lookup("Sheet").target<engine::assets::Albedo>().is_valid());
 }
 
 } // namespace

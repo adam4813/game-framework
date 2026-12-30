@@ -16,7 +16,7 @@ The `LevelModule` is now a **generic registry** that each engine subsystem popul
 ```cpp
 // In render_module.cpp constructor:
 engine::level::RegisterComponentLoader(world, "material", [](flecs::entity e, const nlohmann::json& j) {
-    e.set<render::Material>({.color = /* ... */});
+    e.set<assets::Material>({.color = /* ... */});
 });
 engine::level::RegisterLink(world, "render_with", [](flecs::entity parent, flecs::entity child) {
     parent.add<render::RenderWith>(child);

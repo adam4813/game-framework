@@ -1,7 +1,7 @@
 # Particle System
 
 Lightweight CPU particles that reuse the existing render pipeline. A particle is an ordinary ECS entity carrying
-`ecs::WorldTransform` + `render::SpherePrimitive` + `render::Material`, so the render systems draw it with no new draw
+`ecs::WorldTransform` + `render::SpherePrimitive` + `assets::Material`, so the render systems draw it with no new draw
 code. This module only spawns, simulates, fades and culls particles.
 
 ## Structure

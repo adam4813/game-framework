@@ -12,8 +12,8 @@
 #include "room/room_tuning.hpp"
 #include "room_harness.hpp"
 
+using engine::assets::Material;
 using engine::core::Rgba;
-using engine::render::Material;
 using engine::spatial::Transform;
 using signal_room::Operator;
 using signal_room::OperatorMotion;

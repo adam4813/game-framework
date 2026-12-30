@@ -89,7 +89,7 @@ flecs::entity AddBlob(const flecs::world& world, const flecs::entity parent, con
 		.child_of(parent)
 		.set<spatial::Transform>({.position = position, .rotation = rotation, .scale = scale})
 		.set<render::SpherePrimitive>({.radius = radius})
-		.set<render::Material>({.color = color, .cast_shadow = false});
+		.set<assets::Material>({.color = color, .cast_shadow = false});
 }
 
 void BuildOcean(const flecs::world& world, const flecs::entity parent) {
@@ -110,10 +110,12 @@ void BuildOcean(const flecs::world& world, const flecs::entity parent) {
 			};
 			std::ignore = world.entity()
 							  .child_of(ocean)
-							  .set<TitleBob>({.phase = distance * kSwellSpacing + center.x * 0.05F, .rest = -kTileThickness / 2.0F})
+							  .set<TitleBob>(
+								  {.phase = distance * kSwellSpacing + center.x * 0.05F, .rest = -kTileThickness / 2.0F}
+							  )
 							  .set<spatial::Transform>({.position = {center.x, -kTileThickness / 2.0F, center.y}})
 							  .set<render::CubePrimitive>({.size = {size, kTileThickness, size}})
-							  .set<render::Material>({.color = color, .cast_shadow = false});
+							  .set<assets::Material>({.color = color, .cast_shadow = false});
 		}
 	}
 }
@@ -158,13 +160,15 @@ void BuildBreeze(const flecs::world& world, const flecs::entity parent) {
 						  .child_of(breeze)
 						  .set<TitleBreeze>({.speed = rng.NextFloatRange(9.0F, 16.0F)})
 						  .set<spatial::Transform>(
-							  {.position = {rng.NextFloatRange(-kOceanReach, kOceanReach), rng.NextFloatRange(1.0F, 14.0F),
-											rng.NextFloatRange(-kOceanReach * 0.6F, 20.0F)},
+							  {.position =
+								   {rng.NextFloatRange(-kOceanReach, kOceanReach),
+									rng.NextFloatRange(1.0F, 14.0F),
+									rng.NextFloatRange(-kOceanReach * 0.6F, 20.0F)},
 							   .rotation = {0.0F, kPi / 2.0F, 0.0F},
 							   .scale = {1.0F, 1.0F, rng.NextFloatRange(0.6F, 1.4F)}}
 						  )
 						  .set<render::CubePrimitive>({.size = {kBreezeThickness, kBreezeThickness, kBreezeLength}})
-						  .set<render::Material>({.color = kBreezeColor, .cast_shadow = false, .unlit = true});
+						  .set<assets::Material>({.color = kBreezeColor, .cast_shadow = false, .unlit = true});
 	}
 }
 
@@ -270,7 +274,7 @@ void BuildTitleBackdrop(const flecs::world& world, const flecs::entity parent) {
 					  .child_of(parent)
 					  .set<spatial::Transform>({.position = {0.0F, 60.0F, -170.0F}})
 					  .set<render::CubePrimitive>({.size = {900.0F, 260.0F, 1.0F}})
-					  .set<render::Material>({.color = kSky, .cast_shadow = false, .unlit = true});
+					  .set<assets::Material>({.color = kSky, .cast_shadow = false, .unlit = true});
 
 	BuildOcean(world, parent);
 	BuildIsland(world, parent);

@@ -80,7 +80,7 @@ struct DrawItem {
 // entry in its order, the material's or else the default. Copies, not pointers into the world: a scene switch can
 // destroy the material between extraction and the Renderer. PackMaterialBlock lays the params out.
 struct RenderMaterial {
-	Material fields{};
+	assets::Material fields{};
 	flecs::entity_t albedo{0};
 	flecs::entity_t normal_map{0};
 	flecs::entity_t orm_map{0};

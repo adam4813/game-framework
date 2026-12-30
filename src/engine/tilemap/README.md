@@ -61,7 +61,7 @@ auto registry = world.entity("BasicRegistry").child_of(sceneRoot)
 
 auto atlas = world.entity("BasicSheet").child_of(sceneRoot)
     .set<engine::render::SpriteAtlas>(/* ... */)  // its observer adds Material and the Albedo texture pair
-    .set<engine::render::Material>(/* ... */);
+    .set<engine::assets::Material>(/* ... */);
 
 world.entity("Tilemap").child_of(sceneRoot)
     .set<engine::tilemap::TilemapViewport>({.buffer_width = 0, .buffer_height = 0})  // 0 = auto-compute
@@ -176,8 +176,8 @@ engine::tilemap::LoadTileSetIntoEntity(registry, assetDir + "/data/tilesets/basi
 
 // 2. Load rendering data (SpriteAtlas, the Albedo texture pair, Material) into the atlas entity.
 atlas.set<engine::render::SpriteAtlas>({/* ... */})
-    .add<engine::render::Albedo>(engine::assets::LoadTexture(world, atlasPath))
-    .set<engine::render::Material>({/* ... */});
+    .add<engine::assets::Albedo>(engine::assets::LoadTexture(world, atlasPath))
+    .set<engine::assets::Material>({/* ... */});
 
 // 3. Parse map ops into a TilemapSpec (names resolved via the loaded TileSet).
 const auto& tileSet = registry.get<engine::tilemap::TileSet>();

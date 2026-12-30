@@ -16,8 +16,8 @@ flecs::entity_t Either(const flecs::entity_t entity, const flecs::entity_t part)
 } // namespace
 
 RenderMaterial MaterialForPart(const RenderMaterial& entity, const RenderMaterial& part) {
-	const Material& e = entity.fields;
-	const Material& p = part.fields;
+	const assets::Material& e = entity.fields;
+	const assets::Material& p = part.fields;
 	// What the shader takes comes with it, from whichever material names it.
 	const RenderMaterial& shader = entity.surface_shader != 0 ? entity : part;
 	return {

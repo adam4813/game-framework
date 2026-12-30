@@ -11,10 +11,10 @@
 #include "engine/engine.hpp"
 #include "engine_world.hpp"
 
+using engine::assets::Albedo;
 using engine::assets::ImageData;
 using engine::assets::MeshBounds;
 using engine::assets::MeshData;
-using engine::render::Albedo;
 using engine::render::UseMesh;
 
 namespace {
@@ -33,7 +33,7 @@ struct ScriptWorld : test_support::EngineWorld {
 	flecs::entity maker;
 
 	explicit ScriptWorld(const std::string& source) {
-		maker = World().entity("Maker").set<engine::render::Material>({});
+		maker = World().entity("Maker").set<engine::assets::Material>({});
 		World().entity().child_of(maker).set<engine::scripting::ScriptComponent>({.inline_source = kData + source});
 		Step(3);
 	}

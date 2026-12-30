@@ -66,13 +66,13 @@ void AddPart(const flecs::world& world, const flecs::entity enemy, const glm::ve
 					  .child_of(enemy)
 					  .set<spatial::Transform>({.position = position, .scale = scale})
 					  .set<render::SpherePrimitive>({.radius = radius})
-					  .set<render::Material>({.color = color});
+					  .set<assets::Material>({.color = color});
 }
 
 void SetTint(const flecs::entity enemy, const core::Rgba color) {
 	enemy.children([color](const flecs::entity part) {
-		if (part.has<render::Material>()) {
-			part.get_mut<render::Material>().color = color;
+		if (part.has<assets::Material>()) {
+			part.get_mut<assets::Material>().color = color;
 		}
 	});
 }
@@ -644,8 +644,8 @@ flecs::entity ThrowEnemyAt(
 					  )
 					  .set<LandingShadow>({.enemy = enemy.id(), .duration = flightTime})
 					  .set<render::SpherePrimitive>({.radius = scale * kShadowRadiusK})
-					  .set<render::Material>({.color = kShadowColor, .cast_shadow = false, .unlit = true})
-					  .add<render::Translucent>();
+					  .set<assets::Material>({.color = kShadowColor, .cast_shadow = false, .unlit = true})
+					  .add<assets::Translucent>();
 	return enemy;
 }
 

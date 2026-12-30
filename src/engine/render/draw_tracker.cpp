@@ -172,7 +172,7 @@ DrawTracker::CastMaterialOf(const RenderFrame& frame, const DrawItem& item, cons
 	if (!added) return it->second;
 
 	const RenderMaterial material = DrawnMaterial(frame, item);
-	const Material& fields = material.fields;
+	const assets::Material& fields = material.fields;
 	uint64_t key = Mix(material.surface_shader);
 	const auto add = [&](const auto... values) { (Stir(key, values), ...); };
 	const auto add_texture = [&](const flecs::entity_t texture) { add(uint64_t{texture}, StampOf(texture)); };

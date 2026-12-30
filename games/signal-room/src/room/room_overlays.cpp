@@ -44,7 +44,7 @@ void AddBox(
 		.child_of(group)
 		.set<spatial::Transform>({.position = centre})
 		.set<render::CubePrimitive>({.size = size})
-		.set<render::Material>({.color = colour, .cast_shadow = false});
+		.set<assets::Material>({.color = colour, .cast_shadow = false});
 }
 
 void BuildGridLines(const flecs::world& world, const flecs::entity group, const FloorGrid& grid) {
@@ -196,7 +196,7 @@ void BuildOperatorCircles(const flecs::world& world, const flecs::entity roomRoo
 	BuildOperatorOverlay(world, roomRoot, kOperatorCircleName, show, [&](const flecs::entity circle) {
 		circle.set<spatial::Transform>({.position = {0.0F, kLineY, 0.0F}, .scale = {diameter, 0.01F, diameter}})
 			.set<render::SpherePrimitive>({.radius = 0.5F})
-			.set<render::Material>({.color = colour, .cast_shadow = false});
+			.set<assets::Material>({.color = colour, .cast_shadow = false});
 	});
 }
 

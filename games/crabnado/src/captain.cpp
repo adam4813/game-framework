@@ -71,7 +71,7 @@ const BossDef* CaptainBoss(const flecs::world& world) {
 void TintMount(const flecs::entity captain, const core::Rgba color) {
 	captain.children([color](const flecs::entity part) {
 		if (part.has<CaptainMount>()) {
-			part.get_mut<render::Material>().color = color;
+			part.get_mut<assets::Material>().color = color;
 		}
 	});
 }
@@ -279,8 +279,8 @@ void StepCaptain(
 						   .child_of(captain.parent())
 						   .set<spatial::Transform>({.position = {position.x, kLaneHeight, position.y}})
 						   .set<render::CubePrimitive>({.size = {2.0F * body.radius, kLaneThickness, tune.lunge_dist}})
-						   .set<render::Material>({.color = kLaneColor, .cast_shadow = false, .unlit = true})
-						   .add<render::Translucent>()
+						   .set<assets::Material>({.color = kLaneColor, .cast_shadow = false, .unlit = true})
+						   .add<assets::Translucent>()
 						   .id();
 			TintMount(captain, kWindupColor);
 		}
@@ -535,7 +535,7 @@ void SpawnCaptain(
 			.child_of(captain)
 			.set<spatial::Transform>({.position = at * scale, .scale = size * scale})
 			.set<render::SpherePrimitive>({.radius = 1.0F})
-			.set<render::Material>({.color = color});
+			.set<assets::Material>({.color = color});
 	};
 	// The seahorse: a tall body, a head leaning forward (+z) and a curled tail behind.
 	std::ignore = part({0.0F, 1.6F, 0.0F}, {0.9F, 1.8F, 0.9F}, kSurfColor).add<CaptainMount>();

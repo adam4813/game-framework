@@ -30,7 +30,7 @@ MaterialBlock PackMaterialBlock(
 	const std::span<const glm::vec4> params
 ) {
 	MaterialBlock block{};
-	const Material& m = material.fields;
+	const assets::Material& m = material.fields;
 	const EngineFields fields{
 		.color = {core::ToLinear(m.color), static_cast<float>(m.color.a) / core::kRgbaChannelMax},
 		.emissive = core::ToLinear(m.emissive) * m.emissive_strength,

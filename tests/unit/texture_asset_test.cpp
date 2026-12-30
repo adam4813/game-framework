@@ -13,11 +13,11 @@
 #include "engine/engine.hpp"
 #include "engine_world.hpp"
 
+using engine::assets::Albedo;
 using engine::assets::AssetPath;
 using engine::assets::ImageData;
 using engine::assets::LoadTexture;
-using engine::render::Albedo;
-using engine::render::NormalMap;
+using engine::assets::NormalMap;
 
 namespace {
 
@@ -245,7 +245,7 @@ struct ScriptWorld : test_support::EngineWorld {
 		flecs::world& world = World();
 		world.component<AlbedoProbe>().member(&AlbedoProbe::path, "path");
 		engine::scripting::RegisterComponentForScripts(world, world.component<AlbedoProbe>());
-		material = world.entity("Material").set<engine::render::Material>({});
+		material = world.entity("Material").set<engine::assets::Material>({});
 		engine::assets::UsePath<Albedo>(material, albedo);
 		cube = world.entity("Cube").set<AlbedoProbe>({}).add<engine::render::RenderWith>(material);
 		world.entity().child_of(cube).set<engine::scripting::ScriptComponent>({.inline_source = source});
@@ -282,7 +282,7 @@ TEST(TextureScript, SetAlbedoWithAnEmptyPathRemovesTheMaterialsTexture) {
 TEST(TextureScript, SetAlbedoPointsTheEntityItselfWhenItHasItsOwnMaterial) {
 	const std::string path = WriteTga("brick.tga", 1, 1).generic_string();
 	ScriptWorld w("", "void Tick(Entity self, float dt) { self.SetAlbedo('" + path + "'); }");
-	w.cube.set<engine::render::Material>({});
+	w.cube.set<engine::assets::Material>({});
 	w.material.remove<Albedo>(flecs::Wildcard);
 
 	w.Step();
@@ -305,7 +305,7 @@ TEST(TextureScript, TheOtherMaterialRolesReachTheMaterialToo) {
 
 	EXPECT_EQ(w.cube.get<AlbedoProbe>().path, "./normal.png ./orm.png ./glow.png ./water.wgsl");
 	EXPECT_EQ(w.material.target<NormalMap>().get<AssetPath>().path, "./normal.png");
-	EXPECT_EQ(w.material.target<engine::render::UseShader>().get<AssetPath>().path, "./water.wgsl");
+	EXPECT_EQ(w.material.target<engine::assets::UseShader>().get<AssetPath>().path, "./water.wgsl");
 	EXPECT_FALSE(w.cube.has<NormalMap>(flecs::Wildcard));
 }
 

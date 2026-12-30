@@ -131,7 +131,7 @@ struct ScriptComponent {
 // via Rel whenever C is not found directly on the host entity.
 //
 // Usage (typically in a module constructor):
-//   world.component<render::Material>()
+//   world.component<assets::Material>()
 //       .add<scripting::ScriptTraversal>(world.component<render::RenderWith>());
 //
 // This lets scripts call self.GetMaterial() on entities that declare their material via a

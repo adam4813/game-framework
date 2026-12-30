@@ -30,6 +30,9 @@ the bottom of everything that uses them.
 | `ai::Blackboard` | `core::Blackboard` | `engine/core/core.hpp` (was `engine/ai/ai_components.hpp`) |
 | `ui::UIDrawList`, `ui::UIDrawCommand`, `ui::UIDrawKind` | `draw2d::DrawList`, `draw2d::DrawCommand`, `draw2d::DrawKind` | `engine/draw2d/draw2d.hpp` |
 | `ui::kSceneOverlayLayer`, `ui::kDebugOverlayLayer` | the same names in `draw2d::` | `engine/draw2d/draw2d.hpp` |
+| `render::Material`, `render::Translucent` | the same names in `assets::` | `engine/assets/material.hpp` |
+| `render::Albedo`, `render::NormalMap`, `render::OrmMap`, `render::EmissiveMap` | the same names in `assets::` | `engine/assets/material.hpp` |
+| `render::UseShader`, `render::SurfaceInputs`, `render::SurfaceParam` | the same names in `assets::` | `engine/assets/material.hpp` |
 | `scene::GameScene`, `scene::MenuScene`, `scene::Paused` | the same names in `ecs::` | `engine/ecs/ecs.hpp` |
 | `scripting::RegisterAssetRoleForScripts` | `assets::RegisterAssetRoleForScripts` | `engine/assets/assets.hpp` |
 | `engine::ecs::InitializeRemoteAPI`, `RestPortEnv`, `kRestPortEnv`, `kRestApiEnabled` | the same names in `engine::` | `engine/app/flecs_remote.hpp` (was `engine/ecs/`) |
@@ -68,6 +71,11 @@ These now resolve the path they are given against the `core::AssetRoot`: `assets
 For a module that makes its own Asset kind: `fill` is now `void(flecs::entity asset, const std::string& file)`. Read
 `file`, not the path you passed in.
 
+#### `assets::LoadMesh` makes a model's materials in every world
+
+`assets::Material` belongs to the `AssetModule`, so a world with no `RenderModule` (a server, a test) also gets a model's
+material and image Assets. They used to be skipped there, and each `MeshPart::material` was 0.
+
 ### Flecs paths
 
 Full component paths, as the Remote API, `tools/flecs-api.js` and saved Explorer queries use them.
@@ -77,6 +85,7 @@ Full component paths, as the Remote API, `tools/flecs-api.js` and saved Explorer
 | `engine.scene.GameScene`, `engine.scene.MenuScene` | `engine.ecs.GameScene`, `engine.ecs.MenuScene` |
 | `engine.scene.SceneManagementModule.Paused` | `engine.ecs.Paused` |
 | `engine.ui.UIModule.UIDrawList` | `engine.ui.UIModule.DrawList` |
+| `engine.render.RenderModule.Material`, and the other material types above | `engine.assets.AssetModule.Material`, and so on |
 | `engine.spatial.SpatialModule.RigidBody` | `engine.physics.PhysicsModule.RigidBody` |
 | `engine.ui.UIModule.Blackboard` | `engine.core.CoreModule.Blackboard` |
 | `engine.window.WindowModule.AssetRoot` | `engine.core.CoreModule.AssetRoot` |

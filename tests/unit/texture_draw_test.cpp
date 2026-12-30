@@ -10,11 +10,11 @@
 #include "engine/engine.hpp"
 #include "recording_renderer.hpp"
 
+using engine::assets::Albedo;
+using engine::assets::Material;
 using engine::assets::TextureFilter;
 using engine::assets::TextureSampler;
 using engine::assets::TextureWrap;
-using engine::render::Albedo;
-using engine::render::Material;
 using engine::render::RenderWith;
 using test_support::RecordingRenderer;
 

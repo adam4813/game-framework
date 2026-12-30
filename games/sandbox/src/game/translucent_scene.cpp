@@ -55,16 +55,16 @@ void TranslucentScene::BuildTranslucentWall(const flecs::world& world) {
 					  .child_of(sceneRoot_)
 					  .set_name("TranslucentWall")
 					  .set<spatial::Transform>({.position = kWallPosition})
-					  .set<render::Material>({
+					  .set<assets::Material>({
 						  .color = {.r = 255, .g = 255, .b = 255, .a = 255},
 						  .cast_shadow = false,
 						  .unlit = true,
 						  .double_sided = true,
 						  .alpha_cutoff = 0.5F,
 					  })
-					  .add<render::Albedo>(assets::LoadTexture(world, "textures/checker.png"))
+					  .add<assets::Albedo>(assets::LoadTexture(world, "textures/checker.png"))
 					  .add<render::UseMesh>(wallMesh_)
-					  .add<render::Translucent>();
+					  .add<assets::Translucent>();
 }
 
 void TranslucentScene::HandleInput(const flecs::world& world, const input::InputState& input) {

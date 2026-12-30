@@ -67,7 +67,7 @@ void RaycastScene::Load(flecs::world& world) {
 				  .child_of(sceneRoot_)
 				  .set<spatial::Transform>({.scale = glm::vec3{0.0F}})
 				  .set<render::SpherePrimitive>({.radius = kMarkerRadius})
-				  .set<render::Material>(
+				  .set<assets::Material>(
 					  {.color = {.r = 255, .g = 60, .b = 60, .a = 255}, .cast_shadow = false, .unlit = true}
 				  );
 	// A unit sphere, see-through so what it touches shows, scaled to the cast's radius where it stopped, and to nothing
@@ -76,8 +76,8 @@ void RaycastScene::Load(flecs::world& world) {
 					   .child_of(sceneRoot_)
 					   .set<spatial::Transform>({.scale = glm::vec3{0.0F}})
 					   .set<render::SpherePrimitive>({.radius = 1.0F})
-					   .set<render::Material>({.color = kSweptSphereColor, .cast_shadow = false, .unlit = true})
-					   .add<render::Translucent>();
+					   .set<assets::Material>({.color = kSweptSphereColor, .cast_shadow = false, .unlit = true})
+					   .add<assets::Translucent>();
 }
 
 void RaycastScene::HandleInput(const flecs::world& world, const input::InputState& input) {
