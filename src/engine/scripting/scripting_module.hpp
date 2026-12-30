@@ -131,20 +131,20 @@ void RegisterEnumConstantsForScripts(
 }
 
 // Free helper — register a non-default constructor on an already-registered value type.
-// `params_signature` is the backend-native parameter list (e.g. "float x, float y, float z").
+// `params` are its parameters, as in a ScriptMethodSignature.
 // `ctor_thunk` does placement-new into GetObject(); `dtor_thunk` calls the destructor.
 // Pass nullptr for `dtor_thunk` if the type is trivially destructible (POD). Passing a real
 // dtor for a non-POD type prevents resource leaks; the backend warns if it is missing.
 inline void RegisterObjectConstructorForScripts(
 	const flecs::world& world,
 	const flecs::entity& type_entity,
-	const std::string_view params_signature,
+	const std::vector<ScriptMethodParam>& params,
 	const ScriptGenericThunk ctor_thunk,
 	const ScriptGenericThunk dtor_thunk = nullptr
 ) {
 	if (ecs::HasSingleton<ScriptBackendSingleton>(world)) {
 		world.get_mut<ScriptBackendSingleton>()
-			.backend->RegisterObjectConstructor(type_entity, params_signature, ctor_thunk, dtor_thunk);
+			.backend->RegisterObjectConstructor(type_entity, params, ctor_thunk, dtor_thunk);
 	}
 }
 

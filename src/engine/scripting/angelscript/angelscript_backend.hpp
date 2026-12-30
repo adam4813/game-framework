@@ -101,7 +101,7 @@ public:
 	void RegisterGlobalFunction(const ScriptMethodSignature& sig, GlobalFunctionThunk thunk) override;
 	void RegisterObjectConstructor(
 		flecs::entity type_entity,
-		std::string_view params_signature,
+		const std::vector<ScriptMethodParam>& params,
 		ScriptGenericThunk ctor_thunk,
 		ScriptGenericThunk dtor_thunk
 	) override;

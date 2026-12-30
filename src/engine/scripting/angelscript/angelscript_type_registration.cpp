@@ -344,7 +344,7 @@ void AngelScriptBackend::RegisterValueTypeFromMeta(const flecs::entity type_enti
 
 void AngelScriptBackend::RegisterObjectConstructor(
 	const flecs::entity type_entity,
-	const std::string_view params_signature,
+	const std::vector<ScriptMethodParam>& params,
 	const ScriptGenericThunk ctor_thunk,
 	const ScriptGenericThunk dtor_thunk
 ) {
@@ -359,7 +359,12 @@ void AngelScriptBackend::RegisterObjectConstructor(
 		return;
 	}
 
-	const std::string ctor_sig = "void f(" + std::string(params_signature) + ")";
+	const std::string param_list = FormatParamList(type_entity.world(), params);
+	if (param_list.empty() && !params.empty()) {
+		EngineLog(engine_).error("[AngelScript] Constructor of '{}' takes an unregistered type", type_name);
+		return;
+	}
+	const std::string ctor_sig = "void f(" + param_list + ")";
 	if (engine_->RegisterObjectBehaviour(
 			type_name,
 			asBEHAVE_CONSTRUCT,

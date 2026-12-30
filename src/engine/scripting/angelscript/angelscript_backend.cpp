@@ -1021,7 +1021,8 @@ void AngelScriptBackend::RegisterCallbackViewType(
 		engine_->RegisterObjectType(type_name, 0, asOBJ_REF | asOBJ_NOCOUNT);
 	}
 	if (!is_re_registration) {
-		for (const auto& [decl, offset] : fields) {
+		for (const auto& [name, type, offset] : fields) {
+			const std::string decl = ScriptTypeName(*world_, type) + " " + name;
 			if (engine_->RegisterObjectProperty(type_name, decl.c_str(), offset) < 0) {
 				ecs::Log(*world_).error("[AngelScript] Failed to register property '{}' on '{}'", decl, type_name);
 			}

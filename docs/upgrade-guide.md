@@ -67,6 +67,17 @@ These now resolve the path they are given against the `core::AssetRoot`: `assets
   find these: search the game's levels for `"assets/`.
 - One left as it was doesn't open. The log names the path it tried, which has `assets/assets/` in it.
 
+#### Script constructors and view fields take neutral types
+
+`scripting::RegisterObjectConstructorForScripts` takes a list of `ScriptMethodParam`, as methods and functions do, and
+`ScriptTypeField` a name and a `ScriptValueType`. Both used to take AngelScript source.
+
+- `"float x, float y"` →
+  `{{.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "x"}, {.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "y"}}`.
+- `{.decl = "bool walkable", .offset = o}` →
+  `{.name = "walkable", .type = ScriptValueType::MakeBool(), .offset = o}`.
+- A script backend of your own changes the matching parameter of `IScriptBackend::RegisterObjectConstructor`.
+
 #### `assets::LoadPathAsset` passes `fill` the resolved path
 
 For a module that makes its own Asset kind: `fill` is now `void(flecs::entity asset, const std::string& file)`. Read

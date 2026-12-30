@@ -21,13 +21,16 @@ void RegisterCoreTypesForScripts(const flecs::world& world) {
 	RegisterObjectConstructorForScripts(
 		world,
 		world.component<glm::vec2>("vec2"),
-		"float x, float y",
+		{{.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "x"},
+		 {.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "y"}},
 		[](ScriptCallContext& ctx) { new (ctx.GetObject()) glm::vec2(ctx.GetArgFloat(0), ctx.GetArgFloat(1)); }
 	);
 	RegisterObjectConstructorForScripts(
 		world,
 		world.component<glm::vec3>("vec3"),
-		"float x, float y, float z",
+		{{.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "x"},
+		 {.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "y"},
+		 {.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "z"}},
 		[](ScriptCallContext& ctx) {
 			new (ctx.GetObject()) glm::vec3(ctx.GetArgFloat(0), ctx.GetArgFloat(1), ctx.GetArgFloat(2));
 		}
@@ -35,7 +38,10 @@ void RegisterCoreTypesForScripts(const flecs::world& world) {
 	RegisterObjectConstructorForScripts(
 		world,
 		world.component<glm::vec4>("vec4"),
-		"float x, float y, float z, float w",
+		{{.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "x"},
+		 {.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "y"},
+		 {.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "z"},
+		 {.type = ScriptValueType::MakeFloat(), .by_reference = false, .name = "w"}},
 		[](ScriptCallContext& ctx) {
 			new (ctx.GetObject())
 				glm::vec4(ctx.GetArgFloat(0), ctx.GetArgFloat(1), ctx.GetArgFloat(2), ctx.GetArgFloat(3));
@@ -46,7 +52,10 @@ void RegisterCoreTypesForScripts(const flecs::world& world) {
 	RegisterObjectConstructorForScripts(
 		world,
 		world.component<core::Rgba>(),
-		"int r, int g, int b, int a",
+		{{.type = ScriptValueType::MakeInt(), .by_reference = false, .name = "r"},
+		 {.type = ScriptValueType::MakeInt(), .by_reference = false, .name = "g"},
+		 {.type = ScriptValueType::MakeInt(), .by_reference = false, .name = "b"},
+		 {.type = ScriptValueType::MakeInt(), .by_reference = false, .name = "a"}},
 		[](ScriptCallContext& ctx) {
 			const auto channel = [&ctx](const int index) {
 				return static_cast<std::uint8_t>(std::clamp(ctx.GetArgInt(index), 0, 255));
