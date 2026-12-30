@@ -27,6 +27,7 @@ the bottom of everything that uses them.
 |-----|-----|---------|
 | `window::AssetRoot` | `core::AssetRoot` | `engine/core/core.hpp` |
 | `assets::ResolveAsset(world, path)` | nothing, or `core::ResolvePath(world.get<core::AssetRoot>(), path)`: see [Behavior](#behavior) | `engine/core/core.hpp` |
+| `engine::DeferredTaskQueue` | `core::DeferredTaskQueue` | `engine/core/core.hpp` (was `engine/app/deferred_task_queue.hpp`) |
 | `ai::Blackboard` | `core::Blackboard` | `engine/core/core.hpp` (was `engine/ai/ai_components.hpp`) |
 | `ui::UIDrawList`, `ui::UIDrawCommand`, `ui::UIDrawKind` | `draw2d::DrawList`, `draw2d::DrawCommand`, `draw2d::DrawKind` | `engine/draw2d/draw2d.hpp` |
 | `ui::kSceneOverlayLayer`, `ui::kDebugOverlayLayer` | the same names in `draw2d::` | `engine/draw2d/draw2d.hpp` |

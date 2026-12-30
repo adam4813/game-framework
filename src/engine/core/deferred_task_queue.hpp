@@ -2,8 +2,9 @@
 
 #include <functional>
 #include <queue>
+#include <utility>
 
-namespace engine {
+namespace engine::core {
 
 // Simple deferred task queue for operations that should happen after Tick().
 class DeferredTaskQueue {
@@ -26,4 +27,4 @@ private:
 	std::queue<std::function<void()>> tasks_;
 };
 
-} // namespace engine
+} // namespace engine::core

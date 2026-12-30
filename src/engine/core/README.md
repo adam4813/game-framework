@@ -15,6 +15,8 @@ Flecs module registering foundational types, math types, and value types used th
 - **environment.hpp/.cpp** — `ReadEnv`: an environment variable's value, or nullopt when unset.
 - **json_util.hpp** — `LoadJsonFile`, `LoadJsonDirectory` and the `J*` field parsers (`JVec3`, `JRgba`, ...).
 - **json_file_ref.hpp/.cpp** — File References: `kFileRefSigil`, `IsFileRef`, `LoadFileRef`, `LoadJsonFileResolved`.
+- **deferred_task_queue.hpp** — `DeferredTaskQueue`, a FIFO of `std::function<void()>` for work that must wait until the
+  Frame is over. `EngineContext` owns one.
 - **core.hpp** — Umbrella header; included by `engine.hpp`.
 
 ## File References

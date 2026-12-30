@@ -5,7 +5,7 @@
 
 #include <flecs.h>
 
-#include "app/deferred_task_queue.hpp"
+#include "core/deferred_task_queue.hpp"
 #include "core/module_registry.hpp"
 #include "window/window.hpp"
 
@@ -43,8 +43,8 @@ public:
 	void SetRenderer(std::unique_ptr<render::Renderer> renderer);
 	render::Renderer* GetRenderer() { return renderer_.get(); }
 
-	DeferredTaskQueue& GetDeferredTaskQueue() { return deferredTasks_; }
-	[[nodiscard]] const DeferredTaskQueue& GetDeferredTaskQueue() const { return deferredTasks_; }
+	core::DeferredTaskQueue& GetDeferredTaskQueue() { return deferredTasks_; }
+	[[nodiscard]] const core::DeferredTaskQueue& GetDeferredTaskQueue() const { return deferredTasks_; }
 
 	// Registry of optional engine modules. Game code calls Import() here to opt into
 	// subsystems (physics, AI, pathfinding, etc.) rather than all modules loading unconditionally.
@@ -56,7 +56,7 @@ private:
 	std::unique_ptr<window::Window> window_;
 	std::unique_ptr<render::Renderer> renderer_;
 	flecs::world world_;
-	DeferredTaskQueue deferredTasks_;
+	core::DeferredTaskQueue deferredTasks_;
 	core::ModuleRegistry moduleRegistry_;
 };
 
