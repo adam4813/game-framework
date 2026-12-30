@@ -4,7 +4,7 @@
 
 #include <spdlog/spdlog.h>
 
-#include "engine/scripting/scripting_module.hpp"
+#include "engine/scripting/scripting.hpp"
 #include "football_components.hpp"
 
 namespace game::football {

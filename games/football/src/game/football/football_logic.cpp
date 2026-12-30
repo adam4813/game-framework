@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <vector>
 
-#include "engine/ecs/singletons.hpp"
+#include "engine/ecs/ecs.hpp"
 #include "football_constants.hpp"
 
 namespace game::football {

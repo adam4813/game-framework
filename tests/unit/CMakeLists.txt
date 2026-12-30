@@ -611,7 +611,9 @@ add_engine_test(ai_asset_paths_test
 add_engine_test(engine_folders_test
     engine_folders_test.cpp
 )
-target_compile_definitions(engine_folders_test PRIVATE ENGINE_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/engine")
+target_compile_definitions(engine_folders_test PRIVATE
+    ENGINE_SOURCE_DIR="${CMAKE_SOURCE_DIR}/src/engine"
+    ENGINE_GAMES_DIR="${CMAKE_SOURCE_DIR}/games")
 
 # Each module imports alone into a bare flecs::world: the scene and pipeline types it uses are its own to register
 add_engine_test(bare_world_import_test

@@ -55,6 +55,9 @@ A game that includes `engine/engine.hpp` needs no include change, except for two
 `flecs_remote.hpp` and `jolt_module.hpp`. A game started with `RunApp` that takes physics from the `ModuleRegistry` needs
 neither.
 
+Any other header inside a folder is internal and can move without an entry here. Include the folder's index header
+(`engine/ecs/ecs.hpp`, not `engine/ecs/singletons.hpp`) or `engine/engine.hpp`.
+
 ### Behavior
 
 #### Load functions resolve asset paths

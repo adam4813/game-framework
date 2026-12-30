@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "engine/input/input_components.hpp"
+#include "engine/input/input.hpp"
 
 namespace signal_room {
 

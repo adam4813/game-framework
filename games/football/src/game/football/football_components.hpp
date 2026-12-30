@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "engine/core/registry.hpp"
+#include "engine/core/core.hpp"
 
 // Football-specific ECS data. Game-only, built on genre-agnostic engine pieces: engine::core::Registry<T>
 // for id-keyed lookup and engine::ecs::RngState for deterministic sampling/shuffling.
