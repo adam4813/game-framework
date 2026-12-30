@@ -17,6 +17,7 @@
 namespace engine::animation {
 
 AnimationModule::AnimationModule(const flecs::world& world) {
+	ecs::RegisterPipelineTags(world); // a bare world has none
 	// === Reflection ===
 	assets::RegisterAssetRole<UseAnimationSet>(world);
 	world.component<AnimationPlayer>()

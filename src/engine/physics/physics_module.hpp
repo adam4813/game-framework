@@ -14,7 +14,7 @@ class PhysicsModule {
 public:
 	/// Initialize physics core components, reflection, and level loaders.
 	/// Backend implementations register their own systems separately.
-	explicit PhysicsModule(const flecs::world& world);
+	explicit PhysicsModule(flecs::world& world);
 };
 
 } // namespace engine::physics

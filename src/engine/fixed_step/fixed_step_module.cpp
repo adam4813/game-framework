@@ -11,6 +11,8 @@ namespace engine::fixed_step {
 
 FixedStepModule::FixedStepModule(const flecs::world& world) {
 	ecs::RegisterPipelineTags(world);
+	world.component<scene::SceneComponent>(); // the active_scene query below names these two
+	world.component<scene::Active>();
 	world.component<FixedStepPipelines>();
 
 	world.component<FixedStepConfig>()

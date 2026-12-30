@@ -253,19 +253,15 @@ class ScriptingModule {
 public:
 	explicit ScriptingModule(flecs::world& world);
 
-	// Typed factory: creates the backend, stores it as a singleton, then imports.
-	// TBackend must be default-constructible (or use the Args... overload below).
-	template<typename TBackend>
-	static void Import(flecs::world& world) {
-		world.component<ScriptBackendSingleton>();
-		world.set<ScriptBackendSingleton>({std::make_unique<TBackend>()});
-		world.import<ScriptingModule>();
-	}
-
+	// Typed factory: creates the backend from `args`, stores it as a singleton, then imports. In a world that has a
+	// backend it changes nothing, like any second import: the module starts its backend once, so a new one would never
+	// run.
 	template<typename TBackend, typename... Args>
 	static void Import(flecs::world& world, Args&&... args) {
-		world.component<ScriptBackendSingleton>();
-		world.set<ScriptBackendSingleton>({std::make_unique<TBackend>(std::forward<Args>(args)...)});
+		if (!ecs::HasSingleton<ScriptBackendSingleton>(world)) {
+			world.component<ScriptBackendSingleton>();
+			world.set<ScriptBackendSingleton>({std::make_unique<TBackend>(std::forward<Args>(args)...)});
+		}
 		world.import<ScriptingModule>();
 	}
 

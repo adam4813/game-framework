@@ -108,6 +108,7 @@ void InstallDebugRenderer(const flecs::world& world, JoltBackend& physics) {
 } // namespace
 
 JoltModule::JoltModule(const flecs::world& world) {
+	ecs::RegisterPipelineTags(world); // a bare world has none
 	// Initialize Jolt backend
 	world.component<JoltBackend>();
 	world.emplace<JoltBackend>(world.get<PhysicsConfig>());
@@ -476,7 +477,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 #ifdef ENGINE_PHYSICS_DEBUG_RENDERER
 	// Jolt's debug renderer is one process-global (DebugRenderer::sInstance), so only a world that draws installs it.
 	// A headless world (a server beside a client) never creates one, so it never clears the one another world set.
-	if (world.get<render::RendererRef>().ptr != nullptr) {
+	if (ecs::HasSingleton<render::RendererRef>(world) && world.get<render::RendererRef>().ptr != nullptr) {
 		InstallDebugRenderer(world, physics);
 	}
 #endif

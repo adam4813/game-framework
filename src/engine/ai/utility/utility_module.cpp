@@ -56,6 +56,7 @@ std::vector<UtilityActionDef> ParseUtilityActions(const nlohmann::json& j) {
 } // namespace
 
 UtilityModule::UtilityModule(const flecs::world& world) {
+	ecs::RegisterPipelineTags(world); // a bare world has none
 	// === Singletons ===
 	world.component<UtilityActionRegistry>();
 	world.set<UtilityActionRegistry>({});

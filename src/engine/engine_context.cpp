@@ -76,31 +76,44 @@ EngineContext::EngineContext(std::unique_ptr<window::Window> window) :
 	// Register but do not import. Call GetModuleRegistry().Import(world, {...}) in GameModule
 	// (or ImportAll to get everything). Entries import their own dependencies first.
 
-	moduleRegistry_.Register("graph", [](flecs::world& w) { w.import<graph::GraphModule>(); });
-	moduleRegistry_.Register("dialog", [](flecs::world& w) {
+	// Every entry imports the data-layer foundation first (the order the required modules above use). The optional
+	// modules reflect and read what it registers, and an entry imported alone into a bare world has nothing else that does.
+	const auto registerOptional = [this](std::string name, core::ModuleRegistry::ImportFn import_fn) {
+		moduleRegistry_.Register(std::move(name), [import_fn = std::move(import_fn)](flecs::world& w) {
+			w.import<core::CoreModule>();
+			w.import<level::LevelModule>();
+			scripting::ScriptingModule::Import<scripting::angelscript::AngelScriptBackend>(w);
+			w.import<spatial::SpatialModule>();
+			w.import<scene::SceneManagementModule>();
+			import_fn(w);
+		});
+	};
+
+	registerOptional("graph", [](flecs::world& w) { w.import<graph::GraphModule>(); });
+	registerOptional("dialog", [](flecs::world& w) {
 		w.import<graph::GraphModule>(); // dialog trees are graph node entities
 		w.import<dialog::DialogModule>();
 	});
-	moduleRegistry_.Register("ai", [](flecs::world& w) {
+	registerOptional("ai", [](flecs::world& w) {
 		w.import<graph::GraphModule>(); // ai depends on graph
 		w.import<ai::AIModule>();
 	});
-	moduleRegistry_.Register("physics", [](flecs::world& w) {
+	registerOptional("physics", [](flecs::world& w) {
 		w.import<physics::PhysicsModule>();
 		w.import<physics::jolt::JoltModule>();
 	});
-	moduleRegistry_.Register("noise", [](flecs::world& w) {
+	registerOptional("noise", [](flecs::world& w) {
 		w.import<noise::NoiseModule>();
 		w.import<noise::builtin::BuiltinNoiseModule>();
 	});
-	moduleRegistry_.Register("pathfinding", [](flecs::world& w) { w.import<pathfinding::PathfindingModule>(); });
-	moduleRegistry_.Register("save", [](flecs::world& w) { w.import<save::SaveModule>(); });
-	moduleRegistry_.Register("tilemap", [](flecs::world& w) {
+	registerOptional("pathfinding", [](flecs::world& w) { w.import<pathfinding::PathfindingModule>(); });
+	registerOptional("save", [](flecs::world& w) { w.import<save::SaveModule>(); });
+	registerOptional("tilemap", [](flecs::world& w) {
 		w.import<pathfinding::PathfindingModule>(); // tilemap nav adapter depends on pathfinding
 		w.import<tilemap::TilemapModule>();
 	});
-	moduleRegistry_.Register("particles", [](flecs::world& w) { w.import<particles::ParticlesModule>(); });
-	moduleRegistry_.Register("settings", [](flecs::world& w) { w.import<settings::SettingsModule>(); });
+	registerOptional("particles", [](flecs::world& w) { w.import<particles::ParticlesModule>(); });
+	registerOptional("settings", [](flecs::world& w) { w.import<settings::SettingsModule>(); });
 
 	// Load the per-module profiling filter.
 	profiling::LoadModuleFilter(window_->AssetDirectory() + "/config/profiling.json");

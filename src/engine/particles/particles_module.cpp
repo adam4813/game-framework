@@ -31,6 +31,7 @@ core::Rgba LerpRgba(const core::Rgba a, const core::Rgba b, const float t) {
 } // namespace
 
 ParticlesModule::ParticlesModule(const flecs::world& world) {
+	ecs::RegisterPipelineTags(world); // a bare world has none
 	// === Reflection ===
 	world.component<ParticleEmitter>()
 		.member<float>("rate")

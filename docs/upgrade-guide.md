@@ -88,6 +88,15 @@ These now resolve the path they are given against the `core::AssetRoot`: `assets
 name is invalid, or the world has no save backend. Existing calls compile as they are; check the result where the player
 should hear about it. A save backend of your own returns it from `ISaveBackend::Write`.
 
+#### Modules import into a bare world on their own
+
+A module registers the tags it puts on its systems, so a test or a server with a plain `flecs::world` needs no set-up
+before importing one. Drop the `SceneManagementModule` import and the `world.component<ecs::Pausable>()` calls that were
+only there for that. `particles` and `tilemap` still need the `RenderModule`.
+
+- Calling `ScriptingModule::Import<Backend>` in a world that has a script backend keeps the one it has. It used to replace
+  it with one that was never started.
+
 #### `assets::LoadPathAsset` passes `fill` the resolved path
 
 For a module that makes its own Asset kind: `fill` is now `void(flecs::entity asset, const std::string& file)`. Read
