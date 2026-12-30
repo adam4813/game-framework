@@ -16,9 +16,9 @@ namespace engine::profiling {
 // Any module that wants to participate either:
 //   1. Calls RegisterStatsEmitter (recommended) to register a per-frame emitter, or
 //   2. Manually attaches ProfileStats to an entity and pushes entries via ProfileStats::Plot().
-class ProfilerModule {
+class ProfilingModule {
 public:
-	explicit ProfilerModule(const flecs::world& world);
+	explicit ProfilingModule(const flecs::world& world);
 };
 
 // Registers a PostFrame system named `system_name` that owns a dedicated ProfileStats entity and

@@ -5,8 +5,8 @@
 `engine::EngineContext` (`src/engine/engine_context.{hpp,cpp}`) owns what every subsystem needs and wires it
 together in a fixed order:
 
-- the `window::Window` (`SdlWindow` on desktop and the web, the null one headless), which outlives the rest,
-- the `render::Renderer`,
+- the `window::IWindow` (`SdlWindow` on desktop and the web, the null one headless), which outlives the rest,
+- the `render::IRenderer`,
 - the single `flecs::world`, whose singletons own the audio, debug UI and save backends,
 - a `DeferredTaskQueue` for work that must run *outside* the ECS progress step.
 
@@ -116,7 +116,7 @@ The deliberate split of UI across phases — **layout** in `PreUpdate`, **intera
 (reading input sampled in `OnLoad`, before `PostUpdate` clears it), **render** in `OnUIFlush` — means UI behaves like
 ordinary simulation with no one-frame input lag.
 
-`ecs::OnDebugUI` (registered by `debug::DebugUiModule`) depends on `ecs::OnUIFlush`. The ImGui frame opens in
+`ecs::OnDebugUI` (registered by `debug::DebugModule`) depends on `ecs::OnUIFlush`. The ImGui frame opens in
 `App::Tick`, before any phase, so debug panels call widgets from `OnUpdate`, and `InputPoll` withholds
 what `DebugUiReportCapture` says the debug UI captured. The module owns the debug UI, the null one until `RunApp` sets the ImGui adapter. See [`src/engine/debug/README.md`](../src/engine/debug/README.md).
 

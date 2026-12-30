@@ -9,7 +9,7 @@ namespace game {
 // Sandbox demo of the procedural audio stream: a gliding sine "whistle", band-passed hiss, and a
 // resonant relay click — one of each kind of voice the DSP kit is meant for. Controls are written
 // from the game thread; Render() runs on the audio thread.
-class SynthDemoVoice final : public engine::audio::SynthSource {
+class SynthDemoVoice final : public engine::audio::ISynthSource {
 public:
 	SynthDemoVoice();
 

@@ -21,7 +21,7 @@ flecs::entity RegisterStatsEmitter(
 	std::function<void(const flecs::world&, ProfileStats&)> emit
 ) {
 	// Dedicated stats entity owned by this emitter; flushed automatically by ProfilerFlush. Modules imported before
-	// ProfilerModule (render, pathfinding) call this from their constructors, so register the type here too.
+	// ProfilingModule (render, pathfinding) call this from their constructors, so register the type here too.
 	world.component<ProfileStats>();
 	const flecs::entity_t source = world.entity().set<ProfileStats>({}).id();
 	return world.system(system_name)
@@ -35,7 +35,7 @@ flecs::entity RegisterStatsEmitter(
 		});
 }
 
-ProfilerModule::ProfilerModule(const flecs::world& world) {
+ProfilingModule::ProfilingModule(const flecs::world& world) {
 	// (1) Component registration. Unregistered types panic at first use (FLECS_CPP_NO_AUTO_REGISTRATION).
 	// ProfilerConfig especially: it is opt-in (never set by default), but the flush still try_gets it.
 	// No .member() reflection: both hold non-serializable runtime state
@@ -128,7 +128,7 @@ ProfilerModule::ProfilerModule(const flecs::world& world) {
 		}
 	});
 
-	ecs::Log(world).info("[ProfilerModule] Registered profiling systems");
+	ecs::Log(world).info("[ProfilingModule] Registered profiling systems");
 }
 
 } // namespace engine::profiling

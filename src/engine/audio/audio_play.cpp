@@ -73,7 +73,7 @@ bool PlaySound(const flecs::world& world, const int handle, const PlayOptions& o
 	return true;
 }
 
-void StartSynth(const flecs::world& world, SynthSource& source) { Backend(world).StartSynth(source); }
+void StartSynth(const flecs::world& world, ISynthSource& source) { Backend(world).StartSynth(source); }
 
 void StopSynth(const flecs::world& world) { Backend(world).StopSynth(); }
 

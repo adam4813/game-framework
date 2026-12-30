@@ -37,7 +37,7 @@ ImageAsset(const flecs::world& world, const std::string_view file, const Importe
 	return LoadPathAsset(world, AssetType::Texture, path, [&](const flecs::entity texture, const std::string&) {
 		std::optional<DecodedImage> decoded = DecodeImageBytes(image.bytes);
 		if (!decoded) {
-			ecs::Log(world).warn("[AssetModule] Can't decode image '{}'", path);
+			ecs::Log(world).warn("[AssetsModule] Can't decode image '{}'", path);
 		}
 		texture.set<ImageData>(FileImageData(std::move(decoded)));
 	});
@@ -62,7 +62,7 @@ flecs::entity OrmAsset(
 		std::optional<DecodedImage> decoded =
 			image.path.empty() ? DecodeImageBytes(image.bytes) : DecodeImageFile(image.path);
 		if (!decoded) {
-			ecs::Log(world).warn("[AssetModule] Can't decode image '{}'", path);
+			ecs::Log(world).warn("[AssetsModule] Can't decode image '{}'", path);
 		}
 		ImageData data = FileImageData(std::move(decoded));
 		for (size_t red = 0; red < data.rgba.size(); red += 4) {
@@ -115,7 +115,7 @@ flecs::entity MaterialAsset(
 		// of its own has no role.
 		if (material.occlusion_image >= 0 && material.occlusion_image != material.metallic_roughness_image) {
 			ecs::Log(world).warn(
-				"[AssetModule] '{}': an occlusion map apart from the metallic-roughness map is ignored",
+				"[AssetsModule] '{}': an occlusion map apart from the metallic-roughness map is ignored",
 				path
 			);
 		}
@@ -125,7 +125,7 @@ flecs::entity MaterialAsset(
 
 void LogWarnings(const flecs::world& world, const std::string_view path, const std::vector<std::string>& warnings) {
 	for (const std::string& warning : warnings) {
-		ecs::Log(world).warn("[AssetModule] '{}': {}", path, warning);
+		ecs::Log(world).warn("[AssetsModule] '{}': {}", path, warning);
 	}
 }
 
@@ -135,14 +135,14 @@ flecs::entity LoadMesh(const flecs::world& world, const std::string_view path) {
 	return LoadPathAsset(world, AssetType::Mesh, path, [&](const flecs::entity mesh, const std::string& file) {
 		auto imported = ImportGltfModel(file);
 		if (!imported) {
-			ecs::Log(world).warn("[AssetModule] No mesh: {}", imported.error());
+			ecs::Log(world).warn("[AssetsModule] No mesh: {}", imported.error());
 			mesh.set<MeshBounds>({}).set<MeshParts>({});
 			return;
 		}
 		ImportedModel& model = *imported;
 		LogWarnings(world, file, model.warnings);
 		if (model.mesh.indices.empty()) {
-			ecs::Log(world).warn("[AssetModule] No triangles read from model '{}'", file);
+			ecs::Log(world).warn("[AssetsModule] No triangles read from model '{}'", file);
 		}
 
 		std::vector<flecs::entity> materials(model.materials.size());
@@ -166,13 +166,13 @@ flecs::entity LoadAnimationSet(const flecs::world& world, const std::string_view
 	return LoadPathAsset(world, AssetType::Animation, path, [&](const flecs::entity set, const std::string& file) {
 		auto imported = ImportGltfClips(file);
 		if (!imported) {
-			ecs::Log(world).warn("[AssetModule] No animation clips: {}", imported.error());
+			ecs::Log(world).warn("[AssetsModule] No animation clips: {}", imported.error());
 			set.set<AnimationClips>({});
 			return;
 		}
 		LogWarnings(world, file, imported->warnings);
 		if (imported->clips.empty()) {
-			ecs::Log(world).warn("[AssetModule] No animation clips read from '{}'", file);
+			ecs::Log(world).warn("[AssetsModule] No animation clips read from '{}'", file);
 		}
 		set.set<AnimationClips>({std::move(imported->clips)});
 	});

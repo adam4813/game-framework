@@ -90,7 +90,7 @@ TEST(InputSample, MouseAndTextAreCopied) {
 }
 
 // A window that grants or refuses the lock, as a browser may, and records what it was asked for.
-class LockingWindow final : public engine::window::Window {
+class LockingWindow final : public engine::window::IWindow {
 public:
 	bool grants{true};
 	bool asked{false};

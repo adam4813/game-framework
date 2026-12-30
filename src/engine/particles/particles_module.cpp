@@ -13,7 +13,7 @@
 #include "engine/render/render.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "engine/spatial/spatial.hpp"
-#include "particle_components.hpp"
+#include "particles_components.hpp"
 
 namespace engine::particles {
 

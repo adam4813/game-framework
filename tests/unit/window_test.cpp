@@ -20,8 +20,8 @@ using engine::window::CursorLockChanged;
 using engine::window::FocusChanged;
 using engine::window::FrameClock;
 using engine::window::FrameRateMode;
+using engine::window::IWindow;
 using engine::window::QuitRequest;
-using engine::window::Window;
 using engine::window::WindowResized;
 using engine::window::WindowSettings;
 using engine::window::WindowState;
@@ -42,7 +42,7 @@ TEST(HeadlessWindow, TheClockCanvasAndAssetRootAreReadableWithNoSetup) {
 }
 
 TEST(HeadlessWindow, TheCanvasKeepsTheSizeGivenAtInit) {
-	auto window = std::make_unique<Window>();
+	auto window = std::make_unique<IWindow>();
 	window->Init(640, 360, "test");
 	engine::EngineContext ctx{std::move(window)};
 	const engine::App app{&ctx};
@@ -99,7 +99,7 @@ TEST(HeadlessWindow, PollFrameThenRunFrameIsOneTick) {
 }
 
 TEST(HeadlessWindow, AnAssetPathResolvesAgainstTheGivenDirectory) {
-	const engine::EngineContext ctx{std::make_unique<Window>("/srv/game/assets")};
+	const engine::EngineContext ctx{std::make_unique<IWindow>("/srv/game/assets")};
 
 	EXPECT_EQ(
 		engine::core::ResolvePath(ctx.GetWorld()->get<engine::core::AssetRoot>(), "models/room.glb"),
@@ -113,7 +113,7 @@ TEST(HeadlessWindow, AWorldLoadsALevelFileByAssetPath) {
 		"levels/beacon.json",
 		R"({"entities": [{"name": "Beacon", "components": {"transform": {"position": [1.0, 2.0, 3.0]}}}]})"
 	);
-	engine::EngineContext ctx{std::make_unique<Window>(assets.Path().generic_string())};
+	engine::EngineContext ctx{std::make_unique<IWindow>(assets.Path().generic_string())};
 	auto& world = *ctx.GetWorld();
 
 	ASSERT_EQ(engine::level::LoadLevel(world, "levels/beacon.json"), 1);
@@ -126,7 +126,7 @@ TEST(HeadlessWindow, AWorldLoadsALevelFileByAssetPath) {
 TEST(HeadlessWindow, AWorldRunsAScriptFileByAssetPath) {
 	const TempDirectory assets{"window_test_script"};
 	assets.Write("scripts/mark.as", "void OnInit(Entity self) {}");
-	engine::EngineContext ctx{std::make_unique<Window>(assets.Path().generic_string())};
+	engine::EngineContext ctx{std::make_unique<IWindow>(assets.Path().generic_string())};
 	const engine::App app{&ctx};
 	const auto host = ctx.GetWorld()->entity();
 	const auto script = ctx.GetWorld()->entity().child_of(host).set<engine::scripting::ScriptComponent>(
@@ -173,7 +173,7 @@ TEST(WindowSettings, AChangeIsAppliedAtTheNextFrame) {
 }
 
 // A window whose next poll a test writes, recording the settings it is told to apply.
-class ScriptedWindow final : public Window {
+class ScriptedWindow final : public IWindow {
 public:
 	engine::window::WindowPoll next{};
 	std::vector<bool> fullscreen_calls;

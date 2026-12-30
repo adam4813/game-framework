@@ -45,7 +45,7 @@ MyModule::MyModule(flecs::world& world) {
   test fixtures), put them in one `RegisterXComponents(world)` and call it from each: `RegisterFarmComponents`. The
   call is idempotent.
 - **A setup helper that sets a type registers it.** A helper other modules call from their constructors (say
-  `RegisterStatsEmitter`, which runs before `ProfilerModule` is imported) registers what it sets rather than relying
+  `RegisterStatsEmitter`, which runs before `ProfilingModule` is imported) registers what it sets rather than relying
   on import order.
 - **A scene's own types** register in `RegisterLoaders` (runs once at startup) or at the top of `Load()`, before the
   spawns and the systems that name them.

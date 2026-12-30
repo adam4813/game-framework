@@ -22,7 +22,7 @@ namespace engine::render {
 // gfx::DeviceLossPolicy decides when to try (at once, then about 1 s after a failed attempt) and when to give up (3
 // failed attempts, or more than 3 losses in 60 s). An attempt whose device hasn't come in kRestartLimit failed. Giving up logs an error, calls `failed` with the reason once and
 // draws nothing from then on; it never crashes or switches to the software adapter.
-class RecoveringRenderer final : public Renderer {
+class RecoveringRenderer final : public IRenderer {
 public:
 	// A WebGpuRenderer on a new device, or null while the device is still coming (the web asks the browser, which
 	// answers a Frame or more later), or why there is none. Called from Render while recovering, once a Frame at most.

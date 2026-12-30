@@ -88,7 +88,7 @@ wgpu::Surface CreateWgpuSurface(SDL_Window* window, const wgpu::Instance& instan
 
 } // namespace
 
-SdlWindow::SdlWindow() : Window(AssetDirectoryPath()) {}
+SdlWindow::SdlWindow() : IWindow(AssetDirectoryPath()) {}
 
 SdlWindow::~SdlWindow() {
 	surface_ = {}; // before the window it shows
@@ -106,7 +106,7 @@ SdlWindow::~SdlWindow() {
 }
 
 void SdlWindow::Init(const int width, const int height, const std::string_view title) {
-	Window::Init(width, height, title);
+	IWindow::Init(width, height, title);
 	if (!SDL_Init(SDL_INIT_VIDEO)) {
 		spdlog::critical("SDL_Init: {}", SDL_GetError());
 		return;

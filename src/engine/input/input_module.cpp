@@ -60,7 +60,7 @@ std::vector<int> OverrideKeys(const KeyOverride& keyOverride) {
 
 // SetCursorLock(bool) writes the CursorLock request; IsCursorLocked() reads the state the window last reported.
 void RegisterCursorLockScriptGlobals(const flecs::world& world) {
-	using scripting::ScriptCallContext;
+	using scripting::IScriptCallContext;
 	using scripting::ScriptMethodSignature;
 	using scripting::ScriptValueType;
 	scripting::RegisterGlobalFunctionForScripts(
@@ -70,12 +70,12 @@ void RegisterCursorLockScriptGlobals(const flecs::world& world) {
 			.return_type = ScriptValueType::MakeVoid(),
 			.params = {{.type = ScriptValueType::MakeBool(), .by_reference = false, .name = "wanted"}},
 		},
-		[](const ScriptCallContext& ctx, const flecs::world& w) { w.get_mut<CursorLock>().wanted = ctx.GetArgBool(0); }
+		[](const IScriptCallContext& ctx, const flecs::world& w) { w.get_mut<CursorLock>().wanted = ctx.GetArgBool(0); }
 	);
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		ScriptMethodSignature{.name = "IsCursorLocked", .return_type = ScriptValueType::MakeBool(), .params = {}},
-		[](ScriptCallContext& ctx, const flecs::world& w) { ctx.SetReturnBool(w.get<InputSample>().cursor_locked); }
+		[](IScriptCallContext& ctx, const flecs::world& w) { ctx.SetReturnBool(w.get<InputSample>().cursor_locked); }
 	);
 }
 } // namespace

@@ -82,7 +82,7 @@ TEST_P(SandboxSmoke, DrawsWithoutErrorsAndNotBlack) {
 		context.GetWorld()->import<game::GameModule>();
 	});
 	GetParam().activate(world.World());
-	engine::render::Renderer& renderer = *world.World().get<engine::EngineContextRef>().ptr->GetRenderer();
+	engine::render::IRenderer& renderer = *world.World().get<engine::EngineContextRef>().ptr->GetRenderer();
 	const auto step = [&]() -> const engine::render::RenderFrame& {
 		world.Step();
 		return world.World().get<engine::render::RenderFrame>();

@@ -288,7 +288,7 @@ TEST_F(MiniaudioMusicTest, AnUnloadedTrackIsSilent) {
 // ── Synth ──
 
 // A small voice built from the DSP blocks: a glided sine through a low-pass, under an envelope that a trigger starts.
-class Voice final : public engine::audio::SynthSource {
+class Voice final : public engine::audio::ISynthSource {
 public:
 	engine::audio::SynthTrigger pluck;
 	int renders{0};

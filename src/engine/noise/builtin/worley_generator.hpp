@@ -23,9 +23,9 @@ enum class WorkleyMode {
 ///   "worley_f1"     — Sample returns F1
 ///   "worley_f2"     — Sample returns F2
 ///   "worley_f2_f1"  — Sample returns F2 − F1 (cell borders)
-class WorkleyGenerator final : public ICellularGenerator {
+class WorleyGenerator final : public ICellularGenerator {
 public:
-	explicit WorkleyGenerator(WorkleyMode mode = WorkleyMode::F1, int seed = 0);
+	explicit WorleyGenerator(WorkleyMode mode = WorkleyMode::F1, int seed = 0);
 
 	void SetSeed(int seed) override;
 

@@ -234,7 +234,7 @@ void OnInit(Entity self) {
 
 ### Callback lifecycle
 
-`SetOnEnter` wraps the script function in a reference-counted `ScriptFunctionHandle` stored inside
+`SetOnEnter` wraps the script function in a reference-counted `IScriptFunctionHandle` stored inside
 the descriptor's `std::function`. It is released naturally when the `TileSet` is destroyed (for
 example on scene unload, while the engine is alive). A shutdown callback additionally clears every
 registry's tile callbacks just before the AngelScript engine is released.

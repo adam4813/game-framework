@@ -17,7 +17,7 @@ namespace engine::scripting {
 // Flecs meta reflection only models data members, not behaviour. To expose "normal" methods
 // (no statics, overloads, or operators) on a reflected component value type, each method is
 // bound through a compile-time-generated thunk that marshals arguments via a neutral
-// ScriptCallContext (see below). The backend receives a neutral signature plus that thunk and
+// IScriptCallContext (see below). The backend receives a neutral signature plus that thunk and
 // wires it into its own generic dispatch (AngelScript: a single asCALL_GENERIC function that
 // wraps asIScriptGeneric; a future Lua backend would wrap lua_State). Delegating to the backend
 // this way keeps the binding portable — native calling conventions are unavailable on some
@@ -87,9 +87,9 @@ struct ScriptMethodParam {
 // representation. Object accessors deal in raw storage pointers: GetArgObject returns the
 // argument's address (a reflected value type*), and GetReturnObjectLocation returns the buffer
 // where an object return value must be constructed in place.
-class ScriptCallContext {
+class IScriptCallContext {
 public:
-	virtual ~ScriptCallContext() = default;
+	virtual ~IScriptCallContext() = default;
 
 	// The method receiver ("self") the method was called on.
 	[[nodiscard]] virtual void* GetObject() const = 0;
@@ -126,7 +126,7 @@ public:
 
 // The elements of array argument `index`, whose declared element type must be T's (int for `flecs::I32`).
 template<typename T>
-[[nodiscard]] std::vector<T> ReadScriptArray(const ScriptCallContext& ctx, const int index) {
+[[nodiscard]] std::vector<T> ReadScriptArray(const IScriptCallContext& ctx, const int index) {
 	std::vector<T> values;
 	const std::vector<const void*> elements = ctx.GetArgArray(index);
 	values.reserve(elements.size());
@@ -136,9 +136,9 @@ template<typename T>
 	return values;
 }
 
-// A compile-time-generated thunk that marshals one component method through a ScriptCallContext.
+// A compile-time-generated thunk that marshals one component method through a IScriptCallContext.
 // The backend invokes it from its generic dispatcher; it is never called through a native ABI.
-using ScriptGenericThunk = void (*)(ScriptCallContext& ctx);
+using ScriptGenericThunk = void (*)(IScriptCallContext& ctx);
 
 // Full description of one component method to expose to scripts.
 struct ScriptMethodSignature {
@@ -148,11 +148,11 @@ struct ScriptMethodSignature {
 	bool is_const{false};                  // true when the C++ method is const-qualified
 };
 
-// Thunk for a global (free) script function. The backend creates a ScriptCallContext for the
+// Thunk for a global (free) script function. The backend creates a IScriptCallContext for the
 // active call frame and passes the script's calling world alongside it: the stage of the system ticking the
 // script or firing its event, or the world itself outside a system. Read and change the world through that
 // argument only; a captured world is read-only while systems run.
-using GlobalFunctionThunk = std::function<void(ScriptCallContext&, flecs::world&)>;
+using GlobalFunctionThunk = std::function<void(IScriptCallContext&, flecs::world&)>;
 
 // A language-agnostic named constant to inject into every script's global namespace.
 // The value is stored as its textual representation so backends can emit it using their own
@@ -213,9 +213,9 @@ enum class ScriptCallResult : uint8_t { Ok, NotDefined, Failed };
 //   int            → pointer to int
 //   float          → pointer to float
 //   bool           → pointer to bool
-class ScriptFunctionHandle {
+class IScriptFunctionHandle {
 public:
-	virtual ~ScriptFunctionHandle() = default;
+	virtual ~IScriptFunctionHandle() = default;
 	virtual void AddRef() = 0;
 	virtual void Release() = 0;
 	virtual void Invoke(const flecs::world& world, const void* const* args, int arg_count) = 0;
@@ -234,7 +234,7 @@ struct ScriptCallbackParam {
 // A free function that binds a script callback to a C++ sink. It is declared to scripts as
 // `void <name>(<fixed_params...>, <callback funcdef>@ <callback.name>)`, so the last argument is
 // always a function handle. When called, the backend marshals the fixed arguments into a
-// ScriptCallContext and hands the sink a ScriptFunctionHandle wrapping the passed function.
+// IScriptCallContext and hands the sink a IScriptFunctionHandle wrapping the passed function.
 //
 // This is the primitive behind callback-as-argument bindings (e.g. `SetOnClick(button, @fn)`):
 // no per-type value machinery — the sink decides how to retain and invoke the callback (typically
@@ -249,7 +249,7 @@ struct ScriptCallbackFunctionDesc {
 // arguments from `ctx` (indices match `fixed_params`); `handle` wraps the passed script function
 // (AddRef it to retain beyond the call). `world` is the script's calling world, as for GlobalFunctionThunk.
 using ScriptCallbackSink =
-	std::function<void(ScriptCallContext& ctx, flecs::world& world, ScriptFunctionHandle* handle)>;
+	std::function<void(IScriptCallContext& ctx, flecs::world& world, IScriptFunctionHandle* handle)>;
 
 // A plain (non-callback) member field of a script-registered type.
 // offset: byte offset of the field within the C++ struct.
@@ -262,7 +262,7 @@ struct ScriptTypeField {
 // One assignable callback slot on a script reference-view type (see RegisterCallbackViewType).
 // Exposed to scripts as two methods:
 //   * a setter `view.Set<name>(@fn)` — the backend wraps the script function in a
-//     ScriptFunctionHandle and calls `sink(object, handle)`; a null handle clears it. The sink
+//     IScriptFunctionHandle and calls `sink(object, handle)`; a null handle clears it. The sink
 //     typically stores the callback as a std::function on the object (AddRef to retain).
 //   * an invoker `view.<name>(<params>)` — the backend calls `invoke(object, ctx)` so scripts can
 //     fire the stored callback directly, whether it was registered from script or C++ (both are
@@ -274,8 +274,8 @@ struct ScriptCallbackProperty {
 	std::string name;
 	std::string funcdef_name;
 	std::vector<ScriptMethodParam> params;
-	std::function<void(void* object, ScriptFunctionHandle* handle)> sink;
-	std::function<void(void* object, ScriptCallContext& ctx)> invoke;
+	std::function<void(void* object, IScriptFunctionHandle* handle)> sink;
+	std::function<void(void* object, IScriptCallContext& ctx)> invoke;
 };
 
 } // namespace engine::scripting

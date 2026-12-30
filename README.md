@@ -326,7 +326,7 @@ toggles pause by switching the active pipeline (one that includes `Pausable` sys
 
 ### Backends
 
-Library calls live in adapters behind the module they serve: `window::Window`, `render::Renderer`,
+Library calls live in adapters behind the module they serve: `window::IWindow`, `render::IRenderer`,
 `debug::IDebugUiBackend` and `audio::IAudioBackend`. Game code never calls SDL, WebGPU or miniaudio: it reads and writes data such as
 `window::Canvas` and `window::WindowSettings` (`src/engine/window/README.md`), and calls module functions such as
 `audio::PlaySound`.
@@ -582,13 +582,13 @@ system and observer, plus the outer render calls, so you can spot hitches at fra
 | Zone                          | Description                                              |
 |-------------------------------|----------------------------------------------------------|
 | All Flecs systems + observers | Automatic via `perf_trace_push_`/`pop_` OS API hooks     |
-| `Window::Poll`                | The window's event poll and the Frame's input            |
-| `Window::Present`             | GPU present — the dominant frame-time contributor        |
-| `Renderer::Render`            | The whole Frame's drawing                                |
-| `Renderer::SyncAssets`        | Uploading new and newer Assets, freeing gone ones        |
-| `Renderer::Lighting`          | The light clusters' build and upload                     |
-| `Renderer::Batch`             | Batch grouping + instanced draw calls                    |
-| `Renderer::Canvas`            | The 2D list                                              |
+| `IWindow::Poll`                | The window's event poll and the Frame's input            |
+| `IWindow::Present`             | GPU present — the dominant frame-time contributor        |
+| `IRenderer::Render`            | The whole Frame's drawing                                |
+| `IRenderer::SyncAssets`        | Uploading new and newer Assets, freeing gone ones        |
+| `IRenderer::Lighting`          | The light clusters' build and upload                     |
+| `IRenderer::Batch`             | Batch grouping + instanced draw calls                    |
+| `IRenderer::Canvas`            | The 2D list                                              |
 | `draw_calls` plot             | Live draw-call count per frame (graph in Tracy timeline) |
 | `instances` plot              | Live instanced-primitive count per frame                 |
 

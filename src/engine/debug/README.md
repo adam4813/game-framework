@@ -14,7 +14,7 @@ field. The engine's own panels (Engine, System Stats, GPU Timings) are in the
 |---|---|
 | `debug_ui_backend.hpp/.cpp` | `IDebugUiBackend` (itself the null adapter), `DebugUiSingleton`, `SetBackend`, `GetDebugUi`. |
 | `imgui/imgui_debug_ui.hpp/.cpp` | `ImGuiDebugUi`, the ImGui adapter: context, frame, widgets, input-capture flags. |
-| `debug_ui_module.hpp/.cpp` | `OnDebugUI` phase, `DebugUiReportCapture` system. |
+| `debug_module.hpp/.cpp` | `OnDebugUI` phase, `DebugUiReportCapture` system. |
 
 ImGui's other two parts live with the module that has the library they need: the window feeds it input
 (`window/sdl/sdl_window.cpp` through `imgui_impl_sdl3`), and the Renderer draws it and uploads its textures
@@ -23,7 +23,7 @@ ImGui's other two parts live with the module that has the library they need: the
 An imgui binding (`imgui_impl_*`) attaches to ImGui's context, which the world owns and closes before the window and
 the Renderer. A window or Renderer that starts one registers its shutdown with `debug::OnImGuiShutdown`, which
 `ImGuiDebugUi` runs, newest first, just before it closes the context. The debug UI lays out over
-`Window::DebugUiSize()`, the SDL3 window's own size.
+`IWindow::DebugUiSize()`, the SDL3 window's own size.
 
 ## Backends
 

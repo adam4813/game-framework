@@ -15,7 +15,7 @@ namespace detail {
 
 // The entity that holds an Asset Role for the method's receiver: what `HolderOf` finds, else the receiver itself.
 template<auto HolderOf>
-[[nodiscard]] flecs::entity RoleHolder(const scripting::ScriptCallContext& ctx) {
+[[nodiscard]] flecs::entity RoleHolder(const scripting::IScriptCallContext& ctx) {
 	const flecs::entity receiver = scripting::ScriptReceiver(ctx);
 	if constexpr (!std::is_null_pointer_v<decltype(HolderOf)>) {
 		const flecs::entity holder = receiver.is_valid() ? HolderOf(receiver) : flecs::entity{};
@@ -47,7 +47,7 @@ void RegisterAssetRoleForScripts(const flecs::world& world, const std::string& n
 	scripting::RegisterEntityMethodForScripts(
 		world,
 		{.name = "Get" + name, .return_type = scripting::ScriptValueType::MakeString(), .params = {}, .is_const = true},
-		[](scripting::ScriptCallContext& ctx) {
+		[](scripting::IScriptCallContext& ctx) {
 			const flecs::entity holder = detail::RoleHolder<HolderOf>(ctx);
 			ctx.SetReturnString(holder.is_valid() ? PathOf<Role>(holder) : std::string{});
 		}
@@ -57,7 +57,7 @@ void RegisterAssetRoleForScripts(const flecs::world& world, const std::string& n
 		{.name = "Set" + name,
 		 .return_type = scripting::ScriptValueType::MakeVoid(),
 		 .params = {{.type = scripting::ScriptValueType::MakeString(), .by_reference = true, .name = "path"}}},
-		[](scripting::ScriptCallContext& ctx) {
+		[](scripting::IScriptCallContext& ctx) {
 			const flecs::entity holder = detail::RoleHolder<HolderOf>(ctx);
 			if (holder.is_valid()) {
 				UsePath<Role>(holder, ctx.GetArgString(0));
@@ -72,7 +72,7 @@ void RegisterAssetRoleForScripts(const flecs::world& world, const std::string& n
 			 {{.type = scripting::ScriptValueType::MakeObject(world.component<scripting::ScriptEntityRef>()),
 			   .by_reference = false,
 			   .name = "asset"}}},
-		[](scripting::ScriptCallContext& ctx) {
+		[](scripting::IScriptCallContext& ctx) {
 			const flecs::entity holder = detail::RoleHolder<HolderOf>(ctx);
 			if (!holder.is_valid()) {
 				return;

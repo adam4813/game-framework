@@ -27,13 +27,13 @@ struct WindowPoll {
 // closes last. This base class is the null adapter a headless world runs on (a server, a tool, the tests): it has no
 // surface, keeps the Canvas size from Init, ticks a fixed 1/60 s a Frame, and its input is empty. SdlWindow
 // (window/sdl/) is the real one. A Window opens in Init and closes in its destructor.
-class Window {
+class IWindow {
 public:
 	// `asset_root` is the directory asset paths resolve against; relative ones are against the working directory.
-	explicit Window(std::string asset_root = ".") : asset_root_(std::move(asset_root)) {}
-	virtual ~Window() = default;
-	Window(const Window&) = delete;
-	Window& operator=(const Window&) = delete;
+	explicit IWindow(std::string asset_root = ".") : asset_root_(std::move(asset_root)) {}
+	virtual ~IWindow() = default;
+	IWindow(const IWindow&) = delete;
+	IWindow& operator=(const IWindow&) = delete;
 
 	// Opens the window with a Canvas of `width` by `height`. Called once, before the EngineContext is created.
 	virtual void Init(const int width, const int height, std::string_view /*title*/) {

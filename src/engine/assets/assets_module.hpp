@@ -14,9 +14,9 @@ namespace engine::assets {
 
 // Asset module: owns the AssetRegistry singleton and the `assets` root entity, and makes texture, mesh, animation-set,
 // shader, sound and music Assets (ADR 0012).
-class AssetModule {
+class AssetsModule {
 public:
-	explicit AssetModule(flecs::world& world);
+	explicit AssetsModule(flecs::world& world);
 };
 
 // Every path here is an asset path: relative to the AssetRoot, or absolute (core::ResolvePath). The Asset is shared by, and
@@ -74,7 +74,7 @@ void ReadSurfaceInterface(flecs::entity shader);
 
 // The path Asset of `type` for `path`, for a module that owns an Asset kind (the font module's LoadFont): the live
 // one already made for that path, or a new one under the `assets` root, with AssetKind, AssetPath and AssetUsers,
-// that `fill` gives its CPU data from `file`, the resolved path (core::ResolvePath). An empty path, or a world with no AssetModule, makes none. The Load functions above
+// that `fill` gives its CPU data from `file`, the resolved path (core::ResolvePath). An empty path, or a world with no AssetsModule, makes none. The Load functions above
 // use it.
 [[nodiscard]] flecs::entity LoadPathAsset(
 	const flecs::world& world,

@@ -14,7 +14,9 @@
 namespace signal_room::test {
 
 RoomHarness::RoomHarness() :
-		ctx_(std::make_unique<engine::EngineContext>(std::make_unique<engine::window::Window>(SIGNAL_ROOM_ASSET_DIR))) {
+		ctx_(
+			std::make_unique<engine::EngineContext>(std::make_unique<engine::window::IWindow>(SIGNAL_ROOM_ASSET_DIR))
+		) {
 	auto& world = World();
 	world.import<SignalRoomModule>();
 

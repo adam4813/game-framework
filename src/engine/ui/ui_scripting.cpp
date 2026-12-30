@@ -14,7 +14,7 @@
 namespace engine::ui {
 
 void RegisterUIScriptFactories(const flecs::world& world) {
-	using scripting::ScriptCallContext;
+	using scripting::IScriptCallContext;
 	using scripting::ScriptEntityRef;
 	using scripting::ScriptMethodParam;
 	using scripting::ScriptMethodSignature;
@@ -41,11 +41,11 @@ void RegisterUIScriptFactories(const flecs::world& world) {
 	};
 
 	// Shared arg readers: the parent handle (arg 0) and the rect (args 1-4).
-	const auto parent_of = [](const ScriptCallContext& ctx) -> flecs::entity {
+	const auto parent_of = [](const IScriptCallContext& ctx) -> flecs::entity {
 		const auto* ref = static_cast<ScriptEntityRef*>(ctx.GetArgObject(0));
 		return ref != nullptr ? ref->GetEntity() : flecs::entity{};
 	};
-	const auto rect_of = [](const ScriptCallContext& ctx) {
+	const auto rect_of = [](const IScriptCallContext& ctx) {
 		return core::Rect{
 			.x = ctx.GetArgFloat(1),
 			.y = ctx.GetArgFloat(2),
@@ -54,7 +54,7 @@ void RegisterUIScriptFactories(const flecs::world& world) {
 		};
 	};
 	// Parent (when valid) and return the created entity as the script's Entity return value.
-	const auto finish = [](ScriptCallContext& ctx, const flecs::entity e, const flecs::entity parent) {
+	const auto finish = [](IScriptCallContext& ctx, const flecs::entity e, const flecs::entity parent) {
 		if (parent) {
 			e.child_of(parent);
 		}
@@ -68,7 +68,7 @@ void RegisterUIScriptFactories(const flecs::world& world) {
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		make_sig("CreatePanel", {}),
-		[parent_of, rect_of, finish](ScriptCallContext& ctx, const flecs::world& w) {
+		[parent_of, rect_of, finish](IScriptCallContext& ctx, const flecs::world& w) {
 			finish(ctx, CreatePanel(w, rect_of(ctx)), parent_of(ctx));
 		}
 	);
@@ -79,14 +79,14 @@ void RegisterUIScriptFactories(const flecs::world& world) {
 			{{.type = s, .by_reference = false, .name = "text"},
 			 {.type = f, .by_reference = false, .name = "font_size"}}
 		),
-		[parent_of, rect_of, finish](ScriptCallContext& ctx, const flecs::world& w) {
+		[parent_of, rect_of, finish](IScriptCallContext& ctx, const flecs::world& w) {
 			finish(ctx, CreateLabel(w, rect_of(ctx), ctx.GetArgString(5), ctx.GetArgFloat(6)), parent_of(ctx));
 		}
 	);
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		make_sig("CreateButton", {{.type = s, .by_reference = false, .name = "label"}}),
-		[parent_of, rect_of, finish](ScriptCallContext& ctx, const flecs::world& w) {
+		[parent_of, rect_of, finish](IScriptCallContext& ctx, const flecs::world& w) {
 			finish(ctx, CreateButton(w, rect_of(ctx), ctx.GetArgString(5)), parent_of(ctx));
 		}
 	);
@@ -96,7 +96,7 @@ void RegisterUIScriptFactories(const flecs::world& world) {
 			"CreateCheckbox",
 			{{.type = s, .by_reference = false, .name = "label"}, {.type = b, .by_reference = false, .name = "checked"}}
 		),
-		[parent_of, rect_of, finish](ScriptCallContext& ctx, const flecs::world& w) {
+		[parent_of, rect_of, finish](IScriptCallContext& ctx, const flecs::world& w) {
 			finish(ctx, CreateCheckbox(w, rect_of(ctx), ctx.GetArgString(5), ctx.GetArgBool(6)), parent_of(ctx));
 		}
 	);
@@ -108,7 +108,7 @@ void RegisterUIScriptFactories(const flecs::world& world) {
 			 {.type = s, .by_reference = false, .name = "value"},
 			 {.type = s, .by_reference = false, .name = "label"}}
 		),
-		[parent_of, rect_of, finish](ScriptCallContext& ctx, const flecs::world& w) {
+		[parent_of, rect_of, finish](IScriptCallContext& ctx, const flecs::world& w) {
 			finish(
 				ctx,
 				CreateRadio(w, rect_of(ctx), ctx.GetArgString(5), ctx.GetArgString(6), ctx.GetArgString(7)),
@@ -119,14 +119,14 @@ void RegisterUIScriptFactories(const flecs::world& world) {
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		make_sig("CreateTextInput", {{.type = s, .by_reference = false, .name = "placeholder"}}),
-		[parent_of, rect_of, finish](ScriptCallContext& ctx, const flecs::world& w) {
+		[parent_of, rect_of, finish](IScriptCallContext& ctx, const flecs::world& w) {
 			finish(ctx, CreateTextInput(w, rect_of(ctx), ctx.GetArgString(5)), parent_of(ctx));
 		}
 	);
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		make_sig("CreateTextArea", {{.type = s, .by_reference = false, .name = "placeholder"}}),
-		[parent_of, rect_of, finish](ScriptCallContext& ctx, const flecs::world& w) {
+		[parent_of, rect_of, finish](IScriptCallContext& ctx, const flecs::world& w) {
 			finish(ctx, CreateTextArea(w, rect_of(ctx), ctx.GetArgString(5)), parent_of(ctx));
 		}
 	);
@@ -138,7 +138,7 @@ void RegisterUIScriptFactories(const flecs::world& world) {
 			 {.type = f, .by_reference = false, .name = "min"},
 			 {.type = f, .by_reference = false, .name = "max"}}
 		),
-		[parent_of, rect_of, finish](ScriptCallContext& ctx, const flecs::world& w) {
+		[parent_of, rect_of, finish](IScriptCallContext& ctx, const flecs::world& w) {
 			finish(
 				ctx,
 				CreateSlider(w, rect_of(ctx), ctx.GetArgFloat(5), ctx.GetArgFloat(6), ctx.GetArgFloat(7)),
@@ -154,7 +154,7 @@ void RegisterUIScriptFactories(const flecs::world& world) {
 			 {.type = f, .by_reference = false, .name = "min"},
 			 {.type = f, .by_reference = false, .name = "max"}}
 		),
-		[parent_of, rect_of, finish](ScriptCallContext& ctx, const flecs::world& w) {
+		[parent_of, rect_of, finish](IScriptCallContext& ctx, const flecs::world& w) {
 			const ProgressBar bar{.value = ctx.GetArgFloat(5), .min = ctx.GetArgFloat(6), .max = ctx.GetArgFloat(7)};
 			finish(ctx, CreateProgressBar(w, rect_of(ctx), bar), parent_of(ctx));
 		}
@@ -167,7 +167,7 @@ void RegisterUIScriptFactories(const flecs::world& world) {
 			 {.type = f, .by_reference = false, .name = "spacing"},
 			 {.type = f, .by_reference = false, .name = "padding"}}
 		),
-		[parent_of, rect_of, finish](ScriptCallContext& ctx, const flecs::world& w) {
+		[parent_of, rect_of, finish](IScriptCallContext& ctx, const flecs::world& w) {
 			const Stack stack{
 				.direction = ctx.GetArgBool(5) ? StackDirection::Horizontal : StackDirection::Vertical,
 				.spacing = ctx.GetArgFloat(6),
@@ -179,7 +179,7 @@ void RegisterUIScriptFactories(const flecs::world& world) {
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		make_sig("CreateSpinner", {}),
-		[parent_of, rect_of, finish](ScriptCallContext& ctx, const flecs::world& w) {
+		[parent_of, rect_of, finish](IScriptCallContext& ctx, const flecs::world& w) {
 			finish(ctx, CreateSpinner(w, rect_of(ctx)), parent_of(ctx));
 		}
 	);

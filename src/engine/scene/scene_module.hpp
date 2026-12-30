@@ -13,9 +13,9 @@ namespace engine::scene {
 
 // Flecs module: Registers scene management systems and hooks into the world.
 // Creates scene entities and registers lifecycle/switching systems using hooks.
-class SceneManagementModule {
+class SceneModule {
 public:
-	explicit SceneManagementModule(const flecs::world& world);
+	explicit SceneModule(const flecs::world& world);
 
 private:
 	void RegisterSceneObservers(const flecs::world& world);

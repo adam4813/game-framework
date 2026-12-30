@@ -26,7 +26,7 @@ void RegisterRequestForScripts(
 			.return_type = ScriptValueType::MakeVoid(),
 			.params = {{.type = ScriptValueType::MakeBool(), .by_reference = false, .name = "wanted"}},
 		},
-		[write](const scripting::ScriptCallContext& ctx, const flecs::world& w) { write(w, ctx.GetArgBool(0)); }
+		[write](const scripting::IScriptCallContext& ctx, const flecs::world& w) { write(w, ctx.GetArgBool(0)); }
 	);
 }
 
@@ -50,7 +50,7 @@ WindowModule::WindowModule(const flecs::world& world) {
 	world.component<CursorLockChanged>().member<bool>("locked");
 	world.component<CloseRequested>();
 
-	const Window& window = *world.get<WindowRef>().ptr;
+	const IWindow& window = *world.get<WindowRef>().ptr;
 	const Canvas canvas = window.CanvasSize();
 	world.set<FrameClock>({});
 	world.set<Canvas>(canvas);

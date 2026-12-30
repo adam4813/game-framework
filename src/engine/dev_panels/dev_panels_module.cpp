@@ -14,7 +14,7 @@
 namespace engine::dev_panels {
 
 DevPanelsModule::DevPanelsModule(flecs::world& world) {
-	world.import<debug::DebugUiModule>(); // the OnDebugUI phase and the debug UI
+	world.import<debug::DebugModule>(); // the OnDebugUI phase and the debug UI
 
 	// Ends the debug UI's frame and attaches what it draws to the RenderFrame, for the Renderer to draw on top of
 	// everything. Single-threaded (the default): ImGui's context is global and lives on the main thread.

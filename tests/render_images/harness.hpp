@@ -58,7 +58,7 @@ void ReleaseSharedGpu();
 [[nodiscard]] std::expected<Image, std::string> DrawUntilComplete(
 	const engine::gfx::Gpu& gpu,
 	engine::gfx::Surface& surface,
-	engine::render::Renderer& renderer,
+	engine::render::IRenderer& renderer,
 	const std::function<const engine::render::RenderFrame&()>& before_each
 );
 

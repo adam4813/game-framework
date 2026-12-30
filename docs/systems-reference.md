@@ -23,7 +23,7 @@ every Frame, before the Ticks, paused or not.
 Input polls before everything, the Frame's Ticks included (so systems see fresh state), and clears per-frame flags
 after everything (so a key "pressed" edge survives exactly one Frame, and every Tick in it).
 
-## debug (`src/engine/debug/debug_ui_module.cpp`)
+## debug (`src/engine/debug/debug_module.cpp`)
 
 | Name                   | Kind            | Phase      | Scope | Pausable |
 |------------------------|-----------------|------------|-------|----------|
@@ -125,7 +125,7 @@ live Asset in the `RenderFrame`, and the Renderer pulls from that list (ADR 0012
 rewrites those whose `version` moved, and frees those that have left it.
 
 **Extraction**: the systems fill the `RenderFrame` singleton with plain data (ADR 0010) and draw nothing; App hands the
-frame to `Renderer::Render` once per Frame. Every drawable entity is extracted, seen or not; the Renderer culls.
+frame to `IRenderer::Render` once per Frame. Every drawable entity is extracted, seen or not; the Renderer culls.
 
 **Camera**: Camera matrices are **computed on-demand** in `ExtractView` from the camera's `WorldTransform` and its
 optional `LookAt` target.

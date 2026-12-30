@@ -251,7 +251,7 @@ struct AnimationClips {
 	std::vector<AnimationClip> clips;
 };
 
-// Central asset ownership singleton, set on the world by AssetModule.
+// Central asset ownership singleton, set on the world by AssetsModule.
 // - `root` is the entity every Asset is a child of, outside every scene.
 // - `entities` maps "<type>:<path>" to that path's Asset entity.
 struct AssetRegistry {

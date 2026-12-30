@@ -11,13 +11,11 @@
 
 namespace engine::noise::builtin {
 
-WorkleyGenerator::WorkleyGenerator(const WorkleyMode mode, const int seed) : mode_(mode) {
-	BuildPermutationTable(seed);
-}
+WorleyGenerator::WorleyGenerator(const WorkleyMode mode, const int seed) : mode_(mode) { BuildPermutationTable(seed); }
 
-void WorkleyGenerator::SetSeed(const int seed) { BuildPermutationTable(seed); }
+void WorleyGenerator::SetSeed(const int seed) { BuildPermutationTable(seed); }
 
-void WorkleyGenerator::BuildPermutationTable(const int seed) {
+void WorleyGenerator::BuildPermutationTable(const int seed) {
 	ecs::RngState rng = SeededNoiseRng(seed);
 	const std::array<int, 256> p = ShuffledPermutation(rng);
 	for (int i = 0; i < 256; ++i) {
@@ -26,14 +24,14 @@ void WorkleyGenerator::BuildPermutationTable(const int seed) {
 	}
 }
 
-glm::vec2 WorkleyGenerator::FeaturePoint2D(const int cx, const int cy) const {
+glm::vec2 WorleyGenerator::FeaturePoint2D(const int cx, const int cy) const {
 	// Two independent hash lookups so X and Y offsets are not derived from the same byte.
 	const int hx = perm_[(cx & 255) + perm_[cy & 255]];
 	const int hy = perm_[((cx + 127) & 255) + perm_[(cy + 83) & 255]];
 	return glm::vec2{cx + static_cast<float>(hx) / 255.0f, cy + static_cast<float>(hy) / 255.0f};
 }
 
-glm::vec3 WorkleyGenerator::FeaturePoint3D(const int cx, const int cy, const int cz) const {
+glm::vec3 WorleyGenerator::FeaturePoint3D(const int cx, const int cy, const int cz) const {
 	const int hx = perm_[(cx & 255) + perm_[cy & 255]];
 	const int hy = perm_[((cx + 127) & 255) + perm_[(cy + 83) & 255]];
 	const int hz = perm_[((cx + 211) & 255) + perm_[(cy + 163) & 255] + perm_[cz & 255]];
@@ -44,7 +42,7 @@ glm::vec3 WorkleyGenerator::FeaturePoint3D(const int cx, const int cy, const int
 	};
 }
 
-float WorkleyGenerator::Combine(const float f1, const float f2) const {
+float WorleyGenerator::Combine(const float f1, const float f2) const {
 	switch (mode_) {
 	case WorkleyMode::F1: return f1;
 	case WorkleyMode::F2: return f2;
@@ -54,7 +52,7 @@ float WorkleyGenerator::Combine(const float f1, const float f2) const {
 	return f1;
 }
 
-glm::vec2 WorkleyGenerator::SampleCellular2D(const glm::vec2 pos) const {
+glm::vec2 WorleyGenerator::SampleCellular2D(const glm::vec2 pos) const {
 	const int xi = static_cast<int>(std::floor(pos.x));
 	const int yi = static_cast<int>(std::floor(pos.y));
 
@@ -77,7 +75,7 @@ glm::vec2 WorkleyGenerator::SampleCellular2D(const glm::vec2 pos) const {
 	return {f1, f2};
 }
 
-glm::vec2 WorkleyGenerator::SampleCellular3D(const glm::vec3 pos) const {
+glm::vec2 WorleyGenerator::SampleCellular3D(const glm::vec3 pos) const {
 	const int xi = static_cast<int>(std::floor(pos.x));
 	const int yi = static_cast<int>(std::floor(pos.y));
 	const int zi = static_cast<int>(std::floor(pos.z));
@@ -103,13 +101,13 @@ glm::vec2 WorkleyGenerator::SampleCellular3D(const glm::vec3 pos) const {
 	return {f1, f2};
 }
 
-float WorkleyGenerator::Sample2D(const glm::vec2 pos) const {
+float WorleyGenerator::Sample2D(const glm::vec2 pos) const {
 	const glm::vec2 f = SampleCellular2D(pos);
 	// F1 max distance ≈ 1.5 (diagonal of cell + neighbor); map to [-1, 1] approximately.
 	return glm::clamp(Combine(f.x, f.y) * 1.5f - 1.0f, -1.0f, 1.0f);
 }
 
-float WorkleyGenerator::Sample3D(const glm::vec3 pos) const {
+float WorleyGenerator::Sample3D(const glm::vec3 pos) const {
 	const glm::vec2 f = SampleCellular3D(pos);
 	return glm::clamp(Combine(f.x, f.y) * 1.5f - 1.0f, -1.0f, 1.0f);
 }

@@ -10,12 +10,12 @@
 #include "engine/ecs/ecs.hpp"
 #include "engine/input/input.hpp"
 #include "engine/scripting/scripting.hpp"
-#include "scene-base.hpp"
+#include "scene_base.hpp"
 #include "scene_components.hpp"
 
 namespace engine::scene {
 
-SceneManagementModule::SceneManagementModule(const flecs::world& world) {
+SceneModule::SceneModule(const flecs::world& world) {
 	ecs::RegisterPipelineTags(world);
 	world.component<SceneComponent>();
 	// Single-active is enforced procedurally in ActivateScene.
@@ -25,13 +25,13 @@ SceneManagementModule::SceneManagementModule(const flecs::world& world) {
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		{.name = "PauseScene", .return_type = scripting::ScriptValueType::MakeVoid(), .params = {}},
-		[](scripting::ScriptCallContext&, const flecs::world& w) { w.add<ecs::Paused>(); }
+		[](scripting::IScriptCallContext&, const flecs::world& w) { w.add<ecs::Paused>(); }
 	);
 
 	scripting::RegisterGlobalFunctionForScripts(
 		world,
 		{.name = "ResumeScene", .return_type = scripting::ScriptValueType::MakeVoid(), .params = {}},
-		[](scripting::ScriptCallContext&, const flecs::world& w) { w.remove<ecs::Paused>(); }
+		[](scripting::IScriptCallContext&, const flecs::world& w) { w.remove<ecs::Paused>(); }
 	);
 
 	// OnUI runs after all flecs::OnStore systems — 2D overlays always composite on top of 3D. OnUIFlush follows it, so
@@ -43,7 +43,7 @@ SceneManagementModule::SceneManagementModule(const flecs::world& world) {
 	RegisterSceneSystems(world);
 }
 
-void SceneManagementModule::RegisterSceneObservers(const flecs::world& world) {
+void SceneModule::RegisterSceneObservers(const flecs::world& world) {
 	world.observer<SceneComponent>("OnSceneComponentAdded")
 		.event(flecs::OnSet)
 		.each([](const flecs::iter& it, const size_t, const SceneComponent& scene_comp) {
@@ -109,7 +109,7 @@ void SceneManagementModule::RegisterSceneObservers(const flecs::world& world) {
 		});
 }
 
-void SceneManagementModule::RegisterSceneSystems(const flecs::world& world) {
+void SceneModule::RegisterSceneSystems(const flecs::world& world) {
 	// System to tick the active scene
 	world.system<SceneComponent>("ActiveSceneTick")
 		.with<Active>()

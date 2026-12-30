@@ -27,6 +27,16 @@ the bottom of everything that uses them.
 |-----|-----|---------|
 | `window::AssetRoot` | `core::AssetRoot` | `engine/core/core.hpp` |
 | `assets::ResolveAsset(world, path)` | nothing, or `core::ResolvePath(world.get<core::AssetRoot>(), path)`: see [Behavior](#behavior) | `engine/core/core.hpp` |
+| `window::Window`, `render::Renderer` | `window::IWindow`, `render::IRenderer` | |
+| `audio::SynthSource` | `audio::ISynthSource` | |
+| `scripting::ScriptCallContext`, `scripting::ScriptFunctionHandle` | `scripting::IScriptCallContext`, `scripting::IScriptFunctionHandle` | |
+| `assets::AssetModule` | `assets::AssetsModule` | |
+| `debug::DebugUiModule` | `debug::DebugModule` | `engine/debug/debug_module.hpp` (was `debug_ui_module.hpp`) |
+| `profiling::ProfilerModule` | `profiling::ProfilingModule` | |
+| `scene::SceneManagementModule` | `scene::SceneModule` | |
+| `WorkleyGenerator` | `WorleyGenerator` | |
+| | | `engine/scene/scene_base.hpp` (was `scene-base.hpp`) |
+| | | `engine/particles/particles_components.hpp` (was `particle_components.hpp`) |
 | `engine::DeferredTaskQueue` | `core::DeferredTaskQueue` | `engine/core/core.hpp` (was `engine/app/deferred_task_queue.hpp`) |
 | `ai::Blackboard` | `core::Blackboard` | `engine/core/core.hpp` (was `engine/ai/ai_components.hpp`) |
 | `ui::UIDrawList`, `ui::UIDrawCommand`, `ui::UIDrawKind` | `draw2d::DrawList`, `draw2d::DrawCommand`, `draw2d::DrawKind` | `engine/draw2d/draw2d.hpp` |
@@ -104,13 +114,13 @@ For a module that makes its own Asset kind: `fill` is now `void(flecs::entity as
 
 #### `assets::LoadMesh` makes a model's materials in every world
 
-`assets::Material` belongs to the `AssetModule`, so a world with no `RenderModule` (a server, a test) also gets a model's
+`assets::Material` belongs to the `AssetsModule`, so a world with no `RenderModule` (a server, a test) also gets a model's
 material and image Assets. They used to be skipped there, and each `MeshPart::material` was 0.
 
 #### The built-in debug panels are a module of their own
 
 `EngineContext` imports `dev_panels::DevPanelsModule`, so a game started with `RunApp` changes nothing. A world that
-imports `debug::DebugUiModule` by itself no longer gets the panels, nor the system that hands the debug UI to the
+imports `debug::DebugModule` by itself no longer gets the panels, nor the system that hands the debug UI to the
 `RenderFrame`: import `DevPanelsModule`, which imports the debug module too.
 
 ### Flecs paths
@@ -121,9 +131,13 @@ Full component paths, as the Remote API, `tools/flecs-api.js` and saved Explorer
 |-----|-----|
 | `engine.scene.GameScene`, `engine.scene.MenuScene` | `engine.ecs.GameScene`, `engine.ecs.MenuScene` |
 | `engine.scene.SceneManagementModule.Paused` | `engine.ecs.Paused` |
+| Anything else under `engine.scene.SceneManagementModule` | the same name under `engine.scene.SceneModule` |
+| Anything under `engine.assets.AssetModule` | the same name under `engine.assets.AssetsModule` |
+| Anything under `engine.profiling.ProfilerModule` | the same name under `engine.profiling.ProfilingModule` |
+| Anything else under `engine.debug.DebugUiModule` | the same name under `engine.debug.DebugModule` |
 | `engine.debug.DebugUiModule.EngineDebugPanel`, `SystemStatsPanel`, `GpuTimingsPanel`, `DebugUiFinish` | the same names in `engine.dev_panels.DevPanelsModule` |
 | `engine.ui.UIModule.UIDrawList` | `engine.ui.UIModule.DrawList` |
-| `engine.render.RenderModule.Material`, and the other material types above | `engine.assets.AssetModule.Material`, and so on |
+| `engine.render.RenderModule.Material`, and the other material types above | `engine.assets.AssetsModule.Material`, and so on |
 | `engine.spatial.SpatialModule.RigidBody` | `engine.physics.PhysicsModule.RigidBody` |
 | `engine.ui.UIModule.Blackboard` | `engine.core.CoreModule.Blackboard` |
 | `engine.window.WindowModule.AssetRoot` | `engine.core.CoreModule.AssetRoot` |

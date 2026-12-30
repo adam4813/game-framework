@@ -49,7 +49,7 @@ public:
 	explicit EngineWorld(std::string assetDirectory = ".", const Setup& setup = {}) :
 			ctx_(
 				std::make_unique<engine::EngineContext>(
-					std::make_unique<engine::window::Window>(std::move(assetDirectory))
+					std::make_unique<engine::window::IWindow>(std::move(assetDirectory))
 				)
 			) {
 		if (setup) {

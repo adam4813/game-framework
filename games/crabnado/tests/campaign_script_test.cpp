@@ -29,7 +29,7 @@ constexpr float kFrame = 1.0F / 60.0F;
 // hears into the banner, and Stages whose scripts end themselves, never end, throw, or don't compile.
 struct ScriptWorld {
 	std::unique_ptr<EngineContext> ctx =
-		std::make_unique<EngineContext>(std::make_unique<window::Window>(CRABNADO_TEST_ASSET_DIR));
+		std::make_unique<EngineContext>(std::make_unique<window::IWindow>(CRABNADO_TEST_ASSET_DIR));
 
 	ScriptWorld() {
 		World().import<CrabnadoModule>();

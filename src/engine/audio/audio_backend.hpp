@@ -13,7 +13,7 @@ namespace engine::audio {
 // SoundEffect / Music components, and the audio module drives the backend.
 //
 // Sounds and music are loaded by asset path and named by the int handle the load returns, -1 for a failed one. A
-// negative or unloaded handle is ignored by every call. Main thread only, apart from SynthSource::Render.
+// negative or unloaded handle is ignored by every call. Main thread only, apart from ISynthSource::Render.
 //
 // This base class is the null adapter, which a world has until SetBackend gives it another: every load fails and every
 // call is a no-op, so a headless world (a server, a tool, the tests) is silent without any setup. MiniaudioAudio
@@ -50,7 +50,7 @@ public:
 	// The single procedural output stream, pulled straight from `source`.Render() on the audio thread. Starting
 	// replaces any running source. `source` must outlive the matching StopSynth() (or the backend); once StopSynth
 	// returns, Render() is guaranteed not to be running. A no-op when there is no audio device.
-	virtual void StartSynth(SynthSource& /*source*/) {}
+	virtual void StartSynth(ISynthSource& /*source*/) {}
 	virtual void StopSynth() {}
 };
 

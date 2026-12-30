@@ -1,4 +1,4 @@
-#include "scene-base.hpp"
+#include "scene_base.hpp"
 
 #include "engine/ecs/pausable.hpp"
 #include "engine/ecs/pipelines.hpp"

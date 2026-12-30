@@ -173,7 +173,7 @@ void FireRequested(const flecs::world& world) {
 }
 
 void RegisterApi(const flecs::world& world) {
-	using scripting::ScriptCallContext;
+	using scripting::IScriptCallContext;
 	using scripting::ScriptMethodParam;
 	using scripting::ScriptMethodSignature;
 	using scripting::ScriptValueType;
@@ -184,11 +184,11 @@ void RegisterApi(const flecs::world& world) {
 		scripting::RegisterGlobalFunctionForScripts(world, sig, std::move(thunk));
 	};
 
-	reg({.name = "EndStage", .return_type = ScriptValueType::MakeVoid()}, [](ScriptCallContext&, flecs::world& w) {
+	reg({.name = "EndStage", .return_type = ScriptValueType::MakeVoid()}, [](IScriptCallContext&, flecs::world& w) {
 		QueueCall(w, "EndStage()", [](const flecs::world& world) { return std::string{EndStageEarly(world)}; });
 	});
 	reg({.name = "SpawnBoss", .return_type = ScriptValueType::MakeVoid(), .params = {text("id")}},
-		[](ScriptCallContext& ctx, flecs::world& w) {
+		[](IScriptCallContext& ctx, flecs::world& w) {
 			std::string id = ctx.GetArgString(0);
 			QueueCall(w, std::format("SpawnBoss(\"{}\")", id), [id](const flecs::world& world) {
 				return std::string{CallBossNow(world, id)};
@@ -197,7 +197,7 @@ void RegisterApi(const flecs::world& world) {
 	reg({.name = "Spawn",
 		 .return_type = ScriptValueType::MakeVoid(),
 		 .params = {text("type"), number("count"), text("source")}},
-		[](ScriptCallContext& ctx, flecs::world& w) {
+		[](IScriptCallContext& ctx, flecs::world& w) {
 			std::string type = ctx.GetArgString(0);
 			const int count = ctx.GetArgInt(1);
 			std::string source = ctx.GetArgString(2);
@@ -208,14 +208,14 @@ void RegisterApi(const flecs::world& world) {
 			);
 		});
 	reg({.name = "Banner", .return_type = ScriptValueType::MakeVoid(), .params = {text("text")}},
-		[](ScriptCallContext& ctx, flecs::world& w) {
+		[](IScriptCallContext& ctx, flecs::world& w) {
 			std::string banner = ctx.GetArgString(0);
 			QueueCall(w, std::format("Banner(\"{}\")", banner), [banner](const flecs::world& world) {
 				return ShowBanner(world, banner);
 			});
 		});
 	reg({.name = "Sting", .return_type = ScriptValueType::MakeVoid(), .params = {text("id")}},
-		[](ScriptCallContext& ctx, flecs::world& w) {
+		[](IScriptCallContext& ctx, flecs::world& w) {
 			std::string id = ctx.GetArgString(0);
 			QueueCall(w, std::format("Sting(\"{}\")", id), [id](const flecs::world& world) {
 				return PlaySting(world, id);
@@ -223,21 +223,17 @@ void RegisterApi(const flecs::world& world) {
 		});
 	// After() isn't world-changing, so it registers at once, for the script that called it.
 	reg({.name = "After", .return_type = ScriptValueType::MakeVoid(), .params = {seconds("seconds"), text("name")}},
-		[](ScriptCallContext& ctx, flecs::world& w) {
+		[](IScriptCallContext& ctx, flecs::world& w) {
 			std::ignore = w.get_mut<CampaignScriptHost>().events.After(w, ctx.GetArgFloat(0), ctx.GetArgString(1));
 		});
-	reg({.name = "StageClock", .return_type = ScriptValueType::MakeFloat()}, [](ScriptCallContext& ctx, flecs::world& w) {
-		ctx.SetReturnFloat(w.get<RunState>().stage_clock);
-	});
-	reg({.name = "Kills", .return_type = ScriptValueType::MakeInt()}, [](ScriptCallContext& ctx, flecs::world& w) {
-		ctx.SetReturnInt(w.get<RunState>().kills);
-	});
-	reg({.name = "Act", .return_type = ScriptValueType::MakeInt()}, [](ScriptCallContext& ctx, flecs::world& w) {
-		ctx.SetReturnInt(w.get<RunState>().act);
-	});
-	reg({.name = "Stage", .return_type = ScriptValueType::MakeInt()}, [](ScriptCallContext& ctx, flecs::world& w) {
-		ctx.SetReturnInt(w.get<RunState>().stage);
-	});
+	reg({.name = "StageClock", .return_type = ScriptValueType::MakeFloat()},
+		[](IScriptCallContext& ctx, flecs::world& w) { ctx.SetReturnFloat(w.get<RunState>().stage_clock); });
+	reg({.name = "Kills", .return_type = ScriptValueType::MakeInt()},
+		[](IScriptCallContext& ctx, flecs::world& w) { ctx.SetReturnInt(w.get<RunState>().kills); });
+	reg({.name = "Act", .return_type = ScriptValueType::MakeInt()},
+		[](IScriptCallContext& ctx, flecs::world& w) { ctx.SetReturnInt(w.get<RunState>().act); });
+	reg({.name = "Stage", .return_type = ScriptValueType::MakeInt()},
+		[](IScriptCallContext& ctx, flecs::world& w) { ctx.SetReturnInt(w.get<RunState>().stage); });
 }
 
 } // namespace

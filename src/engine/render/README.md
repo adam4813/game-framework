@@ -3,9 +3,9 @@
 Data-driven 3D rendering for Flecs ECS. An entity is drawn by combining an
 `ecs::WorldTransform` with a shape component and a `RenderWith` relationship pointing to a **material entity**. The
 render module draws nothing itself: each Frame its extraction systems fill the `RenderFrame` with plain data, and App
-hands that to the `Renderer` (`renderer.hpp`), the one call that draws (ADR 0010).
+hands that to the `IRenderer` (`renderer.hpp`), the one call that draws (ADR 0010).
 
-The `Renderer` is `WebGpuRenderer` in `webgpu/` (ADR 0011), on desktop and the web alike: "The Renderer" below goes
+The `IRenderer` is `WebGpuRenderer` in `webgpu/` (ADR 0011), on desktop and the web alike: "The Renderer" below goes
 through its Frame. Its GPU, layouts and shaders come from the gfx layer (`src/engine/gfx/README.md`). `RunApp` wraps it in a `RecoveringRenderer`
 (`webgpu/recovering_renderer.hpp`), which makes a new one on a new device when the GPU device is lost; the
 `DeviceLossDrill` singleton (`renderer.hpp`) loses it on purpose to try that (gfx README, "Device loss").
@@ -602,7 +602,7 @@ at 20,000), so toggle it on state changes, not every Frame.
 
 Each Frame, the `RenderFrame` singleton (`render_frame.hpp`) holds the whole Frame as plain data (ADR 0010): `views`,
 `draws`, `materials`, `skins`, `joint_matrices`, `lights`, `environment`, `post_process`, `assets`, `lines`, `canvas`, `debug_ui` and `settings`. It is
-reused from Frame to Frame, vectors cleared and capacity kept. App hands it to `Renderer::Render` once per Frame, after
+reused from Frame to Frame, vectors cleared and capacity kept. App hands it to `IRenderer::Render` once per Frame, after
 the world has run and before the window presents; the Renderer keeps no pointer into it afterward. A world with no
 Renderer (a server, the tests) still fills it.
 
@@ -752,7 +752,7 @@ misses the warm-up and takes that synchronous path.
 
 ## The Renderer
 
-`Renderer` (`renderer.hpp`) has one call, `Render(const RenderFrame&)`, and `Stats()`, which App copies into the
+`IRenderer` (`renderer.hpp`) has one call, `Render(const RenderFrame&)`, and `Stats()`, which App copies into the
 `RenderStats` singleton after each Render (zero in a world with no Renderer). `EngineContext::SetRenderer` installs it
 once the window is open, and the context destroys it before the window closes. The `WebGpuRenderer` (`webgpu/`) draws, in order:
 
@@ -829,7 +829,7 @@ draws at the window's real pixels (the device pixel ratio on the web), so UI and
 - **point_light_range.hpp** — the distance at which a `PointLight` ends.
 - **spot_cone.hpp** — the cone a `SpotLight` is drawn with, and how it fades.
 - **line_queue.hpp** — `Line3D` and the `LineQueue` singleton.
-- **renderer.hpp** — the `Renderer` interface; **webgpu/** — the `WebGpuRenderer` (`webgpu_renderer.hpp`: the Frame's
+- **renderer.hpp** — the `IRenderer` interface; **webgpu/** — the `WebGpuRenderer` (`webgpu_renderer.hpp`: the Frame's
   passes), its `SurfacePipelines`, `EnvironmentFilter`, `Sky`, `Bloom`, `ShadowMaps`, `ShadowAtlasView`, `WebGpuCanvas`, `WebGpuImGui`, mesh and texture uploads, and the
   `RecoveringRenderer` that replaces it after a device loss.
 - **render_passes.hpp/cpp** — the Renderer's pure CPU half: the draw projection, the main directional light, and the

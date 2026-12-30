@@ -56,7 +56,7 @@ struct HostWorld {
 		RegisterGlobalFunctionForScripts(
 			World(),
 			{.name = "Note", .return_type = ScriptValueType::MakeVoid(), .params = {text("text")}},
-			[](ScriptCallContext& call, flecs::world& w) {
+			[](IScriptCallContext& call, flecs::world& w) {
 				const std::string note = call.GetArgString(0);
 				std::ignore =
 					w.get_mut<HostState>().host.Queue(w, "Note(" + note + ")", [note](const flecs::world& world) {
@@ -73,7 +73,7 @@ struct HostWorld {
 			{.name = "After",
 			 .return_type = ScriptValueType::MakeVoid(),
 			 .params = {{ScriptValueType::MakeFloat(), false, "seconds"}, text("name")}},
-			[](ScriptCallContext& call, flecs::world& w) {
+			[](IScriptCallContext& call, flecs::world& w) {
 				std::ignore = w.get_mut<HostState>().host.After(w, call.GetArgFloat(0), call.GetArgString(1));
 			}
 		);

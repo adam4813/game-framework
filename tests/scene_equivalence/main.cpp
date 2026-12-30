@@ -1038,7 +1038,7 @@ json BuildScriptWorld() {
 				.name = "name",
 			}},
 		},
-		[](engine::scripting::ScriptCallContext& ctx, const flecs::world& world) {
+		[](engine::scripting::IScriptCallContext& ctx, const flecs::world& world) {
 			const flecs::entity scene_root = world.lookup("SceneRoot");
 			const flecs::entity entity = world.entity();
 			if (scene_root) {
@@ -1063,7 +1063,7 @@ json BuildScriptWorld() {
 					{.type = engine::scripting::ScriptValueType::MakeInt(), .name = "a"},
 				},
 		},
-		[](engine::scripting::ScriptCallContext& ctx, flecs::world&) {
+		[](engine::scripting::IScriptCallContext& ctx, flecs::world&) {
 			new (ctx.GetReturnObjectLocation()) engine::core::Rgba{
 				.r = static_cast<std::uint8_t>(ctx.GetArgInt(0)),
 				.g = static_cast<std::uint8_t>(ctx.GetArgInt(1)),

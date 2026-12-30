@@ -106,7 +106,7 @@ struct EmissiveMap {
 // Level JSON key: "translucent" (value ignored).
 struct Translucent {};
 
-// Registers the types above and their Asset Roles. The AssetModule calls it.
+// Registers the types above and their Asset Roles. The AssetsModule calls it.
 void RegisterMaterialComponents(const flecs::world& world);
 
 } // namespace engine::assets

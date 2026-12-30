@@ -141,7 +141,7 @@ AudioModule::AudioModule(const flecs::world& world) {
 			.return_type = scripting::ScriptValueType::MakeVoid(),
 			.params = {{.type = scripting::ScriptValueType::MakeInt(), .by_reference = false, .name = "handle"}},
 		},
-		[](const scripting::ScriptCallContext& ctx, const flecs::world& w) { PlaySound(w, ctx.GetArgInt(0)); }
+		[](const scripting::IScriptCallContext& ctx, const flecs::world& w) { PlaySound(w, ctx.GetArgInt(0)); }
 	);
 
 	// === Script global: PlaySound(handle, pitch, volume) ===
@@ -155,7 +155,7 @@ AudioModule::AudioModule(const flecs::world& world) {
 				 {.type = scripting::ScriptValueType::MakeFloat(), .by_reference = false, .name = "pitch"},
 				 {.type = scripting::ScriptValueType::MakeFloat(), .by_reference = false, .name = "volume"}},
 		},
-		[](const scripting::ScriptCallContext& ctx, const flecs::world& w) {
+		[](const scripting::IScriptCallContext& ctx, const flecs::world& w) {
 			PlaySound(w, ctx.GetArgInt(0), {.pitch = ctx.GetArgFloat(1), .volume = ctx.GetArgFloat(2)});
 		}
 	);
@@ -171,7 +171,7 @@ AudioModule::AudioModule(const flecs::world& world) {
 				 {.type = scripting::ScriptValueType::MakeFloat(), .by_reference = false, .name = "min_gap"},
 				 {.type = scripting::ScriptValueType::MakeFloat(), .by_reference = false, .name = "pitch_spread"}},
 		},
-		[](const scripting::ScriptCallContext& ctx, const flecs::world& w) {
+		[](const scripting::IScriptCallContext& ctx, const flecs::world& w) {
 			PlaySound(w, ctx.GetArgInt(0), {.min_gap = ctx.GetArgFloat(1), .pitch_spread = ctx.GetArgFloat(2)});
 		}
 	);
@@ -182,7 +182,7 @@ AudioModule::AudioModule(const flecs::world& world) {
 			.return_type = scripting::ScriptValueType::MakeInt(),
 			.params = {{.type = scripting::ScriptValueType::MakeString(), .by_reference = false, .name = "name"}},
 		},
-		[](scripting::ScriptCallContext& ctx, const flecs::world& w) {
+		[](scripting::IScriptCallContext& ctx, const flecs::world& w) {
 			ctx.SetReturnInt(FindSound(w, ctx.GetArgString(0)));
 		}
 	);

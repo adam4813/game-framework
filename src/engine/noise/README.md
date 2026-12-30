@@ -23,9 +23,9 @@ BuiltinNoiseModule  — registers the built-in generator factories
 | `"perlin"`       | PerlinGenerator  | Improved Perlin gradient noise (Ken Perlin, 2002)           |
 | `"simplex"`      | SimplexGenerator | Simplex noise (Ken Perlin, 2001) — smoother, more isotropic |
 | `"value"`        | ValueGenerator   | Smoothly interpolated random corner values. Blockier look.  |
-| `"worley_f1"`    | WorkleyGenerator | Worley F1 — nearest feature-point distance                  |
-| `"worley_f2"`    | WorkleyGenerator | Worley F2 — second nearest distance                         |
-| `"worley_f2_f1"` | WorkleyGenerator | Worley F2-F1 — cell border highlights                       |
+| `"worley_f1"`    | WorleyGenerator | Worley F1 — nearest feature-point distance                  |
+| `"worley_f2"`    | WorleyGenerator | Worley F2 — second nearest distance                         |
+| `"worley_f2_f1"` | WorleyGenerator | Worley F2-F1 — cell border highlights                       |
 
 ## C++ Usage
 
