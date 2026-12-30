@@ -102,8 +102,8 @@ The deliberate split of UI across phases — **layout** in `PreUpdate`, **intera
 ordinary simulation with no one-frame input lag.
 
 `ecs::OnDebugUI` (registered by `debug::DebugUiModule`) depends on `ecs::OnUIFlush`. The ImGui frame opens in
-`App::Tick`, before any phase, so debug panels call widgets from `OnUpdate`, and `InputPoll` can withhold
-input the debug UI captured. The module owns the debug UI, the null one until `RunApp` sets the ImGui adapter. See [`src/engine/debug/README.md`](../src/engine/debug/README.md).
+`App::Tick`, before any phase, so debug panels call widgets from `OnUpdate`, and `InputPoll` withholds
+what `DebugUiReportCapture` says the debug UI captured. The module owns the debug UI, the null one until `RunApp` sets the ImGui adapter. See [`src/engine/debug/README.md`](../src/engine/debug/README.md).
 
 See [systems-reference.md](systems-reference.md) for the full per-module system/observer table.
 

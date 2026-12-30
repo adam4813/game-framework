@@ -9,11 +9,11 @@
 
 #include <gtest/gtest.h>
 
-#include "engine/debug/gpu_timings_panel.hpp"
+#include "engine/dev_panels/gpu_timings_panel.hpp"
 #include "engine/engine.hpp"
 
-using engine::debug::GpuTimingsHistory;
 using engine::debug::IDebugUiBackend;
+using engine::dev_panels::GpuTimingsHistory;
 using engine::render::GpuPassTime;
 using engine::render::GpuTiming;
 using engine::render::RenderStats;

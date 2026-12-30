@@ -5,22 +5,8 @@ through `debug::GetDebugUi(world)`, the backend-agnostic `IDebugUiBackend`, and 
 
 Press **`** (backtick, `input::kDebugUiToggleKey`) to show/hide it. The key is reserved while the
 debug UI is compiled in: the game never sees it, and nothing typed on the toggle frame reaches a text
-field. Three panels are built in:
-
-- **Engine**: FPS, frame time and the live entity count.
-- **System Stats**: the world's per-frame totals (frame, system, merge, emit ms and observer runs) with a graph of
-  each over the last samples; the render stats, led by the GPU line (the adapter, marked `software, slow` on WARP
-  or lavapipe), with a **False color** exposure view (`render::ExposureDebug`), sliders for the level's
-  `render::PostProcess`, **4x MSAA** and **Depth prepass** checkboxes and shadow sliders that edit `render::RenderSettings`, and checkboxes that color by cascade, outline the shadow maps' frustums and show the shadow atlas (`render::ShadowDebug`); and a
-  sortable table of systems (ms, matched entities, a sparkline)
-  under collapsible module rollups, colored by severity. The **Record telemetry** checkbox writes
-  `stats-telemetry.jsonl` for `tools/stats-viewer.html`. It only draws: `profiling::SystemStats` holds the data,
-  sampled by the profiling module while the panel is open or telemetry records (`src/engine/profiling/README.md`).
-- **GPU Timings**: the Renderer's GPU time per pass (`RenderStats::gpu_passes`, up to 3 Frames late): a row per pass
-  with its average over the last 30 samples, the total, and a stacked graph of the last 120. "Not supported" without
-  `timestamp-query`; a browser's numbers are marked coarse (100 us). `GpuTimingsRecord` keeps the
-  history in `GpuTimingsHistory` whether the panel is open or not. Registered only while the debug UI is built in, so a
-  shipped build (`ENABLE_DEBUG_UI=OFF`) has no panel.
+field. The engine's own panels (Engine, System Stats, GPU Timings) are in the
+[dev_panels](../dev_panels/README.md) module.
 
 ## Structure
 
@@ -28,9 +14,7 @@ field. Three panels are built in:
 |---|---|
 | `debug_ui_backend.hpp/.cpp` | `IDebugUiBackend` (itself the null adapter), `DebugUiSingleton`, `SetBackend`, `GetDebugUi`. |
 | `imgui/imgui_debug_ui.hpp/.cpp` | `ImGuiDebugUi`, the ImGui adapter: context, frame, widgets, input-capture flags. |
-| `debug_ui_module.hpp/.cpp` | `OnDebugUI` phase, `DebugUiFinish` system, built-in `EngineDebugPanel`. |
-| `system_stats_panel.hpp/.cpp` | Built-in `SystemStatsPanel`, drawn from `profiling::SystemStats`. |
-| `gpu_timings_panel.hpp/.cpp` | Built-in `GpuTimingsPanel` and its `GpuTimingsHistory`, from `render::RenderStats`. |
+| `debug_ui_module.hpp/.cpp` | `OnDebugUI` phase, `DebugUiReportCapture` system. |
 
 ImGui's other two parts live with the module that has the library they need: the window feeds it input
 (`window/sdl/sdl_window.cpp` through `imgui_impl_sdl3`), and the Renderer draws it and uploads its textures
@@ -52,10 +36,11 @@ sets its own subclass (`tests/unit/debug_ui_test.cpp`).
 
 1. `App::Tick` — the window's poll handles the toggle key and queues input on ImGui, then `BeginFrame` calls
    `ImGui::NewFrame` (only while visible).
-2. `InputPoll` (OnLoad) — withholds input the UI captured (see below).
+2. `DebugUiReportCapture` (PreFrame) — writes `input::DebugUiCapture`, and `InputPoll` (OnLoad) withholds that input
+   (see below).
 3. Panel systems (any phase up to `OnUpdate`) — call widgets. Use `OnUpdate` for panels whose buttons
    change game state so the change lands this frame.
-4. `DebugUiFinish` (`OnDebugUI`, after `OnUIFlush`) — `FinishFrame` ends the ImGui frame and the system sets
+4. `DebugUiFinish` (`OnDebugUI`, after `OnUIFlush`; in `dev_panels`) — `FinishFrame` ends the ImGui frame and the system sets
    its draw data as `RenderFrame::debug_ui`, which the Renderer draws on top of everything.
 
 ## Writing a panel

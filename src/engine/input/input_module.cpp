@@ -10,7 +10,6 @@
 
 #include <flecs.h>
 
-#include "engine/debug/debug.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "input_components.hpp"
@@ -96,6 +95,9 @@ InputModule::InputModule(const flecs::world& world) {
 	world.component<UICapture>().member<bool>("pointer").member<bool>("keyboard").member<bool>("pointer_latched");
 	world.set<UICapture>({});
 
+	world.component<DebugUiCapture>().member<bool>("mouse").member<bool>("keyboard");
+	world.set<DebugUiCapture>({});
+
 	world.component<MouseCoord>().member<float>("x").member<float>("y");
 	world.component<KeyState>().member<bool>("pressed").member<bool>("state").member<bool>("current").member<bool>(
 		"repeat"
@@ -177,13 +179,13 @@ InputModule::InputModule(const flecs::world& world) {
 			const auto& sample = it.stage().get<InputSample>();
 			// Input the debug UI captured this frame (pointer over a panel, text field active) is withheld
 			// so the game doesn't also act on it. Mouse position still flows for hover/picking.
-			const auto& debug_ui = debug::GetDebugUi(it.stage());
+			const auto& debug_capture = it.stage().get<DebugUiCapture>();
 			// The UI's own capture (UICapture) gates the same inputs, below.
-			const bool debug_keyboard_free = !debug_ui.CapturesKeyboard();
+			const bool debug_keyboard_free = !debug_capture.keyboard;
 			const bool keyboard_free = debug_keyboard_free && !it.stage().get<UICapture>().keyboard;
 			auto& raw_state = it.stage().get_mut<RawInput>();
 			// A locked cursor is hidden, so it can't be over a panel: the mouse gate would only zero the look delta.
-			const bool mouse_free = sample.cursor_locked || !debug_ui.CapturesMouse();
+			const bool mouse_free = sample.cursor_locked || !debug_capture.mouse;
 
 			// Poll keyboard input; keys the KeyOverride holds count as physically down.
 			const auto overridden = OverrideKeys(it.stage().get<KeyOverride>());

@@ -167,6 +167,8 @@ on it in `PostLoad` or `PreUpdate`. Copies the `InputSample` into the InputState
 - Updates mouse position and delta
 - Updates scroll wheel state
 - Fills `RawInput` and applies `UICapture` to `InputState` (above)
+- Withholds what `DebugUiCapture` claims from both. The debug module writes it just before, so input doesn't know the
+  debug UI
 
 ### Cursor lock
 

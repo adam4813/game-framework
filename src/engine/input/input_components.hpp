@@ -97,6 +97,13 @@ struct TypedText {
 	std::string text;
 };
 
+// Singleton: which input the debug UI claimed this Frame (the pointer over a panel, a text field active). The debug
+// module writes it before InputPoll, which withholds the same input from the game. The mouse position still flows.
+struct DebugUiCapture {
+	bool mouse{false};
+	bool keyboard{false};
+};
+
 // Singleton: which input the UI claimed on its last interaction pass, so gameplay doesn't also act on it. The
 // UI fills it (UICapture pass, after its interaction systems); InputPoll honors it the way it honors the debug UI's
 // capture, one Frame later (the UI pass runs after InputPoll).

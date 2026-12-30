@@ -6,11 +6,11 @@
 #include <iterator>
 #include <vector>
 
-#include "debug_ui_backend.hpp"
 #include "engine/core/core.hpp"
+#include "engine/debug/debug.hpp"
 #include "engine/ecs/ecs.hpp"
 
-namespace engine::debug {
+namespace engine::dev_panels {
 
 namespace {
 
@@ -33,7 +33,7 @@ constexpr std::array<core::Rgba, 8> kPassColors{{
 
 core::Rgba PassColor(const size_t row) { return kPassColors[row % kPassColors.size()]; }
 
-void DrawTimings(IDebugUiBackend& ui, const render::GpuTiming timing, const GpuTimingsHistory& history) {
+void DrawTimings(debug::IDebugUiBackend& ui, const render::GpuTiming timing, const GpuTimingsHistory& history) {
 	if (timing == render::GpuTiming::NotSupported) {
 		ui.Text("Not supported: no timestamp-query on this GPU (or this Renderer).");
 		return;
@@ -66,7 +66,7 @@ void DrawTimings(IDebugUiBackend& ui, const render::GpuTiming timing, const GpuT
 		ui.EndTable();
 	}
 
-	std::vector<IDebugUiBackend::PlotSeries> series;
+	std::vector<debug::IDebugUiBackend::PlotSeries> series;
 	series.reserve(history.passes.size());
 	for (size_t row = 0; row < history.passes.size(); ++row) {
 		series.push_back({.values = history.passes[row].ms, .color = PassColor(row)});
@@ -123,7 +123,7 @@ void RegisterGpuTimingsPanel(const flecs::world& world) {
 	});
 
 	world.system("GpuTimingsPanel").kind(flecs::OnUpdate).run([](const flecs::iter& it) {
-		auto& ui = GetDebugUi(it.stage());
+		auto& ui = debug::GetDebugUi(it.stage());
 		ui.SetNextPanelRect(kPanelRect);
 		if (ui.BeginPanel("GPU Timings")) {
 			DrawTimings(ui, it.stage().get<render::RenderStats>().gpu_timing, it.stage().get<GpuTimingsHistory>());
@@ -132,4 +132,4 @@ void RegisterGpuTimingsPanel(const flecs::world& world) {
 	});
 }
 
-} // namespace engine::debug
+} // namespace engine::dev_panels
