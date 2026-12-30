@@ -1,12 +1,14 @@
 // The engine's folders form layers: each depends only on those below it. A loop between folders fails here, with the
-// includes that close it.
+// includes that close it. Games use the engine through its public headers only, so the rest can move freely.
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <map>
 #include <set>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -98,6 +100,38 @@ std::string DescribeLoop(const Includes& includes) {
 	return {};
 }
 
+// What a game may include: engine.hpp, engine_context.hpp, a folder's index header `<folder>/<folder>.hpp`, and the few
+// kept out of engine.hpp because most games need none of them.
+constexpr std::array<std::string_view, 3> kPublicByName{
+	"app/run_app.hpp",
+	"app/flecs_remote.hpp",
+	"physics/jolt/jolt_module.hpp"
+};
+
+bool IsPublicHeader(const std::string_view path) {
+	const size_t slash = path.find('/');
+	return slash == std::string_view::npos
+		   || std::ranges::contains(kPublicByName, path)
+		   || path.substr(slash + 1) == std::format("{}.hpp", path.substr(0, slash));
+}
+
+// The includes of `text` that aren't public, as "file:line includes engine/..." lines.
+std::string InternalIncludes(std::istream& text, const std::string_view file) {
+	constexpr std::string_view kPrefix = "#include \"engine/";
+	std::string found;
+	std::string line;
+	for (int number = 1; std::getline(text, line); ++number) {
+		if (!line.starts_with(kPrefix)) {
+			continue;
+		}
+		const std::string path = line.substr(kPrefix.size(), line.find('"', kPrefix.size()) - kPrefix.size());
+		if (!IsPublicHeader(path)) {
+			found += std::format("  {}:{} includes engine/{}\n", file, number, path);
+		}
+	}
+	return found;
+}
+
 TEST(EngineFolders, NoneDependsOnItselfThroughOthers) {
 	const Includes includes = ReadEngine(ENGINE_SOURCE_DIR);
 	ASSERT_TRUE(includes.contains("render")) << "read no includes from " << ENGINE_SOURCE_DIR;
@@ -120,6 +154,37 @@ TEST(EngineFolders, ALoopIsNamedByTheIncludesThatCloseIt) {
 		"  assets includes scene (assets/b.cpp:4)\n"
 		"  scene includes render (scene/c.cpp:5)\n"
 	);
+}
+
+TEST(PublicHeaders, GamesIncludeNothingElse) {
+	std::string found;
+	int read = 0;
+	for (const auto& game : fs::directory_iterator{ENGINE_GAMES_DIR}) {
+		const fs::path sources = game.path() / "src"; // a game's tests may reach inside the engine
+		if (!fs::is_directory(sources) || fs::exists(game.path() / "OUT_OF_BUILD.md")) {
+			continue;
+		}
+		for (const auto& entry : fs::recursive_directory_iterator{sources}) {
+			if (const auto extension = entry.path().extension(); extension == ".hpp" || extension == ".cpp") {
+				std::ifstream text{entry.path()};
+				found += InternalIncludes(text, entry.path().lexically_relative(ENGINE_GAMES_DIR).generic_string());
+				++read;
+			}
+		}
+	}
+
+	ASSERT_GT(read, 0) << "read no sources from " << ENGINE_GAMES_DIR;
+	EXPECT_EQ(found, "")
+		<< "Include the folder's index header, engine/<folder>/<folder>.hpp, and export the type there.";
+}
+
+TEST(PublicHeaders, AnInternalOneIsNamedByFileAndLine) {
+	std::istringstream text{
+		"#include \"engine/engine.hpp\"\n#include \"engine/app/run_app.hpp\"\n#include \"engine/ui/ui.hpp\"\n"
+		"#include \"engine/physics/jolt/jolt_backend.hpp\"\n"
+	};
+
+	EXPECT_EQ(InternalIncludes(text, "farm/a.cpp"), "  farm/a.cpp:4 includes engine/physics/jolt/jolt_backend.hpp\n");
 }
 
 } // namespace

@@ -50,6 +50,10 @@ Each folder of `src/engine/` includes only folders in the layers below it:
 Folders of one layer may include each other, but never in a loop: `tests/unit/engine_folders_test.cpp` fails on one and
 names the includes that close it. When two folders need the same type, move the type into the lower one.
 
+A folder's index header, `<folder>/<folder>.hpp`, is its public side. A game includes those, `engine.hpp` and
+`engine_context.hpp`, plus `app/run_app.hpp`, `app/flecs_remote.hpp` and `physics/jolt/jolt_module.hpp` where it needs
+them. The same test checks every game's `src/`; a game's tests may include any header.
+
 ## The frame loop
 
 `engine::App` (`src/engine/app/app.cpp`) is intentionally tiny — the whole Frame is one `fixed_step::RunFrame`

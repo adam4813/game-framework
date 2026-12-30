@@ -7,8 +7,7 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/core/core.hpp"
-#include "engine/core/registry.hpp"
-#include "engine/ecs/singletons.hpp"
+#include "engine/ecs/ecs.hpp"
 #include "football_components.hpp"
 #include "football_constants.hpp"
 

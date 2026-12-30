@@ -6,7 +6,7 @@
 
 #include <flecs.h>
 
-#include "engine/ecs/singletons.hpp"
+#include "engine/ecs/ecs.hpp"
 
 namespace signal_room {
 

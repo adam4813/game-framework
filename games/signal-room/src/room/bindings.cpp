@@ -6,7 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include "engine/input/key_names.hpp"
+#include "engine/input/input.hpp"
 #include "json_file.hpp"
 
 using nlohmann::json;
