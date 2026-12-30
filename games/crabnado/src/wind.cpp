@@ -113,7 +113,7 @@ void RegisterWind(const flecs::world& world) {
 				constants::kWindBaseStrength + constants::kWindSwell * std::sin(wind.time * kSwellRate) + wind.gust;
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// Streaks ride the wind and wrap around the player, so the screen is always full of them.
 	world.system<const WindStreak, spatial::Transform>("WindStreakMove")
@@ -146,7 +146,7 @@ void RegisterWind(const flecs::world& world) {
 			}
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// Drawn into the UI draw list after UIBuildDrawList (same phase, registered later), at the base layer
 	// so the molt modal still covers it. North-up: screen x is world x and screen y is world z.
@@ -180,7 +180,7 @@ void RegisterWind(const flecs::world& world) {
 				PushCenteredText(list, world, "Wind shifting!", {c.x, c.y + r + 72.0F}, 20.0F, kWarnColor);
 			}
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 void StartWind(const flecs::world& world) {

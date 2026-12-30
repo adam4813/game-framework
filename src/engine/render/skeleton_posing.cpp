@@ -7,7 +7,6 @@
 #include "engine/assets/assets.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/profiling/profiling.hpp"
-#include "engine/scene/scene.hpp"
 #include "render_components.hpp"
 
 namespace engine::render {
@@ -49,7 +48,7 @@ void RegisterSkeletonPosing(const flecs::world& world) {
 				}
 			}
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// === SYSTEM: PoseSkeletons ===
 	world.system<animation::SkeletonPose>("PoseSkeletons")
@@ -107,7 +106,7 @@ void RegisterSkeletonPosing(const flecs::world& world) {
 				}
 			}
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 } // namespace engine::render

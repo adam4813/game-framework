@@ -46,9 +46,9 @@ Access pattern is uniform: `world.get<T>()` for read, `world.get_mut<T>()` for w
 | Tag                                    | Applied to                         | Meaning                                                            |
 |----------------------------------------|------------------------------------|--------------------------------------------------------------------|
 | `ecs::Pausable`                        | a **system**                       | Excluded from the paused pipeline (simulation stops while paused). |
-| `scene::GameScene`, `scene::MenuScene` | **systems** (filter) and pipelines | Scene scoping; a scene pipeline uses `.without<OtherScene>()`.     |
+| `ecs::GameScene`, `ecs::MenuScene` | **systems** (filter) and pipelines | Scene scoping; a scene pipeline uses `.without<OtherScene>()`.     |
 | `scene::Active`                        | a **scene entity**                 | Marks the one active scene (`flecs::Exclusive`).                   |
-| `scene::Paused`                        | the **world**                      | Switches the active scene to its paused pipeline.                  |
+| `ecs::Paused`                        | the **world**                      | Switches the active scene to its paused pipeline.                  |
 | `ui::UIClickRequest`                   | a **Button entity**                | Fires that button's click programmatically.                        |
 | `timer::TimerExpired`                  | a timer entity                     | Marker for expiry.                                                 |
 | `input::InputEnabled`                  | filter                             | Gate systems that require input.                                   |

@@ -16,7 +16,6 @@
 #include "engine/ecs/ecs.hpp"
 #include "engine/font/font.hpp"
 #include "engine/profiling/profiling.hpp"
-#include "engine/scene/scene.hpp"
 #include "engine/spatial/spatial.hpp"
 #include "engine/window/window.hpp"
 #include "line_queue.hpp"
@@ -224,7 +223,7 @@ void RegisterShapeExtraction(const flecs::world& world, const char* name, const 
 				}
 			}
 		})
-		.template add<scene::GameScene>();
+		.template add<ecs::GameScene>();
 }
 
 // The sphere around local box `box` once `transform` places it.
@@ -360,7 +359,7 @@ void RegisterMeshExtraction(const flecs::world& world) {
 				}
 			}
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 // Singleton: whether a gameplay scene with no Camera has been logged, so it is logged once until a Camera returns.
@@ -401,7 +400,7 @@ void RegisterViewExtraction(const flecs::world& world) {
 				.viewport = {0, 0, width, height},
 			});
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 // Compares values rather than watching for sets, so a scene switch that sets the same light changes no version, and a
@@ -497,7 +496,7 @@ void RegisterLightExtraction(const flecs::world& world) {
 				frame.lights.push_back(light);
 			});
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 void RegisterAssetExtraction(const flecs::world& world) {

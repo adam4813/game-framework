@@ -222,7 +222,7 @@ void RoomScene::Unload(flecs::world& world) {
 	}
 	UnloadLayout(world);
 	// The next Load pauses again if it starts at Briefing; leaving the Room must not leave the world paused.
-	world.remove<scene::Paused>();
+	world.remove<ecs::Paused>();
 }
 
 void StartRoom(const flecs::world& world, const std::string& shiftPath) {

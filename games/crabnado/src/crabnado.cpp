@@ -256,7 +256,7 @@ void RegisterCrabnado(const flecs::world& world) {
 				list.PushLine(tip, tip + glm::vec2{std::cos(angle + side), std::sin(angle + side)} * 10.0F, 4.0F, kArrow);
 			}
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// The spin lives here, not in CrabnadoOrbit, because it speeds up with the storm.
 	world.system<Crabnado, FunnelStorm, spatial::Transform>("CrabnadoStorm")
@@ -279,7 +279,7 @@ void RegisterCrabnado(const flecs::world& world) {
 			transform.rotation.y += kSpin * (1.0F + (constants::kStormSpin - 1.0F) * storm.storm) * dt;
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// FunnelStorm sits on the crabnado, two levels up (crabnado -> ring -> part).
 	world.system<const FunnelTint, render::Material, const FunnelStorm>("FunnelTint")
@@ -296,7 +296,7 @@ void RegisterCrabnado(const flecs::world& world) {
 				.b = mix(tint.base.b, storm.storm_color.b),
 				.a = 255};
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// Not Pausable: the title has no pause, and the funnel can keep churning behind the molt modal.
 	world.system<FunnelRing, spatial::Transform>("FunnelSway")
@@ -312,7 +312,7 @@ void RegisterCrabnado(const flecs::world& world) {
 			transform.position.z = reach * 0.6F * std::cos(phase);
 			transform.rotation.y = kSwayTwist * std::sin(phase);
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// Orbit, and the Breach and Retreat legs either side of the fight (the Fight itself is boss.cpp's). It also tells the
 	// barrier where the crabnado is, so the pieces beside it flare.
@@ -374,7 +374,7 @@ void RegisterCrabnado(const flecs::world& world) {
 			barrier.strength = flare;
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// The spawn rate is the current Stage's curve on the Stage clock (the Boss Stage's is fixed).
 	world.system<Crabnado, const spatial::Transform>("CrabnadoThrow")
@@ -399,7 +399,7 @@ void RegisterCrabnado(const flecs::world& world) {
 			ThrowAtPlayer(world, it.entity(i), transform.position, throws);
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 void ThrowEnemies(const flecs::world& world, const int typeIndex, const int count) {

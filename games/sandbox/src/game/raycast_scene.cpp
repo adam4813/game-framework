@@ -54,8 +54,8 @@ void RaycastScene::RegisterComponents(const flecs::world& world) {
 }
 
 void RaycastScene::InitializePipeline(const flecs::world& world) {
-	pipeline_ = ecs::FramePipeline(world).without<scene::MenuScene>().build();
-	fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<scene::MenuScene>().build();
+	pipeline_ = ecs::FramePipeline(world).without<ecs::MenuScene>().build();
+	fixedStepPipeline_ = ecs::FixedStepPipeline(world).without<ecs::MenuScene>().build();
 }
 
 void RaycastScene::Load(flecs::world& world) {

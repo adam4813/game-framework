@@ -27,7 +27,6 @@
 
 #include "algorithms/astar_algorithm.hpp"
 #include "algorithms/dijkstra_algorithm.hpp"
-#include "engine/scene/scene_components.hpp"
 #include "engine/window/window.hpp"
 #include "pathfinding_components.hpp"
 
@@ -314,7 +313,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 						  e.set<PathRequest>({.goal = replan.goal, .algorithm = replan.algorithm});
 						  e.enable<PathRequest>();
 					  })
-					  .add<scene::GameScene>()
+					  .add<ecs::GameScene>()
 					  .add<ecs::Pausable>();
 
 	// PathRequestSystem: compute a path for each entity carrying an ENABLED PathRequest + WorldTransform.
@@ -405,7 +404,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 							  it.entity(i).disable<PathRequest>();
 						  }
 					  })
-					  .add<scene::GameScene>()
+					  .add<ecs::GameScene>()
 					  .add<ecs::Pausable>();
 
 	// PathFollowSystem: advance the entity along its computed path and produce movement output.
@@ -456,7 +455,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 				}
 				}
 			})
-			.add<scene::GameScene>()
+			.add<ecs::GameScene>()
 			.add<ecs::Pausable>();
 
 	// Build the camera query once and capture it, rather than constructing a query per agent per
@@ -523,7 +522,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 											}
 										}
 									})
-									.add<scene::GameScene>();
+									.add<ecs::GameScene>();
 
 	if (!debug_draw_sys.disable()) {
 		ecs::Log(world).warn("[PathfindingModule] Failed to disable PathDebugDrawSystem initially");
@@ -548,7 +547,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 					}
 				}
 			})
-			.add<scene::GameScene>();
+			.add<ecs::GameScene>();
 
 	ecs::Log(world).info("[PathfindingModule] Registered pathfinding systems with Flecs");
 
@@ -563,7 +562,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 						  g_path_threads_active.store(0, std::memory_order_relaxed);
 						  g_frame_gen.fetch_add(1, std::memory_order_relaxed); // signal new frame to all TLS slots
 					  })
-					  .add<scene::GameScene>();
+					  .add<ecs::GameScene>();
 
 	// Emit per-frame cache stats. RegisterStatsEmitter owns the ProfileStats entity + plumbing.
 	std::ignore =
@@ -595,7 +594,7 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 					static_cast<int64_t>(w.count<PathRequest>())
 				);
 			}
-		).add<scene::GameScene>();
+		).add<ecs::GameScene>();
 }
 
 } // namespace engine::pathfinding

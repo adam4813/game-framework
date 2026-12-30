@@ -68,7 +68,7 @@ void RegisterClawSnap(const flecs::world& world) {
 			}
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	world.system<spatial::Transform, const timer::Cooldown>("ClawRingShow")
 		.with<ClawRing>()
@@ -82,7 +82,7 @@ void RegisterClawSnap(const flecs::world& world) {
 			}
 			transform.scale = {scale, 1.0F, scale};
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 void AddClawSnap(const flecs::world& world, const flecs::entity player) {

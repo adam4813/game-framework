@@ -167,7 +167,7 @@ void CubeScene::BuildUI(const flecs::world& world) {
 			"Paused",
 			"",
 			{
-				{.label = "Resume", .on_click = [](const flecs::entity e) { e.world().remove<scene::Paused>(); }},
+				{.label = "Resume", .on_click = [](const flecs::entity e) { e.world().remove<ecs::Paused>(); }},
 				{.label = "Settings",
 				 .on_click = [this](flecs::entity) { settingsModal_.get_mut<ui::Modal>().open = true; }},
 				{.label = "Quit to Title",
@@ -197,7 +197,7 @@ void CubeScene::TickStress(const flecs::world& world, const float deltaTime) {
 }
 
 void CubeScene::Tick(const flecs::world& world, const float deltaTime) {
-	const bool paused = world.has<scene::Paused>();
+	const bool paused = world.has<ecs::Paused>();
 	if (!paused) {
 		TickRuntimeAlbedo(deltaTime);
 	}
@@ -218,11 +218,11 @@ void CubeScene::Tick(const flecs::world& world, const float deltaTime) {
 void CubeScene::HandleInput(const flecs::world& world, const input::InputState& input) {
 	// Toggle pause on Escape — input detection only; the pause menu is retained UI driven by Tick.
 	if (input.keys[input::KeyCode::Escape].pressed) {
-		if (world.has<scene::Paused>()) {
-			world.remove<scene::Paused>();
+		if (world.has<ecs::Paused>()) {
+			world.remove<ecs::Paused>();
 		}
 		else {
-			world.add<scene::Paused>();
+			world.add<ecs::Paused>();
 		}
 	}
 	auto& stress = world.get_mut<CubeStress>();
@@ -275,7 +275,7 @@ void CubeScene::Unload(flecs::world& world) {
 	settingsModal_ = flecs::entity{};
 
 	// Clear pause state and reset game data when unloading the scene.
-	world.remove<scene::Paused>();
+	world.remove<ecs::Paused>();
 	world.get_mut<GameData>().showDebugMenu = false;
 }
 

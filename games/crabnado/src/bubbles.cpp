@@ -85,7 +85,7 @@ void RegisterBubbles(const flecs::world& world) {
 			}
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	world.system<Bubble, spatial::Transform>("BubbleFly")
 		.kind(flecs::OnUpdate)
@@ -127,7 +127,7 @@ void RegisterBubbles(const flecs::world& world) {
 			}
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 void AddBubbles(const flecs::world& world, const flecs::entity player) {

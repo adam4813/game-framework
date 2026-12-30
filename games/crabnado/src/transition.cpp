@@ -129,7 +129,7 @@ void RegisterTransition(const flecs::world& world) {
 			case TransitionStep::Molt: break;
 			}
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 } // namespace crabnado

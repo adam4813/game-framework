@@ -220,7 +220,7 @@ void RegisterHorde(const flecs::world& world) {
 			}
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// A shadow grows with its enemy's flight and goes when the enemy lands or is gone (a swept horde, a Retry).
 	world.system<LandingShadow, spatial::Transform>("LandingShadowGrow")
@@ -236,7 +236,7 @@ void RegisterHorde(const flecs::world& world) {
 			transform.scale = {grown, kShadowFlatness, grown};
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	world.system<const Enemy, const spatial::Transform>("CrowdGridRebuild")
 		.without<Airborne>()
@@ -258,7 +258,7 @@ void RegisterHorde(const flecs::world& world) {
 			grid.Rebuild();
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// Landed enemies walk sideways toward the player, drift downwind and push apart where they overlap. A crest
 	// above an enemy's tumble threshold grabs it: it stops chasing and queueing and rides the push instead, then
@@ -446,7 +446,7 @@ void RegisterHorde(const flecs::world& world) {
 			}
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// Landed enemies touching the player drain its HP.
 	world.system("HordeContactDamage")
@@ -476,7 +476,7 @@ void RegisterHorde(const flecs::world& world) {
 			}
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	world.system<const Enemy, const spatial::Transform>("EnemyDefeat")
 		.kind(flecs::OnUpdate)
@@ -492,7 +492,8 @@ void RegisterHorde(const flecs::world& world) {
 			const char* source = "crabnado";
 			if (defeated.has<OffscreenThrown>()) {
 				source = "offscreen";
-			} else if (defeated.has<InfestedRider>()) {
+			}
+			else if (defeated.has<InfestedRider>()) {
 				source = "infested_crest";
 			}
 			FireCampaignEvent(world, "OnKill", {world.get<EnemyRegistry>().types[static_cast<size_t>(enemy.type)].id, std::string{source}});
@@ -501,7 +502,7 @@ void RegisterHorde(const flecs::world& world) {
 			defeated.destruct();
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	world.system<Enemy>("EnemyHitFlash")
 		.kind(flecs::OnUpdate)
@@ -515,7 +516,7 @@ void RegisterHorde(const flecs::world& world) {
 			}
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 glm::vec2 EdgeLanding(const flecs::world& world, const glm::vec2 from, const glm::vec2 target) {

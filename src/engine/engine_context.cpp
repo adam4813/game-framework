@@ -44,11 +44,7 @@ EngineContext::EngineContext(std::unique_ptr<window::Window> window) :
 	// Registered up front because Log looks it up from systems, even on a world never given a logger.
 	world_.component<ecs::WorldLogger>();
 	// Registered before any module tags a system with them (InputPoll, the physics step, TransformPropagation).
-	world_.component<ecs::FixedStep>();
-	world_.component<ecs::FrameSample>();
-	world_.component<ecs::Pausable>();
-	world_.component<scene::GameScene>();
-	world_.component<scene::MenuScene>();
+	ecs::RegisterPipelineTags(world_);
 
 	// ── Required modules ─────────────────────────────────────────────────────────────────────
 	// These are always imported; they form the foundation all other systems build on.

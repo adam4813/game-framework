@@ -97,7 +97,7 @@ TEST(SkeletonPose, APausedAnimationIsNotSampledAgain) {
 	w.Step(2);
 	const uint32_t before = PoseWorld::VersionOf(model);
 
-	w.World().add<engine::scene::Paused>();
+	w.World().add<engine::ecs::Paused>();
 	w.Step(3);
 
 	EXPECT_GT(before, 0U);

@@ -71,7 +71,7 @@ void RegisterShells(const flecs::world& world) {
 			}
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 void DropShell(const flecs::world& world, const flecs::entity parent, const glm::vec2 position, const int xp) {

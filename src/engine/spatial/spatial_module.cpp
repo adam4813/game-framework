@@ -7,7 +7,6 @@
 #include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
-#include "engine/scene/scene_components.hpp"
 #include "engine/scripting/scripting_module.hpp"
 
 #include "engine/ecs/pausable.hpp"
@@ -157,7 +156,7 @@ SpatialModule::SpatialModule(const flecs::world& world) {
 			.each([](const Transform& local, WorldTransform& world_transform, const WorldTransform* parent_wt) {
 				ComposeWorldTransform(local, parent_wt, world_transform);
 			})
-			.add<scene::GameScene>();
+			.add<ecs::GameScene>();
 
 	// === OBSERVER: Seed WorldTransform whenever Transform is set ===
 	// OnSet, not OnAdd: outside a deferred merge (an undeferred scene Load, a script), set<Transform>

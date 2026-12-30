@@ -75,7 +75,7 @@ void RegisterRun(const flecs::world& world) {
 			}
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// Not pausable: it runs while the countdown holds the scene paused. A click marks each number, a snap the "Go!".
 	// It adds Paused itself rather than StartRun: during the scene's Load the arena isn't active yet, so the pause
@@ -88,8 +88,8 @@ void RegisterRun(const flecs::world& world) {
 			if (run.countdown <= -constants::kGoTime) {
 				return;
 			}
-			if (run.phase == RunPhase::Countdown && !it.stage().has<scene::Paused>()) {
-				it.stage().add<scene::Paused>();
+			if (run.phase == RunPhase::Countdown && !it.stage().has<ecs::Paused>()) {
+				it.stage().add<ecs::Paused>();
 			}
 			const float before = run.countdown;
 			run.countdown -= it.delta_time();
@@ -98,11 +98,11 @@ void RegisterRun(const flecs::world& world) {
 			}
 			if (run.phase == RunPhase::Countdown && run.countdown <= 0.0F) {
 				run.phase = run.resume_phase;
-				it.stage().remove<scene::Paused>();
+				it.stage().remove<ecs::Paused>();
 				PlaySfx(it.stage(), Sfx::ClawSnap);
 			}
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// Not pausable: Esc has to resume the menu it opened.
 	world.system<const PlayerIntent, const RunState>("PauseToggle")
@@ -116,7 +116,7 @@ void RegisterRun(const flecs::world& world) {
 				SetMenuPaused(it.stage(), !run.menu_paused);
 			}
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 int ShellsNeeded(const int moltLevel) {
@@ -142,9 +142,9 @@ void SetMenuPaused(const flecs::world& world, const bool paused) {
 	}
 	run.menu_paused = paused;
 	if (paused) {
-		world.add<scene::Paused>();
+		world.add<ecs::Paused>();
 	} else {
-		world.remove<scene::Paused>();
+		world.remove<ecs::Paused>();
 	}
 }
 
@@ -159,7 +159,7 @@ void ClearAct(const flecs::world& world) {
 	run.phase = RunPhase::Transition;
 	run.step = TransitionStep::ActClear;
 	run.transition_timer = constants::kActClearTime;
-	world.add<scene::Paused>();
+	world.add<ecs::Paused>();
 	PlaySfx(world, Sfx::Victory);
 	spdlog::info("[Run] Act {} cleared at {:.1f}s with {} kills", run.act, run.clock, run.kills);
 	EndActScripts(world);
@@ -168,7 +168,7 @@ void ClearAct(const flecs::world& world) {
 void WinRun(const flecs::world& world) {
 	auto& run = world.get_mut<RunState>();
 	run.phase = RunPhase::Won;
-	world.add<scene::Paused>();
+	world.add<ecs::Paused>();
 	spdlog::info("[Run] Won at {:.1f}s with {} kills", run.clock, run.kills);
 }
 
@@ -178,7 +178,7 @@ void LoseRun(const flecs::world& world) {
 		return;
 	}
 	run.phase = RunPhase::Lost;
-	world.add<scene::Paused>();
+	world.add<ecs::Paused>();
 	PlaySfx(world, Sfx::PlayerDeath);
 	spdlog::info("[Run] Swept away at {:.1f}s with {} kills", run.clock, run.kills);
 }

@@ -511,5 +511,5 @@ All systems follow Flecs 4.x best practices:
 - PhysicsSyncToBackend (OnValidate — pushes a `WorldTransform` written in place to its body; watches `WorldTransform`
   only, so a `RigidBody` set doesn't teleport the body)
 
-Systems run in `OnUpdate` (logic) or `OnStore` (debug rendering), scoped to `scene::GameScene` via
-`.add<scene::GameScene>()` on the system entity, with proper ordering for the physics simulation pipeline.
+Systems run in `OnUpdate` (logic) or `OnStore` (debug rendering), scoped to `ecs::GameScene` via
+`.add<ecs::GameScene>()` on the system entity, with proper ordering for the physics simulation pipeline.

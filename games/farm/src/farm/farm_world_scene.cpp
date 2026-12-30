@@ -289,14 +289,14 @@ void FarmWorldScene::Unload(flecs::world& world) {
 		for (auto e : tiles) e.destruct();
 	}
 
-	world.remove<scene::Paused>();
+	world.remove<ecs::Paused>();
 }
 
 void FarmWorldScene::Tick(const flecs::world& world, float) {
 	// Pause while the world map modal is open.
 	const bool mapOpen = mapModal_.is_valid() && mapModal_.has<ui::Modal>() && mapModal_.get<ui::Modal>().open;
-	if (mapOpen && !world.has<scene::Paused>()) world.add<scene::Paused>();
-	else if (!mapOpen && world.has<scene::Paused>()) world.remove<scene::Paused>();
+	if (mapOpen && !world.has<ecs::Paused>()) world.add<ecs::Paused>();
+	else if (!mapOpen && world.has<ecs::Paused>()) world.remove<ecs::Paused>();
 }
 
 void FarmWorldScene::HandleInput(const flecs::world& world, const input::InputState& input) {

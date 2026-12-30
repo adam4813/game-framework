@@ -23,7 +23,7 @@ constexpr float kWallOpacity = 0.35F;
 } // namespace
 
 void TranslucentScene::InitializePipeline(const flecs::world& world) {
-	BuildPipelines(world, {.excluded_tag = world.id<scene::MenuScene>(), .pausable = false});
+	BuildPipelines(world, {.excluded_tag = world.id<ecs::MenuScene>(), .pausable = false});
 }
 
 void TranslucentScene::Load(flecs::world& world) {

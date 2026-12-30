@@ -11,7 +11,6 @@
 #include "engine/ecs/ecs.hpp"
 #include "engine/input/input.hpp"
 #include "engine/render/render.hpp"
-#include "engine/scene/scene.hpp"
 #include "engine/spatial/spatial.hpp"
 #include "jolt_backend.hpp"
 #include "jolt_debug_renderer.hpp"
@@ -102,7 +101,7 @@ void InstallDebugRenderer(const flecs::world& world, JoltBackend& physics) {
 							  adapter->SetEnabled(!adapter->Enabled());
 						  }
 					  })
-					  .add<scene::GameScene>();
+					  .add<ecs::GameScene>();
 }
 #endif
 
@@ -146,7 +145,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 						  }
 					  })
 					  .add<ecs::FixedStep>()
-					  .add<scene::GameScene>();
+					  .add<ecs::GameScene>();
 
 	// === SYSTEM: Apply impulses each Tick ===
 	// Impulses are single-use and removed after application
@@ -166,7 +165,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 						  }
 					  })
 					  .add<ecs::FixedStep>()
-					  .add<scene::GameScene>();
+					  .add<ecs::GameScene>();
 
 	// === SYSTEM: Apply velocity overrides each Tick ===
 	// Single-use: sets the body's velocity directly and removes the component. Used for state
@@ -183,7 +182,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 						  e.remove<PhysicsVelocityOverride>();
 					  })
 					  .add<ecs::FixedStep>()
-					  .add<scene::GameScene>();
+					  .add<ecs::GameScene>();
 
 	// === Characters ===
 	// A Transform position that differs from the one last written back is a teleport; rotation is ignored, so a game
@@ -199,7 +198,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 						  }
 					  })
 					  .add<ecs::FixedStep>()
-					  .add<scene::GameScene>();
+					  .add<ecs::GameScene>();
 
 	// Reacts to OnSet (not OnAdd) so the observer reads the authored values, and tolerates either component arriving
 	// first.
@@ -310,7 +309,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 						  while (it.next());
 					  })
 					  .add<ecs::FixedStep>()
-					  .add<scene::GameScene>();
+					  .add<ecs::GameScene>();
 
 	// === OBSERVER: Create, update or recreate the physics body when RigidBody is set ===
 	// Reacts to OnSet, not OnAdd: on the real world (a scene's own level load) `set<RigidBody>` adds the
@@ -432,7 +431,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 				}
 			})
 			.add<ecs::FixedStep>()
-			.add<scene::GameScene>();
+			.add<ecs::GameScene>();
 
 	// Writes the character's position to its Transform (never the rotation, which the game owns) and fills
 	// CharacterState, the same write-back StepCharacterTick does.
@@ -444,7 +443,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 				WriteCharacterBack(it.stage().get_mut<JoltBackend>(), it.entity(i).id(), local, state);
 			})
 			.add<ecs::FixedStep>()
-			.add<scene::GameScene>();
+			.add<ecs::GameScene>();
 
 	// === SYSTEM: Distribute collision events ===
 	// Per Frame, not per Tick: clears the previous Frame's events and distributes the ones this Frame's Ticks produced.
@@ -472,7 +471,7 @@ JoltModule::JoltModule(const flecs::world& world) {
 				}
 			})
 			.add<ecs::Pausable>()
-			.add<scene::GameScene>();
+			.add<ecs::GameScene>();
 
 #ifdef ENGINE_PHYSICS_DEBUG_RENDERER
 	// Jolt's debug renderer is one process-global (DebugRenderer::sInstance), so only a world that draws installs it.

@@ -12,7 +12,6 @@
 #include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
-#include "engine/scene/scene.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "engine/spatial/spatial.hpp"
 
@@ -255,7 +254,7 @@ SteeringModule::SteeringModule(const flecs::world& world) {
 				transform.position += agent.velocity * dt;
 			})
 			.add<ecs::Pausable>()
-			.add<scene::GameScene>();
+			.add<ecs::GameScene>();
 
 	ecs::Log(world).info("[SteeringModule] Registered steering system");
 }

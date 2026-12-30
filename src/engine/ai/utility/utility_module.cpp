@@ -10,7 +10,6 @@
 #include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
-#include "engine/scene/scene.hpp"
 #include "engine/scripting/scripting.hpp"
 
 #include "utility_components.hpp"
@@ -122,7 +121,7 @@ UtilityModule::UtilityModule(const flecs::world& world) {
 						  agent.current_action = best_name;
 					  })
 					  .add<ecs::Pausable>()
-					  .add<scene::GameScene>();
+					  .add<ecs::GameScene>();
 
 	std::ignore =
 		world.system<UtilityAgent>("UtilityExecute")
@@ -135,7 +134,7 @@ UtilityModule::UtilityModule(const flecs::world& world) {
 				}
 			})
 			.add<ecs::Pausable>()
-			.add<scene::GameScene>();
+			.add<ecs::GameScene>();
 
 	ecs::Log(world).info("[UtilityModule] Registered Utility AI evaluation and execution systems");
 }

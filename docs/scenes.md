@@ -11,7 +11,7 @@ All lifecycle methods are virtual with empty defaults — override only what you
 
 | Method                      | When it runs                                                              | Typical use                                                                                                                          |
 |-----------------------------|---------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| `InitializePipeline(world)` | Once, when `SceneComponent` is **set** (`OnSceneComponentAdded` observer) | Build this scene's pipelines. The default is a gameplay scene: `BuildPipelines(world, {.excluded_tag = world.id<scene::MenuScene>(), .pausable = true})`. A menu overrides it with `.excluded_tag = world.id<scene::GameScene>()`. |
+| `InitializePipeline(world)` | Once, when `SceneComponent` is **set** (`OnSceneComponentAdded` observer) | Build this scene's pipelines. The default is a gameplay scene: `BuildPipelines(world, {.excluded_tag = world.id<ecs::MenuScene>(), .pausable = true})`. A menu overrides it with `.excluded_tag = world.id<ecs::GameScene>()`. |
 | `Load()`                    | Once, when the scene becomes **Active** (`OnSceneActivate` observer)      | Create the scene's entities (world objects, UI roots). Sets the world pipeline first, then calls `Load()`.                           |
 | `Unload()`                  | Once, when the scene stops being Active (`OnSceneDeactivate` observer)    | **Destroy everything `Load()` created** so re-activation doesn't duplicate entities or leak.                                         |
 | `Tick(world, dt)`           | Every frame while active (`ActiveSceneTick`, `OnUpdate`)                  | Per-frame scene logic; e.g. open the pause modal while paused.                                                                       |
@@ -39,7 +39,7 @@ Framework's `ecs::FramePipeline` (which leaves out the systems the fixed step ru
 menu can't run gameplay simulation by missing one:
 
 ```cpp
-BuildPipelines(world, {.excluded_tag = world.id<scene::MenuScene>(), .pausable = true});
+BuildPipelines(world, {.excluded_tag = world.id<ecs::MenuScene>(), .pausable = true});
 ```
 
 ## Registration, activation, reload
@@ -83,7 +83,7 @@ scene::ActivateScene(world, scene::SceneId::Title);   // start on the title scre
 ## Pausing a scene
 
 See [architecture.md](architecture.md#the-pause-model). A pausable scene takes the default `InitializePipeline`, which builds both a running and a paused pipeline; toggling
-`world.add/remove<scene::Paused>()` swaps them via the `OnPauseStateChanged` observer. `CubeScene`
+`world.add/remove<ecs::Paused>()` swaps them via the `OnPauseStateChanged` observer. `CubeScene`
 takes the default; `TitleScene` has nothing to pause, so it passes `.pausable = false` and relies on the
 `GetPausedPipeline()` fallback.
 

@@ -48,11 +48,11 @@ void ShadowsScene::HandleInput(const flecs::world& world, const input::InputStat
 		return;
 	}
 	if (input.keys[input::KeyCode::P].pressed) {
-		if (world.has<scene::Paused>()) {
-			world.remove<scene::Paused>();
+		if (world.has<ecs::Paused>()) {
+			world.remove<ecs::Paused>();
 		}
 		else {
-			world.add<scene::Paused>();
+			world.add<ecs::Paused>();
 		}
 	}
 	for (const auto& [key, view] : kViewKeys) {
@@ -80,13 +80,7 @@ void ShadowsScene::Tick(const flecs::world& world, const float deltaTime) {
 
 void ShadowsScene::DrawUI(const flecs::world& world, const input::InputState&, ui::UIDrawList& list) {
 	list.PushRect({.x = 8.0F, .y = 8.0F, .w = 780.0F, .h = 56.0F}, core::colors::PanelBg);
-	list.PushText(
-		world.has<scene::Paused>() ? "Shadows (paused)" : "Shadows",
-		16.0F,
-		14.0F,
-		20.0F,
-		core::colors::Title
-	);
+	list.PushText(world.has<ecs::Paused>() ? "Shadows (paused)" : "Shadows", 16.0F, 14.0F, 20.0F, core::colors::Title);
 	list.PushText(
 		"P: pause   Arrows: move the pink caster, paused or not   1: all   2: sun   3: spot light   4: point light   "
 		"Esc: back",
@@ -102,7 +96,7 @@ void ShadowsScene::Unload(flecs::world& world) {
 		sceneRoot_.destruct();
 		sceneRoot_ = flecs::entity{};
 	}
-	world.remove<scene::Paused>();
+	world.remove<ecs::Paused>();
 }
 
 } // namespace game

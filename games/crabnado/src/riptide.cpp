@@ -36,7 +36,7 @@ void RegisterRiptide(const flecs::world& world) {
 			}
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 void AddRiptide(const flecs::world& world, const flecs::entity player) {

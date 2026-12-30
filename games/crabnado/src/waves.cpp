@@ -217,7 +217,7 @@ void RegisterWaves(const flecs::world& world) {
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::iter& it, size_t, WaveField& field) { StepWaves(it.stage(), field, it.delta_time()); })
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// Height and tint of every water tile from the one wave field.
 	world.system<const WaterTile, spatial::Transform, render::Material>("WaterTiles")
@@ -240,7 +240,7 @@ void RegisterWaves(const flecs::world& world) {
 			}
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 void StartWaves(const flecs::world& world) {

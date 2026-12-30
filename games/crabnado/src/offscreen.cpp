@@ -102,7 +102,7 @@ void RegisterOffscreen(const flecs::world& world) {
 		.kind(flecs::OnUpdate)
 		.run([](flecs::iter& it) { StepOffscreen(it.stage(), it.delta_time()); })
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 } // namespace crabnado

@@ -173,8 +173,8 @@ void RegisterFlowUpdate(const flecs::world& world, const flecs::entity roomRoot)
 				flow.endedFor = phase == ShiftPhase::Ended ? flow.endedFor + it.delta_time() : 0.0F;
 
 				// Queued before the dismiss below, so a press on this very frame still ends up Running.
-				if (phase == ShiftPhase::Briefing && !world.has<scene::Paused>()) {
-					world.add<scene::Paused>();
+				if (phase == ShiftPhase::Briefing && !world.has<ecs::Paused>()) {
+					world.add<ecs::Paused>();
 				}
 
 				bool pressed = false;

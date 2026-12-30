@@ -11,7 +11,6 @@
 #include "engine/ecs/ecs.hpp"
 #include "engine/level/level.hpp"
 #include "engine/render/render.hpp"
-#include "engine/scene/scene.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "engine/spatial/spatial.hpp"
 #include "particle_components.hpp"
@@ -121,7 +120,7 @@ ParticlesModule::ParticlesModule(const flecs::world& world) {
 				}
 			})
 			.add<ecs::Pausable>()
-			.add<scene::GameScene>();
+			.add<ecs::GameScene>();
 
 	// === SYSTEM: ParticleMove — integrate velocity into the particle's local Transform ===
 	// A dedicated movement pass (kept separate from lifetime/fade below) that updates spatial::Transform
@@ -133,7 +132,7 @@ ParticlesModule::ParticlesModule(const flecs::world& world) {
 				transform.position += particle.velocity * it.delta_time();
 			})
 			.add<ecs::Pausable>()
-			.add<scene::GameScene>();
+			.add<ecs::GameScene>();
 
 	// === SYSTEM: ParticleUpdate — advance lifetime, fade colour + size, and cull ===
 	std::ignore =
@@ -153,7 +152,7 @@ ParticlesModule::ParticlesModule(const flecs::world& world) {
 				}
 			})
 			.add<ecs::Pausable>()
-			.add<scene::GameScene>();
+			.add<ecs::GameScene>();
 
 	ecs::Log(world).info("[ParticlesModule] Registered particle emit/update systems with Flecs");
 }

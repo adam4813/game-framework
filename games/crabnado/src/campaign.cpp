@@ -738,7 +738,7 @@ void RegisterCampaign(const flecs::world& world) {
 			StepCampaignScripts(it.stage(), it.delta_time());
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 } // namespace crabnado

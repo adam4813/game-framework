@@ -75,15 +75,20 @@ void RegisterPlayer(const flecs::world& world) {
 			stamina.value = std::min(stamina.max, stamina.value + stamina.regen * dt);
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	world.system<const PlayerIntent, const PlayerStats, const Stamina, SurfKnock, spatial::Transform>("PlayerMove")
 		.term_at(0)
 		.src<PlayerIntent>()
 		.with<Player>()
 		.kind(flecs::OnUpdate)
-		.each([](const flecs::iter& it, size_t, const PlayerIntent& intent, const PlayerStats& stats,
-				  const Stamina& stamina, SurfKnock& surf, spatial::Transform& transform) {
+		.each([](const flecs::iter& it,
+				 size_t,
+				 const PlayerIntent& intent,
+				 const PlayerStats& stats,
+				 const Stamina& stamina,
+				 SurfKnock& surf,
+				 spatial::Transform& transform) {
 			const float dt = it.delta_time();
 			const glm::vec2 current{transform.position.x, transform.position.z};
 			const WaveSample wave =
@@ -91,9 +96,11 @@ void RegisterPlayer(const flecs::world& world) {
 			// Dug in: the crab is rooted, so wind, waves and steering are all ignored.
 			if (stamina.dug_in) {
 				surf.velocity = glm::vec2{0.0F};
-			} else if (wave.height > constants::kSurfMinHeight) {
+			}
+			else if (wave.height > constants::kSurfMinHeight) {
 				surf.velocity = wave.push;
-			} else {
+			}
+			else {
 				surf.velocity *= std::exp(-constants::kKnockDecay * dt);
 			}
 			glm::vec2 velocity{0.0F};
@@ -122,7 +129,7 @@ void RegisterPlayer(const flecs::world& world) {
 			transform.scale.y = stamina.dug_in ? constants::kDigInSquash : 1.0F;
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	world.system<PlayerStats>("PlayerDefeat")
 		.with<Player>()
@@ -137,7 +144,7 @@ void RegisterPlayer(const flecs::world& world) {
 			}
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	world.system<const FollowCamera, spatial::Transform>("CameraFollow")
 		.kind(flecs::OnUpdate)
@@ -147,7 +154,7 @@ void RegisterPlayer(const flecs::world& world) {
 				transform.position = player.get<spatial::Transform>().position + follow.offset;
 			}
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 flecs::entity SpawnPlayer(const flecs::world& world, const flecs::entity parent) {

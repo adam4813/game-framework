@@ -86,7 +86,7 @@ int IndexOfKind(const GenerationTimeline& timeline, const SnapshotKind kind) {
 } // namespace
 
 void WorldGenPreviewScene::InitializePipeline(const flecs::world& world) {
-	BuildPipelines(world, {.excluded_tag = world.id<scene::GameScene>(), .pausable = false});
+	BuildPipelines(world, {.excluded_tag = world.id<ecs::GameScene>(), .pausable = false});
 }
 
 void WorldGenPreviewScene::Load(flecs::world& world) {

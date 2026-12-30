@@ -11,7 +11,7 @@ struct ShadowsSceneTag {};
 
 // Demo of every kind of shadow, each in its own place: the sun's in a yard, a spot light's and a point light's in two
 // rooms the sun doesn't reach. Authored in assets/levels/shadows_demo.level.json, movement included (scripts). P pauses
-// all of it (scene::Paused); the arrow keys move one caster, HandCaster, paused or not. 1 to 4 pick a view. Escape
+// all of it (ecs::Paused); the arrow keys move one caster, HandCaster, paused or not. 1 to 4 pick a view. Escape
 // returns to the title.
 class ShadowsScene : public engine::scene::SceneBase {
 public:

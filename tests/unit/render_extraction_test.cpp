@@ -597,8 +597,8 @@ TEST(RenderExtraction, WhilePausedExtractionStillShowsANonPausableMover) {
 		.each([cube](const flecs::entity e, Transform& t) {
 			if (e == cube) t.position.x += 1.0F;
 		})
-		.add<engine::scene::GameScene>(); // not Pausable
-	w.World().add<engine::scene::Paused>();
+		.add<engine::ecs::GameScene>(); // not Pausable
+	w.World().add<engine::ecs::Paused>();
 
 	w.Step(2);
 

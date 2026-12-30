@@ -257,9 +257,9 @@ void SetShiftPhase(const flecs::world& world, const ShiftPhase phase) {
 	// attempt's Briefing is held by the Shift flow after one frame instead: the engine's transform propagation is
 	// Pausable, so a Room paused from its first frame would never be drawn behind the card.
 	if (phase == ShiftPhase::Running) {
-		world.remove<scene::Paused>();
+		world.remove<ecs::Paused>();
 	} else if (phase == ShiftPhase::Ended) {
-		world.add<scene::Paused>();
+		world.add<ecs::Paused>();
 	}
 	RaiseOnClock(world, ShiftPhaseChanged{});
 }

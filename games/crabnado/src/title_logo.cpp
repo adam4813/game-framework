@@ -145,7 +145,7 @@ void RegisterTitleLogo(const flecs::world& world) {
 				PushShell(list, {left + start + glyph / 2.0F, logo.top + size * perch.drop + bob}, perch.radius);
 			}
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 } // namespace crabnado

@@ -82,7 +82,7 @@ task queue.
 - **Systems are stateless** — query components, use `it.delta_time()` for timing.
 - **Singletons** via `world.get<T>()` / `world.get_mut<T>()` for global state.
 - **Phase vs. scene filter are separate** — order with a single `.kind(phase)`, then a mode tag
-  (`.add<scene::GameScene>()` / `.add<scene::MenuScene>()`) for pipeline filtering, or `.child_of(sceneRoot)` from a
+  (`.add<ecs::GameScene>()` / `.add<ecs::MenuScene>()`) for pipeline filtering, or `.child_of(sceneRoot)` from a
   scene's `Load()` for one scene only. Untagged systems run in **every** scene.
 - **Pausing is data** — add `.add<engine::ecs::Pausable>()` to a system to make it stop while the game is paused; omit
   it to keep running (input, rendering, audio, UI).

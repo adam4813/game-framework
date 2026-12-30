@@ -29,7 +29,7 @@ void SetDialogFlag(const flecs::world& world, const std::string& flag, bool valu
 // ---------------------------------------------------------------------------
 
 /// Begin an interaction at `root` for `actor`. Creates a DialogRunner entity, pauses the
-/// scene (adds scene::Paused) and steps into the first node. Returns the runner entity.
+/// scene (adds ecs::Paused) and steps into the first node. Returns the runner entity.
 flecs::entity StartDialog(const flecs::world& world, flecs::entity root, flecs::entity actor);
 
 /// Resume a waiting runner. `chosen` is the selected option edge for a choice/line node;

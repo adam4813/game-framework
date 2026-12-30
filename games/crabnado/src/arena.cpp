@@ -293,7 +293,7 @@ void RegisterArena(const flecs::world& world) {
 			transform.position.y =
 				glow.rest_y + (glow.bob + flared * kBreachHeave) * std::sin(time * 2.0F + glow.angle * 6.0F) + flared * kBreachLift;
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 void BuildArena(const flecs::world& world, const flecs::entity parent, const std::span<const RockCircle> keepClear) {

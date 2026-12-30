@@ -1063,7 +1063,7 @@ void ArenaScene::ClearHorde(const flecs::world& world) {
 
 void ArenaScene::Unload(flecs::world& world) {
 	// A lost run paused the scene; the next scene starts unpaused.
-	world.remove<scene::Paused>();
+	world.remove<ecs::Paused>();
 	comic_.Release(world);
 	comicOpen_ = false;
 	UnloadCampaignScripts(world);

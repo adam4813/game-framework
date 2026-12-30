@@ -19,7 +19,6 @@
 #include "engine/assets/assets.hpp"
 #include "engine/level/level.hpp"
 #include "engine/render/render.hpp"
-#include "engine/scene/scene.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "engine/spatial/spatial.hpp"
 
@@ -439,7 +438,7 @@ TilemapModule::TilemapModule(const flecs::world& world) {
 				const flecs::entity mesh = it.pair(4).second();
 				assets::UpdateMesh(mesh, std::move(uvs), std::move(colors));
 			})
-			.add<scene::GameScene>();
+			.add<ecs::GameScene>();
 
 	ecs::Log(world).info("[TilemapModule] Registered tilemap components and systems with Flecs");
 }

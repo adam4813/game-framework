@@ -206,7 +206,7 @@ void BeginMolt(const flecs::world& world, RunState& run) {
 	world.set<MoltOffer>(offer);
 	run.resume_phase = run.phase;
 	run.phase = RunPhase::Molting;
-	world.add<scene::Paused>();
+	world.add<ecs::Paused>();
 	PlaySfx(world, Sfx::Molt);
 	spdlog::info("[Run] Molt {}: offering {}, {}, {}", run.molt_level, offer.ids[0], offer.ids[1], offer.ids[2]);
 }
@@ -260,7 +260,7 @@ void RegisterUpgrades(const flecs::world& world, const std::string_view path) {
 			}
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	world.system<const PlayerIntent>("MoltPick")
 		.term_at(0)
@@ -274,7 +274,7 @@ void RegisterUpgrades(const flecs::world& world, const std::string_view path) {
 				ConfirmUpgrade(it.stage());
 			}
 		})
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 const Upgrade* FindUpgrade(const flecs::world& world, const std::string_view id) {

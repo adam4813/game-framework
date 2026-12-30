@@ -282,7 +282,7 @@ TEST(ScriptLifecycle, PausingFromPostTickLandsAfterThePhase) {
 	)");
 	w.RunFrames(1);
 	EXPECT_EQ(w.Probe().ticks, 1);
-	EXPECT_TRUE(w.World().has<engine::scene::Paused>());
+	EXPECT_TRUE(w.World().has<engine::ecs::Paused>());
 }
 
 } // namespace

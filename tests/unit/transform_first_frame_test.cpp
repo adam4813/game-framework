@@ -103,7 +103,7 @@ TEST_P(TransformFirstFrame, TheSameHoldsWhileTheSceneIsPaused) {
 	});
 
 	w.Activate();
-	w.world.add<engine::scene::Paused>();
+	w.world.add<engine::ecs::Paused>();
 	engine::fixed_step::RunFrame(w.world, kDt);
 
 	ASSERT_TRUE(parent);
@@ -127,7 +127,7 @@ TEST(TransformWhilePaused, ADialogTweenOnAParentMovesItsChildEachFrame) {
 	);
 
 	w.Activate();
-	w.world.add<engine::scene::Paused>();
+	w.world.add<engine::ecs::Paused>();
 	float last_x = -1.0F;
 	for (int i = 0; i < 3; ++i) {
 		engine::fixed_step::RunFrame(w.world, 0.1F);

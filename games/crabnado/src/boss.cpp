@@ -377,7 +377,7 @@ void RegisterBoss(const flecs::world& world) {
 			StepBoss(it.stage(), it.entity(i), crabnado, transform, it.delta_time());
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 
 	// A disc goes when its crab lands or is gone (a swept horde, a Retry); a landing on the player hurts once.
 	world.system<const VolleyDisc>("VolleyDiscLand")
@@ -398,7 +398,7 @@ void RegisterBoss(const flecs::world& world) {
 			it.entity(i).destruct();
 		})
 		.add<ecs::Pausable>()
-		.add<scene::GameScene>();
+		.add<ecs::GameScene>();
 }
 
 } // namespace crabnado

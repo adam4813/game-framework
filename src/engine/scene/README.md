@@ -25,7 +25,7 @@ struct TitleScene {};  // identity tag, one per scene
 class Title : public engine::scene::SceneBase {
 public:
     void InitializePipeline(const flecs::world& world) override {
-        BuildPipelines(world, {.excluded_tag = world.id<engine::scene::GameScene>(), .pausable = false});
+        BuildPipelines(world, {.excluded_tag = world.id<engine::ecs::GameScene>(), .pausable = false});
     }
     void Load(flecs::world& world) override { /* create the scene's entities */ }
     void Unload(flecs::world& world) override { /* destroy them */ }
@@ -36,7 +36,7 @@ public:
 engine::scene::RegisterScene<TitleScene>(world, std::make_shared<Title>());
 engine::scene::ActivateScene<TitleScene>(world);   // deactivates the current scene first
 engine::scene::ReloadScene<TitleScene>(world);     // Unload -> Load, same scene
-world.add<engine::scene::Paused>();                // pause; world.remove<Paused>() resumes
+world.add<engine::ecs::Paused>();                // pause; world.remove<Paused>() resumes
 ```
 
 Scripts pause with `PauseScene()` and `ResumeScene()`.
