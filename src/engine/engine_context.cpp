@@ -21,6 +21,7 @@
 #include "engine/spatial/spatial.hpp"
 #include "engine/tilemap/tilemap.hpp"
 #include "engine/window/window.hpp"
+#include "physics/jolt/jolt_module.hpp"
 #include "physics/physics.hpp"
 #include "render/render.hpp"
 #include "save/save.hpp"
