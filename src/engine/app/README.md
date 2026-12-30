@@ -7,7 +7,6 @@ module: it registers no components or systems.
 
 - **app.hpp / app.cpp** — `App`, built from an `EngineContext*`. `Tick()` runs one frame; `PostTick()` runs the deferred
   tasks.
-- **deferred_task_queue.hpp** — `DeferredTaskQueue`, a FIFO of `std::function<void()>`. `EngineContext` owns one.
 - **flecs_remote.hpp / flecs_remote.cpp** — `InitializeRemoteAPI`, which starts the REST server the Flecs Explorer,
   `tools/flecs-api.js` and the `flecs_*` MCP tools talk to. `RunApp` calls it. Desktop only: the REST server needs TCP
   sockets, so it is compiled out under `__EMSCRIPTEN__`.
