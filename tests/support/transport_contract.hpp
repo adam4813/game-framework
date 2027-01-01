@@ -15,7 +15,7 @@ namespace engine::networking::checks {
 
 using MakeFixture = std::unique_ptr<TransportFixture> (*)();
 
-template <typename Fixture>
+template<typename Fixture>
 std::unique_ptr<TransportFixture> Make() {
 	return std::make_unique<Fixture>();
 }
@@ -32,13 +32,13 @@ TEST_P(TransportContract, Keeps) {
 
 } // namespace engine::networking::checks
 
-#define ADD_TO_TRANSPORT_CONTRACT(Name, Fixture)                                                                       \
-	INSTANTIATE_TEST_SUITE_P(                                                                                          \
-		Name,                                                                                                          \
-		TransportContract,                                                                                             \
-		testing::Combine(                                                                                              \
-			testing::Values(&engine::networking::checks::Make<Fixture>),                                               \
-			testing::ValuesIn(engine::networking::checks::kTransportChecks)                                            \
-		),                                                                                                             \
-		[](const auto& info) { return std::string(std::get<1>(info.param).name); }                                     \
+#define ADD_TO_TRANSPORT_CONTRACT(Name, Fixture) \
+	INSTANTIATE_TEST_SUITE_P( \
+		Name, \
+		TransportContract, \
+		testing::Combine( \
+			testing::Values(&engine::networking::checks::Make<Fixture>), \
+			testing::ValuesIn(engine::networking::checks::kTransportChecks) \
+		), \
+		[](const auto& info) { return std::string(std::get<1>(info.param).name); } \
 	)

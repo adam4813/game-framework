@@ -27,14 +27,17 @@ NetworkConditioner::NetworkConditioner(
 	const ConditionerSettings settings,
 	ConditionerClock clock,
 	const std::uint64_t seed
-) :
-	inner(std::move(inner)), settings(settings), clock(std::move(clock)), rng{.seed = seed} {}
+) : inner(std::move(inner)), settings(settings), clock(std::move(clock)), rng{.seed = seed} {}
 
 std::expected<ConnectionId, std::string> NetworkConditioner::Connect(const std::string_view address) {
 	return inner->Connect(address);
 }
 
-void NetworkConditioner::Send(const ConnectionId connection, const Lane lane, const std::span<const std::byte> payload) {
+void NetworkConditioner::Send(
+	const ConnectionId connection,
+	const Lane lane,
+	const std::span<const std::byte> payload
+) {
 	if (!peers.contains(connection)) {
 		return;
 	}
@@ -92,12 +95,11 @@ std::vector<TransportEvent> NetworkConditioner::Poll() {
 		const ConnectionId connection = ConnectionOf(event);
 		if (std::holds_alternative<Connected>(event) || std::holds_alternative<Accepted>(event)) {
 			peers[connection] = std::move(peer);
-		} else if (std::holds_alternative<Disconnected>(event)) {
+		}
+		else if (std::holds_alternative<Disconnected>(event)) {
 			ended.push_back(connection);
 			// An unreliable Message still held would arrive after the disconnect.
-			std::erase_if(arriving, [&](const auto& entry) {
-				return ConnectionOf(entry.second.event) == connection;
-			});
+			std::erase_if(arriving, [&](const auto& entry) { return ConnectionOf(entry.second.event) == connection; });
 		}
 		delivered.push_back(std::move(event));
 	}
@@ -155,7 +157,8 @@ void NetworkConditioner::Release(const microseconds now) {
 		auto entry = leaving.extract(leaving.begin());
 		if (const auto* message = std::get_if<Received>(&entry.mapped())) {
 			inner->Send(message->connection, message->lane, message->payload);
-		} else {
+		}
+		else {
 			const auto& close = std::get<Disconnected>(entry.mapped());
 			inner->Disconnect(close.connection, close.reason);
 		}

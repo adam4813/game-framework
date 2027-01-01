@@ -11,9 +11,9 @@
 
 #include "transport_checks.hpp"
 
-namespace engine::networking {
 namespace {
 
+using namespace engine::networking;
 using checks::Bytes;
 using checks::Text;
 using std::chrono::microseconds;
@@ -80,7 +80,10 @@ TEST(NetworkConditioner, TheSameSeedGivesTheSameRun) {
 		{Lane::Reliable, 5, 589},
 		{Lane::Reliable, 6, 579},
 	};
-	EXPECT_EQ(SendThrough({.lag = milliseconds{100}, .jitter = milliseconds{20}, .lossPercent = 30.0F}, 42, 6), expected);
+	EXPECT_EQ(
+		SendThrough({.lag = milliseconds{100}, .jitter = milliseconds{20}, .lossPercent = 30.0F}, 42, 6),
+		expected
+	);
 }
 
 TEST(NetworkConditioner, OnlyTheUnreliableLaneLosesOrReorders) {
@@ -125,4 +128,3 @@ TEST(NetworkConditioner, NothingHeldArrivesAfterTheDisconnect) {
 }
 
 } // namespace
-} // namespace engine::networking

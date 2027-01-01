@@ -91,7 +91,7 @@ struct End {
 	std::unique_ptr<ITransport> transport;
 	std::vector<TransportEvent> events;
 
-	template <typename Event>
+	template<typename Event>
 	[[nodiscard]] std::vector<Event> Only() const {
 		std::vector<Event> found;
 		for (const auto& event : events) {
@@ -133,24 +133,20 @@ public:
 	};
 
 	explicit TransportRun(TransportFixture& fixture) :
-		fixture(fixture), server(Add(fixture.MakeListeningEnd())), client(AddConnectingEnd()) {}
+			fixture(fixture), server(Add(fixture.MakeListeningEnd())), client(AddConnectingEnd()) {}
 
 	End& AddConnectingEnd() { return Add(fixture.MakeConnectingEnd()); }
 
 	// Polls every end until `met` holds.
 	Wait Until(std::string what, std::function<bool()> met) {
-		return {
-			*this,
-			std::move(what),
-			[this, met = std::move(met)] {
-				for (End& end : ends) {
-					for (auto& event : end.transport->Poll()) {
-						end.events.push_back(std::move(event));
+		return {*this, std::move(what), [this, met = std::move(met)] {
+					for (End& end : ends) {
+						for (auto& event : end.transport->Poll()) {
+							end.events.push_back(std::move(event));
+						}
 					}
-				}
-				return met();
-			}
-		};
+					return met();
+				}};
 	}
 
 	// Connects `from` to the server and waits until both ends have seen it, filling `pair` and clearing both ends'
@@ -210,10 +206,7 @@ inline std::vector<std::byte> Pattern(const std::size_t size, const std::size_t 
 inline TransportCheck ConnectingIsSeenAtBothEnds(TransportRun& run) {
 	const auto connecting = run.client.transport->Connect(run.fixture.Address());
 	run.Expect(connecting.has_value(), "Connect refused the fixture's address");
-	run.Expect(
-		!run.server.transport->Connect(run.fixture.Address()).has_value(),
-		"a listening end connected"
-	);
+	run.Expect(!run.server.transport->Connect(run.fixture.Address()).has_value(), "a listening end connected");
 	if (!co_await run.Until("Connected and Accepted", [&] {
 			return !run.client.Only<Connected>().empty() && !run.server.Only<Accepted>().empty();
 		})) {
@@ -400,7 +393,8 @@ inline TransportCheck NothingArrivesAfterADisconnect(TransportRun& run) {
 	for (const auto& event : run.server.events) {
 		if (std::holds_alternative<Disconnected>(event)) {
 			gone = true;
-		} else if (const auto* message = std::get_if<Received>(&event)) {
+		}
+		else if (const auto* message = std::get_if<Received>(&event)) {
 			run.Expect(!gone || message->connection != pair.server, "a Message arrived after Disconnected");
 			run.Expect(Text(message->payload) != "too late", "a Message sent after closing arrived");
 		}
@@ -463,10 +457,7 @@ inline constexpr std::array kTransportChecks{
 	NamedCheck{"EachLanesLargestMessageArrivesWhole", &EachLanesLargestMessageArrivesWhole},
 	NamedCheck{"ALargeReliableBurstArrivesWholeAndInOrder", &ALargeReliableBurstArrivesWholeAndInOrder},
 	NamedCheck{"ThePeerSeesADisconnectWithItsReason", &ThePeerSeesADisconnectWithItsReason},
-	NamedCheck{
-		"AReliableMessageSentJustBeforeClosingArrivesFirst",
-		&AReliableMessageSentJustBeforeClosingArrivesFirst
-	},
+	NamedCheck{"AReliableMessageSentJustBeforeClosingArrivesFirst", &AReliableMessageSentJustBeforeClosingArrivesFirst},
 	NamedCheck{"NothingArrivesAfterADisconnect", &NothingArrivesAfterADisconnect},
 	NamedCheck{"AFullSendQueueEndsTheConnectionAtBothEnds", &AFullSendQueueEndsTheConnectionAtBothEnds},
 	NamedCheck{"SeveralClientsAreKeptApart", &SeveralClientsAreKeptApart},

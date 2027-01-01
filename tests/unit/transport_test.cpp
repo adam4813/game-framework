@@ -6,9 +6,10 @@
 
 #include "transport_contract.hpp"
 
-namespace engine::networking::checks {
 namespace {
 
+using namespace engine::networking;
+using namespace engine::networking::checks;
 using std::chrono::microseconds;
 using std::chrono::milliseconds;
 
@@ -43,7 +44,7 @@ protected:
 };
 
 // Every end behind a Network Conditioner.
-template <int LagMs, int JitterMs>
+template<int LagMs, int JitterMs>
 class ConditionedFixture : public InMemoryFixture {
 public:
 	std::unique_ptr<ITransport> MakeListeningEnd() override { return Condition(InMemoryFixture::MakeListeningEnd()); }
@@ -70,4 +71,3 @@ ADD_TO_TRANSPORT_CONTRACT(Conditioner, Unconditioned);
 ADD_TO_TRANSPORT_CONTRACT(LaggingConditioner, Lagging);
 
 } // namespace
-} // namespace engine::networking::checks

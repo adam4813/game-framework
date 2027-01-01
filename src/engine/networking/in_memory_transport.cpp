@@ -32,10 +32,10 @@ struct InMemoryTransport::Node {
 };
 
 InMemoryTransport::InMemoryTransport(const InMemorySettings settings) :
-	settings(settings), node(std::make_shared<Node>()), listening(true) {}
+		settings(settings), node(std::make_shared<Node>()), listening(true) {}
 
 InMemoryTransport::InMemoryTransport(const InMemorySettings settings, std::weak_ptr<Node> listener) :
-	settings(settings), node(std::make_shared<Node>()), listener(std::move(listener)), listening(false) {}
+		settings(settings), node(std::make_shared<Node>()), listener(std::move(listener)), listening(false) {}
 
 InMemoryTransport::~InMemoryTransport() {
 	while (!node->connections.empty()) {
@@ -126,9 +126,11 @@ std::vector<TransportEvent> InMemoryTransport::Poll() {
 	for (const auto& event : events) {
 		if (const auto* connected = std::get_if<Connected>(&event)) {
 			node->connections.at(connected->connection).announced = true;
-		} else if (const auto* accepted = std::get_if<Accepted>(&event)) {
+		}
+		else if (const auto* accepted = std::get_if<Accepted>(&event)) {
 			node->connections.at(accepted->connection).announced = true;
-		} else if (const auto* gone = std::get_if<Disconnected>(&event)) {
+		}
+		else if (const auto* gone = std::get_if<Disconnected>(&event)) {
 			node->ended.push_back(gone->connection);
 		}
 	}
