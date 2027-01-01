@@ -1,0 +1,33 @@
+name: Test Relay
+
+# The Go Relay (services/relay) is built apart from the engine, so this runs only when it changes.
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [ main, 'trunk/**' ]
+    paths: [ 'services/relay/**', '.github/workflows/relay.yml' ]
+  pull_request:
+    branches: [ main, 'trunk/**' ]
+    paths: [ 'services/relay/**', '.github/workflows/relay.yml' ]
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Test Relay
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/relay
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: services/relay/go.mod
+          cache-dependency-path: services/relay/go.sum
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go test -race ./...
