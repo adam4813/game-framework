@@ -36,6 +36,8 @@ one. Terms are in
 - **transport.hpp / .cpp** — `ITransport`, its events, `Lane` and `ConnectionId`.
 - **in_memory_transport.hpp / .cpp** — `InMemoryTransport`, within one process.
 - **network_conditioner.hpp / .cpp** — `NetworkConditioner`.
+- **pacing.hpp / .cpp** — The reliable frames waiting for each Client and the window that lets them go, internal to the
+  module.
 - **networking.hpp** — Public index header.
 - **gns/** — The GameNetworkingSockets adapter, a library of its own (`gns/gns_transport.hpp`, not in the index header).
   A folder under `networking/` is a Transport adapter and stays out of `engine_lib`.
@@ -324,7 +326,27 @@ networking::RegisterReplicated<Door>(world, {.delivery = networking::Delivery::O
   for a long list takes milliseconds (about 14 ms for 1 MB of `int`). Give a large type `==`, or delta functions. It is
   encoded once for each change, whatever the number of Clients.
 - **Size**: a change larger than one Message is sent in pieces and put together on the Client, which shows nothing of it
-  until it has all of it. One over 16 MiB is logged and not sent. Nothing paces these yet.
+  until it has all of it. One over 16 MiB is logged and not sent.
+
+### Slow links
+
+A Server sends each Remote Client's reliable data only as fast as that Client's link takes it, so that a player joining
+a large world over a slow link delays nobody's updates, their own included (ADR 0019). At most 64 KB is on its way at
+first, and the amount follows the round trip: it grows while nothing queues and shrinks when something does. Each
+Transport is paced the same way. There is nothing to set.
+
+The window is never under 32 KB, which is a quarter of a second of queue at 1 Mbit/s. A link with much jitter or loss
+looks queued when it isn't, and a sync there takes longer than it would unpaced.
+
+What a game sees of it, while a Full Sync or a large change is on its way:
+
+- The Level's entities are spawned first, then the rest. Each gets Latest state once the Client has reported it.
+- A Message, a destroy and an Ordered change keep their order with spawns, so they wait behind what is queued: 4 s
+  behind a 4 MB sync at 8 Mbit/s. Don't count on a Message from the Server arriving promptly while a Client joins.
+- An entity destroyed while its spawn still waits is sent to that Client neither way.
+- A `Kick`, the goodbyes and keep-alives pass the queue. Messages already sent go with a kick; spawns and changes don't.
+- Once a Client has confirmed nothing for a history of sends (about a second), Latest state starts again from nothing,
+  a few hundred entities a send.
 
 ### Delta functions
 
@@ -448,18 +470,26 @@ auto client = server.MakeConnectingEnd();
 client->Connect("memory"); // Connected and Accepted come from the next Poll() of each end
 ```
 
-`NetworkConditioner` wraps any Transport to add lag, jitter and loss to what that end sends and receives. The caller
-supplies its clock and seed, so a run repeats on every platform:
+`NetworkConditioner` wraps any Transport to add lag, jitter, loss and a speed limit to what that end sends and
+receives. The caller supplies its clock and seed, so a run repeats on every platform:
 
 ```cpp
 std::chrono::microseconds now{0}; // step it between polls
 engine::networking::NetworkConditioner slow(
 	server.MakeConnectingEnd(),
-	{.lag = std::chrono::milliseconds{100}, .jitter = std::chrono::milliseconds{20}, .lossPercent = 5.0F},
+	{.lag = std::chrono::milliseconds{100},
+	 .jitter = std::chrono::milliseconds{20},
+	 .lossPercent = 5.0F,
+	 .bytesPerSecond = 1'000'000, // 8 Mbit/s
+	 .queueBytes = 256 * 1024},
 	[&now] { return now; },
 	seed
 );
 ```
+
+With a speed limit, each Message takes its size over the speed to get onto the link and waits for those before it. An
+unreliable one that finds more than `queueBytes` waiting is lost, and a reliable one waits. `Change` swaps the settings
+while it runs.
 
 A new Transport passes the shared checks before it is used. Give `tests/support/transport_contract.hpp` a
 `checks::TransportFixture` that makes its ends, and add it:

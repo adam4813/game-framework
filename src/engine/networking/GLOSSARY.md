@@ -137,6 +137,11 @@ All the state a Client may receive and doesn't already have from the Level it lo
 too far behind for a Delta Update.
 _Avoid_: resync, keyframe
 
+**Pacing**:
+Holding a Client's reliable Messages back on the Server so that no more is on its way than its link takes without
+queueing.
+_Avoid_: throttling, rate limiting (a limit on what a Client sends)
+
 **Playback Clock**:
 A Client's clock for showing replicated entities: a Server Tick that trails the newest one received, so there are
 normally two states to show between.

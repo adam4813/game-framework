@@ -30,8 +30,8 @@ constexpr std::size_t kLargestReliable = k_cbMaxSteamNetworkingSocketsMessageSiz
 // What goes in one packet, so an unreliable Message is never split and lost by halves.
 constexpr std::size_t kLargestUnreliable = 1200;
 
-// GameNetworkingSockets sends at 256 KB/s unless told otherwise. This is out of the way: networking's own pacing decides
-// how fast reliable data goes.
+// GameNetworkingSockets has no congestion control and sends at 256 KB/s unless told otherwise, which would cap a fast
+// link. This is out of the way: networking's own pacing decides how fast reliable data goes (ADR 0019).
 constexpr int kSendRate = 32 * 1024 * 1024;
 
 // How many Messages may wait, received and not yet polled, beside the bytes.
