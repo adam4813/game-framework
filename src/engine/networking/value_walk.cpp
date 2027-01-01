@@ -6,6 +6,7 @@
 #include <format>
 #include <vector>
 
+#include "engine/ecs/registration.hpp"
 #include "value_codec.hpp"
 
 namespace engine::networking {
@@ -40,7 +41,7 @@ struct Shape {
 	const EcsOpaque* opaque{nullptr};    // List, and a String that is std::string
 	flecs::entity_t element{0};          // Array, List
 	std::size_t count{0};                // Array
-	std::vector<EnumConstant> constants; // Enum
+	EnumConstants constants;             // Enum
 };
 
 template<typename T>
@@ -99,13 +100,16 @@ std::expected<Shape, std::string> DescribeEnum(const flecs::world& world, const 
 								|| underlying->kind == EcsUPtr);
 	const std::uint64_t mask = size == 8 ? ~0ULL : (1ULL << (size * 8)) - 1;
 
-	Shape shape{.kind = Kind::Enum, .width = size, .memory = size};
-	const auto* first = static_cast<const ecs_enum_constant_t*>(constants->ordered_constants.array);
-	for (int i = 0; i < constants->ordered_constants.count; ++i) {
-		const std::uint64_t value = isUnsigned ? first[i].value_unsigned : static_cast<std::uint64_t>(first[i].value);
-		shape.constants.push_back({.name = first[i].name, .bits = value & mask});
-	}
-	return shape;
+	const std::span listed{
+		static_cast<const ecs_enum_constant_t*>(constants->ordered_constants.array),
+		static_cast<std::size_t>(constants->ordered_constants.count)
+	};
+	return Shape{
+		.kind = Kind::Enum,
+		.width = size,
+		.memory = size,
+		.constants = {.declared = listed, .isUnsigned = isUnsigned, .mask = mask},
+	};
 }
 
 // The two opaque types that can be sent: one that reads as a string (std::string), and one that reads as a vector and
@@ -295,8 +299,8 @@ struct Writing {
 		case Kind::Enum:
 		{
 			const std::uint64_t bits = Load(value, shape->memory);
-			const auto found = std::ranges::find(shape->constants, bits, &EnumConstant::bits);
-			if (found == shape->constants.end()) {
+			const auto found = shape->constants.Find([bits](const EnumConstant& c) { return c.bits == bits; });
+			if (!found) {
 				return Error("holds an enum value with no constant");
 			}
 			writer.Enum(*found, shape->width);
@@ -304,6 +308,12 @@ struct Writing {
 		}
 		case Kind::String:
 		{
+			// The serializer hands over a char*, which ends at the first NUL. Only std::string shows its length.
+			if (ecs::IsRegistered<std::string>(world)
+				&& type == world.id<std::string>()
+				&& static_cast<const std::string*>(value)->find('\0') != std::string::npos) {
+				return Error("holds a NUL character");
+			}
 			Serialize(*shape->opaque, value, [this](const void* item) {
 				writer.String(*static_cast<const char* const*>(item));
 				return 0;

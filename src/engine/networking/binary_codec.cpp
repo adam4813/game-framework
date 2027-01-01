@@ -112,11 +112,12 @@ public:
 		return value.find('\0') == std::string::npos || Fail("holds a NUL character");
 	}
 
-	bool Enum(const std::span<const EnumConstant> constants, const std::size_t width, std::uint64_t& bits) override {
+	bool Enum(const EnumConstants& constants, const std::size_t width, std::uint64_t& bits) override {
 		if (!Unsigned(bits, width)) {
 			return false;
 		}
-		return std::ranges::contains(constants, bits, &EnumConstant::bits) || Fail("is not a value of its enum");
+		const auto matches = [&bits](const EnumConstant& constant) { return constant.bits == bits; };
+		return constants.Find(matches).has_value() || Fail("is not a value of its enum");
 	}
 
 	bool BeginStruct(std::size_t) override { return true; }

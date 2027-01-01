@@ -128,6 +128,7 @@ A struct with no data is a Message too.
 - **Only reflected members cross the network.** A member left out arrives with its default. The Local Client gets the
   whole struct, so a forgotten `.member` shows only for Remote Clients.
 - **An enum value needs a constant.** One without can't be encoded.
+- **Text can't hold a NUL character.** A `std::string` with one can't be encoded.
 - **Prefer a vector for long lists.** Decoding a `std::list` walks to each element.
 
 ### Encodings

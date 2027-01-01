@@ -255,6 +255,17 @@ TEST(MessageCodec, HostileInputIsRefused) {
 	EXPECT_FALSE(json("not json"));
 }
 
+TEST(MessageCodec, AStringHoldingANulIsRefusedRatherThanCutShort) {
+	auto w = CodecWorld();
+	const flecs::world& world = w.World();
+	const Small value{.c = std::string{"a\0b", 3}};
+	for (const auto encoding : {MessageEncoding::Binary, MessageEncoding::Json}) {
+		const auto encoded = EncodeMessage(world, encoding, world.id<Small>(), NetworkId{}, &value);
+		ASSERT_FALSE(encoded);
+		EXPECT_NE(encoded.error().find("field 'c' holds a NUL character"), std::string::npos) << encoded.error();
+	}
+}
+
 TEST(MessageCodec, JsonRefusesUnknownAndMissingFieldsAndWrongTypes) {
 	auto w = CodecWorld();
 	const flecs::world& world = w.World();

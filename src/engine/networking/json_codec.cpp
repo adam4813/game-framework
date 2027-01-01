@@ -140,11 +140,12 @@ public:
 		return value.find('\0') == std::string::npos || Fail("holds a NUL character");
 	}
 
-	bool Enum(const std::span<const EnumConstant> constants, std::size_t, std::uint64_t& bits) override {
+	bool Enum(const EnumConstants& constants, std::size_t, std::uint64_t& bits) override {
 		const json& read = Next();
 		if (read.is_string()) {
-			const auto found = std::ranges::find(constants, read.get_ref<const std::string&>(), &EnumConstant::name);
-			if (found != constants.end()) {
+			const auto& name = read.get_ref<const std::string&>();
+			const auto found = constants.Find([&name](const EnumConstant& constant) { return constant.name == name; });
+			if (found) {
 				bits = found->bits;
 				return true;
 			}

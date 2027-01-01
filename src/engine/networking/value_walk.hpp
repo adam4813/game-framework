@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -17,6 +18,27 @@ namespace engine::networking {
 struct EnumConstant {
 	std::string_view name;
 	std::uint64_t bits;
+};
+
+// A reflected enum's constants, read in place from its reflection.
+struct EnumConstants {
+	std::span<const ecs_enum_constant_t> declared;
+	bool isUnsigned{false};
+	std::uint64_t mask{0}; // the bits the enum's size holds
+
+	// The first constant `match` accepts.
+	template<typename Match>
+	[[nodiscard]] std::optional<EnumConstant> Find(const Match& match) const {
+		for (const ecs_enum_constant_t& constant : declared) {
+			const std::uint64_t value =
+				isUnsigned ? constant.value_unsigned : static_cast<std::uint64_t>(constant.value);
+			const EnumConstant found{.name = constant.name, .bits = value & mask};
+			if (match(found)) {
+				return found;
+			}
+		}
+		return std::nullopt;
+	}
 };
 
 // A format being written. The walk calls it in the order of the value's fields.
@@ -53,7 +75,7 @@ public:
 	virtual bool Double(double& value) = 0;
 	virtual bool String(std::string& value) = 0;
 	// Reads one of `constants`.
-	virtual bool Enum(std::span<const EnumConstant> constants, std::size_t width, std::uint64_t& bits) = 0;
+	virtual bool Enum(const EnumConstants& constants, std::size_t width, std::uint64_t& bits) = 0;
 	virtual bool BeginStruct(std::size_t fields) = 0;
 	virtual bool Field(std::string_view name) = 0;
 	virtual bool EndStruct() = 0;
