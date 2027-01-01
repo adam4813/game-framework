@@ -23,6 +23,7 @@
 #include <spdlog/spdlog.h>
 
 #include "engine/engine.hpp"
+#include "engine/networking/networking_components.hpp"
 
 namespace {
 
@@ -35,7 +36,7 @@ using json = nlohmann::json;
 void ImportOptionalModules(engine::EngineContext& ctx) {
 	ctx.GetModuleRegistry().Import(
 		*ctx.GetWorld(),
-		{"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles"}
+		{"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles", "networking"}
 	);
 }
 
@@ -87,6 +88,22 @@ json SerializeEntity(const flecs::entity entity) {
 
 	const flecs::string serialized = entity.to_json(&desc);
 	json out = json::parse(serialized.c_str());
+
+	// Derived, not authored: networking's level builder puts it on all it makes, on that path alone.
+	if (out.contains("tags")) {
+		auto& tags = out["tags"];
+		tags.erase(
+			std::remove_if(
+				tags.begin(),
+				tags.end(),
+				[](const json& tag) { return tag.get<std::string>().ends_with("LevelEntity"); }
+			),
+			tags.end()
+		);
+		if (tags.empty()) {
+			out.erase("tags");
+		}
+	}
 
 	// An Asset Role pair targets an unnamed Asset whose id differs per world, so it serializes as the role's name with
 	// the target's AssetPath, the way the level JSON names it: "Albedo": {"path": "./textures/checker.png"}.
@@ -768,7 +785,13 @@ json BuildCppWorld() {
 	engine::render::SetSurfaceParam(surface_inputs, "tint", {1.0F, 0.0F, 0.0F, 1.0F});
 	engine::render::SetSurfaceParam(surface_inputs, "wind", {0.5F, 0.0F, 0.0F, 0.0F});
 
-	test_world.World().entity().child_of(scene_root).set_name("TestHidden").add<engine::render::Hidden>();
+	test_world.World()
+		.entity()
+		.child_of(scene_root)
+		.set_name("TestHidden")
+		.add<engine::render::Hidden>()
+		.add<engine::networking::Replicated>()
+		.add<engine::networking::NoMovementReplication>();
 
 	test_world.World()
 		.entity()
@@ -1046,6 +1069,26 @@ json BuildScriptWorld() {
 			}
 			entity.set_name(ctx.GetArgString(0).c_str());
 			new (ctx.GetReturnObjectLocation()) engine::scripting::ScriptEntityRef(entity);
+		}
+	);
+
+	// No script binding sets these: the level loader and C++ do.
+	engine::scripting::RegisterGlobalFunctionForScripts(
+		test_world.World(),
+		engine::scripting::ScriptMethodSignature{
+			.name = "SetReplicatedInPlace",
+			.return_type = engine::scripting::ScriptValueType::MakeVoid(),
+			.params = {{
+				.type = engine::scripting::ScriptValueType::MakeString(),
+				.by_reference = true,
+				.name = "name",
+			}},
+		},
+		[](engine::scripting::IScriptCallContext& ctx, const flecs::world& world) {
+			world.lookup("SceneRoot")
+				.lookup(ctx.GetArgString(0).c_str())
+				.add<engine::networking::Replicated>()
+				.add<engine::networking::NoMovementReplication>();
 		}
 	);
 

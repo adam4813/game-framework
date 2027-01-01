@@ -410,7 +410,9 @@
       "name": "TestHidden",
       "parent": "SceneRoot",
       "tags": [
-        "Hidden"
+        "Hidden",
+        "Replicated",
+        "NoMovementReplication"
       ]
     },
     "TestLight": {
