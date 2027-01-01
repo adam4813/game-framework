@@ -172,6 +172,9 @@ public:
 	LargestMessage(const networking::ConnectionId of, const networking::Lane lane) const override {
 		return inner->LargestMessage(of, lane);
 	}
+	std::size_t Unacknowledged(const networking::ConnectionId connection) const override {
+		return inner->Unacknowledged(connection);
+	}
 	[[nodiscard]] std::optional<std::string> RemoteAddress(const networking::ConnectionId of) const override {
 		return inner->RemoteAddress(of);
 	}

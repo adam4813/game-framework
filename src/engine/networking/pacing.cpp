@@ -76,12 +76,15 @@ void SendQueue::Record(const std::size_t bytes, const microseconds now) {
 	sent_.push_back({.start = handed_ - bytes, .end = handed_, .at = now});
 }
 
-std::vector<NetworkId> SendQueue::Report(const std::uint32_t received, const microseconds now) {
-	// In 32 bits, so that the count may wrap: a report that goes backward reads as far more than is on the way.
+std::optional<std::vector<NetworkId>> SendQueue::Report(const std::uint32_t received, const microseconds now) {
+	// In 32 bits, so that the count may wrap: the half of them behind the last report is backward.
 	const std::uint32_t more = received - static_cast<std::uint32_t>(reported_);
 	std::vector<NetworkId> arrived;
-	if (more == 0 || more > handed_ - reported_) {
+	if (more == 0 || static_cast<std::int32_t>(more) < 0) {
 		return arrived;
+	}
+	if (more > handed_ - reported_) {
+		return std::nullopt;
 	}
 	reported_ += more;
 	while (!landing_.empty() && landing_.front().end <= reported_) {
@@ -158,10 +161,11 @@ bool SendQueue::Unsend(const NetworkId id) {
 	return waiting;
 }
 
-void SendQueue::Drop(const NetworkId id) {
-	const auto about = static_cast<std::uint32_t>(id);
-	std::erase_if(queue_, [this, about](const Entry& entry) {
-		if (entry.about != about) {
+void SendQueue::Drop(const NetworkId id) { Drop(std::set<NetworkId>{id}); }
+
+void SendQueue::Drop(const std::set<NetworkId>& ids) {
+	std::erase_if(queue_, [this, &ids](const Entry& entry) {
+		if (!ids.contains(static_cast<NetworkId>(entry.about))) {
 			return false;
 		}
 		queuedBytes_ -= entry.bytes.size();

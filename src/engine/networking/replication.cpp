@@ -510,7 +510,7 @@ std::vector<std::vector<std::byte>> PackState(
 	const std::deque<SentState>& history,
 	const SentState* baseline,
 	std::shared_ptr<const LatestState>& state,
-	const PeerReplication& replication,
+	PeerReplication& replication,
 	const bool syncing,
 	const std::size_t largest
 ) {
@@ -519,53 +519,70 @@ std::vector<std::vector<std::byte>> PackState(
 	std::vector<std::pair<NetworkId, Parts>> trimmedParts;
 	Encoder encoder{.types = PartTypes(world)};
 	std::size_t newBytes = 0;
+	// New entities take the send's budget from where the last one ran out of it, and round again: starting from the
+	// lowest id each time, those far from it would have no turn while no send is confirmed.
+	const auto from = state->lower_bound(replication.nextNew);
+	std::optional<NetworkId> ranOut;
 	// Where each send since the Baseline has got to: all are in NetworkId order, as `state` is.
 	std::vector<std::pair<LatestState::const_iterator, LatestState::const_iterator>> since;
-	for (const SentState& sent : history) {
-		if (baseline != nullptr && sent.tick > baseline->tick) {
-			since.emplace_back(sent.state->begin(), sent.state->end());
+	for (const auto& [first, last] : {std::pair{from, state->end()}, std::pair{state->begin(), from}}) {
+		if (first == last) {
+			continue;
+		}
+		since.clear();
+		for (const SentState& sent : history) {
+			if (baseline != nullptr && sent.tick > baseline->tick) {
+				since.emplace_back(sent.state->lower_bound(first->first), sent.state->end());
+			}
+		}
+		for (auto entity = first; entity != last; ++entity) {
+			const auto& [id, parts] = *entity;
+			// While a queue still waits, an entity goes in a send only once the Client has reported its Spawn: one it
+			// didn't know would keep it from confirming any send of the whole sync.
+			if (!replication.spawned.contains(id) || (syncing && replication.unheard.contains(id))) {
+				leftOut.push_back(id);
+				continue;
+			}
+			const Parts* before = nullptr;
+			if (baseline != nullptr) {
+				const auto found = baseline->state->find(id);
+				before = found == baseline->state->end() ? nullptr : &found->second;
+			}
+			if (before == nullptr && newBytes >= kNewEntityBytesPerSend) {
+				if (!ranOut) {
+					ranOut = id;
+				}
+				leftOut.push_back(id);
+				continue;
+			}
+			encoder.since.clear();
+			for (auto& [at, end] : since) {
+				while (at != end && at->first < id) {
+					++at;
+				}
+				if (at != end && at->first == id) {
+					encoder.since.push_back(&at->second);
+				}
+			}
+			std::optional<Parts> trimmed;
+			if (!EncodeFitting(world, session, encoder, id, parts, before, largest - kStateHeader, trimmed)) {
+				leftOut.push_back(id);
+				continue;
+			}
+			if (trimmed) {
+				trimmedParts.emplace_back(id, std::move(*trimmed));
+			}
+			if (before == nullptr) {
+				newBytes += encoder.bytes.size();
+			}
+			if (kStateHeader + bodies.back().size() + encoder.bytes.size() > largest) {
+				bodies.emplace_back();
+			}
+			bodies.back().insert(bodies.back().end(), encoder.bytes.begin(), encoder.bytes.end());
 		}
 	}
-	for (const auto& [id, parts] : *state) {
-		// While a queue still waits, an entity goes in a send only once the Client has reported its Spawn: one it
-		// didn't know would keep it from confirming any send of the whole sync.
-		if (!replication.spawned.contains(id) || (syncing && replication.unheard.contains(id))) {
-			leftOut.push_back(id);
-			continue;
-		}
-		const Parts* before = nullptr;
-		if (baseline != nullptr) {
-			const auto found = baseline->state->find(id);
-			before = found == baseline->state->end() ? nullptr : &found->second;
-		}
-		if (before == nullptr && newBytes >= kNewEntityBytesPerSend) {
-			leftOut.push_back(id);
-			continue;
-		}
-		encoder.since.clear();
-		for (auto& [at, end] : since) {
-			while (at != end && at->first < id) {
-				++at;
-			}
-			if (at != end && at->first == id) {
-				encoder.since.push_back(&at->second);
-			}
-		}
-		std::optional<Parts> trimmed;
-		if (!EncodeFitting(world, session, encoder, id, parts, before, largest - kStateHeader, trimmed)) {
-			leftOut.push_back(id);
-			continue;
-		}
-		if (trimmed) {
-			trimmedParts.emplace_back(id, std::move(*trimmed));
-		}
-		if (before == nullptr) {
-			newBytes += encoder.bytes.size();
-		}
-		if (kStateHeader + bodies.back().size() + encoder.bytes.size() > largest) {
-			bodies.emplace_back();
-		}
-		bodies.back().insert(bodies.back().end(), encoder.bytes.begin(), encoder.bytes.end());
+	if (ranOut) {
+		replication.nextNew = *ranOut;
 	}
 	if (!leftOut.empty() || !trimmedParts.empty()) {
 		auto sent = std::make_shared<LatestState>(*state);
@@ -728,7 +745,7 @@ void RegisterReplicas(const flecs::world& world, const bool identify) {
 
 void ForgetLevelReplicas(const flecs::world& world) {
 	Session& session = SessionOf(world);
-	std::vector<NetworkId> level;
+	std::set<NetworkId> level;
 	for (const auto& [id, replica] : session.authority.replicas) {
 		if (!replica.level) {
 			continue;
@@ -736,13 +753,13 @@ void ForgetLevelReplicas(const flecs::world& world) {
 		if (!replica.gone && world.is_alive(replica.entity)) {
 			world.entity(replica.entity).remove<NetworkIdentity>();
 		}
-		level.push_back(id);
+		level.insert(id);
+	}
+	// What waits about the Level being left is of no use to anyone.
+	for (auto& [connection, peer] : session.peers) {
+		peer.reliable.Drop(level);
 	}
 	for (const NetworkId id : level) {
-		// What waits about the Level being left is of no use to anyone.
-		for (auto& [connection, peer] : session.peers) {
-			peer.reliable.Drop(id);
-		}
 		Erase(session, id);
 	}
 }
@@ -904,21 +921,26 @@ void SendState(const flecs::world& world) {
 	}
 }
 
-bool ReceiveConfirm(Peer& peer, std::span<const std::byte> body, const std::chrono::microseconds now) {
+std::optional<std::string>
+ReceiveConfirm(Peer& peer, std::span<const std::byte> body, const std::chrono::microseconds now) {
 	const auto tick = TakeUint32(body);
 	const auto received = TakeUint32(body);
 	if (!received || !body.empty()) {
-		return false;
+		return "its confirmation doesn't decode";
+	}
+	const auto arrived = peer.reliable.Report(*received, now);
+	if (!arrived) {
+		return "it reported receiving more than it was sent";
 	}
 	PeerReplication& replication = peer.replication;
-	for (const NetworkId id : peer.reliable.Report(*received, now)) {
+	for (const NetworkId id : *arrived) {
 		replication.unheard.erase(id);
 	}
 	if (*tick > replication.confirmed && std::ranges::contains(replication.history, *tick, &SentState::tick)) {
 		replication.confirmed = *tick;
 		std::erase_if(replication.history, [&](const SentState& sent) { return sent.tick < *tick; });
 	}
-	return true;
+	return std::nullopt;
 }
 
 std::optional<std::string> ReceiveSpawn(const flecs::world& world, std::span<const std::byte> body) {

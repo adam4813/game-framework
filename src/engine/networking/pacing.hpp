@@ -27,6 +27,7 @@
 #include <deque>
 #include <functional>
 #include <optional>
+#include <set>
 #include <span>
 #include <vector>
 
@@ -80,15 +81,17 @@ public:
 	// goodbye is never held up.
 	void FlushEnding(std::chrono::microseconds now, const Hand& hand);
 
-	// The Client has received `received` reliable bytes, counted in 32 bits. One that is more than was sent, or less
-	// than it said before, is ignored. Returns the Network Ids whose Spawn or Bind it now has all of.
-	std::vector<NetworkId> Report(std::uint32_t received, std::chrono::microseconds now);
+	// The Client has received `received` reliable bytes, counted in 32 bits. One less than it said before, which an
+	// unreliable report overtaken by a later one is, is ignored. Returns the Network Ids whose Spawn or Bind it now has
+	// all of, or nothing for one of more than was handed over, which no honest Client sends.
+	std::optional<std::vector<NetworkId>> Report(std::uint32_t received, std::chrono::microseconds now);
 
 	// Removes everything queued about `id` if none of its Spawn or Bind has been handed over, and says whether it did.
 	bool Unsend(NetworkId id);
 
-	// Removes everything queued about `id`.
+	// Removes everything queued about `id`, or about any of `ids`.
 	void Drop(NetworkId id);
+	void Drop(const std::set<NetworkId>& ids);
 
 	[[nodiscard]] bool Empty() const { return queue_.empty(); }
 	// The bytes that wait to be handed over, for a limit on a Client that can't keep up.

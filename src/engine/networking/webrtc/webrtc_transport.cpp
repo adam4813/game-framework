@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <cassert>
+#include <deque>
 #include <map>
 #include <optional>
+#include <random>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -46,6 +49,9 @@ constexpr std::chrono::milliseconds kCloseWait{1000};
 // How often a peer is asked whether it is there: often enough for a few answers within the silence setting.
 constexpr std::chrono::milliseconds kShortestPingInterval{150};
 constexpr std::chrono::milliseconds kLongestPingInterval{1000};
+
+// The pings remembered for their answers: more than are sent within any silence a connection is given.
+constexpr std::size_t kMostPings = 128;
 
 constexpr const char* kOverflowReason = "too much was waiting to be sent";
 
@@ -91,6 +97,15 @@ struct WebRtcTransport::Impl {
 		Clock::time_point lastPing{};
 		std::optional<Clock::time_point> unanswered{};
 		std::size_t buffered{0};
+		// The reliable bytes sent, and of them those an answered ping has followed. Each ping carries a number the peer
+		// can't guess, and follows them on the reliable channel, so its echo says they arrived.
+		std::uint64_t sent{0};
+		std::uint64_t acknowledged{0};
+		struct Ping {
+			std::string token;
+			std::uint64_t sent;
+		};
+		std::deque<Ping> pings{};
 		// Why this end gave it up, for the next Poll() to report.
 		std::optional<webrtc::Ended> failed{};
 		// A reliable Message the channel wouldn't take.
@@ -117,6 +132,7 @@ struct WebRtcTransport::Impl {
 	// Those the last Poll() reported gone, which still answer until the next.
 	std::map<ConnectionId, Connection> ended;
 	std::vector<Closing> closing;
+	std::random_device random;
 
 	[[nodiscard]] const Connection* Find(const ConnectionId id) const {
 		if (const auto found = connections.find(id); found != connections.end()) {
@@ -361,7 +377,14 @@ struct WebRtcTransport::Impl {
 	}
 
 	// Asks the peer whether it is there. Its library's thread answers, whatever its game loop is doing.
-	void Listen(Connection& connection, const Clock::time_point now) const {
+	void Listen(Connection& connection, const Clock::time_point now) {
+		for (const std::string& echo : connection.inbox->TakeEchoes()) {
+			const auto answered = std::ranges::find(connection.pings, echo, &Connection::Ping::token);
+			if (answered != connection.pings.end()) {
+				connection.acknowledged = answered->sent;
+				connection.pings.erase(connection.pings.begin(), std::next(answered));
+			}
+		}
 		// A send queue that drained says the peer's machine took it, even with an answer still behind it.
 		const std::size_t buffered = connection.peer->Buffered();
 		const bool drained = buffered < connection.buffered;
@@ -369,9 +392,20 @@ struct WebRtcTransport::Impl {
 		if (drained || (connection.unanswered && connection.inbox->Heard() >= *connection.unanswered)) {
 			connection.unanswered.reset();
 		}
+		// More often while bytes wait to be known to have arrived.
 		const auto interval =
-			std::clamp<Clock::duration>(settings.silence / 4, kShortestPingInterval, kLongestPingInterval);
-		if (now - connection.lastPing >= interval && connection.peer->SendText(std::string{webrtc::kPing})) {
+			connection.sent > connection.acknowledged
+				? Clock::duration{kShortestPingInterval}
+				: std::clamp<Clock::duration>(settings.silence / 4, kShortestPingInterval, kLongestPingInterval);
+		if (now - connection.lastPing < interval) {
+			return;
+		}
+		const std::string token = std::to_string((std::uint64_t{random()} << 32) | random());
+		if (connection.peer->SendText(webrtc::kPing + token)) {
+			connection.pings.push_back({token, connection.sent});
+			if (connection.pings.size() > kMostPings) {
+				connection.pings.pop_front();
+			}
 			connection.lastPing = now;
 			if (!connection.unanswered) {
 				connection.unanswered = now;
@@ -454,6 +488,9 @@ void WebRtcTransport::Send(const ConnectionId connection, const Lane lane, const
 	if (!open->peer->Send(lane, payload) && lane == Lane::Reliable) {
 		open->sendFailed = true;
 	}
+	else if (lane == Lane::Reliable) {
+		open->sent += payload.size();
+	}
 	open->buffered = open->peer->Buffered();
 }
 
@@ -474,6 +511,11 @@ std::size_t WebRtcTransport::LargestMessage(const ConnectionId connection, const
 		return 0;
 	}
 	return lane == Lane::Reliable ? found->largestReliable : found->largestUnreliable;
+}
+
+std::size_t WebRtcTransport::Unacknowledged(const ConnectionId connection) const {
+	const Impl::Connection* open = impl->Open(connection);
+	return open == nullptr ? 0 : static_cast<std::size_t>(open->sent - open->acknowledged);
 }
 
 std::optional<std::string> WebRtcTransport::RemoteAddress(const ConnectionId connection) const {

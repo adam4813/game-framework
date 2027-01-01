@@ -53,9 +53,10 @@ void SendDestroys(const flecs::world& world);
 // Sends Latest state, when the send interval has passed.
 void SendState(const flecs::world& world);
 
-// A Client's report: the send it confirms, 0 for none, and the reliable bytes it has received. False for a body that
-// doesn't decode. A confirmation of a send no longer remembered is ignored.
-bool ReceiveConfirm(Peer& peer, std::span<const std::byte> body, std::chrono::microseconds now);
+// A Client's report: the send it confirms, 0 for none, and the reliable bytes it has received. A returned text says why
+// the Session can't go on: a body that doesn't decode, or more bytes than it was sent. A confirmation of a send no
+// longer remembered is ignored.
+std::optional<std::string> ReceiveConfirm(Peer& peer, std::span<const std::byte> body, std::chrono::microseconds now);
 
 // ── a Remote Client ──────────────────────────────────────────────────────────
 

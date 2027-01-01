@@ -77,6 +77,20 @@ std::size_t NetworkConditioner::LargestMessage(const ConnectionId connection, co
 	return found != peers.end() ? found->second.largest[Index(lane)] : 0;
 }
 
+std::size_t NetworkConditioner::Unacknowledged(const ConnectionId connection) const {
+	if (!peers.contains(connection)) {
+		return 0;
+	}
+	std::size_t held = inner->Unacknowledged(connection);
+	for (const auto& [key, entry] : leaving) {
+		const auto* message = std::get_if<Received>(&entry);
+		if (message != nullptr && message->connection == connection && message->lane == Lane::Reliable) {
+			held += message->payload.size();
+		}
+	}
+	return held;
+}
+
 std::optional<std::string> NetworkConditioner::RemoteAddress(const ConnectionId connection) const {
 	const auto found = peers.find(connection);
 	return found != peers.end() ? found->second.address : std::nullopt;

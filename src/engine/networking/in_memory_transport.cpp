@@ -16,6 +16,7 @@ struct InMemoryTransport::Node {
 		bool announced = false;
 		// Bytes in `inbox`, sent on this connection.
 		std::size_t waiting = 0;
+		std::size_t waitingReliable = 0; // of those, the reliable ones
 	};
 
 	// Ordered, so an end closes its connections in the order it made them.
@@ -90,6 +91,9 @@ void InMemoryTransport::Send(const ConnectionId connection, const Lane lane, con
 		return;
 	}
 	other.waiting += payload.size();
+	if (lane == Lane::Reliable) {
+		other.waitingReliable += payload.size();
+	}
 	peer->inbox.emplace_back(Received{theirs, lane, std::vector<std::byte>(payload.begin(), payload.end())});
 }
 
@@ -111,6 +115,15 @@ void InMemoryTransport::Disconnect(const ConnectionId connection, const std::str
 std::size_t InMemoryTransport::LargestMessage(const ConnectionId connection, const Lane lane) const {
 	const auto found = node->connections.find(connection);
 	return found != node->connections.end() && found->second.announced ? Limit(lane) : 0;
+}
+
+std::size_t InMemoryTransport::Unacknowledged(const ConnectionId connection) const {
+	const auto found = node->connections.find(connection);
+	if (found == node->connections.end() || !found->second.announced) {
+		return 0;
+	}
+	const auto peer = found->second.peer.lock();
+	return peer == nullptr ? 0 : peer->connections.at(found->second.peerId).waitingReliable;
 }
 
 std::optional<std::string> InMemoryTransport::RemoteAddress(ConnectionId /*connection*/) const { return std::nullopt; }
@@ -136,6 +149,7 @@ std::vector<TransportEvent> InMemoryTransport::Poll() {
 	auto events = std::exchange(node->inbox, {});
 	for (auto& [id, connection] : node->connections) {
 		connection.waiting = 0;
+		connection.waitingReliable = 0;
 	}
 	for (const auto& event : events) {
 		if (const auto* connected = std::get_if<Connected>(&event)) {

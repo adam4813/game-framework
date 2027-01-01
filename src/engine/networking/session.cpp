@@ -741,9 +741,11 @@ void HandleFromClient(
 		return;
 	}
 	else if (kind == FrameKind::Confirm) {
-		if (ReceiveConfirm(peer, body, world.get<NetworkClock>().now())) {
+		const auto error = ReceiveConfirm(peer, body, world.get<NetworkClock>().now());
+		if (!error) {
 			return;
 		}
+		bad = *error;
 	}
 	else if (kind == FrameKind::LevelReady) {
 		if (const auto number = DecodeLevelReady(body)) {

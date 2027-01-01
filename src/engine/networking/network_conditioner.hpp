@@ -61,6 +61,8 @@ public:
 	// Closes once the reliable Messages held for the connection have gone out, so the peer gets them first.
 	void Disconnect(ConnectionId connection, std::string_view reason) override;
 	[[nodiscard]] std::size_t LargestMessage(ConnectionId connection, Lane lane) const override;
+	// What it holds on the way out, and what the inner Transport does.
+	[[nodiscard]] std::size_t Unacknowledged(ConnectionId connection) const override;
 	[[nodiscard]] std::optional<std::string> RemoteAddress(ConnectionId connection) const override;
 	// What the inner Transport hears: its machine's answer isn't delayed or lost.
 	[[nodiscard]] std::optional<std::chrono::microseconds> SilentFor(ConnectionId connection) const override;

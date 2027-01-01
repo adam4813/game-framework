@@ -313,4 +313,110 @@ TEST(Pacing, ALargeWorldOnALossyLinkIsNotSentEverythingEverySend) {
 	EXPECT_LE(worst, kLimitFrames);
 }
 
+// A send carries only so many bytes of entities the Client hasn't confirmed, and where no send is confirmed in time
+// every entity is one. Each must still have its turn.
+int OldestOfAll(const networking::ConditionerSettings& settings) {
+	constexpr int kEntities = 1000;
+	Sync sync{0};
+	std::vector<flecs::entity> all;
+	for (int i = 0; i < kEntities; ++i) {
+		all.push_back(sync.Spawn().set<Beat>({}));
+	}
+	const auto joiner = sync.Join(settings);
+	const auto step = [&] {
+		const int next = sync.frame + 1;
+		for (const flecs::entity entity : all) {
+			entity.set<Beat>({next});
+			entity.set<engine::spatial::Transform>(
+				{.position = {static_cast<float>(next), 1.0F, 2.0F}, .scale = glm::vec3{1.0F}}
+			);
+		}
+		sync.Step();
+	};
+	for (int frame = 0; frame < 300; ++frame) {
+		step();
+	}
+	int worst = 0;
+	for (int frame = 0; frame < 300; ++frame) {
+		step();
+		int shown = 0;
+		joiner.world->each([&](const Beat& beat) {
+			++shown;
+			worst = std::max(worst, sync.frame - beat.frame);
+		});
+		EXPECT_EQ(shown, kEntities + 1);
+	}
+	return worst;
+}
+
+TEST(Pacing, ARoundTripLongerThanTheSendsRememberedStillUpdatesEveryEntity) {
+	// 1.2 s, and the Server remembers 32 sends of a thirtieth of a second.
+	const int worst = OldestOfAll({.lag = 600ms});
+	std::printf("1000 moving entities, 1.2 s round trip: oldest %d Frames\n", worst);
+	// 36 Frames on the way, and a turn every few sends.
+	EXPECT_LE(worst, 60);
+}
+
+TEST(Pacing, ALossyLinkStillUpdatesEveryEntityOfALargeMovingWorld) {
+	const int worst = OldestOfAll({.lag = 40ms, .lossPercent = 20.0F});
+	std::printf("1000 moving entities, 20%% loss: oldest %d Frames\n", worst);
+	EXPECT_LE(worst, 60);
+}
+
+// A Client that says it has received more than it was sent.
+class Liar final : public networking::ITransport {
+public:
+	explicit Liar(std::unique_ptr<networking::ITransport> inner) : inner_(std::move(inner)) {}
+	std::expected<networking::ConnectionId, std::string> Connect(const std::string_view address) override {
+		return inner_->Connect(address);
+	}
+	void Send(
+		const networking::ConnectionId connection,
+		const networking::Lane lane,
+		const std::span<const std::byte> payload
+	) override {
+		std::vector<std::byte> message{payload.begin(), payload.end()};
+		// A Client's only unreliable Message is its report, which ends with the count, low byte first.
+		if (lying && lane == networking::Lane::Unreliable && message.size() >= 4) {
+			message[message.size() - 2] = std::byte{0x40}; // about 4 MB more than it had
+		}
+		inner_->Send(connection, lane, message);
+	}
+	void Disconnect(const networking::ConnectionId connection, const std::string_view reason) override {
+		inner_->Disconnect(connection, reason);
+	}
+	std::size_t LargestMessage(const networking::ConnectionId connection, const networking::Lane lane) const override {
+		return inner_->LargestMessage(connection, lane);
+	}
+	std::size_t Unacknowledged(const networking::ConnectionId connection) const override {
+		return inner_->Unacknowledged(connection);
+	}
+	std::optional<std::string> RemoteAddress(const networking::ConnectionId connection) const override {
+		return inner_->RemoteAddress(connection);
+	}
+	std::vector<networking::TransportEvent> Poll() override { return inner_->Poll(); }
+
+	bool lying{false};
+
+private:
+	std::unique_ptr<networking::ITransport> inner_;
+};
+
+TEST(Pacing, AReportOfMoreThanWasSentEndsTheSession) {
+	Sync sync{4};
+	const auto liar = std::make_shared<Liar>(sync.listener->MakeConnectingEnd());
+	flecs::world& client = sync.worlds.AddWorld();
+	networking::Join(client, {liar});
+	ASSERT_TRUE(sync.worlds.StepUntil([&] {
+		return client.get<networking::NetworkStatus>().progress == networking::JoinProgress::Joined;
+	}));
+	networking::ReportLevelReady(client, client.get<networking::NetworkStatus>().levelNumber);
+	ASSERT_TRUE(sync.worlds.StepUntil([&] { return Sync::Whole(client) == 4; }));
+	liar->lying = true;
+	EXPECT_TRUE(sync.worlds.StepUntil([&] {
+		sync.Step();
+		return client.get<networking::NetworkStatus>().failure == networking::NetworkFailure::BadMessage;
+	}));
+}
+
 } // namespace

@@ -111,7 +111,7 @@ bool IsClosed(const ESteamNetworkingConnectionState state) {
 }
 
 // The reliable bytes sent on a connection that its peer hasn't acknowledged.
-int Unacknowledged(const HSteamNetConnection handle) {
+int UnacknowledgedBytes(const HSteamNetConnection handle) {
 	SteamNetConnectionRealTimeStatus_t status{};
 	if (SteamNetworkingSockets()->GetConnectionRealTimeStatus(handle, &status, 0, nullptr) != k_EResultOK) {
 		return 0;
@@ -221,7 +221,7 @@ struct GnsTransport::Impl {
 				SteamNetworkingSockets()->CloseConnection(close.handle, 0, nullptr, false);
 				return true;
 			}
-			if (Unacknowledged(close.handle) > 0 && now < close.deadline) {
+			if (UnacknowledgedBytes(close.handle) > 0 && now < close.deadline) {
 				Connection discard{.handle = close.handle};
 				Receive({}, discard, nullptr);
 				return false;
@@ -307,7 +307,7 @@ struct GnsTransport::Impl {
 			connection.failed.emplace();
 		}
 		else if (connection.open) {
-			const int unacknowledged = Unacknowledged(connection.handle);
+			const int unacknowledged = UnacknowledgedBytes(connection.handle);
 			if (unacknowledged < connection.unacknowledged) {
 				connection.heard = now;
 			}
@@ -453,6 +453,11 @@ std::size_t GnsTransport::LargestMessage(const ConnectionId connection, const La
 		return 0;
 	}
 	return lane == Lane::Reliable ? kLargestReliable : kLargestUnreliable;
+}
+
+std::size_t GnsTransport::Unacknowledged(const ConnectionId connection) const {
+	const Impl::Connection* open = impl->Open(connection);
+	return open == nullptr ? 0 : static_cast<std::size_t>(UnacknowledgedBytes(open->handle));
 }
 
 std::optional<std::string> GnsTransport::RemoteAddress(const ConnectionId connection) const {

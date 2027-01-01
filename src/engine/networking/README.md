@@ -299,8 +299,10 @@ world.entity().is_a(world.lookup("Crate")).set<spatial::Transform>({.position = 
   `NetworkSettings::sendInterval` Ticks, as what differs from the last send the Client confirmed, split to fit the
   connection. A Client shows each Message as it arrives, whether or not the rest of its send does, and confirms the
   send once it has all of it. A value that changed and changed back is sent until a send without the change is
-  confirmed. A Client that has confirmed none of the last 32 sends gets everything again. An entity at rest sends
-  nothing.
+  confirmed. A Client that has confirmed none of the last 32 sends gets everything again. One send carries about 8 KB
+  of entities the Client hasn't confirmed, starting where the last one stopped, so a large world takes several sends to
+  go round and each entity still has its turn. A Client whose round trip is longer than 32 sends (about a second) never
+  confirms in time, and is sent everything this way throughout. An entity at rest sends nothing.
 
 ### Ordered components
 
@@ -346,7 +348,7 @@ What a game sees of it, while a Full Sync or a large change is on its way:
 - An entity destroyed while its spawn still waits is sent to that Client neither way.
 - A `Kick`, the goodbyes and keep-alives pass the queue. Messages already sent go with a kick; spawns and changes don't.
 - Once a Client has confirmed nothing for a history of sends (about a second), Latest state starts again from nothing,
-  a few hundred entities a send.
+  a few hundred entities a send, in turn: every entity goes on being updated, less often the larger the world.
 
 ### Delta functions
 
@@ -378,6 +380,8 @@ networking::RegisterReplicated<Ledger>(world, {.delivery = networking::Delivery:
 
 - **`write`** runs once a Tick in a Server's world for each Replicated Entity that owns the component, hosting or not,
   and once more before a Client is sent all of it. `Nothing` costs nothing further: the value isn't compared or encoded.
+- **A whole value that can't be sent** (it can't be encoded, or is over 16 MiB) is logged once. No change follows it
+  until the whole has gone, which is tried every Tick.
 - **`Whole`** sends the reflected value instead of a change. Return it from a component that has never written, as one
   newly `set` over the old: otherwise the replacement is never sent.
 - **`apply`** changes a Client's copy, whose observers then run. The bytes are the game's own, the same in both
@@ -458,6 +462,9 @@ A Transport (`ITransport`) is one end of a link: it connects or accepts, sends w
 what happened from `Poll()`. `Connect` returns at once; `Connected` or `Disconnected` follows. Ask
 `LargestMessage(connection, lane)` before sending, since each Transport and connection has its own limit.
 `transport.hpp` states the promises.
+
+`Unacknowledged(connection)` answers how many bytes of reliable Messages are still on this end, unsent or not yet known
+to have reached the peer. Every Transport implements it.
 
 `SilentFor(connection)` is optional: a Transport that hears the peer's machine answers how long ago. The in-memory one
 can imitate a dead peer (`Vanish`) and a blocked one (`HearPeerMachines`).
