@@ -28,7 +28,12 @@ Session& SessionOf(const flecs::world& world) { return *world.get<SessionState>(
 
 // ── a Server ─────────────────────────────────────────────────────────────────
 
-Bytes ChangeFrame(const NetworkId id, const PartId part, const ChangeKind kind, const std::span<const std::byte> value) {
+Bytes ChangeFrame(
+	const NetworkId id,
+	const PartId part,
+	const ChangeKind kind,
+	const std::span<const std::byte> value
+) {
 	Bytes frame{static_cast<std::byte>(FrameKind::Change)};
 	frame.reserve(2 + 2 * sizeof(std::uint32_t) + value.size());
 	AppendUint32(frame, static_cast<std::uint32_t>(id));
@@ -82,12 +87,9 @@ std::shared_ptr<const Bytes> WholeFrame(
 	}
 	const Bytes& value = encoded ? *encoded : tracked.bytes;
 	const bool json = session.encoding == MessageEncoding::Json && !marked.tag;
-	tracked.frame = std::make_shared<const Bytes>(ChangeFrame(
-		id,
-		part,
-		ChangeKind::Whole,
-		json ? DumpJson(PartTypes(world)[part].toJson(world, value)) : value
-	));
+	tracked.frame = std::make_shared<const Bytes>(
+		ChangeFrame(id, part, ChangeKind::Whole, json ? DumpJson(PartTypes(world)[part].toJson(world, value)) : value)
+	);
 	return tracked.frame;
 }
 
@@ -339,13 +341,10 @@ std::optional<std::string> ReceiveChange(const flecs::world& world, std::span<co
 	world.get_mut<MessageState>().pending.push_back({
 		.remote = true,
 		.apply =
-			[id = static_cast<NetworkId>(*id),
-			 part = *part,
-			 kind,
-			 value = std::move(value),
-			 delta = std::move(delta)](const flecs::world& real, flecs::world& stage) {
-				Apply(real, stage, id, part, kind, value, delta);
-			},
+			[id = static_cast<NetworkId>(*id), part = *part, kind, value = std::move(value), delta = std::move(delta)](
+				const flecs::world& real,
+				flecs::world& stage
+			) { Apply(real, stage, id, part, kind, value, delta); },
 	});
 	return std::nullopt;
 }

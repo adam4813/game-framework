@@ -121,11 +121,8 @@ std::expected<void, std::string> RegisterReplicated(const flecs::world& world, c
 //       {.write = WriteNewEntries, .apply = AppendEntries});
 template<typename T>
 	requires std::default_initializable<T> && std::copy_constructible<T> && (!std::is_empty_v<T>)
-std::expected<void, std::string> RegisterReplicated(
-	const flecs::world& world,
-	const ReplicationOptions& options,
-	DeltaFunctions<T> delta
-) {
+std::expected<void, std::string>
+RegisterReplicated(const flecs::world& world, const ReplicationOptions& options, DeltaFunctions<T> delta) {
 	detail::ReplicatedType type = detail::MakeReplicatedType<T>(world);
 	type.deltas = true;
 	if (delta.write && delta.apply) {

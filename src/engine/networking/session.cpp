@@ -1048,7 +1048,8 @@ void QueueReliable(
 	}
 	else {
 		ecs::Log(world).error(
-			"[Replication] A change or spawn of entity {} needs {} bytes, more than a Client accepts ({}); it isn't sent",
+			"[Replication] A change or spawn of entity {} needs {} bytes, more than a Client accepts ({}); it isn't "
+			"sent",
 			about,
 			frame.size(),
 			kMaxSplitBytes

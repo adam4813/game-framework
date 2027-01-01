@@ -198,7 +198,8 @@ void WriteComponents(
 			}
 			continue;
 		}
-		if (current.has(type) && (marked.tag || EncodeMarked(world, marked, ecs_get_id(world, entity, type)) == part.bytes)) {
+		if (current.has(type)
+			&& (marked.tag || EncodeMarked(world, marked, ecs_get_id(world, entity, type)) == part.bytes)) {
 			continue;
 		}
 		if (const std::shared_ptr<void> value = DecodeMarked(world, marked, part.bytes)) {

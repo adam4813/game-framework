@@ -141,12 +141,11 @@ void Components(flecs::world& world) {
 			world,
 			kOrdered,
 			{.write = WriteEntries,
-			 .apply =
-				 [raw = world.c_ptr(), applied](Ledger& ledger, const std::span<const std::byte> change) {
-					 auto* seen = static_cast<Applied*>(ecs_get_mut_id(raw, applied, applied));
-					 seen->sizes.push_back(change.size() / sizeof(int));
-					 return !seen->refuse && AppendEntries(ledger, change);
-				 }}
+			 .apply = [raw = world.c_ptr(), applied](Ledger& ledger, const std::span<const std::byte> change) {
+				 auto* seen = static_cast<Applied*>(ecs_get_mut_id(raw, applied, applied));
+				 seen->sizes.push_back(change.size() / sizeof(int));
+				 return !seen->refuse && AppendEntries(ledger, change);
+			 }}
 		)
 	);
 }
@@ -1156,9 +1155,8 @@ TEST_P(Replication, AComponentLargerThanAMessageArrivesWholeAlsoAcrossALevelChan
 	NetworkTestWorlds worlds{Game};
 	flecs::world& server = worlds.Server();
 	// One that carries little in each Message.
-	const auto narrow = std::make_shared<networking::InMemoryTransport>(
-		networking::InMemorySettings{.largestReliableMessage = 512}
-	);
+	const auto narrow =
+		std::make_shared<networking::InMemoryTransport>(networking::InMemorySettings{.largestReliableMessage = 512});
 	const auto serve = [&server](const std::string& level) {
 		LoadHall(server, level, true);
 		networking::AnnounceLevel(server, level);
