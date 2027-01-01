@@ -442,6 +442,14 @@ if (TARGET engine_networking_gns)
     endif ()
 endif ()
 
+# The same checks, and its own promises, on the WebRTC Transport (ENABLE_NETWORKING_WEBRTC).
+if (TARGET engine_networking_webrtc)
+    add_engine_test(webrtc_transport_test webrtc_transport_test.cpp)
+    # The library itself too, for a raw peer that breaks the rules.
+    target_link_libraries(webrtc_transport_test PRIVATE game_framework::engine_networking_webrtc
+        LibDataChannel::LibDataChannel)
+endif ()
+
 # A seeded Network Conditioner repeats its run on every platform, and only its unreliable Lane loses
 add_engine_test(network_conditioner_test
     network_conditioner_test.cpp

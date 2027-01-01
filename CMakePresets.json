@@ -22,7 +22,8 @@
 			"displayName": "Desktop Build",
 			"inherits": "default",
 			"cacheVariables": {
-				"ENABLE_NETWORKING_GNS": "ON"
+				"ENABLE_NETWORKING_GNS": "ON",
+				"ENABLE_NETWORKING_WEBRTC": "ON"
 			}
 		},
 		{

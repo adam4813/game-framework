@@ -2,7 +2,8 @@
 
 **Experimental.** Gives a world a network role, lets others join it, carries typed Messages between them and
 replicates entities with their movement and marked components. Its API will change. It has an in-memory Transport and, for desktop, a
-[GameNetworkingSockets](#joining-by-host-and-port-gamenetworkingsockets) one. Terms are in
+[GameNetworkingSockets](#joining-by-host-and-port-gamenetworkingsockets) one and a [WebRTC](#webrtc-given-signaling)
+one. Terms are in
 [GLOSSARY.md](GLOSSARY.md); why a hosting player shares the Server's world is in
 [ADR 0016](../../../docs/adr/0016-one-world-for-the-hosting-player.md), and why there are two network Transports in
 [ADR 0017](../../../docs/adr/0017-two-network-transports.md).
@@ -34,6 +35,8 @@ replicates entities with their movement and marked components. Its API will chan
 - **networking.hpp** — Public index header.
 - **gns/** — The GameNetworkingSockets adapter, a library of its own (`gns/gns_transport.hpp`, not in the index header).
   A folder under `networking/` is a Transport adapter and stays out of `engine_lib`.
+- **webrtc/** — The WebRTC adapter, likewise (`webrtc/webrtc_transport.hpp`, `webrtc/signaling.hpp`). `peer.hpp` is
+  what it needs from a platform, and `rtc_peer.cpp` is that on `libdatachannel`.
 
 ## Usage
 
@@ -435,3 +438,64 @@ A game that fetches the Framework has its own `vcpkg.json`, so it:
 4. Links `game_framework::engine_networking_gns` to its game and its Server.
 
 On Windows the libraries are DLLs that vcpkg copies beside the program; ship them with it.
+
+### WebRTC, given signaling
+
+Desktop only, so far. `engine_networking_webrtc` carries the seam over WebRTC data channels, one per Lane. The two ends
+find each other through a signaling object, `ISignaling` (`webrtc/signaling.hpp`), which carries what the
+signaling protocol (`services/signaling/PROTOCOL.md`) carries. The Framework has no implementation of it yet, so
+there is no adapter to register: make the ends yourself and pass them to `Host` and `Join`.
+
+```cpp
+#include "engine/networking/webrtc/webrtc_transport.hpp"
+
+networking::Host(world, {.transports = {networking::WebRtcTransport::MakeListeningEnd(serverSignaling)}});
+networking::Join(
+	world,
+	networking::JoinTarget{std::shared_ptr<networking::ITransport>(
+		networking::WebRtcTransport::MakeConnectingEnd(clientSignaling)
+	)}
+);
+```
+
+- **Signaling** is polled from the end's `Poll()`. The connecting end offers once it is given the ICE servers, the
+  listening end answers, and candidates trickle. A connecting end connects once and ignores the address.
+- **Largest Messages**: 256 KiB reliable, or less when the peer says it takes less; 1150 bytes unreliable, which is one
+  packet. A longer one from a peer ends the connection. The library would cut it short and deliver it, so its own limit
+  is set one byte above ours.
+- **Limits**: a Server holds at most 2 MiB (2048 Messages) of reliable data it hasn't polled for each Client, and ends
+  the connection past it, since the library can't hold a sender back. Of unreliable data it holds 256 KiB, dropping the
+  oldest. A connecting end holds 64 MiB and 4 MiB. `WebRtcSettings::sendQueueBytes` bounds what waits to be sent.
+- **Closing** sends the reason as a last message of the adapter's own, and closes once the peer's library has answered.
+- **Silence**: the adapter asks its peer whether it is there, up to once a second, and the peer's library thread answers,
+  so a blocked game loop isn't taken for a lost one. The library's own signs can't be used: ICE consent checks and SCTP
+  heartbeats are both answered below the game loop, but neither `libjuice` nor `libdatachannel` says when one was last
+  answered. Only time with a question outstanding counts, so an end whose own loop stood still doesn't blame its peer.
+  A send queue that drains counts as hearing the peer too. `libjuice` also ends a connection whose consent checks go
+  unanswered for 30 seconds, whatever the setting.
+- **Address**: `RemoteAddress` is the other end of the ICE candidate pair in use, as `ip:port`, read when the connection
+  opens. A player who came through a Relay shows the Relay's.
+- **Relay**: `libjuice` reaches a Relay over UDP only, so a desktop player whose network blocks UDP can't connect.
+- **Security**: connections are encrypted (DTLS), and only as trustworthy as the signaling that brought them together.
+- **One interface**: `WebRtcSettings::bindAddress` set to `"127.0.0.1"` keeps a connection on this machine, which also
+  keeps Windows Firewall from asking.
+
+#### Building it
+
+The library is `game_framework::engine_networking_webrtc`, built with the option `ENABLE_NETWORKING_WEBRTC`, off by
+default. This repo's desktop presets turn it on, and the option adds the vcpkg feature `networking-webrtc` by itself.
+Web builds leave it out.
+
+A game that fetches the Framework:
+
+1. Lists the package in its `vcpkg.json` (`libjuice`, `usrsctp`, `plog` and OpenSSL come with it):
+
+   ```json
+   { "name": "libdatachannel", "default-features": false, "features": ["ws"], "platform": "!emscripten" }
+   ```
+
+2. Takes the Framework's port of it: copy `vcpkg-ports/libdatachannel/` into its own overlay ports, again at each
+   Framework upgrade. It links the library statically; upstream's DLL clashes at link time with other code that uses
+   `std::vector<std::byte>`.
+3. Sets the option before it fetches the Framework: `set(ENABLE_NETWORKING_WEBRTC ON)`.
+4. Links `game_framework::engine_networking_webrtc` to its game and its Server.

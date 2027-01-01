@@ -42,8 +42,8 @@ struct Accepted {
 struct Disconnected {
 	ConnectionId connection;
 	std::string reason;
-	// The connection was never tried: the address leads nowhere, such as a name that can't be found. A peer that
-	// didn't answer is not this.
+	// There is no way to the peer: the address leads nowhere, such as a name that can't be found, or no route to it was
+	// found. A peer that didn't answer is not this.
 	bool noRoute{false};
 };
 
