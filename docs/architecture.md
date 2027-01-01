@@ -40,7 +40,8 @@ It reads `EngineContextRef`, registers the save schema, registers scenes, and ac
 The engine builds as `engine_lib`, which is headless, and `engine_presentation` on top of it: `RunApp`, `gfx` less
 `gfx/shaders`, the WebGPU Renderer, the SDL Window, the ImGui debug UI and the miniaudio backend (ADR 0015). The root
 `CMakeLists.txt` lists the presentation sources; every other file under `src/engine/` is `engine_lib`'s, which reaches a
-window, renderer or sound device only through the seams of ADR 0001.
+window, renderer or sound device only through the seams of ADR 0001. A headless program (a Server) starts with
+`engine::RunHeadless` and is built with `setup_server_target` (`src/engine/app/README.md`).
 
 ## Folder layers
 
@@ -58,8 +59,8 @@ Folders of one layer may include each other, but never in a loop: `tests/unit/en
 names the includes that close it. When two folders need the same type, move the type into the lower one.
 
 A folder's index header, `<folder>/<folder>.hpp`, is its public side. A game includes those, `engine.hpp` and
-`engine_context.hpp`, plus `app/run_app.hpp`, `app/flecs_remote.hpp` and `physics/jolt/jolt_module.hpp` where it needs
-them. The same test checks every game's `src/`; a game's tests may include any header.
+`engine_context.hpp`, plus `app/run_app.hpp`, `app/run_headless.hpp`, `app/flecs_remote.hpp` and
+`physics/jolt/jolt_module.hpp` where it needs them. The same test checks every game's `src/`; a game's tests may include any header.
 
 ## The frame loop
 
@@ -274,5 +275,6 @@ from a seed. Systems that need randomness (e.g. particle emission) pull from
 ## Related
 
 - Bootstrapping & DI: `src/engine/engine_context.{hpp,cpp}`
-- Frame loop: `src/engine/app/app.cpp`, `src/engine/app/run_app.cpp`
+- Frame loop: `src/engine/app/app.cpp`, `src/engine/app/run_app.cpp`,
+  `src/engine/app/run_headless.cpp`
 - Tuning constants: `constants.hpp` (all `constexpr`, per the data-driven convention)

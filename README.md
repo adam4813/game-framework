@@ -269,6 +269,8 @@ Quick reference:
   works when the Framework is fetched into a game. `setup_game_target(<target> SHELL_FILE <file>)`
   swaps in the game's own page (relative paths start at the game's folder);
   keep a `#canvas` element and the `{{{ SCRIPT }}}` placeholder.
+- A headless Server for a game: `setup_server_target(<game>_server)` and a `main.cpp` calling `engine::RunHeadless`
+  (`src/engine/app/README.md`)
 - `build/` — build output (generated, git-ignored)
 - `tools/` — build and debugging utilities (e.g., Flecs scripting, CI helpers)
 - `docs/` — **[framework documentation](docs/README.md)** (start here for architecture details)

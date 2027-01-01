@@ -188,6 +188,12 @@ if (BUILD_TESTING AND CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
     add_subdirectory(tests/unit)
 endif ()
 
+# ── sample Server: what setup_server_target and RunHeadless promise ──
+# Configured for the web too, where setup_server_target leaves the program out of the build.
+if (PROJECT_IS_TOP_LEVEL AND (BUILD_TESTING OR EMSCRIPTEN))
+    add_subdirectory(tests/sample_server)
+endif ()
+
 # ── image tests: goldens and Sandbox smoke tests on a software adapter, desktop and web ──
 # Built for the web too, with no BUILD_TESTING there: CI's wasm leg runs it in headless Chrome.
 if (PROJECT_IS_TOP_LEVEL AND (BUILD_TESTING OR EMSCRIPTEN)

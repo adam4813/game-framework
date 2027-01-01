@@ -126,7 +126,7 @@ Scripts reach the same slots through `WriteSave`, `ReadSave`, `HasSave`, `Delete
 
 `SaveBackendSingleton` owns the world's `ISaveBackend`. Its base class is the null adapter (writes dropped, every slot
 missing), installed by the module when nothing was set before import, so a headless world (a server, a tool, a test)
-saves nowhere with no setup. A world without the save module behaves the same. `RunApp` sets the build's adapter
+saves nowhere with no setup. A world without the save module behaves the same. `RunApp` and `RunHeadless` set the build's adapter
 before the game's setup runs:
 
 | Adapter | Where | Slots |
