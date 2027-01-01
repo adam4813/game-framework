@@ -4,6 +4,7 @@
 #include <chrono>
 #include <memory>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -125,6 +126,44 @@ TEST(NetworkConditioner, NothingHeldArrivesAfterTheDisconnect) {
 	}
 	ASSERT_EQ(events.size(), 1U);
 	EXPECT_EQ(std::get<Disconnected>(events.front()).connection, connection);
+}
+
+// At 10 bytes a millisecond a Message of 1000 bytes takes 100 ms, and the queue holds two and a half.
+TEST(NetworkConditioner, AtASpeedLimitReliableMessagesWaitAndUnreliableOnesOverTheQueueAreLost) {
+	InMemoryTransport server;
+	microseconds now{0};
+	NetworkConditioner
+		client(server.MakeConnectingEnd(), {.bytesPerSecond = 10'000, .queueBytes = 2500}, [&now] { return now; }, 1);
+	const ConnectionId connection = *client.Connect("memory");
+	client.Poll();
+	server.Poll();
+	const auto message = Bytes(std::string(1000, 'x'));
+	for (const Lane lane : {Lane::Unreliable, Lane::Reliable}) {
+		for (int i = 0; i < 4; ++i) {
+			client.Send(connection, lane, message);
+		}
+	}
+
+	std::vector<std::pair<Lane, int>> arrived;
+	for (int ms = 1; ms <= 1000; ++ms) {
+		now = milliseconds{ms};
+		client.Poll();
+		for (const auto& event : server.Poll()) {
+			if (const auto* received = std::get_if<Received>(&event)) {
+				arrived.emplace_back(received->lane, ms);
+			}
+		}
+	}
+
+	const std::vector<std::pair<Lane, int>> expected{
+		{Lane::Unreliable, 100},
+		{Lane::Unreliable, 200},
+		{Lane::Reliable, 300},
+		{Lane::Reliable, 400},
+		{Lane::Reliable, 500},
+		{Lane::Reliable, 600},
+	};
+	EXPECT_EQ(arrived, expected);
 }
 
 } // namespace

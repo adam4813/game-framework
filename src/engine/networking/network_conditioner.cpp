@@ -47,7 +47,11 @@ void NetworkConditioner::Send(
 	if (lane == Lane::Unreliable && Loses()) {
 		return;
 	}
-	microseconds due = DeliveryTime(clock(), lane);
+	const auto onLink = Enter(busyOut, connection, lane, payload.size(), clock());
+	if (!onLink) {
+		return;
+	}
+	microseconds due = DeliveryTime(*onLink, lane);
 	if (lane == Lane::Reliable) {
 		due = std::max(due, reliableOut[connection]);
 		reliableOut[connection] = due;
@@ -112,6 +116,28 @@ std::vector<TransportEvent> NetworkConditioner::Poll() {
 	return delivered;
 }
 
+std::optional<microseconds> NetworkConditioner::Enter(
+	Links& links,
+	const ConnectionId connection,
+	const Lane lane,
+	const std::size_t bytes,
+	const microseconds now
+) {
+	if (settings.bytesPerSecond == 0) {
+		return now;
+	}
+	microseconds& free = links[connection];
+	free = std::max(free, now);
+	const auto size = static_cast<std::uint64_t>(bytes);
+	const std::uint64_t waiting =
+		static_cast<std::uint64_t>((free - now).count()) * settings.bytesPerSecond / 1'000'000;
+	if (lane == Lane::Unreliable && settings.queueBytes != 0 && waiting + size > settings.queueBytes) {
+		return std::nullopt;
+	}
+	free += microseconds{size * 1'000'000 / settings.bytesPerSecond};
+	return free;
+}
+
 microseconds NetworkConditioner::DeliveryTime(const microseconds now, const Lane lane) {
 	// Whole microseconds throughout: float rounding differs between compilers, and the run must not.
 	microseconds delay = settings.lag;
@@ -141,7 +167,14 @@ void NetworkConditioner::Hold(TransportEvent event, const microseconds now) {
 		return;
 	}
 	// Connection events have no lag of their own.
-	microseconds due = message != nullptr ? DeliveryTime(now, message->lane) : now;
+	microseconds due = now;
+	if (message != nullptr) {
+		const auto onLink = Enter(busyIn, connection, message->lane, message->payload.size(), now);
+		if (!onLink) {
+			return;
+		}
+		due = DeliveryTime(*onLink, message->lane);
+	}
 	if (reliable) {
 		due = std::max(due, reliableIn[connection]);
 		reliableIn[connection] = due;

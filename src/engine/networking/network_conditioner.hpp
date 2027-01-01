@@ -2,6 +2,8 @@
 
 #include <array>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -22,13 +24,20 @@ struct ConditionerSettings {
 	// The share of Messages lost, 0 to 100. A lost unreliable Message is gone. A lost reliable one is sent again, which
 	// shows as a delay.
 	float lossPercent = 0.0F;
+	// The speed of the link: a Message takes its size over this to get onto it, and waits for those before it, of
+	// either Lane. 0 is no limit.
+	std::uint64_t bytesPerSecond{0};
+	// What may wait for the link. An unreliable Message that would take it past this is lost; a reliable one waits.
+	// 0 is no limit.
+	std::size_t queueBytes{0};
 };
 
 // The time the Network Conditioner holds Messages against. The caller supplies it, so a test steps it.
 using ConditionerClock = std::function<std::chrono::microseconds()>;
 
 // A Transport that makes another Transport a worse network. It holds each Message, both the ones this end sends and the
-// ones it receives, until a delivery time drawn from the lag, jitter and loss. On the unreliable Lane it also loses
+// ones it receives, until a delivery time drawn from the speed, lag, jitter and loss. Each connection has a link of its
+// own each way. On the unreliable Lane it also loses
 // Messages, and jitter reorders them; on the reliable Lane it only delays, keeping order and losing nothing. Connect,
 // accept and disconnect events wait behind the reliable Messages before them.
 //
@@ -47,6 +56,8 @@ public:
 
 	std::expected<ConnectionId, std::string> Connect(std::string_view address) override;
 	void Send(ConnectionId connection, Lane lane, std::span<const std::byte> payload) override;
+	// Changes the network from now on, as a route that changes does. Messages already on the link keep their times.
+	void Change(const ConditionerSettings& next) { settings = next; }
 	// Closes once the reliable Messages held for the connection have gone out, so the peer gets them first.
 	void Disconnect(ConnectionId connection, std::string_view reason) override;
 	[[nodiscard]] std::size_t LargestMessage(ConnectionId connection, Lane lane) const override;
@@ -74,6 +85,12 @@ private:
 	// Ordered by delivery time, then by when it was held, so equal times keep their order.
 	using HoldKey = std::pair<std::chrono::microseconds, std::uint64_t>;
 
+	// When a link is next free, for each connection one way.
+	using Links = std::map<ConnectionId, std::chrono::microseconds>;
+
+	// When a Message of `bytes` has got onto the link, or nothing for an unreliable one that finds its queue full.
+	[[nodiscard]] std::optional<std::chrono::microseconds>
+	Enter(Links& links, ConnectionId connection, Lane lane, std::size_t bytes, std::chrono::microseconds now);
 	[[nodiscard]] std::chrono::microseconds DeliveryTime(std::chrono::microseconds now, Lane lane);
 	[[nodiscard]] bool Loses();
 	void Hold(TransportEvent event, std::chrono::microseconds now);
@@ -90,6 +107,8 @@ private:
 	std::map<HoldKey, Arriving> arriving;
 	// The latest delivery time on each connection's reliable Lane, each way, which later reliable Messages and
 	// connection events can't go before.
+	Links busyOut;
+	Links busyIn;
 	std::map<ConnectionId, std::chrono::microseconds> reliableOut;
 	std::map<ConnectionId, std::chrono::microseconds> reliableIn;
 	// The connections the caller has been told of.
