@@ -272,7 +272,8 @@ Quick reference:
 - `build/` — build output (generated, git-ignored)
 - `tools/` — build and debugging utilities (e.g., Flecs scripting, CI helpers)
 - `services/` — programs an owner deploys for their own games, built apart from the engine:
-  [`signaling/`](services/signaling/README.md), which gives out Join Codes
+  [`signaling/`](services/signaling/README.md), which gives out Join Codes, and [`relay/`](services/relay/README.md), a
+  TURN server for when Cloudflare's can't be used
 - `docs/` — **[framework documentation](docs/README.md)** (start here for architecture details)
 
 ## Including Engine Headers in Game Code

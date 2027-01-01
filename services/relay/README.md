@@ -98,6 +98,8 @@ LoadCredential=secret:/opt/relay/secret
 LoadCredential=cert:/etc/letsencrypt/live/relay.example.com/fullchain.pem
 LoadCredential=key:/etc/letsencrypt/live/relay.example.com/privkey.pem
 DynamicUser=yes
+# For a port below 1024, such as -tls-port 443.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=always
 
 [Install]
@@ -130,6 +132,11 @@ private, link-local, multicast and other non-public addresses, and its own host'
 
 Use `-allow-private` on a LAN, where players have private addresses, or for a test on one computer. Never on a server
 whose private network holds anything else.
+
+### Fixed limits
+
+One credential may hold 10 allocations at once, so it can't take every relay port. A TCP or TLS connection that sends
+nothing for 10 minutes is closed.
 
 ### A slow link, for tests
 

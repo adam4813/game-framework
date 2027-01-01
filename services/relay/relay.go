@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/netip"
 	"strconv"
+	"sync"
+	"time"
 
 	"github.com/pion/turn/v5"
 )
@@ -26,6 +28,8 @@ type Config struct {
 	Realm        string
 	Secret       string // shared with whoever issues the credentials
 	AllowPrivate bool   // relay to loopback, private, link-local, multicast and this host's own addresses
+
+	IdleTimeout time.Duration // how long a TCP or TLS connection may be silent; 0 is idleTimeout
 
 	// A slow link, for tests. It applies to each allocation, each direction.
 	Rate  int     // bytes per second; 0 is no limit
@@ -66,7 +70,8 @@ func Start(config Config) (*Relay, error) {
 			MinPort: config.MinPort, MaxPort: config.MaxPort,
 		}
 	}
-	addresses := &relayAddresses{inner, peers, config}
+	quota := &quota{live: map[string]int{}}
+	addresses := &relayAddresses{inner, peers, quota, config}
 
 	relay := &Relay{}
 	var listeners []turn.ListenerConfig
@@ -97,22 +102,27 @@ func Start(config Config) (*Relay, error) {
 		return nil, fmt.Errorf("TCP: %w", err)
 	}
 	relay.TCP = tcp.Addr()
-	addListener(tcp)
+	idle := config.IdleTimeout
+	if idle == 0 {
+		idle = idleTimeout
+	}
+	addListener(idleListener{tcp, idle})
 
 	if config.TLS != nil {
-		secure, err := tls.Listen("tcp4", listen(config.TLSPort), config.TLS)
+		secure, err := net.Listen("tcp4", listen(config.TLSPort))
 		if err != nil {
 			closeAll()
 			return nil, fmt.Errorf("TLS: %w", err)
 		}
 		relay.TLS = secure.Addr()
-		addListener(secure)
+		addListener(tls.NewListener(idleListener{secure, idle}, config.TLS))
 	}
 
 	relay.server, err = turn.NewServer(turn.ServerConfig{
 		Realm: config.Realm,
 		// The TURN REST scheme: the username is <expiry>:<id> and the password its HMAC-SHA1 under the secret.
-		AuthHandler: turn.LongTermTURNRESTAuthHandler(config.Secret, nil),
+		AuthHandler:  turn.LongTermTURNRESTAuthHandler(config.Secret, nil),
+		QuotaHandler: quota.allows,
 		PacketConnConfigs: []turn.PacketConnConfig{
 			{PacketConn: socket, RelayAddressGenerator: addresses, PermissionHandler: peers.permit},
 		},
@@ -136,6 +146,7 @@ type relayAddresses struct {
 	turn.RelayAddressGenerator
 
 	peers  *peers
+	quota  *quota
 	config Config
 }
 
@@ -145,11 +156,15 @@ func (r *relayAddresses) AllocatePacketConn(conf turn.AllocateListenerConfig) (n
 	if conf.Network != "udp4" {
 		return nil, nil, fmt.Errorf("%s allocations are not relayed", conf.Network)
 	}
+	if !r.quota.take(conf.UserID) {
+		return nil, nil, errQuota
+	}
 	conn, addr, err := r.RelayAddressGenerator.AllocatePacketConn(conf)
 	if err != nil {
+		r.quota.release(conf.UserID)
 		return nil, nil, err
 	}
-	conn = r.peers.guard(conn)
+	conn = &counted{r.peers.guard(conn), sync.OnceFunc(func() { r.quota.release(conf.UserID) })}
 	if r.config.Rate > 0 || r.config.Loss > 0 {
 		conn = newSlowLink(conn, r.config)
 	}

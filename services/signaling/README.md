@@ -61,7 +61,7 @@ the Go Relay.
 
 ### The Go Relay (`"go"`)
 
-Set up the Go Relay with its own guide, then:
+Set up the Go Relay with [its own guide](../relay/README.md), then:
 
 1. Set `RELAY_URLS` to its addresses, comma-separated. The `stun:` entry lets players behind home routers connect
    directly, so keep it:

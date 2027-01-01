@@ -9,6 +9,8 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
+	"errors"
+	"io"
 	"math/big"
 	"net"
 	"net/netip"
@@ -25,9 +27,9 @@ const secret = "test secret"
 
 var loopback = netip.MustParseAddr("127.0.0.1")
 
-// credential is what the Signaling Service issues (services/signaling/src/relay.ts).
+// credential is what the Signaling Service issues (services/signaling/src/relay.ts): a new id each time.
 func credential(key string, lifetime time.Duration) (string, string) {
-	username := strconv.FormatInt(time.Now().Add(lifetime).Unix(), 10) + ":0f8fad5b-d9cb-469f-a165-70867728950e"
+	username := strconv.FormatInt(time.Now().Add(lifetime).Unix(), 10) + ":" + rand.Text()
 	mac := hmac.New(sha1.New, []byte(key))
 	mac.Write([]byte(username))
 	return username, base64.StdEncoding.EncodeToString(mac.Sum(nil))
@@ -223,21 +225,102 @@ func TestRefusesInternalPeersByDefault(t *testing.T) {
 	}
 }
 
+func TestCapsLiveAllocationsPerCredential(t *testing.T) {
+	relay, trusted := startRelay(t, func(*Config) {})
+	username, password := credential(secret, time.Hour)
+	var held []net.PacketConn
+	for i := range allocationQuota {
+		relayed, err := allocate(t, relay, trusted, []string{"udp", "tcp", "tls"}[i%3], username, password)
+		check(t, err)
+		held = append(held, relayed)
+	}
+	if _, err := allocate(t, relay, trusted, "udp", username, password); err == nil {
+		t.Fatalf("one credential got more than %d allocations", allocationQuota)
+	}
+	mustAllocate(t, relay, trusted, "udp") // another credential is not held back
+
+	// The Relay frees the place when the client's request to end the allocation arrives.
+	check(t, held[0].Close())
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		_, err := allocate(t, relay, trusted, "udp", username, password)
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("an ended allocation's place was not freed: %v", err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestClosesSilentConnections(t *testing.T) {
+	const idle = time.Second
+	relay, trusted := startRelay(t, func(c *Config) { c.IdleTimeout = idle })
+	dial := func(address net.Addr) net.Conn {
+		conn, err := net.Dial("tcp4", address.String())
+		check(t, err)
+		t.Cleanup(func() { _ = conn.Close() })
+		check(t, conn.SetDeadline(time.Now().Add(10*time.Second)))
+		return conn
+	}
+	secure := func() net.Conn {
+		conn := tls.Client(dial(relay.TLS), &tls.Config{RootCAs: trusted, ServerName: loopback.String()})
+		check(t, conn.Handshake())
+		return conn
+	}
+
+	// One that keeps sending stays open well past the timeout.
+	busy := secure()
+	request, err := stun.Build(stun.TransactionID, stun.BindingRequest)
+	check(t, err)
+	for range 8 {
+		time.Sleep(idle / 4)
+		_, err := busy.Write(request.Raw)
+		check(t, err)
+		_, err = busy.Read(make([]byte, 1500))
+		check(t, err)
+	}
+
+	garbage := dial(relay.TLS)
+	_, err = garbage.Write([]byte("not a TLS handshake"))
+	check(t, err)
+
+	for name, conn := range map[string]net.Conn{
+		"TCP": dial(relay.TCP), "TLS before its handshake": dial(relay.TLS), "TLS": secure(),
+		"a failed TLS handshake": garbage,
+	} {
+		// Reads to the end: a TLS alert may come before it.
+		var timeout net.Error
+		if _, err := io.Copy(io.Discard, conn); errors.As(err, &timeout) && timeout.Timeout() {
+			t.Errorf("%s: the connection was left open", name)
+		}
+	}
+}
+
 func TestRateLimitPacesAndDrops(t *testing.T) {
 	const rate, queue, size, sent = 100_000, 10_000, 1000, 100
 	relay, trusted := startRelay(t, func(c *Config) { c.AllowPrivate, c.Rate, c.Queue = true, rate, queue })
 	relayed, sink := mustAllocate(t, relay, trusted, "udp"), peer(t)
 
+	// Read while sending: a datagram left waiting in the socket would be timed late, and the rest would look too fast.
+	done := make(chan []time.Time)
+	check(t, sink.SetReadDeadline(time.Now().Add(2*time.Second)))
+	go func() {
+		var arrived []time.Time
+		buffer := make([]byte, 2048)
+		for {
+			if _, _, err := sink.ReadFrom(buffer); err != nil {
+				done <- arrived
+				return
+			}
+			arrived = append(arrived, time.Now())
+		}
+	}()
 	for range sent {
 		send(t, relayed, sink.LocalAddr(), string(make([]byte, size)))
 	}
-	var arrived []time.Time
-	for {
-		if _, _, ok := receive(t, sink, time.Second); !ok {
-			break
-		}
-		arrived = append(arrived, time.Now())
-	}
+	arrived := <-done
 
 	// The queue holds 10 of the burst, and a few more fit while it is being sent.
 	if len(arrived) < 5 || len(arrived) > sent/2 {
