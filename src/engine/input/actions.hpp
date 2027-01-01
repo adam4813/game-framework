@@ -1,0 +1,133 @@
+#pragma once
+
+#include <map>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+#include <flecs.h>
+
+#include <glm/glm.hpp>
+#include <nlohmann/json_fwd.hpp>
+
+#include "input_components.hpp"
+
+namespace engine::input {
+
+// === The Action Map: named Actions driven by rebindable Bindings (README, "Action Map") ===
+
+enum class ActionKind {
+	Button,
+	Axis1D,
+	Axis2D,
+};
+
+// How an Axis2D Action's combined vector is scaled.
+enum class ActionMagnitude {
+	Clamp,     // length at most 1
+	Normalize, // length exactly 1 when nonzero
+	Raw,       // as combined: a diagonal is about 1.41 long
+};
+
+// What an Action is, as its asset declares it. On every Action entity.
+struct Action {
+	ActionKind kind{ActionKind::Button};
+	ActionMagnitude magnitude{ActionMagnitude::Clamp}; // Axis2D only
+};
+
+// An Action's value this Frame, written once per Frame by ActionEvaluate. `down` is a held Button or a nonzero axis.
+struct ActionValue {
+	bool down{false};
+	bool pressed{false};  // went down this Frame
+	bool released{false}; // went up this Frame
+	glm::vec2 axis{0.0F}; // Axis1D uses x. Axis2D: right is +x, up is +y. Zero for a Button
+};
+
+// While an Action entity has one, it replaces what the Bindings say: `down` and `axis` are taken as given (`axis`
+// doesn't imply `down`), and the Action's `pressed`/`released` follow changes in `down`. For tests and the Remote API.
+struct ActionOverride {
+	bool down{false};
+	glm::vec2 axis{0.0F};
+};
+
+enum class MouseButton {
+	Left,
+	Right,
+	Middle,
+};
+
+// The Binding types. Keys are KeyCode constants; an axis direction left at Unknown has no key.
+struct KeyBinding {
+	int key{KeyCode::Unknown};
+	bool operator==(const KeyBinding&) const = default;
+};
+struct MouseBinding {
+	MouseButton button{MouseButton::Left};
+	bool operator==(const MouseBinding&) const = default;
+};
+struct Axis1DBinding {
+	int negative{KeyCode::Unknown};
+	int positive{KeyCode::Unknown};
+	bool operator==(const Axis1DBinding&) const = default;
+};
+struct Axis2DBinding {
+	int up{KeyCode::Unknown};
+	int down{KeyCode::Unknown};
+	int left{KeyCode::Unknown};
+	int right{KeyCode::Unknown};
+	bool operator==(const Axis2DBinding&) const = default;
+};
+// A Button takes key and mouse Bindings; an axis takes the Binding of its own kind.
+using Binding = std::variant<KeyBinding, MouseBinding, Axis1DBinding, Axis2DBinding>;
+
+// The Bindings that drive one Action. On every Action entity; change them with SetBindings.
+struct ActionBindings {
+	std::vector<Binding> bindings;
+	bool operator==(const ActionBindings&) const = default;
+};
+
+// The Bindings of every Action in the map, by Action name: what a Game saves to keep the player's remapping.
+struct ActionMapBindings {
+	std::map<std::string, ActionBindings> actions;
+	bool operator==(const ActionMapBindings&) const = default;
+};
+
+// JSON in the asset's shape: a Binding list is the asset's `bindings` array, and the map is the asset with each Action's
+// `bindings` only. Reading never throws on bad content: an entry that can't be read is logged and skipped.
+void to_json(nlohmann::json& j, const ActionBindings& bindings);
+void from_json(const nlohmann::json& j, ActionBindings& bindings);
+void to_json(nlohmann::json& j, const ActionMapBindings& map);
+void from_json(const nlohmann::json& j, ActionMapBindings& map);
+
+// Loads the Game's Action Map from the JSON asset at `path` (under the AssetRoot), replacing any map loaded before. Each
+// Action becomes the entity `engine::input::actions::<name>`. An entry that can't be read is logged and skipped.
+// Returns false, leaving the current map alone, when the file can't be read or has no `actions` object.
+// Precondition: `world` is the real world, not a stage (call it from a module constructor or a scene's Load).
+bool LoadActions(const flecs::world& world, std::string_view path);
+
+// The Action's entity, or a null entity when the map has no such Action.
+[[nodiscard]] flecs::entity FindAction(const flecs::world& world, std::string_view name);
+
+// The Action's value this Frame. An unknown name is logged and reads as an Action at rest.
+[[nodiscard]] ActionValue GetAction(const flecs::world& world, std::string_view name);
+
+// Replaces an Action's Bindings, from the next Frame. A Binding that doesn't fit the Action's kind is logged and
+// dropped; an empty list leaves the Action unbound. Returns false, logged, for an unknown name.
+bool SetBindings(const flecs::world& world, std::string_view name, ActionBindings bindings);
+
+// Puts an Action's Bindings back to the asset's, from the next Frame. Returns false, logged, for an unknown name.
+bool ResetBindings(const flecs::world& world, std::string_view name);
+
+// Every Action's current Bindings.
+[[nodiscard]] ActionMapBindings GetMapBindings(const flecs::world& world);
+
+// SetBindings for each Action `map` names. Actions it doesn't name keep their Bindings, and a name the map no longer
+// has is logged and skipped, so an old save still loads.
+void SetMapBindings(const flecs::world& world, const ActionMapBindings& map);
+
+// Registers the Action components, the actions scope, ActionEvaluate and the script binding. InputModule's constructor
+// calls it right after it registers InputPoll, which ActionEvaluate must follow.
+void RegisterActions(const flecs::world& world);
+
+} // namespace engine::input

@@ -78,6 +78,12 @@ AngelScript's `scriptmath` add-on, for `float` and `double`, with angles in radi
 | `WasKeyPressed(int key)` | `bool`  | Key just pressed (rising edge). |
 | `IsKeyUp(int key)`       | `bool`  | Key just released.              |
 
+### Actions
+
+| Global                         | Returns       | Description                                                       |
+|--------------------------------|---------------|-------------------------------------------------------------------|
+| `GetAction(const string &in name)` | `ActionValue` | The Action's `down`, `pressed`, `released` and `axis` this frame. An unknown name is logged and reads as at rest. |
+
 ### Cursor lock
 
 | Global                       | Returns | Description                                                                  |

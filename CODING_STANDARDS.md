@@ -150,8 +150,8 @@ Flecs code. Decisions with history behind them are in `docs/adr/`.
   saves behind `save::ISaveBackend` (games call `save::Write` and friends), drawing behind
   `render::IRenderer` (ADR 0010; `WebGpuRenderer` in `engine/render/webgpu/`). Game and engine logic use their interfaces
   and POD types (`Rect`, `Rgba`, glm).
-- **Game logic reads input through the engine**: `InputState`, and in a game its action layer (key bindings
-  mapped to game actions), never raw key codes in logic.
+- **Game logic reads input through the engine**: the Game's Action Map (`input::GetAction`, input
+  README) or `InputState`, never raw key codes in logic.
 - **Includes point one way**: engine code never includes game code; game code includes `engine/engine.hpp`.
 - **An engine folder includes only the folders below it** (`docs/architecture.md`, "Folder layers"). A loop fails
   `EngineFolders.NoneDependsOnItselfThroughOthers`; move the shared type into the lower folder.

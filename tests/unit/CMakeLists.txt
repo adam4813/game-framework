@@ -246,6 +246,11 @@ add_engine_test(key_override_test
     key_override_test.cpp
 )
 
+# The Action Map: evaluation, overrides, rebinding and the Bindings' JSON
+add_engine_test(action_map_test
+    action_map_test.cpp
+)
+
 # The shared headless EngineWorld fixture: deferred clicks, RunUntil's frame limit, Lookup
 add_engine_test(engine_world_test
     engine_world_test.cpp

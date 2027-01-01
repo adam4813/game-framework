@@ -10,6 +10,7 @@
 
 #include <flecs.h>
 
+#include "actions.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "input_components.hpp"
@@ -245,6 +246,8 @@ InputModule::InputModule(const flecs::world& world) {
 			it.stage().get_mut<TypedText>().text = keyboard_free ? raw_state.text : std::string{};
 		})
 		.add<ecs::FrameSample>();
+
+	RegisterActions(world); // after InputPoll, which its system follows
 
 	// === SYSTEM: Reset frame-state input flags at end of frame ===
 	// Clears the per-frame "pressed"/scroll flags so they don't persist.

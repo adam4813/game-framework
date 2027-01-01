@@ -229,6 +229,7 @@ reflected fields are compared.
 | `InputState` | (complex keyboard/mouse state) | 🚫     | Runtime; `InputPoll` fills it each frame       |
 | `InputSample` | (the window's poll)           | 🚫     | Runtime; filled by the window's poll each frame |
 | `CursorLock` | wanted                         | 🚫     | Runtime request, set by game code or a script |
+| `Action`, `ActionValue`, `ActionOverride`, `ActionBindings` | (the Action Map) | 🚫 | Runtime; loaded from the Game's actions asset, not level JSON |
 
 ---
 
