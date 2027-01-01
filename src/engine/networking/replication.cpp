@@ -151,8 +151,8 @@ Describe(const flecs::world& world, const ServerReplication& server, const flecs
 		const auto found = server.ids.find(above.id());
 		if (found == server.ids.end()) {
 			// Disabled or untagged.
-			const bool returns = (above.has<Replicated>() && !above.has<ReplicationRefused>())
-								 || server.released.contains(above.id());
+			const bool returns =
+				(above.has<Replicated>() && !above.has<ReplicationRefused>()) || server.released.contains(above.id());
 			const auto path = returns ? NamePath(entity, above.id()) : std::nullopt;
 			if (path && BroughtBy(above, *path)) {
 				return std::nullopt;
@@ -784,10 +784,7 @@ void SendDestroys(const flecs::world& world) {
 		}
 		const bool alive = world.is_alive(replica.entity);
 		const flecs::entity entity = world.entity(replica.entity);
-		if (alive
-			&& entity.has<Replicated>()
-			&& !entity.has(flecs::Disabled)
-			&& !released.contains(replica.anchor)) {
+		if (alive && entity.has<Replicated>() && !entity.has(flecs::Disabled) && !released.contains(replica.anchor)) {
 			continue;
 		}
 		server.ids.erase(replica.entity);
