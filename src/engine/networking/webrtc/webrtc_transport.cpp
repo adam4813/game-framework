@@ -322,10 +322,8 @@ struct WebRtcTransport::Impl {
 				Retire(connection, false, kCloseWait);
 			}
 			else if (now - connection.started >= settings.setupTimeout) {
-				end(
-					connection.answered ? webrtc::Ended{"no route to the peer was found", DisconnectKind::NoRoute}
-										: webrtc::Ended{"the peer didn't answer in time"}
-				);
+				end(connection.answered ? webrtc::Ended{"no route to the peer was found", DisconnectKind::NoRoute}
+										: webrtc::Ended{"the peer didn't answer in time"});
 				Retire(connection, false, kCloseWait);
 			}
 			return;

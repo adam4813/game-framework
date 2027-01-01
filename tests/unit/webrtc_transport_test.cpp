@@ -53,7 +53,7 @@ class MemorySignaling {
 	class End final : public ISignaling {
 	public:
 		End(std::shared_ptr<Queues> queues, const SignalPeer client, std::shared_ptr<Queue> inbox) :
-			queues(std::move(queues)), client(client), inbox(std::move(inbox)) {}
+				queues(std::move(queues)), client(client), inbox(std::move(inbox)) {}
 
 		void Send(const SignalPeer peer, const SignalDescription& description) override { Pass(peer, description); }
 		void Send(const SignalPeer peer, const SignalCandidate& candidate) override { Pass(peer, candidate); }
@@ -102,7 +102,7 @@ private:
 class Tampered final : public ISignaling {
 public:
 	Tampered(std::shared_ptr<ISignaling> inner, std::function<void(std::vector<SignalEvent>&)> change) :
-		inner(std::move(inner)), change(std::move(change)) {}
+			inner(std::move(inner)), change(std::move(change)) {}
 
 	void Send(const SignalPeer peer, const SignalDescription& description) override { inner->Send(peer, description); }
 	void Send(const SignalPeer peer, const SignalCandidate& candidate) override { inner->Send(peer, candidate); }
@@ -708,9 +708,9 @@ TEST(WebRtcTransport, AJoinWithNoWayThroughFailsAsNoRouteBeforeTheJoinTimesOut) 
 	Host(server.world, {.transports = {WebRtcTransport::MakeListeningEnd(unreachable(signaling.Server()), settings)}});
 	Join(
 		client.world,
-		JoinTarget{std::shared_ptr<ITransport>(
-			WebRtcTransport::MakeConnectingEnd(unreachable(signaling.Client()), settings)
-		)}
+		JoinTarget{
+			std::shared_ptr<ITransport>(WebRtcTransport::MakeConnectingEnd(unreachable(signaling.Client()), settings))
+		}
 	);
 	ASSERT_TRUE(PumpUntil([&] {
 		server.Step();
