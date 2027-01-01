@@ -32,8 +32,6 @@ void RegisterPipelineTags(const flecs::world& world) {
 	world.component<GameScene>();
 	world.component<MenuScene>();
 	world.component<Paused>();
-	// Not a pipeline tag, but registered here so that every world with scenes or levels has it.
-	world.component<LevelEntity>().add(flecs::OnInstantiate, flecs::DontInherit);
 	RegisterRoleTags(world);
 }
 

@@ -33,6 +33,8 @@ NetworkingModule::NetworkingModule(const flecs::world& world) {
 	world.component<SessionEnd>().member(&SessionEnd::kind, "kind").member(&SessionEnd::text, "text");
 	world.component<Client>();
 	world.component<LocalClient>();
+	// Registered here alone, so a game without networking pays nothing: the scene and level modules tag only when it is.
+	world.component<ecs::LevelEntity>().add(flecs::OnInstantiate, flecs::DontInherit);
 	world.set<NetworkSettings>({});
 
 	SetNetworkRole(world, NetworkRole::Server);

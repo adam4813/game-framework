@@ -4,6 +4,8 @@
 #include <format>
 #include <utility>
 
+#include <spdlog/spdlog.h>
+
 #include "engine/core/stop_steps.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/fixed_step/fixed_step_components.hpp"
@@ -257,6 +259,7 @@ void CloseServer(const flecs::world& world, const flecs::world& stage) {
 		}
 	}
 	session.listening.clear();
+	session.host = {}; // the caller's listening ends too, so a port is freed
 	RestoreFixedStep(world);
 	UpdateStatus(world, [](NetworkStatus& status) { status.hosting = false; });
 }
@@ -825,6 +828,13 @@ void RegisterSessions(const flecs::world& world) {
 	world.component<NetworkClock>();
 	world.component<SessionState>();
 	world.component<Controls>().add(flecs::Exclusive);
+	// What a Scene's Load spawns for a Client and links there gets the tag afterwards. It is the Client's body, not part
+	// of the Level. A level file tags its entities as it makes them, before any link, so those keep it.
+	world.observer().with<ecs::LevelEntity>().event(flecs::OnAdd).each([](const flecs::entity entity) {
+		if (entity.world().count<Controls>(entity) > 0) {
+			entity.remove<ecs::LevelEntity>();
+		}
+	});
 	world.get_mut<core::StopSteps>().steps.push_back(
 		{.beforeSave = SayGoodbye, .finished = GoodbyesArrived, .beforeTeardown = RemoveAllClients}
 	);
@@ -897,18 +907,27 @@ void Leave(const flecs::world& world) {
 }
 
 void Kick(const flecs::entity& client, std::string reason) {
+	// A connection not accepted yet has no Client, 0, which a null entity would match.
+	if (client.id() == 0) {
+		spdlog::error("[Networking] Kick: the entity is null"); // it may have no world to log through
+		return;
+	}
 	const flecs::world world = client.world();
 	if (HasSession(world)) {
 		SessionOf(world).kicks.emplace_back(client.id(), std::move(reason));
 	}
 }
 
-void ReportLevelReady(const flecs::world& world) {
+void ReportLevelReady(const flecs::world& world, const std::string_view level) {
 	if (!HasSession(world)) {
 		return;
 	}
 	Session& session = SessionOf(world);
 	if (session.server && session.server->joined) {
+		if (level != world.get<NetworkStatus>().level) {
+			ecs::Log(world).debug("[Networking] Ignored a ready report for '{}', which the Server has left", level);
+			return;
+		}
 		session.outbox.push_back({
 			.transport = session.server->transport,
 			.connection = session.server->connection,

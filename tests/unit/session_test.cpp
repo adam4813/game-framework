@@ -171,7 +171,7 @@ TEST_P(Sessions, TwoRemoteClientsJoinARunningOfflineGameAndChat) {
 	}
 	const int simulatedAtJoin = ann.get<Simulated>().ticks;
 
-	networking::ReportLevelReady(ann);
+	networking::ReportLevelReady(ann, Status(ann).level);
 	networking::SendToServer(ann, Say{"hi"});
 	ASSERT_TRUE(worlds.StepUntil([&] { return Lines(bob).size() >= 2; }));
 	networking::SendToServer(server, Say{"hello"});

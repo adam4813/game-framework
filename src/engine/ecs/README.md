@@ -18,7 +18,8 @@ engine folder.
   `flecs::world` driven by `progress()`) doesn't skip them. Observers aren't in a pipeline: one that depends on the
   role checks it (`engine/networking/README.md`).
 - **scene_tags.hpp** — The `GameScene` and `MenuScene` system tags, `Paused`, and `LevelEntity`, the tag on entities
-  that are part of the Level rather than spawned during play (`engine/level/README.md`).
+  that are part of the Level rather than spawned during play (`engine/level/README.md`). Only the networking module
+  registers it.
 - **singletons.hpp** — Global run state singletons, such as the deterministic `RngState`.
 - **world_logger.hpp / .cpp** — The `WorldLogger` singleton, `SetWorldLogger` and the `Log` accessor: a world's
   own named logger on the default logger's sinks.

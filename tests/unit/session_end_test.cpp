@@ -66,6 +66,11 @@ void Game(engine::EngineContext& context) {
 		[](const flecs::world& stage,
 		   const Name& name,
 		   const std::optional<std::string>&) -> std::expected<void, std::string> {
+			if (name.value == "careless") {
+				// A lookup that finds nothing, and an entity that was never set.
+				networking::Kick(stage.lookup("no such client"), "gone");
+				networking::Kick(flecs::entity{}, "gone");
+			}
 			stage.each([&name](const flecs::entity client, const Name& other) {
 				if (client.has<Client>() && other.value == name.value) {
 					networking::Kick(client, "you came back");
@@ -478,16 +483,93 @@ TEST(SessionEnd, AServerThatChangesLevelTellsEveryRemoteClient) {
 	flecs::world& ann = worlds.AddRemoteClient(Name{"ann"});
 	ASSERT_TRUE(worlds.StepUntil([&] { return Joined(ann); }));
 	EXPECT_EQ(Status(ann).level, "Arena");
-	networking::ReportLevelReady(ann);
+	networking::ReportLevelReady(ann, Status(ann).level);
 
 	server.get_mut<networking::NetworkSettings>().level = "Cave";
 	networking::SendToAll(server, Say{"welcome to the cave"});
 	ASSERT_TRUE(worlds.StepUntil([&] { return Log(ann).heard.size() == 1; }));
 	EXPECT_EQ(Log(ann).heard.front(), "Cave"); // the news of the Level arrives first
 	EXPECT_EQ(Status(ann).level, "Cave");
-	networking::ReportLevelReady(ann);
+	networking::ReportLevelReady(ann, Status(ann).level);
 	worlds.Step(5);
 	EXPECT_TRUE(Joined(ann));
+}
+
+TEST(SessionEnd, KickingNoEntityLeavesAJoinerBeingAccepted) {
+	NetworkTestWorlds worlds{Game};
+	worlds.Host();
+	flecs::world& careless = worlds.AddRemoteClient(Name{"careless"});
+	EXPECT_TRUE(worlds.StepUntil([&] { return Joined(careless); }, 120));
+}
+
+TEST(SessionEnd, LeavingThroughTheTestLibraryIsLeft) {
+	NetworkTestWorlds worlds{Game};
+	worlds.Host();
+	flecs::world& ann = worlds.AddRemoteClient(Name{"ann"});
+	ASSERT_TRUE(worlds.StepUntil([&] { return Joined(ann); }));
+
+	networking::Leave(ann);
+	worlds.Step(10);
+
+	ASSERT_EQ(Log(worlds.Server()).departures.size(), 1U);
+	EXPECT_EQ(Log(worlds.Server()).departures.front().kind, NetworkFailure::Left);
+}
+
+TEST(SessionEnd, AServerThatLeavesLetsGoOfTheTransportsItWasGiven) {
+	NetworkTestWorlds worlds{Game};
+	auto listening = std::make_shared<networking::InMemoryTransport>();
+	const std::weak_ptr<networking::InMemoryTransport> held = listening;
+	std::shared_ptr<networking::ITransport> late = listening->MakeConnectingEnd();
+	networking::Host(worlds.Server(), {.transports = {std::move(listening)}});
+	worlds.Step(3);
+
+	networking::Leave(worlds.Server());
+	worlds.Step(3);
+
+	EXPECT_TRUE(held.expired());
+	flecs::world& ann = worlds.AddWorld();
+	networking::Join(ann, {std::move(late)}, Name{"ann"});
+	worlds.Step(5);
+	EXPECT_EQ(Status(ann).failure, NetworkFailure::ServerNotResponding);
+}
+
+struct SquareTag {};
+
+// Places a wall and a prefab, and spawns a body for each Client.
+struct Square final : engine::scene::SceneBase {
+	void Load(flecs::world& world) override {
+		world.entity("Wall");
+		world.prefab("Mould");
+		std::vector<flecs::entity> clients;
+		world.query_builder<>().with<Client>().build().each([&clients](const flecs::entity client) {
+			clients.push_back(client);
+		});
+		for (const flecs::entity client : clients) {
+			if (const auto* name = client.try_get<Name>()) {
+				client.add<Controls>(world.entity(("Spawned for " + name->value).c_str()));
+			}
+		}
+	}
+};
+
+TEST(SessionEnd, ABodySpawnedForAClientAsTheLevelLoadsGoesWithThem) {
+	NetworkTestWorlds worlds{Game};
+	flecs::world& server = worlds.Server();
+	engine::scene::RegisterScene<SquareTag>(server, std::make_shared<Square>());
+	worlds.Host();
+	flecs::world& ann = worlds.AddRemoteClient(Name{"ann"});
+	ASSERT_TRUE(worlds.StepUntil([&] { return Joined(ann); }));
+	engine::scene::ActivateScene<SquareTag>(server);
+	worlds.Step(2);
+	ASSERT_TRUE(Has(server, "Spawned for ann"));
+	EXPECT_TRUE(server.lookup("Wall").has<ecs::LevelEntity>());
+	EXPECT_FALSE(server.lookup("Mould").has<ecs::LevelEntity>());
+
+	networking::Leave(ann);
+	worlds.Step(5);
+
+	EXPECT_FALSE(Has(server, "Spawned for ann"));
+	EXPECT_TRUE(Has(server, "Wall"));
 }
 
 } // namespace

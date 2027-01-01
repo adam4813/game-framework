@@ -19,9 +19,13 @@ namespace engine::scene {
 
 namespace {
 
-// Runs Load and marks every entity it left behind as part of the Level. Flecs can't tag entities as they are made, so
-// this compares what is alive before and after.
+// Runs Load and marks every entity it left behind as part of the Level, in a world that has the tag. Flecs can't tag
+// entities as they are made, so this compares what is alive before and after.
 void LoadAsLevel(SceneBase& scene, flecs::world& world) {
+	if (!ecs::IsRegistered<ecs::LevelEntity>(world)) {
+		scene.Load(world);
+		return;
+	}
 	const ecs_entities_t before = ecs_get_entities(world.c_ptr());
 	const std::unordered_set<flecs::entity_t> existing(before.ids, before.ids + before.alive_count);
 	scene.Load(world);
@@ -33,7 +37,13 @@ void LoadAsLevel(SceneBase& scene, flecs::world& world) {
 		}
 	}
 	for (const flecs::entity_t id : made) {
-		world.entity(id).add<ecs::LevelEntity>();
+		const flecs::entity entity = world.entity(id);
+		// What Load registers or defines isn't something placed in the Level.
+		if (entity.has(flecs::System) || entity.has(flecs::Observer) || entity.has<flecs::Component>()
+			|| entity.has(flecs::Prefab)) {
+			continue;
+		}
+		entity.add<ecs::LevelEntity>();
 	}
 }
 
