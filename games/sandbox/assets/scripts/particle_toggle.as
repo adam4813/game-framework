@@ -22,8 +22,7 @@ void OnInit(Entity self) {
 }
 
 void Tick(Entity self, float dt) {
-	InputState input = GetInputState();
-	if (!input.WasKeyPressed(Key_P)) {
+	if (!GetAction("toggle_particles").pressed) {
 		return;
 	}
 

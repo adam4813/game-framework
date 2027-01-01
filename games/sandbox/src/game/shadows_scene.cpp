@@ -3,6 +3,7 @@
 #include <array>
 #include <format>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include <glm/glm.hpp>
@@ -18,11 +19,11 @@ namespace {
 
 constexpr float kHandSpeed = 2.0F; // meters per second
 
-constexpr std::array<std::pair<int, int>, 4> kViewKeys{{
-	{input::KeyCode::Key1, 1},
-	{input::KeyCode::Key2, 2},
-	{input::KeyCode::Key3, 3},
-	{input::KeyCode::Key4, 4},
+constexpr std::array<std::pair<std::string_view, int>, 4> kViewActions{{
+	{"option_1", 1},
+	{"option_2", 2},
+	{"option_3", 3},
+	{"option_4", 4},
 }};
 
 } // namespace
@@ -42,12 +43,12 @@ void ShadowsScene::ShowView(const flecs::world& world, const int view) const {
 	copy(std::format("View{}Aim", view), "Focus");
 }
 
-void ShadowsScene::HandleInput(const flecs::world& world, const input::InputState& input) {
-	if (input.keys[input::KeyCode::Escape].pressed) {
+void ShadowsScene::HandleInput(const flecs::world& world, const input::InputState&) {
+	if (input::GetAction(world, "back").pressed) {
 		scene::ActivateScene<TitleSceneTag>(world);
 		return;
 	}
-	if (input.keys[input::KeyCode::P].pressed) {
+	if (input::GetAction(world, "pause").pressed) {
 		if (world.has<ecs::Paused>()) {
 			world.remove<ecs::Paused>();
 		}
@@ -55,22 +56,15 @@ void ShadowsScene::HandleInput(const flecs::world& world, const input::InputStat
 			world.add<ecs::Paused>();
 		}
 	}
-	for (const auto& [key, view] : kViewKeys) {
-		if (input.keys[key].pressed) ShowView(world, view);
+	for (const auto& [action, view] : kViewActions) {
+		if (input::GetAction(world, action).pressed) ShowView(world, view);
 	}
 }
 
 // Here and not in a script, since scripts stop while paused.
 void ShadowsScene::Tick(const flecs::world& world, const float deltaTime) {
-	const auto& keys = world.get<input::InputState>().keys;
-	const auto axis = [&](const int less, const int more) {
-		return static_cast<float>(keys[more].current) - static_cast<float>(keys[less].current);
-	};
-	const glm::vec3 move{
-		axis(input::KeyCode::Left, input::KeyCode::Right),
-		0.0F,
-		axis(input::KeyCode::Up, input::KeyCode::Down),
-	};
+	const glm::vec2 axis = input::GetAction(world, "move_caster").axis;
+	const glm::vec3 move{axis.x, 0.0F, -axis.y}; // up is away from the camera, -Z
 	const auto hand = sceneRoot_.lookup("HandCaster");
 	if (move == glm::vec3{0.0F} || !hand) return;
 	auto at = hand.get<spatial::Transform>();

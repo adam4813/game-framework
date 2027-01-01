@@ -152,8 +152,8 @@ void TitleScene::Load(flecs::world& world) {
 					  .child_of(uiRoot_);
 }
 
-void TitleScene::HandleInput(const flecs::world& world, const input::InputState& input) {
-	HandleSceneListInput(world, uiRoot_, input);
+void TitleScene::HandleInput(const flecs::world& world, const input::InputState&) {
+	HandleSceneListInput(world, uiRoot_);
 }
 
 void TitleScene::Unload(flecs::world&) {

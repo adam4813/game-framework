@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <string_view>
 #include <utility>
 
 #include <glm/glm.hpp>
@@ -34,13 +35,13 @@ constexpr glm::vec3 kOutsideCenter{0.0F, 0.0F, -80.0F};
 constexpr float kLookRadiansPerPixel = 0.0025F;
 constexpr float kMaxPitch = glm::radians(85.0F);
 
-// The light count each number key picks.
-constexpr std::array<std::pair<int, int>, 5> kCountKeys{{
-	{input::KeyCode::Key1, 4},
-	{input::KeyCode::Key2, 64},
-	{input::KeyCode::Key3, 256},
-	{input::KeyCode::Key4, 512},
-	{input::KeyCode::Key5, 1024},
+// The light count each Action picks.
+constexpr std::array<std::pair<std::string_view, int>, 5> kCountActions{{
+	{"option_1", 4},
+	{"option_2", 64},
+	{"option_3", 256},
+	{"option_4", 512},
+	{"option_5", 1024},
 }};
 constexpr int kOutsideCount = 2000;
 
@@ -105,24 +106,26 @@ void LightsScene::SpawnLights(const flecs::world& world, const LightsDemo& demo)
 	spawn(demo.outside_lights, kOutsideCenter);
 }
 
-void LightsScene::HandleInput(const flecs::world& world, const input::InputState& input) {
-	if (input.keys[input::KeyCode::Escape].pressed) {
+void LightsScene::HandleInput(const flecs::world& world, const input::InputState&) {
+	if (input::GetAction(world, "back").pressed) {
 		scene::ActivateScene<TitleSceneTag>(world);
 		return;
 	}
 	auto& demo = world.get_mut<LightsDemo>();
-	for (const auto& [key, count] : kCountKeys) {
-		if (input.keys[key].pressed) demo.lights = count;
+	for (const auto& [action, count] : kCountActions) {
+		if (input::GetAction(world, action).pressed) demo.lights = count;
 	}
-	if (input.keys[input::KeyCode::O].pressed) demo.outside_lights = demo.outside_lights > 0 ? 0 : kOutsideCount;
-	if (input.keys[input::KeyCode::U].pressed) demo.uncapped = !demo.uncapped;
-	if (input.keys[input::KeyCode::M].pressed) {
+	if (input::GetAction(world, "toggle_outside_lights").pressed)
+		demo.outside_lights = demo.outside_lights > 0 ? 0 : kOutsideCount;
+	if (input::GetAction(world, "toggle_uncapped").pressed) demo.uncapped = !demo.uncapped;
+	if (input::GetAction(world, "toggle_mouselook").pressed) {
 		auto& lock = world.get_mut<input::CursorLock>();
 		lock.wanted = !lock.wanted;
 	}
 }
 
 void LightsScene::Mouselook(const flecs::world& world) const {
+	// Mouse motion can't be bound to an Action, so this reads the InputState.
 	// The lock the window holds, not the one asked for: a browser grants it late and drops it on Esc.
 	const auto& motion = world.get<input::InputState>().mouse.raw_relative;
 	if (!world.get<input::InputSample>().cursor_locked || (motion.x == 0.0F && motion.y == 0.0F)) return;

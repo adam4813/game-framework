@@ -18,7 +18,6 @@ class SynthScene : public engine::scene::SceneBase {
 public:
 	void InitializePipeline(const flecs::world& world) override;
 	void Load(flecs::world& world) override;
-	void Tick(const flecs::world& world, float deltaTime) override;
 	void Unload(flecs::world& world) override;
 
 	/// Called when the Back button is pressed.

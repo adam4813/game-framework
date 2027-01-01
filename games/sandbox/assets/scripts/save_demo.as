@@ -33,30 +33,28 @@ void OnInit(Entity self) {
 }
 
 void Tick(Entity self, float dt) {
-	InputState input = GetInputState();
-
-	if (input.WasKeyPressed(Key_Key1)) {
+	if (GetAction("earn_tokens").pressed) {
 		AddParlorTokens(5);
 		AddScorePoints(100);
 		PrintProgress("earned");
 	}
-	if (input.WasKeyPressed(Key_Key2)) {
+	if (GetAction("unlock_upgrade").pressed) {
 		UnlockUpgrade("magnet");
 		PrintProgress("unlocked");
 	}
-	if (input.WasKeyPressed(Key_Key3)) {
+	if (GetAction("complete_run").pressed) {
 		CompleteRun();
 		PrintProgress("run complete");
 	}
-	if (input.WasKeyPressed(Key_F5)) {
+	if (GetAction("quick_save").pressed) {
 		SaveGame("quicksave");
 		PrintProgress("after save");
 	}
-	if (input.WasKeyPressed(Key_F9)) {
+	if (GetAction("quick_load").pressed) {
 		LoadGame("quicksave");
 		PrintProgress("after load");
 	}
-	if (input.WasKeyPressed(Key_P)) {
+	if (GetAction("print_progress").pressed) {
 		PrintProgress("current");
 	}
 }
