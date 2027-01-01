@@ -70,21 +70,25 @@ void Game(engine::EngineContext& context) {
 			return {};
 		}
 	);
-	networking::RegisterMessage<Say>(
-		world,
-		{.onServer = [](const flecs::world& stage,
-						const flecs::entity client,
-						const Say& say,
-						const networking::MessageTarget&) {
-			const auto* name = client.try_get<Name>();
-			networking::SendToAll(stage, Said{(name ? name->value : "host") + ": " + say.text});
-		}}
+	EXPECT_TRUE(
+		networking::RegisterMessage<Say>(
+			world,
+			{.onServer = [](const flecs::world& stage,
+							const flecs::entity client,
+							const Say& say,
+							const networking::MessageTarget&) {
+				const auto* name = client.try_get<Name>();
+				networking::SendToAll(stage, Said{(name ? name->value : "host") + ": " + say.text});
+			}}
+		)
 	);
-	networking::RegisterMessage<Said>(
-		world,
-		{.onClient = [](const flecs::world& stage, const Said& said, const networking::MessageTarget&) {
-			stage.get_mut<ChatLog>().lines.push_back(said.text);
-		}}
+	EXPECT_TRUE(
+		networking::RegisterMessage<Said>(
+			world,
+			{.onClient = [](const flecs::world& stage, const Said& said, const networking::MessageTarget&) {
+				stage.get_mut<ChatLog>().lines.push_back(said.text);
+			}}
+		)
 	);
 
 	world.observer().with<Client>().event(flecs::OnAdd).each([](const flecs::entity client) {
