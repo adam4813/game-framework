@@ -14,45 +14,21 @@ namespace engine::networking {
 
 namespace {
 
-struct MarkedType {
-	std::string name; // the type's full Flecs path
-	detail::ReplicatedType type;
-	Delivery delivery{Delivery::Latest};
-	bool tag{false};
-};
-
 // Singleton.
 struct ReplicatedTypes {
 	// In registration order until the first use, then sorted by name.
 	std::vector<std::shared_ptr<const MarkedType>> types;
 	std::vector<PartType> parts; // empty until sealed
+	std::vector<PartId> ordered; // filled as it is sealed
 };
-
-std::optional<std::vector<std::byte>> Encode(const flecs::world& world, const MarkedType& marked, const void* value) {
-	std::vector<std::byte> bytes;
-	if (!marked.tag && !EncodeBinary(world, marked.type.type, value, bytes)) {
-		return std::nullopt;
-	}
-	return bytes;
-}
-
-// A fresh value holding `bytes`, or null when they don't decode.
-std::shared_ptr<void>
-Decode(const flecs::world& world, const MarkedType& marked, const std::span<const std::byte> bytes) {
-	std::shared_ptr<void> value = marked.type.create();
-	if (marked.tag) {
-		return bytes.empty() ? value : nullptr;
-	}
-	return DecodeBinary(world, marked.type.type, value.get(), bytes) ? value : nullptr;
-}
 
 PartType PartTypeOf(const std::shared_ptr<const MarkedType>& marked) {
 	PartType part{.name = marked->name};
 	part.valid = [marked](const flecs::world& world, const std::span<const std::byte> bytes) {
-		return Decode(world, *marked, bytes) != nullptr;
+		return DecodeMarked(world, *marked, bytes) != nullptr;
 	};
 	part.toJson = [marked](const flecs::world& world, const std::span<const std::byte> bytes) -> nlohmann::json {
-		const std::shared_ptr<void> value = Decode(world, *marked, bytes);
+		const std::shared_ptr<void> value = DecodeMarked(world, *marked, bytes);
 		if (marked->tag || !value) {
 			return nlohmann::json::object();
 		}
@@ -68,7 +44,7 @@ PartType PartTypeOf(const std::shared_ptr<const MarkedType>& marked) {
 		if (!DecodeJson(world, marked->type.type, value.get(), json)) {
 			return std::nullopt;
 		}
-		return Encode(world, *marked, value.get());
+		return EncodeMarked(world, *marked, value.get());
 	};
 	return part;
 }
@@ -81,6 +57,9 @@ const ReplicatedTypes& Sealed(const flecs::world& world) {
 			registry.parts.push_back(std::move(movement));
 		}
 		for (const auto& marked : registry.types) {
+			if (marked->delivery == Delivery::Ordered) {
+				registry.ordered.push_back(static_cast<PartId>(registry.parts.size()));
+			}
 			registry.parts.push_back(PartTypeOf(marked));
 		}
 	}
@@ -98,12 +77,53 @@ void RegisterComponentParts(const flecs::world& world) {
 
 const std::vector<PartType>& PartTypes(const flecs::world& world) { return Sealed(world).parts; }
 
+const MarkedType& MarkedAt(const flecs::world& world, const PartId part) {
+	return *Sealed(world).types[part - kFirstComponentPart];
+}
+
+const std::vector<PartId>& OrderedParts(const flecs::world& world) { return Sealed(world).ordered; }
+
+bool AnyOrderedType(const flecs::world& world) {
+	return std::ranges::any_of(world.get<ReplicatedTypes>().types, [](const auto& marked) {
+		return marked->delivery == Delivery::Ordered;
+	});
+}
+
+std::optional<std::vector<std::byte>>
+EncodeMarked(const flecs::world& world, const MarkedType& marked, const void* value) {
+	std::vector<std::byte> bytes;
+	if (!marked.tag && !EncodeBinary(world, marked.type.type, value, bytes)) {
+		return std::nullopt;
+	}
+	return bytes;
+}
+
+std::shared_ptr<void>
+DecodeMarked(const flecs::world& world, const MarkedType& marked, const std::span<const std::byte> bytes) {
+	std::shared_ptr<void> value = marked.type.create();
+	if (marked.tag) {
+		return bytes.empty() ? value : nullptr;
+	}
+	return DecodeBinary(world, marked.type.type, value.get(), bytes) ? value : nullptr;
+}
+
+void WarnUnencodable(const flecs::world& world, const MarkedType& marked, const flecs::entity entity) {
+	ecs::Log(world).warn(
+		"[Replication] {} on '{}' can't be encoded (an enum value with no constant, or a NUL in text)",
+		marked.name,
+		entity.path().c_str()
+	);
+}
+
 void HashReplicatedTypes(const flecs::world& world, Fingerprint& fingerprint) {
 	const ReplicatedTypes& registry = Sealed(world);
 	fingerprint.Add(static_cast<std::uint64_t>(registry.types.size()));
 	for (const auto& marked : registry.types) {
 		fingerprint.Add(marked->name);
 		fingerprint.Add(static_cast<std::uint64_t>(marked->delivery));
+		if (marked->type.write) {
+			fingerprint.Add("delta functions");
+		}
 		HashType(world, marked->type.type, fingerprint);
 	}
 }
@@ -137,6 +157,9 @@ void CaptureComponents(
 	for (std::size_t i = 0; i < registry.types.size(); ++i) {
 		const MarkedType& marked = *registry.types[i];
 		const PartId id = IdAt(i);
+		if (marked.delivery != Delivery::Latest) {
+			continue;
+		}
 		if (!entity.owns(marked.type.type)) {
 			if (had.contains(marked.type.type)) {
 				parts.push_back({.type = id, .removed = true});
@@ -144,14 +167,10 @@ void CaptureComponents(
 			continue;
 		}
 		had.insert(marked.type.type);
-		auto bytes = Encode(world, marked, marked.tag ? nullptr : ecs_get_id(world, entity, marked.type.type));
+		auto bytes = EncodeMarked(world, marked, marked.tag ? nullptr : ecs_get_id(world, entity, marked.type.type));
 		// Left out, so a Client keeps the value it has.
 		if (!bytes) {
-			ecs::Log(world).warn(
-				"[Replication] {} on '{}' can't be encoded (an enum value with no constant, or a NUL in text)",
-				marked.name,
-				entity.path().c_str()
-			);
+			WarnUnencodable(world, marked, entity);
 			continue;
 		}
 		parts.push_back({.type = id, .bytes = std::move(*bytes)});
@@ -179,10 +198,10 @@ void WriteComponents(
 			}
 			continue;
 		}
-		if (current.has(type) && (marked.tag || Encode(world, marked, ecs_get_id(world, entity, type)) == part.bytes)) {
+		if (current.has(type) && (marked.tag || EncodeMarked(world, marked, ecs_get_id(world, entity, type)) == part.bytes)) {
 			continue;
 		}
-		if (const std::shared_ptr<void> value = Decode(world, marked, part.bytes)) {
+		if (const std::shared_ptr<void> value = DecodeMarked(world, marked, part.bytes)) {
 			marked.type.set(stage.entity(entity), value.get());
 		}
 	}
@@ -214,10 +233,16 @@ AddReplicatedType(const flecs::world& world, ReplicatedType type, const Replicat
 	if (const auto encodable = CheckEncodable(world, type.type); !encodable) {
 		return fail(std::format("{} can't be replicated: {}", name, encodable.error()));
 	}
+	if (type.deltas && !(type.write && type.apply)) {
+		return fail(std::format("{} needs both delta functions", name));
+	}
+	if (type.deltas && options.delivery != Delivery::Ordered) {
+		return fail(std::format("{} has delta functions, which only Delivery::Ordered uses", name));
+	}
 	const ecs_type_info_t* info = ecs_get_type_info(world, type.type);
 	world.get_mut<ReplicatedTypes>().types.push_back(
 		std::make_shared<const MarkedType>(
-			MarkedType{.name = name, .type = type, .delivery = options.delivery, .tag = info == nullptr}
+			MarkedType{.name = name, .type = std::move(type), .delivery = options.delivery, .tag = info == nullptr}
 		)
 	);
 	return {};

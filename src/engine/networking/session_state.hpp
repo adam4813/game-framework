@@ -5,9 +5,11 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -36,6 +38,8 @@ struct Peer {
 	// It has loaded the Level the Server names now. Replication holds state back until then.
 	bool levelReady{false};
 	PeerReplication replication;
+	// The reliable frames made for it and not yet handed to the Transport, oldest first.
+	std::deque<std::vector<std::byte>> reliable;
 };
 
 // This world's connection to the Server it is joining or has joined.
@@ -61,6 +65,9 @@ struct Outgoing {
 	ConnectionId connection;
 	std::vector<std::byte> frame;
 	std::shared_ptr<const TargetedMessage> targeted; // set in place of `frame`
+	// Set in place of `frame` for one made once for several Clients. `about` is what split.hpp drops it by.
+	std::shared_ptr<const std::vector<std::byte>> shared;
+	std::uint32_t about{0};
 };
 
 struct JoinCall {
@@ -106,6 +113,16 @@ struct Session {
 struct SessionState {
 	std::shared_ptr<Session> session;
 };
+
+// Puts a reliable frame in a Client's queue, as pieces when it is larger than one Message. Every reliable frame for an
+// accepted Client goes this way, so that they stay in order.
+void QueueReliable(
+	const flecs::world& world,
+	Peer& peer,
+	ConnectionId connection,
+	std::span<const std::byte> frame,
+	std::uint32_t about = 0
+);
 
 // Frames `message` (an encoded Message) and queues it on a connection. One too large for the Transport is logged and
 // dropped with an error naming `type`.

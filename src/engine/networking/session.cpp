@@ -13,6 +13,7 @@
 #include "handshake.hpp"
 #include "message_registry.hpp"
 #include "network_role.hpp"
+#include "ordered.hpp"
 #include "replication.hpp"
 #include "session_state.hpp"
 
@@ -102,9 +103,27 @@ std::optional<std::vector<std::byte>> FrameMessage(
 	return std::nullopt;
 }
 
+// Hands one frame on: to the Client's queue, or for this world's Server straight to the Transport.
+void Deliver(const flecs::world& world, const Outgoing& outgoing, const std::span<const std::byte> frame) {
+	const auto peer = SessionOf(world).peers.find(outgoing.connection);
+	if (peer != SessionOf(world).peers.end()) {
+		QueueReliable(world, peer->second, outgoing.connection, frame, outgoing.about);
+		return;
+	}
+	outgoing.transport->Send(outgoing.connection, Lane::Reliable, frame);
+}
+
+// The one place a Client's queued frames are handed to its Transport.
+void FlushReliable(const ConnectionId connection, Peer& peer) {
+	for (const std::vector<std::byte>& frame : peer.reliable) {
+		peer.transport->Send(connection, Lane::Reliable, frame);
+	}
+	peer.reliable.clear();
+}
+
 void SendOutgoing(const flecs::world& world, const Outgoing& outgoing) {
 	if (!outgoing.targeted) {
-		outgoing.transport->Send(outgoing.connection, Lane::Reliable, outgoing.frame);
+		Deliver(world, outgoing, outgoing.shared ? *outgoing.shared : outgoing.frame);
 		return;
 	}
 	const TargetedMessage& message = *outgoing.targeted;
@@ -122,7 +141,7 @@ void SendOutgoing(const flecs::world& world, const Outgoing& outgoing) {
 		return;
 	}
 	if (const auto frame = FrameMessage(world, *outgoing.transport, outgoing.connection, *bytes, name)) {
-		outgoing.transport->Send(outgoing.connection, Lane::Reliable, *frame);
+		Deliver(world, outgoing, *frame);
 	}
 }
 
@@ -135,6 +154,10 @@ void FlushOutbox(const flecs::world& world, const ConnectionId connection) {
 		SendOutgoing(world, outgoing);
 		return true;
 	});
+	const auto peer = SessionOf(world).peers.find(connection);
+	if (peer != SessionOf(world).peers.end()) {
+		FlushReliable(connection, peer->second);
+	}
 }
 
 std::chrono::microseconds SilenceLimit(const flecs::world& world) {
@@ -247,10 +270,10 @@ void EndClient(
 	if (found == session.peers.end()) {
 		return;
 	}
+	FlushOutbox(world, connection);
 	const Peer peer = found->second;
 	// Forgotten first, so what the game sends as the Client is removed doesn't go to it.
 	session.peers.erase(found);
-	FlushOutbox(world, connection);
 	if (peer.client != 0) {
 		ecs::Log(world).info("[Networking] A Client's Session ended: {}", text);
 		peer.transport->Send(connection, Lane::Reliable, EncodeGoodbye(kind, text));
@@ -453,6 +476,29 @@ void HandleFromServer(const flecs::world& world, const flecs::world& stage, cons
 	}
 	else if (kind == FrameKind::KeepAlive && body.empty()) {
 		return;
+	}
+	else if (kind == FrameKind::Piece) {
+		auto whole = session.replicas.pieces.Take(body);
+		if (whole) {
+			// A piece of a piece is nothing any Server sends.
+			if (!*whole) {
+				return;
+			}
+			if (static_cast<FrameKind>((*whole)->front()) != FrameKind::Piece) {
+				HandleFromServer(world, stage, **whole);
+				return;
+			}
+		}
+		else {
+			bad = whole.error();
+		}
+	}
+	else if (kind == FrameKind::Change) {
+		const auto error = ReceiveChange(world, body);
+		if (!error) {
+			return;
+		}
+		bad = *error;
 	}
 	else if (kind == FrameKind::Spawn) {
 		const auto error = ReceiveSpawn(world, body);
@@ -869,6 +915,11 @@ void Receive(const flecs::world& world, const flecs::world& stage) {
 void Send(const flecs::world& world, const flecs::world& stage) {
 	Session& session = SessionOf(world);
 	CarryOutKicks(world, stage);
+	// A change found, on the Tick, to be one this world can't apply.
+	if (session.server && !session.replicas.refused.empty()) {
+		const std::string why = session.replicas.refused;
+		EndServerLink(world, stage, NetworkFailure::BadMessage, why);
+	}
 	// A Client entity the game destroyed itself ends its connection too.
 	std::vector<ConnectionId> removed;
 	for (const auto& [connection, peer] : session.peers) {
@@ -916,6 +967,9 @@ void Send(const flecs::world& world, const flecs::world& stage) {
 	}
 	if (server) {
 		SendDestroys(world); // behind the Messages waiting, so one about a destroyed entity finds it
+	}
+	for (auto& [connection, peer] : session.peers) {
+		FlushReliable(connection, peer);
 	}
 	if (serving) {
 		SendState(world);
@@ -971,6 +1025,35 @@ void RegisterSessions(const flecs::world& world) {
 		Send(it.world(), it.stage());
 		while (it.next()) {}
 	});
+}
+
+void QueueReliable(
+	const flecs::world& world,
+	Peer& peer,
+	const ConnectionId connection,
+	const std::span<const std::byte> frame,
+	const std::uint32_t about
+) {
+	const std::size_t largest = peer.transport->LargestMessage(connection, Lane::Reliable);
+	if (largest <= kPieceHeader) {
+		return; // 0 is a connection that has just closed
+	}
+	if (frame.size() <= largest) {
+		peer.reliable.emplace_back(frame.begin(), frame.end());
+	}
+	else if (frame.size() <= kMaxSplitBytes) {
+		for (std::vector<std::byte>& piece : Split(frame, about, largest)) {
+			peer.reliable.push_back(std::move(piece));
+		}
+	}
+	else {
+		ecs::Log(world).error(
+			"[Replication] A change or spawn of entity {} needs {} bytes, more than a Client accepts ({}); it isn't sent",
+			about,
+			frame.size(),
+			kMaxSplitBytes
+		);
+	}
 }
 
 void QueueMessageFrame(

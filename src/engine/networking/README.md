@@ -22,6 +22,10 @@ one. Terms are in
   and what each side remembers, internal to the module.
 - **latest_state.hpp / .cpp** — An entity's state as a list of binary parts: deltas and their wire form.
 - **movement.hpp / .cpp** — Movement, the first two parts.
+- **ordered.hpp / .cpp** — Ordered components: finding each Tick's changes and applying them in turn, internal to the
+  module.
+- **split.hpp / .cpp** — A reliable frame too large for one Message, in pieces and together again, internal to the
+  module.
 - **replicated_components.hpp** — `RegisterReplicated`.
 - **component_parts.hpp / .cpp** — The marked types as parts: capturing and writing them, internal to the module.
 - **message_registry.hpp** — The registry, the queue and one Message's bytes, internal to the module and its tests.
@@ -158,7 +162,8 @@ A Transport says which through `Disconnected::kind` (`DisconnectKind` in `transp
 ### The build fingerprint
 
 A join is refused unless both builds agree on the protocol version, every Message type's name and reflected fields
-(names, kinds, nesting, enum constants), every replicated component type likewise, the names of the `Replicated` prefabs, the join data type's fields and
+(names, kinds, nesting, enum constants), every replicated component type likewise with its delivery and whether it has
+delta functions, the names of the `Replicated` prefabs, the join data type's fields and
 `NetworkSettings::version`. Set the version
 text to cover what the engine can't see, such as an edited Level or script. Message type names differ between compilers
 for a type in an anonymous namespace, so register plain named structs.
@@ -270,30 +275,92 @@ world.entity().is_a(world.lookup("Crate")).set<spatial::Transform>({.position = 
   `NetworkStatus::level`, which is then empty).
 - **Network Ids**: each replicated entity carries `NetworkIdentity{id}` on the Server and on every Client, once the
   Server is hosting. An id is never used again in that Server's run.
-- **Components**: only types marked with `RegisterReplicated` cross, each as its newest value (`Delivery::Latest`). A
-  tag's presence is its value. On a Client they are written with `set`, `add` and `remove`, only when the value differs,
+- **Components**: only types marked with `RegisterReplicated` cross, by default each as its newest value
+  (`Delivery::Latest`), or as every change ([Ordered components](#ordered-components)). A tag's presence is its value. On a Client they are written with `set`, `add` and `remove`, only when the value differs,
   so observers run. A component the entity inherits from its prefab (`OnInstantiate, Inherit`) and doesn't override isn't
   sent; removing an override on the Server removes the Client's, and its prefab's value shows again. Fields follow the
   rules for [Messages](#what-a-message-can-hold).
-- **Size**: one entity's state must fit one unreliable Message (about 1,200 bytes). The largest component that doesn't
-  is logged once and left out; the Client keeps what it last had.
+- **Size**: one entity's Latest state must fit one unreliable Message (about 1,200 bytes). The largest component that
+  doesn't is logged once and left out; the Client keeps what it last had. Make such a type Ordered.
 - **Movement** is networking's own state: position, orientation, and scale when it changes. It is read from
   `WorldTransform` for an entity with `WorldTransformOwned` (a physics body), otherwise from `Transform`, and written
   back to the same place. `Transform` is local, and parents don't cross yet. Velocity isn't sent. Add
   `NoMovementReplication`, to the entity or its prefab, to leave movement to the game.
-- **Applying**: spawns, binds and destroys happen at the start of a Tick, in order with Messages; movement and components
+- **Applying**: spawns, binds, destroys and Ordered changes happen at the start of a Tick, in order with Messages; movement and components
   are written in the Tick's `OnLoad` phase, and only when what the Server sent changes.
 - **A dynamic body** is still simulated on the Client between updates, so it should rest on the same things there as on
   the Server.
 - **A Client's game may destroy** a spawned entity: it isn't spawned again.
 - **`Leave`** destroys what the Server spawned and removes every `NetworkIdentity`. The Level's entities are the game's
   to unload.
-- **Sending**: a spawn, a bind and a destroy go on the reliable Lane. State goes on the unreliable Lane every
+- **Sending**: a spawn, a bind, a destroy and an Ordered change go on the reliable Lane. Latest state goes on the unreliable Lane every
   `NetworkSettings::sendInterval` Ticks, as what differs from the last send the Client confirmed, split to fit the
   connection. A Client shows each Message as it arrives, whether or not the rest of its send does, and confirms the
   send once it has all of it. A value that changed and changed back is sent until a send without the change is
   confirmed. A Client that has confirmed none of the last 32 sends gets everything again. An entity at rest sends
   nothing.
+
+### Ordered components
+
+`Delivery::Ordered` delivers every change the Server sends, in order, however large the value is. Use it for what
+changes rarely or in bursts, such as a door, or what is too large for Latest.
+
+```cpp
+world.component<Door>().member(&Door::open, "open");
+networking::RegisterReplicated<Door>(world, {.delivery = networking::Delivery::Ordered});
+```
+
+- **A change is what differs from one Tick to the next**, however often Latest state is sent: a door opened in one Tick
+  and closed in the next is two changes. Several writes within one Tick are one change, and none if the value ends as it
+  began. Removing the component and adding it again are changes too, in the same order.
+- **On a Client** each change is its own `set`, `add` or `remove`, merged before the next, so an observer sees every one,
+  also when several arrive in one Frame. A Client that joins, or is sent the entity later, gets the value as it is then
+  and every change after it. It comes just behind the spawn: an observer of the spawn still sees the prefab's value.
+- **Order**: changes travel with spawns, binds, destroys and Messages, so one never arrives before its entity or after
+  its destroy. A change for an entity a Client has let go of is ignored. An entity's Latest and Ordered components both
+  reach the Server's state, in no particular order relative to each other.
+- **Cost**: the value is looked at every Tick. With `==` a copy is compared, which is cheap even for a large value
+  (about 0.02 ms for 1 MB), so `==` must compare every reflected field. Without it the value is encoded every Tick, which
+  for a long list takes milliseconds (about 14 ms for 1 MB of `int`). Give a large type `==`, or delta functions. It is
+  encoded once for each change, whatever the number of Clients.
+- **Size**: a change larger than one Message is sent in pieces and put together on the Client, which shows nothing of it
+  until it has all of it. One over 16 MiB is logged and not sent. Nothing paces these yet.
+
+### Delta functions
+
+A large list or buffer can send what changed instead. The component remembers that itself, in fields that aren't
+reflected:
+
+```cpp
+struct Ledger {
+	std::vector<int> entries; // reflected
+	bool fresh{true};         // not reflected: nothing has been written yet
+	std::size_t written{0};
+};
+
+networking::RegisterReplicated<Ledger>(world, {.delivery = networking::Delivery::Ordered}, {
+	.write = [](Ledger& ledger, std::vector<std::byte>& out) {
+		const std::size_t from = std::exchange(ledger.written, ledger.entries.size());
+		if (std::exchange(ledger.fresh, false)) {
+			return networking::DeltaResult::Whole;
+		}
+		if (from == ledger.entries.size()) {
+			return networking::DeltaResult::Nothing;
+		}
+		AppendEntries(out, std::span{ledger.entries}.subspan(from));
+		return networking::DeltaResult::Change;
+	},
+	.apply = [](Ledger& ledger, std::span<const std::byte> change) { return ReadEntries(change, ledger.entries); },
+});
+```
+
+- **`write`** runs once a Tick in a Server's world for each Replicated Entity that owns the component, hosting or not,
+  and once more before a Client is sent all of it. `Nothing` costs nothing further: the value isn't compared or encoded.
+- **`Whole`** sends the reflected value instead of a change. Return it from a component that has never written, as one
+  newly `set` over the old: otherwise the replacement is never sent.
+- **`apply`** changes a Client's copy, whose observers then run. The bytes are the game's own, the same in both
+  encodings, and come from a peer: return `false` for any `write` can't have made, which ends the Session with
+  `BadMessage`.
 
 ## Messages
 
