@@ -86,6 +86,7 @@ public:
 			e.set_name(name.c_str());
 			named_[name] = e; // record for name-based ref resolution (see ResolveRefs)
 		}
+		e.add<ecs::LevelEntity>();
 		ApplyComponents(e, def, cur_dir);
 		if (parent) {
 			ApplyLink(parent, e, def);
@@ -272,6 +273,7 @@ int LoadLevelDocument(
 
 LevelModule::LevelModule(flecs::world& world) {
 	world.import<core::CoreModule>(); // the AssetRoot paths resolve against
+	ecs::RegisterPipelineTags(world); // ecs::LevelEntity
 	world.component<LevelRegistry>();
 	world.set<LevelRegistry>({});
 

@@ -1,5 +1,7 @@
 #include "scene_module.hpp"
 
+#include <cstdint>
+#include <unordered_set>
 #include <vector>
 
 #include <spdlog/spdlog.h>
@@ -14,6 +16,28 @@
 #include "scene_components.hpp"
 
 namespace engine::scene {
+
+namespace {
+
+// Runs Load and marks every entity it left behind as part of the Level. Flecs can't tag entities as they are made, so
+// this compares what is alive before and after.
+void LoadAsLevel(SceneBase& scene, flecs::world& world) {
+	const ecs_entities_t before = ecs_get_entities(world.c_ptr());
+	const std::unordered_set<flecs::entity_t> existing(before.ids, before.ids + before.alive_count);
+	scene.Load(world);
+	const ecs_entities_t after = ecs_get_entities(world.c_ptr());
+	std::vector<flecs::entity_t> made; // collected first: adding may move the array
+	for (int32_t i = 0; i < after.alive_count; ++i) {
+		if (!existing.contains(after.ids[i])) {
+			made.push_back(after.ids[i]);
+		}
+	}
+	for (const flecs::entity_t id : made) {
+		world.entity(id).add<ecs::LevelEntity>();
+	}
+}
+
+} // namespace
 
 SceneModule::SceneModule(const flecs::world& world) {
 	ecs::RegisterPipelineTags(world);
@@ -71,7 +95,7 @@ void SceneModule::RegisterSceneObservers(const flecs::world& world) {
 					flecs::world world = it.world();
 					world.set_pipeline(instance->GetPipeline());
 					const flecs::entity scope = world.set_scope(flecs::entity{});
-					instance->Load(world);
+					LoadAsLevel(*instance, world);
 					world.set_scope(scope);
 				}
 			}

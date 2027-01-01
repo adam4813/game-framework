@@ -12,4 +12,8 @@ struct MenuScene {}; // menu and overlay scenes only
 // the Pausable systems, and the fixed step runs no Ticks.
 struct Paused {};
 
+// On an entity that is part of the Level: placed by level::LoadLevel or by a Scene's Load(), not spawned during play.
+// A game adds it to anything else it places as part of its Level. Instances of a prefab don't inherit it.
+struct LevelEntity {};
+
 } // namespace engine::ecs

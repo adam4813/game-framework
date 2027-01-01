@@ -88,6 +88,18 @@ json SerializeEntity(const flecs::entity entity) {
 	const flecs::string serialized = entity.to_json(&desc);
 	json out = json::parse(serialized.c_str());
 
+	// Not authored: it records that a level file or a Scene's Load made the entity, which differs between the paths.
+	if (out.contains("tags")) {
+		auto& tags = out["tags"];
+		for (auto tag = tags.begin(); tag != tags.end();) {
+			const bool provenance = tag->get<std::string>().ends_with("LevelEntity");
+			tag = provenance ? tags.erase(tag) : tag + 1;
+		}
+		if (tags.empty()) {
+			out.erase("tags");
+		}
+	}
+
 	// An Asset Role pair targets an unnamed Asset whose id differs per world, so it serializes as the role's name with
 	// the target's AssetPath, the way the level JSON names it: "Albedo": {"path": "./textures/checker.png"}.
 	entity.each([&](const flecs::id id) {
