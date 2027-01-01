@@ -73,7 +73,8 @@ public:
 	virtual void Send(ConnectionId connection, Lane lane, std::span<const std::byte> payload) = 0;
 
 	// Closes a connection, telling the peer why. The reliable Messages already sent reach the peer first, then
-	// Disconnected with this reason. Nothing more about the connection reaches this end.
+	// Disconnected with this reason. Nothing more about the connection reaches this end. Both still arrive if this end is
+	// destroyed straight after.
 	virtual void Disconnect(ConnectionId connection, std::string_view reason) = 0;
 
 	// The largest Message, in bytes, that `connection` carries whole on `lane`. It answers while the connection is

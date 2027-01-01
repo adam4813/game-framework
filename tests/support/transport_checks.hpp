@@ -141,6 +141,9 @@ public:
 	Wait Until(std::string what, std::function<bool()> met) {
 		return {*this, std::move(what), [this, met = std::move(met)] {
 					for (End& end : ends) {
+						if (!end.transport) {
+							continue; // a check destroyed it
+						}
 						for (auto& event : end.transport->Poll()) {
 							end.events.push_back(std::move(event));
 						}
@@ -379,6 +382,23 @@ inline TransportCheck AReliableMessageSentJustBeforeClosingArrivesFirst(Transpor
 	run.Expect(run.client.events.size() == 2, "expected the Message and then Disconnected");
 }
 
+inline TransportCheck AnEndDestroyedJustAfterClosingStillDelivers(TransportRun& run) {
+	Pair pair;
+	if (!co_await run.Join(run.client, pair)) {
+		co_return;
+	}
+	// As a Client leaves: the goodbye, the close, and the end gone straight after.
+	run.client.transport->Send(pair.client, Lane::Reliable, Bytes("goodbye"));
+	run.client.transport->Disconnect(pair.client, "left");
+	run.client.transport.reset();
+	if (!co_await run.Until("Disconnected", [&] { return !run.server.Only<Disconnected>().empty(); })) {
+		co_return;
+	}
+	const auto* message = std::get_if<Received>(&run.server.events.front());
+	run.Expect(message != nullptr && Text(message->payload) == "goodbye", "the Message didn't arrive first");
+	run.Expect(run.server.Only<Disconnected>().front().reason == "left", "the reason was lost");
+}
+
 inline TransportCheck NothingArrivesAfterADisconnect(TransportRun& run) {
 	Pair pair;
 	if (!co_await run.Join(run.client, pair)) {
@@ -497,6 +517,7 @@ inline constexpr std::array kTransportChecks{
 	NamedCheck{"ALargeReliableBurstArrivesWholeAndInOrder", &ALargeReliableBurstArrivesWholeAndInOrder},
 	NamedCheck{"ThePeerSeesADisconnectWithItsReason", &ThePeerSeesADisconnectWithItsReason},
 	NamedCheck{"AReliableMessageSentJustBeforeClosingArrivesFirst", &AReliableMessageSentJustBeforeClosingArrivesFirst},
+	NamedCheck{"AnEndDestroyedJustAfterClosingStillDelivers", &AnEndDestroyedJustAfterClosingStillDelivers},
 	NamedCheck{"NothingArrivesAfterADisconnect", &NothingArrivesAfterADisconnect},
 	NamedCheck{"AFullSendQueueEndsTheConnectionAtBothEnds", &AFullSendQueueEndsTheConnectionAtBothEnds},
 	NamedCheck{"SeveralClientsAreKeptApart", &SeveralClientsAreKeptApart},

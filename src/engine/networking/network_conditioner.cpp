@@ -29,6 +29,8 @@ NetworkConditioner::NetworkConditioner(
 	const std::uint64_t seed
 ) : inner(std::move(inner)), settings(settings), clock(std::move(clock)), rng{.seed = seed} {}
 
+NetworkConditioner::~NetworkConditioner() { Release(microseconds::max()); }
+
 std::expected<ConnectionId, std::string> NetworkConditioner::Connect(const std::string_view address) {
 	return inner->Connect(address);
 }

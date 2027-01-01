@@ -42,6 +42,8 @@ public:
 		ConditionerClock clock,
 		std::uint64_t seed
 	);
+	// Hands the inner Transport every send and close still held, in order, without their delay.
+	~NetworkConditioner() override;
 
 	std::expected<ConnectionId, std::string> Connect(std::string_view address) override;
 	void Send(ConnectionId connection, Lane lane, std::span<const std::byte> payload) override;
