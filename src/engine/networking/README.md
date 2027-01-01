@@ -1,14 +1,18 @@
 # Networking Module
 
-**Experimental.** Gives a world a network role. Its API will change, and it can't host or join yet. Terms are in
-[GLOSSARY.md](GLOSSARY.md); why a hosting player shares the Server's world is in
-[ADR 0016](../../../docs/adr/0016-one-world-for-the-hosting-player.md).
+**Experimental.** Gives a world a network role, and carries Messages over a Transport. Its API will change, and it
+can't host or join yet. Terms are in [GLOSSARY.md](GLOSSARY.md); why a hosting player shares the Server's world is in
+[ADR 0016](../../../docs/adr/0016-one-world-for-the-hosting-player.md), and why there are two network Transports in
+[ADR 0017](../../../docs/adr/0017-two-network-transports.md).
 
 ## Structure
 
 - **networking_components.hpp** — `NetworkRole` and the `NetworkStatus` singleton.
 - **networking_module.hpp / .cpp** — `NetworkingModule`.
 - **network_role.hpp** — `SetNetworkRole`, internal to the module and its tests.
+- **transport.hpp / .cpp** — `ITransport`, its events, `Lane` and `ConnectionId`.
+- **in_memory_transport.hpp / .cpp** — `InMemoryTransport`, within one process.
+- **network_conditioner.hpp / .cpp** — `NetworkConditioner`.
 - **networking.hpp** — Public index header.
 
 ## Usage
@@ -55,3 +59,41 @@ world.observer<Health>().event(flecs::OnSet).each([](flecs::entity e, Health& he
 Remote Client's role apart reads `NetworkStatus`.
 
 The module registers no systems of its own.
+
+## Transports
+
+A Transport (`ITransport`) is one end of a link: it connects or accepts, sends whole Messages on two Lanes, and returns
+what happened from `Poll()`. `Connect` returns at once; `Connected` or `Disconnected` follows. Ask
+`LargestMessage(connection, lane)` before sending, since each Transport and connection has its own limit.
+`transport.hpp` states the promises. The module doesn't drive Transports yet.
+
+`InMemoryTransport` is one listening end that any number of connecting ends join:
+
+```cpp
+engine::networking::InMemoryTransport server;
+auto client = server.MakeConnectingEnd();
+client->Connect("memory"); // Connected and Accepted come from the next Poll() of each end
+```
+
+`NetworkConditioner` wraps any Transport to add lag, jitter and loss to what that end sends and receives. The caller
+supplies its clock and seed, so a run repeats on every platform:
+
+```cpp
+std::chrono::microseconds now{0}; // step it between polls
+engine::networking::NetworkConditioner slow(
+	server.MakeConnectingEnd(),
+	{.lag = std::chrono::milliseconds{100}, .jitter = std::chrono::milliseconds{20}, .lossPercent = 5.0F},
+	[&now] { return now; },
+	seed
+);
+```
+
+A new Transport passes the shared checks before it is used. Give `tests/support/transport_contract.hpp` a
+`checks::TransportFixture` that makes its ends, and add it:
+
+```cpp
+ADD_TO_TRANSPORT_CONTRACT(MyTransport, MyFixture);
+```
+
+The checks themselves (`tests/support/transport_checks.hpp`) need no gtest and never block, so a browser page can run
+them one wait at a time.
