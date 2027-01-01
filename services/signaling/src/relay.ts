@@ -1,4 +1,5 @@
-// The ICE servers each end is given: STUN always, and TURN credentials for the Relay while the day's number lasts.
+// The ICE servers each end is given: STUN always, and TURN credentials for the Relay while the numbers per address and
+// per day last.
 import type { Env } from './env';
 import { limits } from './limits';
 
@@ -16,7 +17,7 @@ export interface Ice {
 
 const cloudflareStun = 'stun:stun.cloudflare.com:3478';
 
-export async function iceServers(env: Env): Promise<Ice> {
+export async function iceServers(env: Env, address: string): Promise<Ice> {
 	const urls = env.RELAY_URLS.split(',')
 		.map((url) => url.trim())
 		.filter((url) => url !== '');
@@ -30,6 +31,12 @@ export async function iceServers(env: Env): Promise<Ice> {
 		: env.RELAY === 'cloudflare' && env.TURN_KEY_ID && env.TURN_KEY_API_TOKEN;
 	if (!configured) {
 		console.warn(`No Relay: the settings for RELAY "${env.RELAY}" are incomplete.`);
+		return direct;
+	}
+
+	// Before the day's number, so that an address past its own takes nothing from it.
+	if ((await env.ADDRESS_LIMITS.getByName(address).take('credentials')) > 0) {
+		console.warn('No Relay: an address has had its number of credentials for the hour.');
 		return direct;
 	}
 

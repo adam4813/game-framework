@@ -78,9 +78,12 @@ password is the base64 HMAC-SHA1 of the username under the shared secret.
 
 ## Limits
 
-`DAILY_CREDENTIALS` in `wrangler.jsonc` caps what a day can cost you. Each Server that gets a code and each Client that
-joins takes one credential, so 200 is about 20 sessions of 8 Clients. After that, joins are direct only until
+`DAILY_CREDENTIALS` in `wrangler.jsonc` caps the Relay credentials issued in a day. Each Server that gets a code and
+each Client that joins takes one, so 200 is about 20 sessions of 8 Clients. After that, joins are direct only until
 midnight UTC. `0` turns the Relay off.
+
+It does not cap what a day can cost you: each credential can relay any amount of traffic for 12 hours. Watch the bill on
+Cloudflare's usage page in the dashboard, or set up a billing alert there. With the Go Relay, watch your host's traffic.
 
 The rest are in [`src/limits.ts`](src/limits.ts), sized for games among friends:
 
@@ -89,6 +92,9 @@ The rest are in [`src/limits.ts`](src/limits.ts), sized for games among friends:
 | Wrong codes per address | 10 a minute | A few typos pass; guessing among a billion codes doesn't. Past it, every join waits |
 | New codes per address | 20 an hour | A Server takes one and keeps it across reconnects |
 | Connections per address | 30 a minute | A household joining and retrying stays well under |
+| Relay credentials per address | 30 an hour | One address can't use up the day's number. Past it, STUN only; joins work |
+| A Client's messages | 200 in all | An offer and its candidates are a few dozen |
+| A Server's messages | 1,000 a minute | Answering 8 Clients at once takes a few hundred |
 | Message size | 16 KB | A connection description is about 2 KB |
 | First message | 10 s | An idle socket is closed |
 | Server's answer | 10 s | Then the joiner hears "Server not responding", inside a game's 20 s join |

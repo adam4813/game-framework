@@ -41,14 +41,14 @@ const errorTexts: Record<ErrorCode, string> = {
 	wrong_game: 'That code belongs to another game.',
 	code_not_found: 'No Server has that code.',
 	server_not_responding: 'The Server of that code is not answering.',
-	rate_limited: 'Too many attempts from this address.',
+	rate_limited: 'Too many attempts from this address, or messages on this connection.',
 	timed_out: 'The connection took too long.',
 	replaced: 'The Server reconnected on another socket.',
 };
 
 export interface ErrorDetails {
-	/** With rate_limited: which limit, and the seconds until it lifts. */
-	limit?: AddressLimit;
+	/** With rate_limited: which limit, and the seconds until it lifts. A Client's message cap never does. */
+	limit?: AddressLimit | 'messages';
 	retryAfter?: number;
 }
 

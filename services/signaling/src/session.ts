@@ -17,6 +17,11 @@ interface Server {
 	seenAt: number;
 	/** When the Server was last given a Relay credential, 0 for never. */
 	credentialAt: number;
+	/** Who its Relay credentials are counted against. */
+	address: string;
+	/** Messages in the window ending at `windowEndsAt`. Pings answered without waking this object aren't seen. */
+	messages: number;
+	windowEndsAt: number;
 }
 
 interface Client {
@@ -28,6 +33,8 @@ interface Client {
 	game: string;
 	code: string;
 	address: string;
+	/** Messages in the life of the socket. */
+	messages: number;
 }
 
 type Attachment = Server | Client;
@@ -73,9 +80,19 @@ export class Session extends DurableObject<Env> {
 		const header = (name: string) => request.headers.get(name) ?? '';
 		const [client, socket] = Object.values(new WebSocketPair());
 		const deadline = Date.now() + limits.firstMessageMs;
+		const address = header('X-Address');
 		const attachment: Attachment =
 			header('X-Role') === 'host'
-				? { role: 'host', state: 'pending', deadline, seenAt: Date.now(), credentialAt: 0 }
+				? {
+						role: 'host',
+						state: 'pending',
+						deadline,
+						seenAt: Date.now(),
+						credentialAt: 0,
+						address,
+						messages: 0,
+						windowEndsAt: 0,
+					}
 				: {
 						role: 'join',
 						state: 'pending',
@@ -83,7 +100,8 @@ export class Session extends DurableObject<Env> {
 						peer: 0,
 						game: header('X-Game'),
 						code: header('X-Code'),
-						address: header('X-Address'),
+						address,
+						messages: 0,
 					};
 		this.ctx.acceptWebSocket(socket, [attachment.role]);
 		socket.serializeAttachment(attachment);
@@ -96,8 +114,12 @@ export class Session extends DurableObject<Env> {
 		if (attachment.state === 'gone') {
 			return;
 		}
+		const refusal = countMessage(attachment);
+		socket.serializeAttachment(attachment);
 		const message = parseMessage(data);
-		if (typeof message === 'string') {
+		if (refusal) {
+			await this.fail(socket, 'rate_limited', refusal);
+		} else if (typeof message === 'string') {
 			await this.fail(socket, message);
 		} else if (message.type === 'ping') {
 			send(socket, pong);
@@ -185,8 +207,10 @@ export class Session extends DurableObject<Env> {
 	private async open(socket: WebSocket, server: Server): Promise<void> {
 		server.state = 'starting';
 		socket.serializeAttachment(server);
-		const ice = await iceServers(this.env);
-		if ((read(socket) as Server).state !== 'starting') {
+		const ice = await iceServers(this.env, server.address);
+		// Read again: pings may have been counted during the await.
+		server = read(socket) as Server;
+		if (server.state !== 'starting') {
 			return;
 		}
 
@@ -249,34 +273,40 @@ export class Session extends DurableObject<Env> {
 			return;
 		}
 
-		const ice = await iceServers(this.env);
-		// The Server or this Client may have left while the credential was made.
-		const server = this.sockets('host', 'open')[0];
-		if ((read(socket) as Client).state !== 'joining') {
+		const ice = await iceServers(this.env, client.address);
+		// A Server open for hours gets a fresh credential before its old one expires.
+		let renewed;
+		const open = this.sockets('host', 'open')[0];
+		if (open) {
+			const { credentialAt, address } = read(open) as Server;
+			if (Date.now() - credentialAt > (limits.credentialSeconds * 1000) / 2) {
+				renewed = await iceServers(this.env, address);
+			}
+		}
+		const peer = ((await this.ctx.storage.get<number>('lastPeer')) ?? 0) + 1;
+		await this.ctx.storage.put('lastPeer', peer);
+
+		// The Server or this Client may have left during the awaits above. Nothing is awaited from here on, so the
+		// Server hears of the Client before anything the Client sends, and before it can be told the Client left.
+		const current = read(socket) as Client;
+		if (current.state !== 'joining') {
 			return;
 		}
+		const server = this.sockets('host', 'open')[0];
 		if (!server) {
 			await this.fail(socket, 'server_not_responding');
 			return;
 		}
-		client.peer = ((await this.ctx.storage.get<number>('lastPeer')) ?? 0) + 1;
-		await this.ctx.storage.put('lastPeer', client.peer);
-		client.state = 'waiting';
-		socket.serializeAttachment(client);
-		send(socket, JSON.stringify({ type: 'joined', iceServers: ice.iceServers }));
-
-		// A Server open for hours gets a fresh credential before its old one expires.
-		const host = read(server) as Server;
+		current.peer = peer;
+		current.state = 'waiting';
+		socket.serializeAttachment(current);
 		let fresh;
-		if (Date.now() - host.credentialAt > (limits.credentialSeconds * 1000) / 2) {
-			const renewed = await iceServers(this.env);
-			if (renewed.relay) {
-				host.credentialAt = Date.now();
-				server.serializeAttachment(host);
-				fresh = renewed.iceServers;
-			}
+		if (renewed?.relay) {
+			server.serializeAttachment({ ...(read(server) as Server), credentialAt: Date.now() });
+			fresh = renewed.iceServers;
 		}
-		send(server, JSON.stringify({ type: 'peer', peer: client.peer, iceServers: fresh }));
+		send(server, JSON.stringify({ type: 'peer', peer, iceServers: fresh }));
+		send(socket, JSON.stringify({ type: 'joined', iceServers: ice.iceServers }));
 	}
 
 	private async isOtherGamesCode(client: Client): Promise<boolean> {
@@ -361,7 +391,11 @@ export class Session extends DurableObject<Env> {
 			times.push(leftAt + limits.resumeMs);
 		}
 		if (times.length > 0) {
-			await this.ctx.storage.setAlarm(Math.min(...times));
+			const next = Math.min(...times);
+			// Setting an alarm is billed as a row written, and this runs after every message.
+			if ((await this.ctx.storage.getAlarm()) !== next) {
+				await this.ctx.storage.setAlarm(next);
+			}
 		}
 	}
 
@@ -372,6 +406,24 @@ export class Session extends DurableObject<Env> {
 			return attachment.state !== 'gone' && (state === undefined || attachment.state === state);
 		});
 	}
+}
+
+/** Counts a message against its socket's cap, and returns the details of the refusal when it is past it. */
+function countMessage(attachment: Attachment): ErrorDetails | undefined {
+	if (attachment.role === 'join') {
+		attachment.messages += 1;
+		return attachment.messages > limits.clientMessages ? { limit: 'messages' } : undefined;
+	}
+	const now = Date.now();
+	if (now >= attachment.windowEndsAt) {
+		attachment.windowEndsAt = now + limits.serverMessages.windowMs;
+		attachment.messages = 0;
+	}
+	attachment.messages += 1;
+	if (attachment.messages <= limits.serverMessages.max) {
+		return undefined;
+	}
+	return { limit: 'messages', retryAfter: Math.ceil((attachment.windowEndsAt - now) / 1000) };
 }
 
 /** The runtime answers a Close frame by itself, so a socket can be closed before its close is handled. */

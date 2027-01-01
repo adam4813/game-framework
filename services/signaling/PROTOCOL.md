@@ -96,7 +96,7 @@ for logs. A game writes its own text from `code`.
 | `unknown_game` | The service doesn't serve that game name | |
 | `server_not_responding` | The code's Server is away, or didn't answer within 10 seconds | |
 | `outdated_version` | The first message named another version | `version`: the service's |
-| `rate_limited` | Too many attempts from this address | `limit`, `retryAfter` (seconds) |
+| `rate_limited` | Too many attempts from this address, or messages on this connection | `limit`, `retryAfter` (seconds) |
 | `bad_message` | Not JSON text, a missing or mistyped field, or a message not allowed now | |
 | `message_too_large` | Over 16 KB | |
 | `timed_out` | No first message in 10 seconds, a Client open past 30 seconds, or a silent Server | |
@@ -123,6 +123,17 @@ The numbers are in [`src/limits.ts`](src/limits.ts), explained in the [guide](RE
 | `connections` | 30 WebSockets a minute |
 | `wrongCodes` | 10 joins a minute naming a code that isn't open. Past it, every join is refused |
 | `newCodes` | 20 new codes an hour. Keeping a code isn't counted |
+
+`limit` may also be `messages`, for a connection that sent too many. The service closes it like any other error:
+
+| Connection | May send | `retryAfter` |
+|---|---|---|
+| Client | 200 messages in all | None. The cap lasts as long as the connection |
+| Server | 1,000 messages a minute | Seconds until the minute is over. It can keep its code as after any drop |
+
+A `ping` written exactly as above doesn't count.
+
+Each address also gets 30 Relay credentials an hour. Past that, its `iceServers` hold STUN only and nothing is refused.
 
 A message is at most 16 KB (16,384 bytes).
 

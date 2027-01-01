@@ -15,7 +15,14 @@ export const limits = {
 		wrongCodes: { max: 10, windowMs: minute },
 		/** Codes given to Servers. Keeping a code on reconnect isn't counted. */
 		newCodes: { max: 20, windowMs: 60 * minute },
+		/** Relay credentials. Past this the address gets STUN only, and its joins still work. */
+		credentials: { max: 30, windowMs: 60 * minute },
 	},
+
+	/** Messages a Client may send on its connection. An offer and its candidates are a few dozen. */
+	clientMessages: 200,
+	/** Messages a Server may send in each window. Answering 8 Clients at once takes a few hundred. */
+	serverMessages: { max: 1000, windowMs: minute },
 
 	/** A connection must send its `host` or `join` within this. */
 	firstMessageMs: 10 * second,
