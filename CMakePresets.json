@@ -20,7 +20,10 @@
 		{
 			"name": "desktop",
 			"displayName": "Desktop Build",
-			"inherits": "default"
+			"inherits": "default",
+			"cacheVariables": {
+				"ENABLE_NETWORKING_GNS": "ON"
+			}
 		},
 		{
 			"name": "desktop-profile",

@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <concepts>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -36,6 +37,10 @@ struct HostOptions {
 	int maxClients{8};
 	// How Messages travel during the Session. Json is for reading them.
 	MessageEncoding encoding{MessageEncoding::Binary};
+	// The UDP port to be joined on by host and port. Empty asks for none.
+	std::optional<std::uint16_t> port{};
+	// The numeric IP address of the interface an adapter listens on, such as 127.0.0.1. Empty is every interface.
+	std::string bindAddress{};
 };
 
 // What one kind of Transport gives networking: which addresses it takes and how to make its ends. The first

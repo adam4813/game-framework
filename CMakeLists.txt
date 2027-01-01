@@ -1,4 +1,14 @@
 cmake_minimum_required(VERSION 3.30)
+
+# ── Optional network Transports ──
+# Each is a library of its own beside engine_lib (engine_networking_<name>), with an option and a vcpkg feature, all off
+# by default. The option adds the feature, so it is the one switch. That has to happen before project(), where vcpkg's
+# toolchain installs the manifest. A game that fetches the Framework lists the packages in its own vcpkg.json.
+option(ENABLE_NETWORKING_GNS "Build engine_networking_gns, the GameNetworkingSockets Transport (desktop only)" OFF)
+if (ENABLE_NETWORKING_GNS)
+    list(APPEND VCPKG_MANIFEST_FEATURES networking-gns)
+endif ()
+
 project(game LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -97,6 +107,8 @@ set(GAME_COMPILE_OPTS
 
 # ── engine_lib: pure engine infrastructure (no game semantics), headless ──────
 file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS "src/engine/*.cpp")
+# A folder under networking/ is a Transport adapter, a library of its own (engine_add_network_transport below).
+list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/src/engine/networking/[^/]+/")
 # engine_presentation's sources (ADR 0015), taken out of engine_lib's. gfx/shaders stays in engine_lib: assets and render
 # data include it.
 file(GLOB_RECURSE PRESENTATION_SOURCES CONFIGURE_DEPENDS
@@ -171,6 +183,36 @@ target_precompile_headers(engine_presentation REUSE_FROM engine_lib)
 target_link_libraries(engine_presentation PUBLIC engine_lib ${PRESENTATION_LINK_LIBS})
 setup_tracy(engine_presentation)
 add_library(game_framework::engine_presentation ALIAS engine_presentation)
+
+# ── engine_networking_<name>: the network Transports, each beside engine_lib for whatever links it ──
+# engine_add_network_transport(<name> <library>...): the sources in src/engine/networking/<name>/, headless, linking the
+# third-party libraries privately so no game sees their headers.
+function(engine_add_network_transport name)
+    set(target engine_networking_${name})
+    file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/networking/${name}/*.cpp")
+    add_library(${target} STATIC ${sources})
+    target_compile_options(${target} PRIVATE ${GAME_COMPILE_OPTS})
+    target_link_libraries(${target} PUBLIC engine_lib PRIVATE ${ARGN})
+    setup_tracy(${target})
+    add_library(game_framework::${target} ALIAS ${target})
+endfunction()
+
+if (ENABLE_NETWORKING_GNS AND NOT EMSCRIPTEN)
+    find_package(GameNetworkingSockets CONFIG REQUIRED)
+    # The DLL needs nothing of its own dependencies at link time, and the exported list passes on Abseil's MSVC-only
+    # linker flag, which clang++ refuses.
+    if (WIN32)
+        get_target_property(gns_type GameNetworkingSockets::GameNetworkingSockets TYPE)
+        if (gns_type STREQUAL "SHARED_LIBRARY")
+            set_target_properties(GameNetworkingSockets::GameNetworkingSockets PROPERTIES
+                INTERFACE_LINK_LIBRARIES "ws2_32;crypt32;winmm;iphlpapi")
+        endif ()
+    endif ()
+    engine_add_network_transport(gns
+        $<IF:$<TARGET_EXISTS:GameNetworkingSockets::shared>,GameNetworkingSockets::shared,GameNetworkingSockets::static>
+        $<$<BOOL:${WIN32}>:ws2_32>
+    )
+endif ()
 
 # ── engine_networking_testing: the public test library for networked games (its README says how to link it) ──
 # Built only when something links it.

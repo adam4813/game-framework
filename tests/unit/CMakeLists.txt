@@ -429,6 +429,17 @@ add_engine_test(transport_test
     transport_test.cpp
 )
 
+# The same checks, and its own promises, on the GameNetworkingSockets Transport (ENABLE_NETWORKING_GNS).
+if (TARGET engine_networking_gns)
+    # WEBGPU_RUNTIME: this folder holds Dawn's Release abseil_dll.dll for other tests, and a Debug build here needs the
+    # Release GameNetworkingSockets that goes with it (cmake/WebGpuRuntime.cmake).
+    add_engine_test(gns_transport_test WEBGPU_RUNTIME gns_transport_test.cpp)
+    target_link_libraries(gns_transport_test PRIVATE game_framework::engine_networking_gns)
+    if (WIN32)
+        target_link_libraries(gns_transport_test PRIVATE ws2_32)
+    endif ()
+endif ()
+
 # A seeded Network Conditioner repeats its run on every platform, and only its unreliable Lane loses
 add_engine_test(network_conditioner_test
     network_conditioner_test.cpp
