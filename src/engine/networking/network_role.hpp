@@ -9,7 +9,8 @@
 namespace engine::networking {
 
 // Makes the world `role`: writes NetworkStatus and switches which role-tagged systems run. Inside a system (pass
-// it.stage()) both apply at the next sync point. `frozen` is for a Remote Client only.
+// it.stage()) NetworkStatus reads the new value at once, while OnSet observers and the switch of the systems wait for
+// the next sync point. `frozen` is for a Remote Client only.
 void SetNetworkRole(const flecs::world& world, NetworkRole role, bool frozen = false);
 
 } // namespace engine::networking

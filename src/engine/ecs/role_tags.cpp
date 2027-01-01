@@ -26,9 +26,12 @@ void ApplyRole(const flecs::entity system, const RunningRole role) {
 
 template<typename Tag>
 void ApplyRoleWhenTagged(const flecs::world& world) {
-	world.observer().with<Tag>().event(flecs::OnAdd).yield_existing().each([](const flecs::entity system) {
-		ApplyRole(system, system.world().get<RunningRole>());
-	});
+	world.observer()
+		.with<Tag>()
+		.event(flecs::OnAdd)
+		.yield_existing()
+		.query_flags(EcsQueryMatchDisabled)
+		.each([](const flecs::entity system) { ApplyRole(system, system.world().get<RunningRole>()); });
 }
 
 } // namespace

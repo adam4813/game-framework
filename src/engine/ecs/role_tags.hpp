@@ -20,8 +20,9 @@ enum class RunningRole : int {
 	Neither, // untagged systems only
 };
 
-// Switches which tagged systems run, in every pipeline of every scene. Inside a system (pass it.stage()) the change
-// applies at the next sync point. Needs RegisterPipelineTags.
+// Switches which tagged systems run, in every pipeline of every scene. Inside a system (pass it.stage()) RunningRole
+// reads the new value at once, while its OnSet observers and the switch of the systems wait for the next sync point.
+// Needs RegisterPipelineTags.
 //
 // Observers aren't in a pipeline, so these tags don't gate them: one that depends on the role reads RunningRole.
 void SetRunningRole(const flecs::world& world, RunningRole role);

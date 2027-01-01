@@ -151,6 +151,17 @@ TEST(NetworkRole, ARoleChangeSwitchesTheSystemsOfARunningScene) {
 	engine::scene::ActivateScene<SecondSceneTag>(world);
 	expect_running(Both(kUnmarked, kRemote));
 
+	// A system tagged while it is disabled, then enabled.
+	flecs::entity late = world.system().kind(flecs::OnUpdate).run([&module_ran](flecs::iter& it) {
+		module_ran.insert("disabled when tagged");
+		while (it.next()) {}
+	});
+	late.disable();
+	late.add<ServerOnly>();
+	late.enable();
+	expect_running(Both(kUnmarked, kRemote));
+	late.destruct();
+
 	SetNetworkRole(world, NetworkRole::Server);
 	expect_running(Both(kUnmarked, kServer));
 }
