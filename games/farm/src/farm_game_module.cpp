@@ -26,6 +26,8 @@ FarmGameModule::FarmGameModule(flecs::world& world) {
 
 	world.import<dialog::DialogModule>();
 
+	input::LoadActions(world, "input/actions.json");
+
 	ui::SetDefaultClickSound(world, "audio/sfx/click.wav");
 
 	game::RegisterGameTime(world);

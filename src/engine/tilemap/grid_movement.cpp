@@ -6,7 +6,6 @@
 #include <glm/glm.hpp>
 
 #include "engine/ecs/ecs.hpp"
-#include "engine/input/input.hpp"
 #include "engine/level/level.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "engine/spatial/spatial.hpp"
@@ -41,8 +40,8 @@ void RegisterGridMovementSystems(
 	const flecs::entity sceneRoot,
 	const flecs::entity tilemapEntity
 ) {
-	// Input → initiate a grid move.
-	// First press moves immediately; holding repeats after initial_delay at the move duration rate.
+	// GridMover::axis → initiate a grid move.
+	// A new direction moves immediately; holding repeats after initial_delay at the move duration rate.
 	const auto player_movement_sys =
 		world.system<GridMover, tilemap::GridPosition, const spatial::Transform>("GridPlayerMovement")
 			.with<PlayerControlled>()
@@ -54,36 +53,15 @@ void RegisterGridMovementSystems(
 					  tilemap::GridPosition& grid_pos,
 					  const spatial::Transform& transform
 				  ) {
-				const auto& input = it.stage().get<input::InputState>();
-				int dx = 0, dz = 0;
-				bool just_pressed = false;
-
-				// Check each direction independently so diagonals work (W+D, A+S, etc.)
-				if (input.keys[input::KeyCode::W].pressed || input.keys[input::KeyCode::Up].pressed) {
-					just_pressed = true;
-				}
-				if (input.keys[input::KeyCode::A].pressed || input.keys[input::KeyCode::Left].pressed) {
-					just_pressed = true;
-				}
-				if (input.keys[input::KeyCode::D].pressed || input.keys[input::KeyCode::Right].pressed) {
-					just_pressed = true;
-				}
-				if (input.keys[input::KeyCode::S].pressed || input.keys[input::KeyCode::Down].pressed) {
-					just_pressed = true;
-				}
-
-				if (input.IsKeyDown(input::KeyCode::W) || input.IsKeyDown(input::KeyCode::Up)) {
-					dz += 1;
-				}
-				if (input.IsKeyDown(input::KeyCode::S) || input.IsKeyDown(input::KeyCode::Down)) {
-					dz -= 1;
-				}
-				if (input.IsKeyDown(input::KeyCode::A) || input.IsKeyDown(input::KeyCode::Left)) {
-					dx += 1;
-				}
-				if (input.IsKeyDown(input::KeyCode::D) || input.IsKeyDown(input::KeyCode::Right)) {
-					dx -= 1;
-				}
+				// An analog axis counts in a direction from half-way. Both components may step at once, a diagonal.
+				const auto step = [](const float axis) {
+					return static_cast<int>(std::lround(glm::clamp(axis, -1.0F, 1.0F)));
+				};
+				int dx = step(mover.axis.x);
+				int dz = step(mover.axis.y);
+				// A direction that wasn't held last Frame moves at once, also when it joins one that was.
+				const bool just_pressed = (dx != 0 && dx != mover.held_step.x) || (dz != 0 && dz != mover.held_step.y);
+				mover.held_step = {dx, dz};
 
 				if (dx == 0 && dz == 0) {
 					mover.hold_elapsed = 0.0f;

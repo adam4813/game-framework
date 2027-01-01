@@ -197,6 +197,15 @@ void FarmWorldScene::Load(flecs::world& world) {
 
 	BakeMapTextures(world);
 	RegisterGridMovementSystems(world, sceneRoot_, tilemapEntity_);
+	// The "move" Action walks the player. The camera looks along +Z, so right is -X.
+	std::ignore = world.system<GridMover>("PlayerMoveAxis")
+					  .with<PlayerControlled>()
+					  .kind(flecs::PostLoad)
+					  .each([](const flecs::entity player, GridMover& mover) {
+						  const glm::vec2 move = input::GetAction(player.world(), "move").axis;
+						  mover.axis = {-move.x, move.y};
+					  })
+					  .child_of(sceneRoot_);
 	RegisterUprightMoverSystems(world, sceneRoot_);
 	RegisterHudSystems(world);
 	RegisterObjectStreamingSystem(world);
