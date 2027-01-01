@@ -18,18 +18,17 @@ void ApplyRole(const flecs::entity system, const RunningRole role) {
 					  && (!system.has<RemoteClientOnly>() || role == RunningRole::RemoteClient);
 	if (fits) {
 		system.remove<OutOfRole>();
-	} else {
+	}
+	else {
 		system.add<OutOfRole>();
 	}
 }
 
 template<typename Tag>
 void ApplyRoleWhenTagged(const flecs::world& world) {
-	world.observer()
-		.with<Tag>()
-		.event(flecs::OnAdd)
-		.yield_existing()
-		.each([](const flecs::entity system) { ApplyRole(system, system.world().get<RunningRole>()); });
+	world.observer().with<Tag>().event(flecs::OnAdd).yield_existing().each([](const flecs::entity system) {
+		ApplyRole(system, system.world().get<RunningRole>());
+	});
 }
 
 } // namespace

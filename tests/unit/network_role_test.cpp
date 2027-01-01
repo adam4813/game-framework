@@ -39,17 +39,20 @@ void AddProbes(const flecs::world& world, Ran& ran, const flecs::entity parent =
 		});
 		if (parent) {
 			system.child_of(parent);
-		} else {
+		}
+		else {
 			system.add<engine::ecs::GameScene>();
 		}
 		if (pipeline == "sample") {
 			system.add<engine::ecs::FrameSample>();
-		} else if (pipeline == "tick") {
+		}
+		else if (pipeline == "tick") {
 			system.add<engine::ecs::FixedStep>();
 		}
 		if (tag == "server") {
 			system.add<ServerOnly>();
-		} else if (tag == "remote") {
+		}
+		else if (tag == "remote") {
 			system.add<RemoteClientOnly>();
 		}
 	};
@@ -100,8 +103,8 @@ TEST(NetworkRole, AWorldWithoutNetworkingRunsServerOnlySystemsAndNoRemoteClientO
 
 TEST(NetworkRole, ARoleChangeSwitchesTheSystemsOfARunningScene) {
 	test_support::EngineWorld w{".", [](engine::EngineContext& ctx) {
-		ctx.GetModuleRegistry().Import(*ctx.GetWorld(), "networking");
-	}};
+									ctx.GetModuleRegistry().Import(*ctx.GetWorld(), "networking");
+								}};
 	flecs::world& world = w.World();
 	EXPECT_EQ(world.get<NetworkStatus>().role, NetworkRole::Server);
 
