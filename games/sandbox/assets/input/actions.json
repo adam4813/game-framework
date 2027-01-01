@@ -1,0 +1,44 @@
+{
+  "actions": {
+    "back": { "kind": "button", "bindings": [{ "key": "Escape" }] },
+    "pause": { "kind": "button", "bindings": [{ "key": "P" }] },
+    "toggle_uncapped": { "kind": "button", "bindings": [{ "key": "U" }] },
+    "option_1": { "kind": "button", "bindings": [{ "key": "Key1" }] },
+    "option_2": { "kind": "button", "bindings": [{ "key": "Key2" }] },
+    "option_3": { "kind": "button", "bindings": [{ "key": "Key3" }] },
+    "option_4": { "kind": "button", "bindings": [{ "key": "Key4" }] },
+    "option_5": { "kind": "button", "bindings": [{ "key": "Key5" }] },
+
+    "list_move": { "kind": "axis1d", "bindings": [{ "negative": "Up", "positive": "Down" }] },
+    "list_open": { "kind": "button", "bindings": [{ "key": "Return" }, { "key": "NumPadEnter" }] },
+
+    "jump": { "kind": "button", "bindings": [{ "key": "Space" }, { "mouse": "left" }] },
+    "toggle_texture": { "kind": "button", "bindings": [{ "key": "T" }] },
+    "toggle_particles": { "kind": "button", "bindings": [{ "key": "P" }] },
+    "stress_off": { "kind": "button", "bindings": [{ "key": "Key7" }] },
+    "stress_medium": { "kind": "button", "bindings": [{ "key": "Key8" }] },
+    "stress_heavy": { "kind": "button", "bindings": [{ "key": "Key9" }] },
+
+    "earn_tokens": { "kind": "button", "bindings": [{ "key": "Key1" }] },
+    "unlock_upgrade": { "kind": "button", "bindings": [{ "key": "Key2" }] },
+    "complete_run": { "kind": "button", "bindings": [{ "key": "Key3" }] },
+    "print_progress": { "kind": "button", "bindings": [{ "key": "P" }] },
+    "quick_save": { "kind": "button", "bindings": [{ "key": "F5" }] },
+    "quick_load": { "kind": "button", "bindings": [{ "key": "F9" }] },
+
+    "toggle_outside_lights": { "kind": "button", "bindings": [{ "key": "O" }] },
+    "toggle_mouselook": { "kind": "button", "bindings": [{ "key": "M" }] },
+
+    "toggle_sweep": { "kind": "button", "bindings": [{ "key": "Space" }] },
+    "toggle_skip_characters": { "kind": "button", "bindings": [{ "key": "L" }] },
+    "toggle_sphere_cast": { "kind": "button", "bindings": [{ "key": "C" }] },
+
+    "move_caster": {
+      "kind": "axis2d",
+      "magnitude": "raw",
+      "bindings": [{ "up": "Up", "down": "Down", "left": "Left", "right": "Right" }]
+    },
+
+    "synth_click": { "kind": "button", "bindings": [{ "key": "Space" }] }
+  }
+}

@@ -113,8 +113,8 @@ void TilemapScene::Tick(const flecs::world& world, float) {
 	}
 }
 
-void TilemapScene::HandleInput(const flecs::world& world, const input::InputState& input) {
-	if (input.keys[input::KeyCode::Escape].pressed) {
+void TilemapScene::HandleInput(const flecs::world& world, const input::InputState&) {
+	if (input::GetAction(world, "back").pressed) {
 		if (world.has<ecs::Paused>()) {
 			world.remove<ecs::Paused>();
 		}

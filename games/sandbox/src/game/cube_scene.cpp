@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <format>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <glm/glm.hpp>
@@ -18,11 +19,11 @@ namespace game {
 
 namespace {
 
-// The draw-call stress's item count each key picks: the parity bar's 5,200 and 20,000 (#299), and off.
-constexpr std::array<std::pair<int, int>, 3> kStressKeys{{
-	{input::KeyCode::Key7, 0},
-	{input::KeyCode::Key8, 5200},
-	{input::KeyCode::Key9, 20000},
+// The draw-call stress's item count each Action picks: the parity bar's 5,200 and 20,000 (#299), and off.
+constexpr std::array<std::pair<std::string_view, int>, 3> kStressActions{{
+	{"stress_off", 0},
+	{"stress_medium", 5200},
+	{"stress_heavy", 20000},
 }};
 constexpr float kStressSpinRadiansPerSecond = 1.0F;
 
@@ -215,9 +216,9 @@ void CubeScene::Tick(const flecs::world& world, const float deltaTime) {
 	}
 }
 
-void CubeScene::HandleInput(const flecs::world& world, const input::InputState& input) {
-	// Toggle pause on Escape — input detection only; the pause menu is retained UI driven by Tick.
-	if (input.keys[input::KeyCode::Escape].pressed) {
+void CubeScene::HandleInput(const flecs::world& world, const input::InputState&) {
+	// Toggle pause on "back" — input detection only; the pause menu is retained UI driven by Tick.
+	if (input::GetAction(world, "back").pressed) {
 		if (world.has<ecs::Paused>()) {
 			world.remove<ecs::Paused>();
 		}
@@ -226,10 +227,10 @@ void CubeScene::HandleInput(const flecs::world& world, const input::InputState& 
 		}
 	}
 	auto& stress = world.get_mut<CubeStress>();
-	for (const auto& [key, items] : kStressKeys) {
-		if (input.keys[key].pressed) stress.items = items;
+	for (const auto& [action, items] : kStressActions) {
+		if (input::GetAction(world, action).pressed) stress.items = items;
 	}
-	if (input.keys[input::KeyCode::U].pressed) stress.uncapped = !stress.uncapped;
+	if (input::GetAction(world, "toggle_uncapped").pressed) stress.uncapped = !stress.uncapped;
 }
 
 void CubeScene::DrawUI(const flecs::world& world, const input::InputState&, draw2d::DrawList& list) {

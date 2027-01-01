@@ -93,6 +93,17 @@ TEST(SceneList, KeysMoveTheSelectionKeepItInViewAndStopAtTheEnds) {
 	EXPECT_EQ(sandbox.Selected(), 0);
 }
 
+TEST(SceneList, AHeldKeyMovesOnceThenRepeats) {
+	SceneListWorld sandbox;
+
+	sandbox.Hold(input::KeyCode::Down);
+	sandbox.StepSeconds(0.3F);
+	EXPECT_EQ(sandbox.Selected(), 1);
+
+	sandbox.StepSeconds(0.7F);
+	EXPECT_GT(sandbox.Selected(), 5);
+}
+
 TEST(SceneList, TheMouseWheelScrollsWithoutMovingTheSelection) {
 	const SceneListWorld sandbox;
 	const core::Rect view = sandbox.List().get<ui::UIRect>().rect;

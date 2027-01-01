@@ -2,6 +2,7 @@
 
 #include <format>
 #include <string>
+#include <string_view>
 
 #include "engine/engine.hpp"
 
@@ -23,12 +24,13 @@ void SynthScene::Load(flecs::world& world) {
 	voice_ = std::make_unique<SynthDemoVoice>();
 	audio::StartSynth(world, *voice_);
 	BuildUI(world);
-}
-
-void SynthScene::Tick(const flecs::world& world, float) {
-	if (world.get<input::InputState>().WasKeyPressed(input::KeyCode::Space)) {
-		voice_->click.Fire();
-	}
+	// Hears the Action's event instead of polling it each Frame. A child of the root, so it ends with the scene.
+	world.observer<const input::Action>()
+		.event<input::ActionPressed>()
+		.each([this](const flecs::entity action, const input::Action&) {
+			if (std::string_view{action.name().c_str()} == "synth_click") voice_->click.Fire();
+		})
+		.child_of(uiRoot_);
 }
 
 void SynthScene::Unload(flecs::world& world) {

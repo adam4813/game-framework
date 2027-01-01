@@ -30,6 +30,9 @@ GameModule::GameModule(flecs::world& world) {
 		world,
 		{"ai", "physics", "noise", "pathfinding", "save", "tilemap", "particles", "dialog", "settings"}
 	);
+	// The keys every scene and script reads, as named Actions.
+	input::LoadActions(world, "input/actions.json");
+
 	// Settings: the engine's "audio" section plus the sandbox's own "display" one, saved in one slot.
 	RegisterDisplaySettings(world);
 	settings::LoadSettings(world, "sandbox_settings");

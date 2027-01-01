@@ -80,15 +80,15 @@ void RaycastScene::Load(flecs::world& world) {
 					   .add<assets::Translucent>();
 }
 
-void RaycastScene::HandleInput(const flecs::world& world, const input::InputState& input) {
-	if (input.keys[input::KeyCode::Escape].pressed) {
+void RaycastScene::HandleInput(const flecs::world& world, const input::InputState&) {
+	if (input::GetAction(world, "back").pressed) {
 		scene::ActivateScene<TitleSceneTag>(world);
 		return;
 	}
 	auto& demo = world.get_mut<RaycastDemo>();
-	if (input.keys[input::KeyCode::Space].pressed) demo.sweep = !demo.sweep;
-	if (input.keys[input::KeyCode::L].pressed) demo.skip_characters = !demo.skip_characters;
-	if (input.keys[input::KeyCode::C].pressed) demo.sphere_cast = !demo.sphere_cast;
+	if (input::GetAction(world, "toggle_sweep").pressed) demo.sweep = !demo.sweep;
+	if (input::GetAction(world, "toggle_skip_characters").pressed) demo.skip_characters = !demo.skip_characters;
+	if (input::GetAction(world, "toggle_sphere_cast").pressed) demo.sphere_cast = !demo.sphere_cast;
 }
 
 void RaycastScene::Tick(const flecs::world& world, const float deltaTime) {
