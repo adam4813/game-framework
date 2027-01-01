@@ -1,7 +1,7 @@
 # Networking Module
 
-**Experimental.** Gives a world a network role, lets others join it and carries typed Messages between them. Its API
-will change, and nothing is replicated yet. The only Transport so far is the in-memory one. Terms are in
+**Experimental.** Gives a world a network role, lets others join it, carries typed Messages between them and
+replicates entities with their movement. Its API will change. The only Transport so far is the in-memory one. Terms are in
 [GLOSSARY.md](GLOSSARY.md); why a hosting player shares the Server's world is in
 [ADR 0016](../../../docs/adr/0016-one-world-for-the-hosting-player.md), and why there are two network Transports in
 [ADR 0017](../../../docs/adr/0017-two-network-transports.md).
@@ -9,12 +9,17 @@ will change, and nothing is replicated yet. The only Transport so far is the in-
 ## Structure
 
 - **networking_components.hpp** — `NetworkRole`, the `NetworkStatus` and `NetworkSettings` singletons, the `Client`
-  and `LocalClient` tags, the `Controls` relationship and `NetworkId`.
+  and `LocalClient` tags, the `Controls` relationship, `NetworkId`, and `Replicated`, `NoMovementReplication` and
+  `NetworkIdentity`.
 - **session.hpp / .cpp** — `Host`, `Join`, `Leave`, `Kick`, join data, Transport adapters, `NetworkClock`, the systems
   that receive and send, and what happens when the program stops.
 - **session_state.hpp**, **handshake.hpp / .cpp**, **fingerprint.hpp** — Connections, the join request's and Welcome's
   format and the build fingerprint, internal to the module.
 - **messages.hpp / .cpp** — `RegisterMessage`, the three send calls, and the systems that run handlers.
+- **replication.hpp / .cpp**, **replication_state.hpp** — Network Ids, spawns, destroys, Latest state, confirmations
+  and what each side remembers, internal to the module.
+- **latest_state.hpp / .cpp** — An entity's state as a list of binary parts: deltas and their wire form.
+- **movement.hpp / .cpp** — Movement, the first two parts.
 - **message_registry.hpp** — The registry, the queue and one Message's bytes, internal to the module and its tests.
 - **value_codec.hpp**, **value_walk.hpp / .cpp**, **binary_codec.cpp**, **json_codec.cpp** — Reflected values to bytes
   and back, internal to the module.
@@ -79,7 +84,6 @@ networking::Join(world, address, PlayerInfo{"ann"});
   Destroying a Client entity disconnects it. A Client that leaves has its entity destroyed.
 - **Pause**: while hosting or joined, Ticks run through a pause (`FixedStepConfig::run_while_paused`), so simulation
   belongs on the Tick. The game's setting comes back afterwards.
-- **Not built yet**: replication.
 
 ### Ending a Session
 
@@ -129,7 +133,8 @@ Every ending has a kind (`NetworkFailure`) and a text.
 ### The build fingerprint
 
 A join is refused unless both builds agree on the protocol version, every Message type's name and reflected fields
-(names, kinds, nesting, enum constants), the join data type's fields and `NetworkSettings::version`. Set the version
+(names, kinds, nesting, enum constants), the names of the prefabs, the join data type's fields and
+`NetworkSettings::version`. Set the version
 text to cover what the engine can't see, such as an edited Level or script. Message type names differ between compilers
 for a type in an anonymous namespace, so register plain named structs.
 
@@ -193,6 +198,49 @@ it off during setup, and then no observer ever sees one:
 world.get_mut<engine::networking::NetworkSettings>().localClient = false;
 ```
 
+## Replication
+
+Tag an entity `networking::Replicated` and it exists on every Remote Client, moves there and goes when it is destroyed
+here. Nothing else is needed on either side but the same prefab.
+
+```cpp
+// In every role, at startup, before Host or Join (a module constructor is the place).
+world.prefab("Crate")
+	.add<networking::Replicated>()
+	.set<spatial::Transform>({})
+	.set<physics::CollisionShape>({})
+	.set<physics::RigidBody>({});
+
+// On the Server only.
+world.entity().is_a(world.lookup("Crate")).set<spatial::Transform>({.position = {0.0F, 4.0F, 0.0F}});
+```
+
+- **Prefabs**: a replicated entity must be an instance (`is_a`) of a named prefab. Each Client instantiates its own, which
+  may have parts the Server's lacks, such as a mesh. The tag may sit on the prefab or on the entity. An entity with no
+  such prefab, outside a Level, logs an error and stays on the Server.
+- **Every build defines the same prefabs**: the fingerprint holds the path of every named prefab that isn't part of
+  another prefab, replicated or not, since any of them may be spawned. Define them before `Host` or `Join`, in every
+  role. One defined later, such as in a Scene's `Load`, in one world and not the other refuses the join.
+- **Level entities** (`ecs::LevelEntity`) aren't spawned, and aren't replicated yet.
+- **Level first**: a Client is sent nothing until it calls `ReportLevelReady`, a game without Levels included (report
+  `NetworkStatus::level`, which is then empty).
+- **Network Ids**: each replicated entity carries `NetworkIdentity{id}` on the Server and on every Client, once the
+  Server is hosting. An id is never used again in that Server's run.
+- **Movement** is networking's own state: position, orientation, and scale when it changes. It is read from
+  `WorldTransform` for an entity with `WorldTransformOwned` (a physics body), otherwise from `Transform`, and written
+  back to the same place. `Transform` is local, and parents don't cross yet. Velocity isn't sent. Add
+  `NoMovementReplication`, to the entity or its prefab, to leave movement to the game.
+- **Applying**: spawns and destroys happen at the start of a Tick, in order with Messages; movement is written in the
+  Tick's `OnLoad` phase, and only when what the Server sent changes.
+- **A dynamic body** is still simulated on the Client between updates, so it should rest on the same things there as on
+  the Server.
+- **A Client's game may destroy** a spawned entity: it isn't spawned again.
+- **`Leave`** destroys what the Server spawned and removes every `NetworkIdentity`.
+- **Sending**: a spawn and a destroy go on the reliable Lane. State goes on the unreliable Lane every
+  `NetworkSettings::sendInterval` Ticks, as what differs from the last send the Client confirmed, split to fit the
+  connection. A Client that has confirmed none of the last 32 sends gets everything again. An entity at rest sends
+  nothing.
+
 ## Messages
 
 A Message is a reflected struct, handled by type. Register it once, the same way in every role, before anything is
@@ -228,10 +276,11 @@ networking::SendToAll(world, Chat{"everyone"});          // from the Server
   does. The changes apply when it returns, so the next handler sees them.
 - **Handlers live as long as the world**, so they must not hold anything a Scene unloads. There is one registration per
   type.
-- **Targets**: a send takes an optional entity, which the handler gets as `target.entity`. A Message whose target is
-  destroyed before delivery is dropped. Naming a target across the network needs replication, which isn't built.
-- **Dropped with a log line**: a send in the wrong role, a send to the Server with the Local Client off, and a send
-  from a Remote Client with no Session.
+- **Targets**: a send takes an optional entity or `NetworkId`, which the handler gets as `target.entity`, the entity of
+  its own world. Across the network the target must be replicated. A Client may only name an entity it has been sent,
+  and a Client that hasn't been sent the target doesn't get the Message. A Message whose target is gone is dropped.
+- **Dropped with a log line**: a send in the wrong role, a send to the Server with the Local Client off, a send from a
+  Remote Client with no Session, and a Message larger than the connection carries.
 
 ### What a Message can hold
 

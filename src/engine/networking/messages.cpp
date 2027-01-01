@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "engine/ecs/ecs.hpp"
+#include "replication.hpp"
 #include "session_state.hpp"
 
 namespace engine::networking {
@@ -35,6 +36,11 @@ void DeliverMessages(const flecs::world& world, flecs::world stage) {
 	}
 	const std::vector<PendingMessage> batch = std::exchange(world.get_mut<MessageState>().pending, {});
 	for (const PendingMessage& pending : batch) {
+		if (pending.apply) {
+			pending.apply(world, stage);
+			stage.merge();
+			continue;
+		}
 		const std::string& name = pending.message->name;
 		// Looked up each time: an earlier handler may have ended the Client or the target. A Server's Message to a
 		// Remote Client needs no Client entity.
@@ -46,13 +52,17 @@ void DeliverMessages(const flecs::world& world, flecs::world stage) {
 				continue;
 			}
 		}
-		if (pending.targetEntity != 0 && !world.is_alive(pending.targetEntity)) {
-			ecs::Log(world).debug("[Networking] Dropped {}: its target is gone", name);
-			continue;
-		}
 		MessageTarget target{pending.targetId};
-		if (pending.targetEntity != 0) {
-			target.entity = stage.entity(pending.targetEntity);
+		if (pending.targetEntity != 0 || pending.targetId != NetworkId::None) {
+			const flecs::entity_t entity = ResolveTarget(world, pending);
+			if (entity == 0) {
+				ecs::Log(world).debug("[Networking] Dropped {}: its target is gone", name);
+				continue;
+			}
+			target.entity = stage.entity(entity);
+			if (target.id == NetworkId::None) {
+				target.id = IdOf(world, entity);
+			}
 		}
 
 		const detail::MessageType& type = pending.message->type;
@@ -147,9 +157,18 @@ void QueueMessage(
 	const bool toServer = recipient == Recipient::Server;
 	const bool isServer = world.get<NetworkStatus>().role == NetworkRole::Server;
 	const Session& session = *world.get<SessionState>().session;
+	NetworkId targetId = target.id;
+	// A Server's is looked up as the Message is sent, when an entity made this Frame has its id.
+	if (!isServer && targetId == NetworkId::None && target.entity.id() != 0) {
+		targetId = IdOf(world.get_world(), target.entity.id());
+		if (targetId == NetworkId::None) {
+			ecs::Log(world).warn("[Networking] Dropped {}: its target isn't replicated", registered->name);
+			return;
+		}
+	}
 	// Encoded once, and only if a Transport is to carry it.
 	const auto encode = [&]() -> std::optional<std::vector<std::byte>> {
-		auto bytes = EncodeMessage(world.get_world(), session.encoding, type, target.id, message.get());
+		auto bytes = EncodeMessage(world.get_world(), session.encoding, type, targetId, message.get());
 		if (!bytes) {
 			ecs::Log(world).error("[Networking] Send {}: {}", registered->name, bytes.error());
 			return std::nullopt;
@@ -165,7 +184,8 @@ void QueueMessage(
 			ecs::Log(world).error("[Networking] Send {}: a Remote Client has no Session", registered->name);
 		}
 		else if (const auto bytes = encode()) {
-			QueueMessageFrame(world, session.server->transport, session.server->connection, *bytes);
+			const auto& server = *session.server;
+			QueueMessageFrame(world, server.transport, server.connection, *bytes, registered->name);
 		}
 		return;
 	}
@@ -174,14 +194,20 @@ void QueueMessage(
 		return;
 	}
 
+	const bool addressed = target.id == NetworkId::None && target.entity.id() != 0;
+	const TargetedMessage targeted{.message = registered, .value = message, .target = target.entity.id()};
+
 	if (recipient == Recipient::OneClient && (client == 0 || client != state.localClient)) {
 		const auto peer =
 			std::ranges::find(session.peers, client, [](const auto& entry) { return entry.second.client; });
 		if (client == 0 || peer == session.peers.end()) {
 			ecs::Log(world).error("[Networking] Send {}: that entity isn't a connected Client", registered->name);
 		}
+		else if (addressed) {
+			QueueTargetedMessage(world, peer->second.transport, peer->first, targeted);
+		}
 		else if (const auto bytes = encode()) {
-			QueueMessageFrame(world, peer->second.transport, peer->first, *bytes);
+			QueueMessageFrame(world, peer->second.transport, peer->first, *bytes, registered->name);
 		}
 		return;
 	}
@@ -191,10 +217,14 @@ void QueueMessage(
 			if (peer.client == 0) {
 				continue;
 			}
+			if (addressed) {
+				QueueTargetedMessage(world, peer.transport, connection, targeted);
+				continue;
+			}
 			if (!bytes && !(bytes = encode())) {
 				break;
 			}
-			QueueMessageFrame(world, peer.transport, connection, *bytes);
+			QueueMessageFrame(world, peer.transport, connection, *bytes, registered->name);
 		}
 	}
 

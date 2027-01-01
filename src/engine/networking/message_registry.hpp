@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -32,6 +33,9 @@ struct PendingMessage {
 	std::shared_ptr<const void> value;
 	NetworkId targetId{NetworkId::None};
 	flecs::entity_t targetEntity{0};
+	// Set in place of `message` for a Spawn or Destroy from the Server, which waits in the same queue so that it keeps
+	// its order with the Messages around it. `world` is the real world, and changes go through `stage`.
+	std::function<void(const flecs::world& world, flecs::world& stage)> apply;
 };
 
 // Singleton.

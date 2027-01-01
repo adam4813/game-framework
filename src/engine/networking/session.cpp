@@ -12,6 +12,7 @@
 #include "handshake.hpp"
 #include "message_registry.hpp"
 #include "network_role.hpp"
+#include "replication.hpp"
 #include "session_state.hpp"
 
 namespace engine::networking {
@@ -60,6 +61,7 @@ std::uint64_t BuildFingerprint(const flecs::world& world) {
 	Fingerprint fingerprint;
 	fingerprint.Add(static_cast<std::uint64_t>(kProtocolVersion));
 	HashMessageTypes(world, fingerprint);
+	HashPrefabs(world, fingerprint);
 	if (const auto& joinData = SessionOf(world).joinData) {
 		fingerprint.Add("join data");
 		HashType(world, joinData->type, fingerprint);
@@ -75,13 +77,65 @@ const TransportAdapter* FindAdapter(const Session& session, const std::string_vi
 	return found == session.adapters.end() ? nullptr : &*found;
 }
 
+// A Message in its frame, or nothing, with an error, for one the connection can't carry.
+std::optional<std::vector<std::byte>> FrameMessage(
+	const flecs::world& world,
+	const ITransport& transport,
+	const ConnectionId connection,
+	const std::vector<std::byte>& message,
+	const std::string& type
+) {
+	std::vector<std::byte> frame;
+	frame.reserve(message.size() + 1);
+	frame.push_back(static_cast<std::byte>(FrameKind::Message));
+	frame.insert(frame.end(), message.begin(), message.end());
+	const std::size_t largest = transport.LargestMessage(connection, Lane::Reliable);
+	if (frame.size() <= largest) {
+		return frame;
+	}
+	// 0 is a connection that has just closed.
+	if (largest > 0) {
+		ecs::Log(world).error(
+			"[Networking] Dropped {}: it is {} bytes and the Transport carries {}",
+			type,
+			frame.size(),
+			largest
+		);
+	}
+	return std::nullopt;
+}
+
+void SendOutgoing(const flecs::world& world, const Outgoing& outgoing) {
+	if (!outgoing.targeted) {
+		outgoing.transport->Send(outgoing.connection, Lane::Reliable, outgoing.frame);
+		return;
+	}
+	const TargetedMessage& message = *outgoing.targeted;
+	const Session& session = SessionOf(world);
+	const std::string& name = message.message->name;
+	const auto id = session.authority.ids.find(message.target);
+	if (id == session.authority.ids.end()) {
+		ecs::Log(world).debug("[Networking] Dropped {}: its target isn't replicated", name);
+		return;
+	}
+	const auto bytes =
+		EncodeMessage(world, session.encoding, message.message->type.type, id->second, message.value.get());
+	if (!bytes) {
+		ecs::Log(world).error("[Networking] Send {}: {}", name, bytes.error());
+		return;
+	}
+	if (const auto frame = FrameMessage(world, *outgoing.transport, outgoing.connection, *bytes, name)) {
+		outgoing.transport->Send(outgoing.connection, Lane::Reliable, *frame);
+	}
+}
+
 // Sends what waits for `connection` now, so that what is sent next arrives behind it.
-void FlushOutbox(Session& session, const ConnectionId connection) {
-	std::erase_if(session.outbox, [connection](const Outgoing& outgoing) {
+void FlushOutbox(const flecs::world& world, const ConnectionId connection) {
+	std::erase_if(SessionOf(world).outbox, [&world, connection](const Outgoing& outgoing) {
 		if (outgoing.connection != connection) {
 			return false;
 		}
-		outgoing.transport->Send(connection, Lane::Reliable, outgoing.frame);
+		SendOutgoing(world, outgoing);
 		return true;
 	});
 }
@@ -110,6 +164,7 @@ void AnnounceLevel(const flecs::world& world) {
 		}
 		++peer.levelsSent;
 		peer.levelReady = false;
+		peer.replication.ForgetSends(); // a Full Sync once the Level is ready
 		session.outbox.push_back({.transport = peer.transport, .connection = connection, .frame = frame});
 	}
 }
@@ -127,7 +182,7 @@ void EndServerLink(const flecs::world& world, flecs::world stage, const NetworkF
 	session.server.reset();
 	// A Server that refused has already closed.
 	if (link.requestSent && kind != NetworkFailure::Refused) {
-		FlushOutbox(session, link.connection);
+		FlushOutbox(world, link.connection);
 		link.transport->Send(link.connection, Lane::Reliable, EncodeGoodbye(kind, text));
 	}
 	link.transport->Disconnect(link.connection, text);
@@ -153,8 +208,8 @@ void EndServerLink(const flecs::world& world, flecs::world stage, const NetworkF
 
 // What a Remote Client holds from its Server, cleared as it leaves or as it joins again from frozen.
 void ForgetServer(const flecs::world& world) {
-	// Replication (#417) destroys here the entities the Server spawned and clears Network Ids.
 	DropReceived(world);
+	ForgetReplicas(world);
 }
 
 // ── the end of a Session, as a Server ────────────────────────────────────────
@@ -202,7 +257,7 @@ void EndClient(
 	const Peer peer = found->second;
 	// Forgotten first, so what the game sends as the Client is removed doesn't go to it.
 	session.peers.erase(found);
-	FlushOutbox(session, connection);
+	FlushOutbox(world, connection);
 	if (peer.client != 0) {
 		ecs::Log(world).info("[Networking] A Client's Session ended: {}", text);
 		peer.transport->Send(connection, Lane::Reliable, EncodeGoodbye(kind, text));
@@ -396,6 +451,21 @@ void HandleFromServer(const flecs::world& world, const flecs::world& stage, cons
 	}
 	else if (kind == FrameKind::KeepAlive && body.empty()) {
 		return;
+	}
+	else if (kind == FrameKind::Spawn) {
+		if (ReceiveSpawn(world, body)) {
+			return;
+		}
+	}
+	else if (kind == FrameKind::Destroy) {
+		if (ReceiveDestroy(world, body)) {
+			return;
+		}
+	}
+	else if (kind == FrameKind::State) {
+		if (ReceiveState(world, body)) {
+			return;
+		}
 	}
 	else if (kind == FrameKind::Level) {
 		if (const auto level = DecodeLevel(body)) {
@@ -594,6 +664,11 @@ void HandleFromClient(
 	else if (kind == FrameKind::KeepAlive && body.empty()) {
 		return;
 	}
+	else if (kind == FrameKind::Confirm) {
+		if (ReceiveConfirm(peer, body)) {
+			return;
+		}
+	}
 	else if (kind == FrameKind::LevelReady) {
 		if (const auto count = DecodeLevelReady(body)) {
 			// One for a Level the Server has since left behind counts for nothing.
@@ -688,7 +763,7 @@ void EndSilent(const flecs::world& world, const flecs::world& stage) {
 void SayGoodbye(flecs::world& world) {
 	Session& session = SessionOf(world);
 	if (session.server && session.server->requestSent) {
-		FlushOutbox(session, session.server->connection);
+		FlushOutbox(world, session.server->connection);
 		session.server->transport->Send(
 			session.server->connection,
 			Lane::Reliable,
@@ -700,7 +775,7 @@ void SayGoodbye(flecs::world& world) {
 		session.server.reset();
 	}
 	for (const auto& [connection, peer] : session.peers) {
-		FlushOutbox(session, connection);
+		FlushOutbox(world, connection);
 		peer.transport->Send(
 			connection,
 			Lane::Reliable,
@@ -785,6 +860,11 @@ void Send(const flecs::world& world, const flecs::world& stage) {
 		EndClient(world, stage, connection, NetworkFailure::Kicked, "the Server removed this Client");
 	}
 	AnnounceLevel(world);
+	const bool serving = world.get<NetworkStatus>().role == NetworkRole::Server && !session.listening.empty();
+	if (serving) {
+		RegisterReplicas(world);
+		SendSpawns(world); // ahead of the Messages waiting, which may be addressed to them
+	}
 
 	const std::chrono::microseconds now = world.get<NetworkClock>().now();
 	const auto keepAlive =
@@ -810,7 +890,14 @@ void Send(const flecs::world& world, const flecs::world& stage) {
 		keepAlive(session.server->transport, session.server->connection, session.server->traffic);
 	}
 	for (const Outgoing& outgoing : std::exchange(session.outbox, {})) {
-		outgoing.transport->Send(outgoing.connection, Lane::Reliable, outgoing.frame);
+		SendOutgoing(world, outgoing);
+	}
+	if (serving) {
+		SendDestroys(world); // behind the Messages waiting, so one about a destroyed entity finds it
+		SendState(world);
+	}
+	else {
+		SendConfirm(world);
 	}
 }
 
@@ -866,26 +953,29 @@ void QueueMessageFrame(
 	const flecs::world& world,
 	const std::shared_ptr<ITransport>& transport,
 	const ConnectionId connection,
-	const std::vector<std::byte>& message
+	const std::vector<std::byte>& message,
+	const std::string& type
 ) {
 	AnnounceLevel(world); // a Message about the new Level arrives behind the news of it
-	std::vector<std::byte> frame;
-	frame.reserve(message.size() + 1);
-	frame.push_back(static_cast<std::byte>(FrameKind::Message));
-	frame.insert(frame.end(), message.begin(), message.end());
-	const std::size_t largest = transport->LargestMessage(connection, Lane::Reliable);
-	if (frame.size() > largest) {
-		// 0 is a connection that has just closed.
-		if (largest > 0) {
-			ecs::Log(world).error(
-				"[Networking] Dropped a Message of {} bytes: the Transport carries {}",
-				frame.size(),
-				largest
-			);
-		}
-		return;
+	if (auto frame = FrameMessage(world, *transport, connection, message, type)) {
+		SessionOf(world).outbox.push_back(
+			{.transport = transport, .connection = connection, .frame = std::move(*frame)}
+		);
 	}
-	SessionOf(world).outbox.push_back({.transport = transport, .connection = connection, .frame = std::move(frame)});
+}
+
+void QueueTargetedMessage(
+	const flecs::world& world,
+	const std::shared_ptr<ITransport>& transport,
+	const ConnectionId connection,
+	TargetedMessage message
+) {
+	AnnounceLevel(world);
+	SessionOf(world).outbox.push_back({
+		.transport = transport,
+		.connection = connection,
+		.targeted = std::make_shared<const TargetedMessage>(std::move(message)),
+	});
 }
 
 void RegisterTransportAdapter(const flecs::world& world, TransportAdapter adapter) {

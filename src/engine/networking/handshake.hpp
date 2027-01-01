@@ -7,7 +7,8 @@
 // [kind u8][body].
 //
 // Bodies after the Welcome: Message, its bytes; LevelReady, how many Level frames the Client has had [u32]; Level, its
-// name; Goodbye, why the sender is closing [kind u32][text]; KeepAlive, nothing.
+// name; Goodbye, why the sender is closing [kind u32][text]; KeepAlive, nothing. Spawn, Destroy, State and Confirm are
+// replication's (replication.hpp); State and Confirm travel on the unreliable Lane.
 
 #include <cstddef>
 #include <cstdint>
@@ -33,6 +34,10 @@ enum class FrameKind : std::uint8_t {
 	Goodbye = 6,
 	KeepAlive = 7,
 	Level = 8,
+	Spawn = 9,
+	Destroy = 10, // [Network Id u32]
+	State = 11,
+	Confirm = 12, // [tick u32]
 };
 
 // What a Server tells a joiner it accepts.
