@@ -50,7 +50,7 @@ Each folder of `src/engine/` includes only folders in the layers below it:
 | Layer | Folders |
 |---|---|
 | Shell | `app`, and `engine_context.*` and `engine.hpp` beside the folders |
-| Features | `ai`, `dev_panels`, `dialog`, `particles`, `pathfinding`, `physics`, `settings`, `tilemap`, `ui` |
+| Features | `ai`, `dev_panels`, `dialog`, `networking`, `particles`, `pathfinding`, `physics`, `settings`, `tilemap`, `ui` |
 | Rendering | `render` |
 | Services | `animation`, `assets`, `audio`, `debug`, `fixed_step`, `font`, `graph`, `input`, `noise`, `profiling`, `save`, `scene`, `spatial`, `timer`, `window` |
 | Foundation | `ecs`, `core`, `draw2d`, `gfx`, `level`, `scripting` |

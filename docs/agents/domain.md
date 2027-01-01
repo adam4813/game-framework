@@ -7,6 +7,9 @@ How the engineering skills should consume this repo's domain documentation when 
 - **`GLOSSARY-MAP.md`**: where each kind of context (engine, Game Target) keeps its glossary and ADRs.
 - **The glossary for your context**: `docs/GLOSSARY.md` for the engine, `games/<name>/GLOSSARY.md` for a Game
   Target. Game glossaries build on engine vocabulary, so read the engine glossary too when working in a game.
+- **A module's glossary**: an Engine Module with a vocabulary of its own keeps it in `src/engine/<module>/GLOSSARY.md`,
+  listed in `GLOSSARY-MAP.md`. It holds only that module's terms, builds on the engine glossary without redefining it,
+  and its decisions stay in `docs/adr/`. Read it when working on that module or a game that imports it.
 - **ADRs**: `docs/adr/` (system-wide) plus the context's own `docs/adr/` if it has one; read those that touch the area
   you're about to work in.
 
@@ -26,7 +29,8 @@ Multi-context repo (see `GLOSSARY-MAP.md`):
 │   └── <name>/
 │       ├── GLOSSARY.md        ← game context
 │       └── docs/adr/          ← game-specific decisions (created lazily)
-└── src/
+└── src/engine/<module>/
+    └── GLOSSARY.md            ← a module's own terms, when it has them
 ```
 
 A Game Target's glossary and ADRs follow this layout, so `GLOSSARY-MAP.md` needs no change when a game gets one.
