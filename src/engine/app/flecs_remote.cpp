@@ -64,7 +64,8 @@ void InitializeRemoteAPI(flecs::world& world, const int default_rest_port, const
 
 	world.set<flecs::Rest>({
 		.port = static_cast<uint16_t>(rest_port),
-		.ipaddr = nullptr, // Default to 0.0.0.0
+		// This machine only, which also keeps Windows Firewall from asking. On the heap: Flecs frees it.
+		.ipaddr = ecs_os_strdup("127.0.0.1"),
 		.impl = nullptr,
 	});
 }

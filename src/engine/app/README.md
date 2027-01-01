@@ -162,6 +162,8 @@ engine::InitializeRemoteAPI(client_world, 27750);
 engine::InitializeRemoteAPI(server_world, 27760, engine::RestPortEnv::Ignore);
 ```
 
+The server listens on 127.0.0.1 only, so nothing on another machine reaches it and Windows Firewall doesn't ask.
+
 A `FLECS_REST_PORT` that isn't a port number (1–65535) is ignored with a warning, and the given port is used.
 
 Configure with `-DENABLE_REST_API=OFF` to compile the server out: CMake defines `ENGINE_NO_REST_API`, and

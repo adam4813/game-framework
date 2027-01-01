@@ -195,7 +195,7 @@ std::optional<int> TryListen(const int port) {
 	const int reuse = 1; // not past a live listener on Linux, only past a closed connection's leftovers
 	setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
 #endif
-	sockaddr_in address = Address(INADDR_ANY, port);
+	sockaddr_in address = Address(INADDR_LOOPBACK, port);
 	socklen_t size = sizeof(address);
 	std::optional<int> got;
 	if (bind(listener, reinterpret_cast<sockaddr*>(&address), size) == 0
@@ -265,7 +265,8 @@ TEST_F(SampleServer, TheApiOpensWhenAskedForAndClosesWithTheProgram) {
 	const int port = FreePort();
 	Server server({Directory(), "--api", std::to_string(port)});
 	ASSERT_TRUE(WaitForFile("ready"));
-	EXPECT_TRUE(Connects(port));
+	// Flecs listens from a thread of its own, which may start after the first Frames.
+	EXPECT_TRUE(WaitFor([port] { return Connects(port); }));
 
 	server.Stop();
 	EXPECT_EQ(server.Wait(), 0);

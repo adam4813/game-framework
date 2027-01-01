@@ -4,7 +4,7 @@ The tools for inspecting a running or headless game, and when to use each. `AGEN
 
 ## Running game: Flecs Remote API
 
-The desktop build serves the Flecs REST API on `localhost:27750` (not WASM). A Game Target may bake in its own port,
+The desktop build serves the Flecs REST API on `localhost:27750`, to this machine only (not WASM). A Game Target may bake in its own port,
 and `FLECS_REST_PORT=<port>` on launch overrides either; give the tools the same `FLECS_REST_PORT`. Use the `flecs_*` MCP tools or
 `node tools/flecs-api.js` (run it with no arguments for its verbs). The `flecs-remote-api` skill covers scene
 switching, UI clicks and input overrides.
