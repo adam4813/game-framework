@@ -76,6 +76,10 @@ std::optional<std::string> NetworkConditioner::RemoteAddress(const ConnectionId 
 	return found != peers.end() ? found->second.address : std::nullopt;
 }
 
+std::optional<std::chrono::microseconds> NetworkConditioner::SilentFor(const ConnectionId connection) const {
+	return peers.contains(connection) ? inner->SilentFor(connection) : std::nullopt;
+}
+
 std::vector<TransportEvent> NetworkConditioner::Poll() {
 	for (const ConnectionId connection : ended) {
 		peers.erase(connection);

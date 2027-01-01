@@ -471,6 +471,24 @@ struct NamedCheck {
 	TransportCheck (*check)(TransportRun&);
 };
 
+// An end may be unable to tell. One that can must say a peer it just heard from is there, and nothing of a connection
+// that isn't open.
+inline TransportCheck APeerJustHeardIsNotSilent(TransportRun& run) {
+	Pair pair;
+	if (!co_await run.Join(run.client, pair)) {
+		co_return;
+	}
+	run.client.transport->Send(pair.client, Lane::Reliable, Bytes("here"));
+	if (!co_await run.Until("the Message", [&] { return Heard(run.server, Lane::Reliable); })) {
+		co_return;
+	}
+	const auto silent = run.server.transport->SilentFor(pair.server);
+	run.Expect(!silent || *silent < std::chrono::seconds{2}, "a peer just heard from counts as silent");
+	run.Expect(!run.server.transport->SilentFor(pair.client), "it answers for a connection it doesn't have");
+	run.server.transport->Disconnect(pair.server, "done");
+	run.Expect(!run.server.transport->SilentFor(pair.server), "it answers for a closed connection");
+}
+
 inline constexpr std::array kTransportChecks{
 	NamedCheck{"ConnectingIsSeenAtBothEnds", &ConnectingIsSeenAtBothEnds},
 	NamedCheck{"BothLanesDeliverBothWays", &BothLanesDeliverBothWays},
@@ -482,6 +500,7 @@ inline constexpr std::array kTransportChecks{
 	NamedCheck{"NothingArrivesAfterADisconnect", &NothingArrivesAfterADisconnect},
 	NamedCheck{"AFullSendQueueEndsTheConnectionAtBothEnds", &AFullSendQueueEndsTheConnectionAtBothEnds},
 	NamedCheck{"SeveralClientsAreKeptApart", &SeveralClientsAreKeptApart},
+	NamedCheck{"APeerJustHeardIsNotSilent", &APeerJustHeardIsNotSilent},
 };
 
 // Runs a check to its end, waiting as the fixture waits, and returns what failed.

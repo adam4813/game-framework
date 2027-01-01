@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -82,6 +83,13 @@ public:
 
 	// Where the peer is, for a Transport that knows. It answers for as long as LargestMessage() does.
 	[[nodiscard]] virtual std::optional<std::string> RemoteAddress(ConnectionId connection) const = 0;
+
+	// How long since anything at all arrived from the peer's machine, for a Transport that hears it below the game loop,
+	// so a peer whose loop is blocked (a long load) still counts as heard. Empty from a Transport that can't tell, and
+	// for a connection that isn't open.
+	[[nodiscard]] virtual std::optional<std::chrono::microseconds> SilentFor(ConnectionId /*connection*/) const {
+		return std::nullopt;
+	}
 
 	// Everything that happened since the last Poll(), in the order it happened. Nothing the caller can see happens
 	// between polls.

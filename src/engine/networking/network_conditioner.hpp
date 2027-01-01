@@ -49,6 +49,8 @@ public:
 	void Disconnect(ConnectionId connection, std::string_view reason) override;
 	[[nodiscard]] std::size_t LargestMessage(ConnectionId connection, Lane lane) const override;
 	[[nodiscard]] std::optional<std::string> RemoteAddress(ConnectionId connection) const override;
+	// What the inner Transport hears: its machine's answer isn't delayed or lost.
+	[[nodiscard]] std::optional<std::chrono::microseconds> SilentFor(ConnectionId connection) const override;
 	std::vector<TransportEvent> Poll() override;
 
 private:
