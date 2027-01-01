@@ -424,6 +424,16 @@ add_engine_test(network_role_test
     network_role_test.cpp
 )
 
+# The shared Transport checks (tests/support/transport_checks.hpp) on the in-memory Transport
+add_engine_test(transport_test
+    transport_test.cpp
+)
+
+# A seeded Network Conditioner repeats its run on every platform, and only its unreliable Lane loses
+add_engine_test(network_conditioner_test
+    network_conditioner_test.cpp
+)
+
 # Game-defined collision layers: the registry (built-ins, next bit, re-registering, the 32-layer cap, names), bodies
 # and characters on game layers by name in level JSON, unknown names, raycasts, serialization, script lookups
 add_engine_test(collision_layers_test
