@@ -38,4 +38,7 @@ Client, at worst, during the sync; idle it was 52 ms on the slow link and 136 ms
   take 18 s and 25 s.
 - A game's Message keeps its order with spawns and changes, so one sent during a sync waits behind it: 4 s behind 4 MB
   at 8 Mbit/s. Keep-alives and goodbyes pass the queue.
-- The queue is not bounded here. `SendQueue::QueuedBytes` is what a limit on a Client that can't keep up acts on.
+- The window trusts the Client's report only so far: one of more bytes than were handed over ends the Session. A Client
+  that reports early still empties the queue into the Transport, where `ITransport::Unacknowledged` counts it.
+- The queue is not bounded here. `SendQueue::QueuedBytes` and `ITransport::Unacknowledged` are what a limit on a Client
+  that can't keep up acts on.
