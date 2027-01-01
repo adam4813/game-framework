@@ -201,6 +201,10 @@ inline std::vector<std::byte> Pattern(const std::size_t size, const std::size_t 
 	return message;
 }
 
+inline bool Heard(const End& end, const Lane lane) {
+	return std::ranges::any_of(end.Only<Received>(), [lane](const Received& message) { return message.lane == lane; });
+}
+
 // ── the checks ──
 
 inline TransportCheck ConnectingIsSeenAtBothEnds(TransportRun& run) {
@@ -229,12 +233,20 @@ inline TransportCheck BothLanesDeliverBothWays(TransportRun& run) {
 		co_return;
 	}
 	run.client.transport->Send(pair.client, Lane::Reliable, Bytes("up reliable"));
-	run.client.transport->Send(pair.client, Lane::Unreliable, Bytes("up unreliable"));
 	run.server.transport->Send(pair.server, Lane::Reliable, Bytes("down reliable"));
-	run.server.transport->Send(pair.server, Lane::Unreliable, Bytes("down unreliable"));
 
-	if (!co_await run.Until("two Messages at each end", [&] {
-			return run.server.Only<Received>().size() >= 2 && run.client.Only<Received>().size() >= 2;
+	// A real network may lose an unreliable Message, so each is sent again until a copy arrives.
+	if (!co_await run.Until("a Message on each Lane at each end", [&] {
+			if (!Heard(run.server, Lane::Unreliable)) {
+				run.client.transport->Send(pair.client, Lane::Unreliable, Bytes("up unreliable"));
+			}
+			if (!Heard(run.client, Lane::Unreliable)) {
+				run.server.transport->Send(pair.server, Lane::Unreliable, Bytes("down unreliable"));
+			}
+			return Heard(run.server, Lane::Reliable)
+				   && Heard(run.server, Lane::Unreliable)
+				   && Heard(run.client, Lane::Reliable)
+				   && Heard(run.client, Lane::Unreliable);
 		})) {
 		co_return;
 	}
@@ -283,8 +295,17 @@ inline TransportCheck EachLanesLargestMessageArrivesWhole(TransportRun& run) {
 	}
 	for (const Lane lane : {Lane::Reliable, Lane::Unreliable}) {
 		const auto message = Pattern(run.client.transport->LargestMessage(pair.client, lane));
-		run.client.transport->Send(pair.client, lane, message);
-		if (!co_await run.Until("the largest Message", [&] { return !run.server.Only<Received>().empty(); })) {
+		if (lane == Lane::Reliable) {
+			run.client.transport->Send(pair.client, lane, message);
+		}
+		if (!co_await run.Until("the largest Message", [&] {
+				const bool arrived = !run.server.Only<Received>().empty();
+				// As above: an unreliable one is sent again until a copy arrives.
+				if (!arrived && lane == Lane::Unreliable) {
+					run.client.transport->Send(pair.client, lane, message);
+				}
+				return arrived;
+			})) {
 			co_return;
 		}
 		const auto received = run.server.Only<Received>().front();
