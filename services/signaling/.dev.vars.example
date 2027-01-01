@@ -1,0 +1,9 @@
+# Secrets for `wrangler dev`: copy to .dev.vars (gitignored). A deployed service gets them from `wrangler secret put`.
+# With none set, the service runs and hands out no Relay credentials.
+
+# RELAY "cloudflare"
+TURN_KEY_ID=
+TURN_KEY_API_TOKEN=
+
+# RELAY "go": the secret the Go Relay was started with
+RELAY_SECRET=

@@ -1,0 +1,28 @@
+// The Signaling Service. README.md says what each setting does; PROTOCOL.md says what it speaks.
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "signaling-service",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"send_metrics": false,
+	"observability": { "enabled": true },
+	"durable_objects": {
+		"bindings": [
+			{ "name": "SESSIONS", "class_name": "Session" },
+			{ "name": "ADDRESS_LIMITS", "class_name": "AddressLimits" },
+			{ "name": "CREDENTIAL_COUNT", "class_name": "CredentialCount" }
+		]
+	},
+	// SQLite-backed classes are the ones the free plan allows.
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["Session", "AddressLimits", "CredentialCount"] }],
+	"vars": {
+		// The games this service serves, comma-separated. Every other name is refused.
+		"GAMES": "my-game",
+		// "cloudflare" or "go".
+		"RELAY": "cloudflare",
+		// For RELAY "go": the Go Relay's stun:, turn: and turns: URLs, comma-separated.
+		"RELAY_URLS": "",
+		// Relay credentials given out per UTC day. 0 turns the Relay off.
+		"DAILY_CREDENTIALS": "200"
+	}
+}

@@ -11,8 +11,9 @@
 #                       test support (tests/support/) changed, otherwise the games whose own files changed
 #                       (games/<name>/ or assets/<type>/<name>/). A game holding OUT_OF_BUILD.md is never listed.
 #
-# Files nothing builds from (docs, Markdown, .scratch/, tools/, editor config) change none of them. The exceptions
-# are a deleted OUT_OF_BUILD.md marker, which puts its game back, and the two tools/ files the web image tests run.
+# Files nothing builds from (docs, Markdown, .scratch/, tools/, services/, editor config) change none of them. The
+# exceptions are a deleted OUT_OF_BUILD.md marker, which puts its game back, and the two tools/ files the web image
+# tests run. services/ holds programs of their own, which the engine and the games don't build.
 set -euo pipefail
 
 out="${GITHUB_OUTPUT:-/dev/stdout}"
@@ -77,7 +78,7 @@ while IFS= read -r file; do
 		tools/wasm_webgpu.js | tools/render_image_web.mjs) engine=true ;;
 		# Nothing builds from these.
 		*.md | .scratch/* | */.scratch/* | docs/* | games/*/docs/* | tools/* | games/*/tools/* | plan/* \
-			| scene_test_output/* | .claude/* | .idea/* | .vscode/* | .mcp.json | .clangd | .clang-format \
+			| services/* | scene_test_output/* | .claude/* | .idea/* | .vscode/* | .mcp.json | .clangd | .clang-format \
 			| .editorconfig | .gitignore | .gitattributes | msvc.natvis | LICENSE*)
 			;;
 		# Each workflow file only affects its own runs.
