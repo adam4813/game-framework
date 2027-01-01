@@ -75,7 +75,7 @@ void App::PostTick() const { context_->GetDeferredTaskQueue().ProcessTasks(); }
 
 `RunFrame` runs a Frame in three steps ([fixed_step](../src/engine/fixed_step/README.md), ADR 0008):
 
-1. the `ecs::FrameSample` systems (`InputPoll`), once;
+1. the `ecs::FrameSample` systems (`InputPoll`, `ActionEvaluate`), once;
 2. zero to `max_catch_up_ticks` **Ticks**, as the fixed step's accumulator decides: each runs the active scene's
    fixed-step pipeline (the `ecs::FixedStep` systems, such as the physics step) once with the fixed dt;
 3. `world->progress(dt)`: whichever Frame **pipeline** is currently active (see [scenes.md](scenes.md) for how the
@@ -93,7 +93,7 @@ orders it within the Tick's own pipeline; the table names the Tick's systems in 
 
 | Phase                  | Purpose                        | Representative systems                                                                                                                     |
 |------------------------|--------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------|
-| `flecs::OnLoad`        | Sample inputs (before the Ticks) | `InputPoll` (FrameSample)                                                                                                                |
+| `flecs::OnLoad`        | Sample inputs (before the Ticks) | `InputPoll`, `ActionEvaluate` (FrameSample)                                                                                               |
 | `flecs::PreUpdate`     | Lay out UI                     | `UILayout`, `ScriptPreTick`                                                                                                                |
 | `flecs::OnUpdate`      | Simulation + interaction/logic | physics step (on the Tick), `TimerAdvance`, `ParticleEmit/Update`, UI interaction, `SoundEffectPlayback`, `ActiveSceneTick/Input`, `ScriptOnTick` |
 | `flecs::OnStore`       | Fill the RenderFrame           | `ClearRenderFrame` → `ExtractView` → `ExtractLights` → shapes and meshes → `ExtractAssets` → `ExtractLines` (incl. `PhysicsDebugRender`'s, queued in `PreStore`) |

@@ -68,6 +68,9 @@ jump directly.
 - **Keyboard:** `press-keys "D LeftShift" 400` holds keys for 400 ms through the engine's `KeyOverride`
   (`flecs_press_keys` over MCP). Keys are KeyCode constant names (`W`, `Up`, `LeftShift`, `Space`), and game code sees
   an ordinary press.
+- **Actions:** in a game with an Action Map, set `engine.input.InputModule.ActionOverride` on
+  `engine.input.actions.<name>` (`'{"down":true,"axis":{"x":1,"y":0}}'`) and remove it to let go. Read the result in that
+  entity's `ActionValue`.
 - **Mouse:** `override-input` / `restore-input` inject an `InputState` value. Mouse only: `InputState`'s keys aren't
   reflected.
 - **Setting values:** `set <component> '<json>' [entity]` merges the JSON fields into a component and waits until a

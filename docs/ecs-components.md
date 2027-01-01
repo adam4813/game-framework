@@ -128,6 +128,9 @@ singleton `AudioSettings` (music/effects volume and mute). A game registers its 
 `InputState` singleton (`keys[512]`, `MouseState`), `KeyState`, `MouseState`, the `KeyCode`
 namespace, tag `InputEnabled`.
 
+The Action Map (`src/engine/input/actions.hpp`): `Action` (kind, magnitude), `ActionValue`, `ActionBindings` and the
+optional `ActionOverride`, on one entity per Action under `engine::input::actions`.
+
 ### scene (`src/engine/scene/scene_components.hpp`)
 
 `SceneId` (enum), `SceneComponent` (holds the `Scene` instance), tags `GameScene`/`MenuScene`/

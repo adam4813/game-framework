@@ -82,6 +82,88 @@ Keys held from outside the window. `held` is a space-separated list of KeyCode n
 treats each as physically held, so game code sees an ordinary press. The Remote API drives the keyboard through it
 (`node tools/flecs-api.js press-keys "D LeftShift" 400`). Unknown names are logged and ignored.
 
+## Action Map
+
+Gameplay reads named **Actions** ("move", "confirm"), not keys. A Game declares its Actions and their **Bindings** in one
+JSON asset and loads it, usually in its module's constructor:
+
+```cpp
+input::LoadActions(world, "input/actions.json"); // games/<name>/assets/input/actions.json
+```
+
+```json
+{
+  "actions": {
+    "move": {
+      "kind": "axis2d",
+      "magnitude": "clamp",
+      "bindings": [
+        { "up": "W", "down": "S", "left": "A", "right": "D" },
+        { "up": "Up", "down": "Down", "left": "Left", "right": "Right" }
+      ]
+    },
+    "turn": { "kind": "axis1d", "bindings": [{ "negative": "Q", "positive": "E" }] },
+    "confirm": { "kind": "button", "bindings": [{ "key": "Return" }, { "mouse": "left" }] }
+  }
+}
+```
+
+| `kind` | Binding | Value |
+| --- | --- | --- |
+| `button` | `{ "key" }` or `{ "mouse": "left" / "right" / "middle" }` | `down`, `pressed`, `released` |
+| `axis1d` | `{ "negative", "positive" }` | `axis.x`, -1 to 1 |
+| `axis2d` | `{ "up", "down", "left", "right" }` | `axis`, right is +x and up is +y |
+
+- Keys are KeyCode names (below). An axis Binding may leave directions out.
+- Bindings for one direction combine by max, so W and Up together give 1. Opposite directions cancel.
+- `magnitude` (`axis2d` only) scales the combined vector: `clamp` (default) to a length of at most 1, `normalize` to
+  exactly 1 when nonzero, `raw` not at all, so a diagonal is about 1.41 long.
+- One key may drive several Actions; all of them fire.
+- An unknown key, kind or magnitude, or a Binding that doesn't fit its Action's kind, is logged and skipped (an unknown
+  magnitude falls back to `clamp`), and the rest loads. An Action name can't contain `.` or `:`.
+- Loading again replaces the whole map. `LoadActions` needs the real world, not a stage.
+
+### Reading an Action
+
+```cpp
+const auto move = input::GetAction(it.stage(), "move");       // script: GetAction("move")
+if (input::GetAction(it.stage(), "confirm").pressed) { ... }
+```
+
+Each Action is an entity, `engine::input::actions::<name>`, with an `Action` (kind and magnitude) and an `ActionValue`:
+`down` (a held Button, or a nonzero axis), `pressed`, `released` and `axis`. `pressed` and `released` last one Frame.
+Input the UI or the debug UI captured never reaches an Action, and Actions read the same while paused.
+
+### Overriding an Action
+
+Tests and the Remote API set an `ActionOverride` on the Action's entity instead of pressing keys. While it is there, its
+`down` and `axis` replace what the Bindings say, exactly as given (`axis` isn't scaled and doesn't imply `down`).
+`pressed` and `released` follow changes in `down`. Removing it hands the Action back to its Bindings, with a `released`
+if that leaves it up.
+
+```cpp
+input::FindAction(world, "move").set<input::ActionOverride>({.down = true, .axis = {1.0F, 0.0F}});
+```
+
+```bash
+node tools/flecs-api.js set engine.input.InputModule.ActionOverride '{"down":true}' engine.input.actions.confirm
+node tools/flecs-api.js remove engine.input.actions.confirm engine.input.InputModule.ActionOverride
+```
+
+### Rebinding
+
+```cpp
+input::SetBindings(world, "confirm", {{input::KeyBinding{input::KeyCode::Space}}}); // from the next Frame
+input::ResetBindings(world, "confirm");                                             // back to the asset's
+
+const nlohmann::json saved = input::GetMapBindings(world);                     // every Action's Bindings
+input::SetMapBindings(world, saved.get<input::ActionMapBindings>());           // and back
+```
+
+`ActionBindings` (one Action's list) and `ActionMapBindings` (the map's) convert to and from JSON in the asset's shape:
+the map writes `{ "actions": { "confirm": { "bindings": [...] } } }`. The engine saves nothing itself. Restoring skips
+Actions the map no longer has and leaves Actions the save doesn't name alone.
+
 ## Key Codes
 
 Common key codes are defined in `engine::input::KeyCode` namespace. Data files name keys by the constant's name (`W`,
@@ -169,6 +251,11 @@ on it in `PostLoad` or `PreUpdate`. Copies the `InputSample` into the InputState
 - Fills `RawInput` and applies `UICapture` to `InputState` (above)
 - Withholds what `DebugUiCapture` claims from both. The debug module writes it just before, so input doesn't know the
   debug UI
+
+### `ActionEvaluate` (OnLoad, FrameSample)
+
+Runs right after `InputPoll` and writes every Action's `ActionValue` from its `ActionOverride`, or from its Bindings and
+the gated `InputState` ("Action Map" above).
 
 ### Cursor lock
 
