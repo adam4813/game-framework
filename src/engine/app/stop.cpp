@@ -77,6 +77,9 @@ StopSignals::StopSignals() {
 	action.sa_flags = SA_RESTART;
 	sigaction(SIGINT, &action, &g_previous_interrupt);
 	sigaction(SIGTERM, &action, &g_previous_terminate);
+	// `server | tee log`: Ctrl+C ends tee too, and the next log line must not kill this process before its save. Never
+	// restored, since the teardown logs as well.
+	signal(SIGPIPE, SIG_IGN);
 #endif
 }
 
