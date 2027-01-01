@@ -3,7 +3,8 @@
 // Internal to the networking module: replicated entities crossing from a Server to its Remote Clients.
 //
 // A Spawn (Network Id, prefab, first state), a Bind (the anchor's Network Id, a name path, first state: an entity the
-// Client already has, from its Level or a prefab it spawned) and a Destroy go on the reliable Lane. Latest state goes on the unreliable
+// Client already has, from its Level or a prefab it spawned), a Destroy and a Release (the Client forgets the id and
+// keeps the entity, as when the Server stops replicating one it still has) go on the reliable Lane. Latest state goes on the unreliable
 // Lane every send interval, as what differs from the send the Client last confirmed:
 // [tick u32][baseline tick u32, 0 for a Full Sync][message index u32][messages in this send u32][entities].
 // A Client confirms a send, by its tick, only once it has applied all of it.
@@ -43,7 +44,7 @@ void ForgetLevelReplicas(const flecs::world& world);
 // Tells each Client whose Level is ready of the entities it hasn't been sent.
 void SendSpawns(const flecs::world& world);
 
-// Tells each Client of the entities that have gone, then forgets them.
+// Tells each Client of the entities that have gone or are no longer replicated, then forgets them.
 void SendDestroys(const flecs::world& world);
 
 // Sends Latest state, when the send interval has passed.
@@ -58,6 +59,7 @@ bool ReceiveConfirm(Peer& peer, std::span<const std::byte> body);
 std::optional<std::string> ReceiveSpawn(const flecs::world& world, std::span<const std::byte> body);
 std::optional<std::string> ReceiveBind(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveDestroy(const flecs::world& world, std::span<const std::byte> body);
+bool ReceiveRelease(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveState(const flecs::world& world, std::span<const std::byte> body);
 
 // Confirms the newest send applied since the last call.

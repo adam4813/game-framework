@@ -39,6 +39,7 @@ enum class FrameKind : std::uint8_t {
 	State = 11,
 	Confirm = 12, // [tick u32]
 	Bind = 13,
+	Release = 14, // [Network Id u32]: forget the id, and keep the entity
 };
 
 // What a Server tells a joiner it accepts.

@@ -57,20 +57,28 @@ struct EntityChange {
 	Parts parts;
 };
 
-// What turns `baseline` into `current`. A null `baseline` gives every part. A part `current` lacks is not a removal:
-// that takes a part saying so.
-Parts DiffParts(const Parts& current, const Parts* baseline);
+// Fills `changes` with the parts of `current` to send to a Client that confirmed `baseline`: those that differ from
+// it, and those that differed in any send made since (`since`), which the Client may be showing although they are back.
+// A null `baseline` gives every part. A part `current` lacks is not a removal: that takes a part saying so. `changes`
+// points into `current`.
+void DiffParts(
+	const Parts& current,
+	const Parts* baseline,
+	std::span<const Parts* const> since,
+	std::vector<const Part*>& changes
+);
 
 void ApplyParts(Parts& parts, const Parts& changes);
 
-// One entity's changes on the wire: [id][count] then per part [type << 1 | removed][length, unless fixed][blob]. The
+// Appends one entity's changes as they go on the wire: [id][count] then per part [type << 1 | removed][length, unless fixed][blob]. The
 // numbers are variable-length.
 void AppendEntity(
 	const flecs::world& world,
 	std::vector<std::byte>& out,
 	std::span<const PartType> types,
 	MessageEncoding encoding,
-	const EntityChange& entity
+	NetworkId id,
+	std::span<const Part* const> parts
 );
 
 // Reads one from the front of `bytes`, which may be any bytes at all.

@@ -237,9 +237,15 @@ world.entity().is_a(world.lookup("Crate")).set<spatial::Transform>({.position = 
   `{"movement": false}` leaves its movement to the game.
   - A step of the path with no name logs an error, and the entity stays out. A path a Client can't find is logged there
     and ignored, so a Server may have details of its own.
-  - One destroyed on the Server is destroyed on Clients, later joiners included. Create its like again from a prefab: a
-    Client that destroyed the first has none to bind.
-  - Disabling one, or taking `Replicated` off, only stops its updates.
+  - One destroyed on the Server is destroyed on Clients, later joiners included.
+  - One destroyed and made again under the same name is bound again, under a new Network Id. A Client keeps its entity
+    when both happen within a Frame. Later than that it has destroyed its own and can't make another: it logs that there
+    is nothing to bind, once. Spawn what must come and go from a prefab outside the Level.
+  - Disabling one, or taking `Replicated` off, stops its updates: Clients forget its Network Id and keep the entity as
+    it was. Enabled or tagged again, it is bound again as it is then. Destroyed while disabled or untagged, it stays on
+    the Clients that have it.
+- **Disabling a spawned entity**, or taking `Replicated` off it, destroys it on Clients. The children its prefab brought
+  go with it, and all are spawned again, under new Network Ids, when it is back.
 - **Level first**: a Client is sent nothing until it calls `ReportLevelReady`, a game without Levels included (report
   `NetworkStatus::level`, which is then empty).
 - **Network Ids**: each replicated entity carries `NetworkIdentity{id}` on the Server and on every Client, once the
@@ -264,7 +270,9 @@ world.entity().is_a(world.lookup("Crate")).set<spatial::Transform>({.position = 
   to unload.
 - **Sending**: a spawn, a bind and a destroy go on the reliable Lane. State goes on the unreliable Lane every
   `NetworkSettings::sendInterval` Ticks, as what differs from the last send the Client confirmed, split to fit the
-  connection. A Client that has confirmed none of the last 32 sends gets everything again. An entity at rest sends
+  connection. A Client shows each Message as it arrives, whether or not the rest of its send does, and confirms the
+  send once it has all of it. A value that changed and changed back is sent until a send without the change is
+  confirmed. A Client that has confirmed none of the last 32 sends gets everything again. An entity at rest sends
   nothing.
 
 ## Messages

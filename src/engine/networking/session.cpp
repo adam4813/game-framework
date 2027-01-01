@@ -452,6 +452,11 @@ void HandleFromServer(const flecs::world& world, const flecs::world& stage, cons
 			return;
 		}
 	}
+	else if (kind == FrameKind::Release) {
+		if (ReceiveRelease(world, body)) {
+			return;
+		}
+	}
 	else if (kind == FrameKind::State) {
 		if (ReceiveState(world, body)) {
 			return;

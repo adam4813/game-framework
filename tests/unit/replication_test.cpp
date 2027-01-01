@@ -83,6 +83,8 @@ void Prefabs(flecs::world& world) {
 	// Not Replicated itself: its instances are tagged one by one.
 	world.prefab("Barrel").set<spatial::Transform>({});
 	world.prefab("Statue").set<spatial::Transform>({}).add<Replicated>().add<networking::NoMovementReplication>();
+	const flecs::entity wagon = world.prefab("Wagon").set<spatial::Transform>({}).add<Replicated>();
+	world.prefab("Hatch").child_of(wagon).set<spatial::Transform>({}).add<Replicated>();
 	world.prefab("Ball")
 		.add<Replicated>()
 		.set<spatial::Transform>({})
@@ -633,6 +635,275 @@ TEST_P(Replication, APrefabFromLevelJsonIsSpawnedAndItsChildrenBound) {
 	cart.destruct();
 	worlds.Step(10);
 	EXPECT_TRUE(Replicas(client).empty());
+}
+
+// The longest any entity a Client shows went without moving, in Frames, while every one of them moved every Frame.
+TEST_P(Replication, ASendOfSeveralMessagesIsShownAsItArrivesThroughJitterAndLoss) {
+	NetworkTestWorlds worlds{Game, NetworkTestSettings{.network = {.lag = 40ms, .jitter = 35ms, .lossPercent = 5}}};
+	flecs::world& server = worlds.Server();
+	std::vector<flecs::entity> crates;
+	for (int i = 0; i < 200; ++i) {
+		crates.push_back(Spawn(server, "Crate", {0.0F, 0.0F, static_cast<float>(i)}));
+	}
+	worlds.Host({.encoding = GetParam()});
+	flecs::world& client = worlds.AddRemoteClient();
+	ASSERT_TRUE(JoinAll(worlds, {&client}));
+	worlds.Step(60);
+
+	struct Seen {
+		float x{0.0F};
+		int frame{0};
+	};
+	std::map<NetworkId, Seen> seen;
+	int longest = 0;
+	for (int frame = 1; frame <= 300; ++frame) {
+		for (std::size_t i = 0; i < crates.size(); ++i) {
+			crates[i].set<spatial::Transform>({.position = {static_cast<float>(frame), 0.0F, static_cast<float>(i)}});
+		}
+		worlds.Step();
+		for (const auto& [id, shown] : Replicas(client)) {
+			Seen& last = seen.try_emplace(id, Seen{shown.position.x, frame}).first->second;
+			longest = std::max(longest, frame - last.frame);
+			if (shown.position.x != last.x) {
+				last = {shown.position.x, frame};
+			}
+		}
+	}
+	EXPECT_EQ(seen.size(), crates.size());
+	EXPECT_LE(longest, 20);
+}
+
+// A Transport end that loses every fifth unreliable Message it is sent, so that no long send arrives whole.
+class Lossy final : public networking::ITransport {
+public:
+	Lossy(std::shared_ptr<networking::ITransport> inner, std::shared_ptr<bool> lossy) :
+			inner_(std::move(inner)), lossy_(std::move(lossy)) {}
+	std::expected<networking::ConnectionId, std::string> Connect(const std::string_view address) override {
+		return inner_->Connect(address);
+	}
+	void Send(
+		const networking::ConnectionId connection,
+		const networking::Lane lane,
+		const std::span<const std::byte> payload
+	) override {
+		inner_->Send(connection, lane, payload);
+	}
+	void Disconnect(const networking::ConnectionId connection, const std::string_view reason) override {
+		inner_->Disconnect(connection, reason);
+	}
+	std::size_t LargestMessage(const networking::ConnectionId connection, const networking::Lane lane) const override {
+		return inner_->LargestMessage(connection, lane);
+	}
+	std::optional<std::string> RemoteAddress(const networking::ConnectionId connection) const override {
+		return inner_->RemoteAddress(connection);
+	}
+	std::vector<networking::TransportEvent> Poll() override {
+		std::vector<networking::TransportEvent> events = inner_->Poll();
+		std::erase_if(events, [this](const networking::TransportEvent& event) {
+			const auto* received = std::get_if<networking::Received>(&event);
+			return *lossy_
+				   && received != nullptr
+				   && received->lane == networking::Lane::Unreliable
+				   && ++count_ % 5 == 0;
+		});
+		return events;
+	}
+
+private:
+	std::shared_ptr<networking::ITransport> inner_;
+	std::shared_ptr<bool> lossy_;
+	int count_{0};
+};
+
+TEST_P(Replication, AValueThatReturnsWhileNoSendArrivesWholeIsShownAsItReturned) {
+	NetworkTestWorlds worlds{Game};
+	flecs::world& server = worlds.Server();
+	std::vector<flecs::entity> crates;
+	for (int i = 0; i < 300; ++i) {
+		crates.push_back(Spawn(server, "Crate", {0.0F, 0.0F, static_cast<float>(i)}));
+	}
+	const flecs::entity one = crates.front().set<Health>({1, "one"});
+	worlds.Host({.encoding = GetParam()});
+	const auto lossy = std::make_shared<bool>(false);
+	flecs::world& client = worlds.AddWorld();
+	networking::Join(client, {std::make_shared<Lossy>(worlds.Connection().transport, lossy)});
+	ASSERT_TRUE(JoinAll(worlds, {&client}));
+	worlds.Step(10);
+	const flecs::entity copy = Copy(client, one);
+	ASSERT_TRUE(SameHealth(one, copy));
+
+	*lossy = true;
+	int frame = 0;
+	// All but the one keep moving, so every send stays several Messages long.
+	const auto step = [&] {
+		++frame;
+		for (std::size_t i = 1; i < crates.size(); ++i) {
+			crates[i].set<spatial::Transform>(
+				{.position = {0.0F, static_cast<float>(frame % 7), static_cast<float>(i)}}
+			);
+		}
+		worlds.Step();
+	};
+	const auto shows = [&] {
+		return SameHealth(one, copy)
+			   && copy.get<spatial::Transform>().position == one.get<spatial::Transform>().position;
+	};
+	const auto within = [&](const int frames) {
+		for (int i = 0; i < frames && !shows(); ++i) {
+			step();
+		}
+		return shows();
+	};
+	one.set<Health>({2, "two"}).set<spatial::Transform>({.position = {5.0F, 0.0F, 0.0F}});
+	ASSERT_TRUE(within(30));
+	one.set<Health>({1, "one"}).set<spatial::Transform>({.position = {0.0F, 0.0F, 0.0F}});
+	EXPECT_TRUE(within(30));
+}
+
+// Whether the Client's Door is bound to the Server's and shows what it does.
+bool SameDoor(const flecs::world& server, const flecs::world& client) {
+	return Bound(server, client, "Door")
+		   && In(server, "Door").has<Stunned>() == In(client, "Door").has<Stunned>()
+		   && glm::distance(
+				  In(server, "Door").get<spatial::Transform>().position,
+				  In(client, "Door").get<spatial::Transform>().position
+			  ) < 0.001F;
+}
+
+TEST_P(Replication, ALevelEntityDisabledOrUntaggedAndRestoredIsShownAsItIsThen) {
+	NetworkTestWorlds worlds{Game, NetworkTestSettings{.network = {.lag = 60ms}}};
+	flecs::world& server = worlds.Server();
+	LoadHall(server, "Hall", true);
+	networking::AnnounceLevel(server, "Hall");
+	worlds.Host({.encoding = GetParam()});
+	flecs::world& client = worlds.AddRemoteClient();
+	ASSERT_TRUE(worlds.StepUntil([&] { return Joined(client); }));
+	LoadHall(client, "Hall", false);
+	Ready(client);
+	const flecs::entity door = In(server, "Door");
+	ASSERT_TRUE(worlds.StepUntil([&] { return SameDoor(server, client); }));
+
+	float x = 0.0F;
+	for (const bool untag : {false, true}) {
+		for (const int away : {1, 2, 30}) {
+			SCOPED_TRACE((untag ? "untagged for " : "disabled for ") + std::to_string(away));
+			door.add<Stunned>().set<Health>({away, "before"});
+			worlds.Step(30);
+			for (int frame = 0; frame < 30; ++frame) {
+				door.set<spatial::Transform>({.position = {x += 1.0F, 0.0F, 0.0F}});
+				worlds.Step();
+			}
+			untag ? door.remove<Replicated>() : door.disable();
+			worlds.Step(away);
+			door.remove<Stunned>().set<Health>({away, "after"});
+			untag ? door.add<Replicated>() : door.enable();
+			worlds.Step(60);
+			EXPECT_TRUE(SameDoor(server, client));
+		}
+	}
+}
+
+TEST_P(Replication, APrefabInstanceDisabledOrUntaggedAndRestoredKeepsItsChildren) {
+	const test_support::ScopedDefaultLogger log;
+	NetworkTestWorlds worlds{Game};
+	flecs::world& server = worlds.Server();
+	worlds.Host({.encoding = GetParam()});
+	flecs::world& client = worlds.AddRemoteClient();
+	ASSERT_TRUE(JoinAll(worlds, {&client}));
+	const flecs::entity wagon = Spawn(server, "Wagon", {1.0F, 0.0F, 0.0F});
+	const flecs::entity hatch = wagon.lookup("Hatch");
+	hatch.set<Health>({1, "hatch"});
+	worlds.Step(10);
+	ASSERT_EQ(Replicas(client).size(), 2U);
+
+	int value = 1;
+	for (const bool untag : {false, true}) {
+		SCOPED_TRACE(untag ? "untagged" : "disabled");
+		untag ? wagon.remove<Replicated>() : wagon.disable();
+		worlds.Step(20);
+		EXPECT_TRUE(Replicas(client).empty());
+		untag ? wagon.add<Replicated>() : wagon.enable();
+		hatch.set<Health>({++value, "again"});
+		worlds.Step(20);
+		ASSERT_EQ(Replicas(client).size(), 2U);
+		const flecs::entity copy = Copy(client, hatch);
+		EXPECT_EQ(copy, Copy(client, wagon).lookup("Hatch"));
+		EXPECT_TRUE(SameHealth(hatch, copy));
+	}
+	EXPECT_EQ(log.Output().find("[error]"), std::string::npos) << log.Output();
+
+	// One destroyed before stays destroyed on the new instance.
+	hatch.destruct();
+	worlds.Step(10);
+	wagon.disable();
+	worlds.Step(10);
+	wagon.enable();
+	worlds.Step(20);
+	ASSERT_EQ(Replicas(client).size(), 1U);
+	EXPECT_FALSE(Copy(client, wagon).lookup("Hatch"));
+}
+
+flecs::entity Remake(const flecs::world& server, const int health) {
+	return server.entity()
+		.child_of(server.lookup("Level"))
+		.set_name("Door")
+		.add<engine::ecs::LevelEntity>()
+		.set<spatial::Transform>({})
+		.set<Health>({health, "new"})
+		.add<Replicated>();
+}
+
+TEST_P(Replication, ALevelEntityMadeAgainUnderItsNameIsBoundAgain) {
+	const test_support::ScopedDefaultLogger log;
+	NetworkTestWorlds worlds{Game};
+	flecs::world& server = worlds.Server();
+	LoadHall(server, "Hall", true);
+	networking::AnnounceLevel(server, "Hall");
+	worlds.Host({.encoding = GetParam()});
+	const auto join = [&]() -> flecs::world& {
+		flecs::world& client = worlds.AddRemoteClient();
+		EXPECT_TRUE(worlds.StepUntil([&] { return Joined(client); }));
+		LoadHall(client, "Hall", false);
+		Ready(client);
+		return client;
+	};
+	flecs::world& client = join();
+	ASSERT_TRUE(worlds.StepUntil([&] { return Bound(server, client, "Door"); }));
+
+	// Within one Frame.
+	const NetworkId first = IdOf(In(server, "Door"));
+	In(server, "Door").destruct();
+	Remake(server, 2);
+	worlds.Step(10);
+	EXPECT_NE(IdOf(In(server, "Door")), first);
+	EXPECT_TRUE(SameDoor(server, client));
+	flecs::world& late = join();
+	EXPECT_TRUE(worlds.StepUntil([&] { return SameDoor(server, late); }));
+
+	// Some Frames later, a Client that had it has destroyed its own and has no way to make another.
+	In(server, "Door").destruct();
+	worlds.Step(10);
+	EXPECT_FALSE(In(client, "Door"));
+	const flecs::entity door = Remake(server, 3);
+	worlds.Step(10);
+	door.disable();
+	worlds.Step(10);
+	door.enable();
+	worlds.Step(10);
+	EXPECT_FALSE(In(client, "Door"));
+	flecs::world& later = join();
+	EXPECT_TRUE(worlds.StepUntil([&] { return SameDoor(server, later); }));
+
+	const std::string out = log.Output();
+	const std::string warning = "no 'Level::Door' here to bind";
+	const auto count = [&out, &warning] {
+		std::size_t found = 0;
+		for (auto at = out.find(warning); at != std::string::npos; at = out.find(warning, at + 1)) {
+			++found;
+		}
+		return found;
+	};
+	EXPECT_EQ(count(), 2U) << out; // once on each Client that had destroyed its own
 }
 
 TEST(ReplicationRules, ABuildWhoseComponentHasAnotherFieldIsRefused) {

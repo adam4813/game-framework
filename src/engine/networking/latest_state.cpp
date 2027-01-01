@@ -40,12 +40,25 @@ std::optional<std::span<const std::byte>> TakeBytes(std::span<const std::byte>& 
 
 } // namespace
 
-Parts DiffParts(const Parts& current, const Parts* baseline) {
-	Parts changes;
-	std::ranges::copy_if(current, std::back_inserter(changes), [baseline](const Part& part) {
+void DiffParts(
+	const Parts& current,
+	const Parts* baseline,
+	const std::span<const Parts* const> since,
+	std::vector<const Part*>& changes
+) {
+	const auto differs = [baseline](const Part& part) {
 		return baseline == nullptr || !std::ranges::contains(*baseline, part);
-	});
-	return changes;
+	};
+	changes.clear();
+	for (const Part& part : current) {
+		const bool differed = std::ranges::any_of(since, [&](const Parts* sent) {
+			const auto at = std::ranges::find(*sent, part.type, &Part::type);
+			return at != sent->end() && differs(*at);
+		});
+		if (differed || differs(part)) {
+			changes.push_back(&part);
+		}
+	}
 }
 
 void ApplyParts(Parts& parts, const Parts& changes) {
@@ -65,11 +78,13 @@ void AppendEntity(
 	std::vector<std::byte>& out,
 	const std::span<const PartType> types,
 	const MessageEncoding encoding,
-	const EntityChange& entity
+	const NetworkId id,
+	const std::span<const Part* const> parts
 ) {
-	AppendVar(out, static_cast<std::uint32_t>(entity.id));
-	AppendVar(out, static_cast<std::uint32_t>(entity.parts.size()));
-	for (const Part& part : entity.parts) {
+	AppendVar(out, static_cast<std::uint32_t>(id));
+	AppendVar(out, static_cast<std::uint32_t>(parts.size()));
+	for (const Part* each : parts) {
+		const Part& part = *each;
 		AppendVar(out, (part.type << 1) | (part.removed ? 1U : 0U));
 		if (part.removed) {
 			continue;
