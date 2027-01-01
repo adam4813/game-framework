@@ -77,6 +77,12 @@ std::optional<std::string> QueueReceived(
 	flecs::entity_t client
 );
 
+// Creates the Local Client if there is none and the settings ask for one.
+void CreateLocalClient(const flecs::world& world);
+
+// Drops the Messages waiting that came over a Transport, for a world that has left its Session.
+void DropReceived(const flecs::world& world);
+
 // Destroys the Local Client and drops the Messages waiting to and from it, for a world that becomes a Remote Client.
 void RemoveLocalClient(const flecs::world& world);
 

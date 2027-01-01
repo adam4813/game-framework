@@ -445,6 +445,12 @@ add_engine_test(session_test
 )
 target_link_libraries(session_test PRIVATE game_framework::networking_testing)
 
+# Every way a Session ends, on both sides: leaving, kicks, silence, loss, a bad Message, closing and Level changes
+add_engine_test(session_end_test
+    session_end_test.cpp
+)
+target_link_libraries(session_end_test PRIVATE game_framework::networking_testing)
+
 # One Message's bytes in both encodings: round trips, a fixed layout, and cut short, damaged and hostile input
 add_engine_test(message_codec_test
     message_codec_test.cpp

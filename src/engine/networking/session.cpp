@@ -4,6 +4,7 @@
 #include <format>
 #include <utility>
 
+#include "engine/core/stop_steps.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/fixed_step/fixed_step_components.hpp"
 #include "handshake.hpp"
@@ -16,6 +17,11 @@ namespace engine::networking {
 namespace {
 
 constexpr std::chrono::seconds kJoinTimeout{20};
+// A connection with nothing else to send says it is alive this often.
+constexpr std::chrono::seconds kKeepAlive{1};
+// The most silence one Frame adds. A longer gap between two of this world's Frames, as a Level load leaves, is time
+// in which it wasn't polling, which the peer isn't charged for.
+constexpr std::chrono::milliseconds kMostSilencePerFrame{250};
 
 Session& SessionOf(const flecs::world& world) { return *world.get<SessionState>().session; }
 
@@ -67,21 +73,211 @@ const TransportAdapter* FindAdapter(const Session& session, const std::string_vi
 	return found == session.adapters.end() ? nullptr : &*found;
 }
 
-// ── joining ──────────────────────────────────────────────────────────────────
-
-void FailJoin(const flecs::world& world, const NetworkFailure failure, const std::string& text) {
-	Session& session = SessionOf(world);
-	if (session.server) {
-		session.server->transport->Disconnect(session.server->connection, "the join was abandoned");
-		session.server.reset();
-	}
-	ecs::Log(world).info("[Networking] Join failed: {}", text);
-	UpdateStatus(world, [&](NetworkStatus& status) {
-		status.progress = JoinProgress::None;
-		status.failure = failure;
-		status.failureText = text;
+// Sends what waits for `connection` now, so that what is sent next arrives behind it.
+void FlushOutbox(Session& session, const ConnectionId connection) {
+	std::erase_if(session.outbox, [connection](const Outgoing& outgoing) {
+		if (outgoing.connection != connection) {
+			return false;
+		}
+		outgoing.transport->Send(connection, Lane::Reliable, outgoing.frame);
+		return true;
 	});
 }
+
+std::chrono::microseconds SilenceLimit(const flecs::world& world) {
+	return std::chrono::duration_cast<std::chrono::microseconds>(
+		std::chrono::duration<float>(world.get<NetworkSettings>().silenceSeconds)
+	);
+}
+
+// Tells Remote Clients of a Level the settings now name, ahead of anything sent after the change.
+void AnnounceLevel(const flecs::world& world) {
+	Session& session = SessionOf(world);
+	if (session.listening.empty()) {
+		return;
+	}
+	const std::string& level = world.get<NetworkSettings>().level;
+	if (level == session.level) {
+		return;
+	}
+	session.level = level;
+	const std::vector<std::byte> frame = EncodeLevel(level);
+	for (auto& [connection, peer] : session.peers) {
+		if (peer.client == 0) {
+			continue;
+		}
+		++peer.levelsSent;
+		peer.levelReady = false;
+		session.outbox.push_back({.transport = peer.transport, .connection = connection, .frame = frame});
+	}
+}
+
+// ── the end of a Session, as a Remote Client ─────────────────────────────────
+
+// The one way this world's link to a Server ends, a join in progress included. A joined world stays a Remote Client,
+// frozen; one still joining is left as it was.
+void EndServerLink(const flecs::world& world, flecs::world stage, const NetworkFailure kind, const std::string& text) {
+	Session& session = SessionOf(world);
+	if (!session.server) {
+		return;
+	}
+	const ServerLink link = std::move(*session.server);
+	session.server.reset();
+	// A Server that refused has already closed.
+	if (link.requestSent && kind != NetworkFailure::Refused) {
+		FlushOutbox(session, link.connection);
+		link.transport->Send(link.connection, Lane::Reliable, EncodeGoodbye(kind, text));
+	}
+	link.transport->Disconnect(link.connection, text);
+	session.outbox.clear();
+
+	if (link.joined) {
+		ecs::Log(world).info("[Networking] The Session ended: {}", text);
+		// Merged here, as at the Welcome, so no system of either role runs on a half-ended Session.
+		SetNetworkRole(stage, NetworkRole::RemoteClient, true);
+		stage.merge();
+		RestoreFixedStep(world);
+	}
+	else {
+		ecs::Log(world).info("[Networking] Join failed: {}", text);
+	}
+	UpdateStatus(world, [&](NetworkStatus& status) {
+		status.progress = JoinProgress::None;
+		status.failure = kind;
+		status.failureText = text;
+		status.serverSilenceSeconds = 0.0F;
+	});
+}
+
+// What a Remote Client holds from its Server, cleared as it leaves or as it joins again from frozen.
+void ForgetServer(const flecs::world& world) {
+	// Replication (#417) destroys here the entities the Server spawned and clears Network Ids.
+	DropReceived(world);
+}
+
+// ── the end of a Session, as a Server ────────────────────────────────────────
+
+// A Client entity goes: the game's observers of the Client tag's removal run while the entity is whole, SessionEnd
+// included, then the body it still controls goes with it unless that is part of the Level.
+void RemoveClient(
+	const flecs::world& world,
+	flecs::world stage,
+	const flecs::entity_t client,
+	const NetworkFailure kind,
+	const std::string& text
+) {
+	if (!world.is_alive(client)) {
+		return;
+	}
+	stage.entity(client).set<SessionEnd>({.kind = kind, .text = text});
+	stage.merge();
+	stage.entity(client).remove<Client>();
+	stage.merge();
+	if (!world.is_alive(client)) {
+		return;
+	}
+	const flecs::entity body = world.entity(client).target<Controls>();
+	if (body && !body.has<ecs::LevelEntity>()) {
+		stage.entity(body).destruct();
+	}
+	stage.entity(client).destruct();
+	stage.merge();
+}
+
+// The one way a connection to this Server ends, a joiner not yet accepted included.
+void EndClient(
+	const flecs::world& world,
+	const flecs::world& stage,
+	const ConnectionId connection,
+	const NetworkFailure kind,
+	const std::string& text
+) {
+	Session& session = SessionOf(world);
+	const auto found = session.peers.find(connection);
+	if (found == session.peers.end()) {
+		return;
+	}
+	const Peer peer = found->second;
+	// Forgotten first, so what the game sends as the Client is removed doesn't go to it.
+	session.peers.erase(found);
+	FlushOutbox(session, connection);
+	if (peer.client != 0) {
+		ecs::Log(world).info("[Networking] A Client's Session ended: {}", text);
+		peer.transport->Send(connection, Lane::Reliable, EncodeGoodbye(kind, text));
+	}
+	peer.transport->Disconnect(connection, text);
+	if (peer.client != 0) {
+		RemoveClient(world, stage, peer.client, kind, text);
+	}
+}
+
+void Refuse(
+	const flecs::world& world,
+	const flecs::world& stage,
+	const ConnectionId connection,
+	const std::string& reason
+) {
+	ecs::Log(world).info("[Networking] Refused a joiner: {}", reason);
+	SessionOf(world).peers.at(connection).transport->Send(connection, Lane::Reliable, EncodeRefused(reason));
+	EndClient(world, stage, connection, NetworkFailure::Refused, reason);
+}
+
+void Drop(const flecs::world& world, const flecs::world& stage, const ConnectionId connection, const std::string& why) {
+	ecs::Log(world).warn("[Networking] Disconnected a Client: {}", why);
+	EndClient(world, stage, connection, NetworkFailure::BadMessage, why);
+}
+
+void CarryOutKicks(const flecs::world& world, const flecs::world& stage) {
+	Session& session = SessionOf(world);
+	while (!session.kicks.empty()) {
+		for (const auto& [client, reason] : std::exchange(session.kicks, {})) {
+			const auto peer =
+				std::ranges::find(session.peers, client, [](const auto& entry) { return entry.second.client; });
+			if (peer != session.peers.end()) {
+				EndClient(world, stage, peer->first, NetworkFailure::Kicked, reason);
+			}
+			else if (world.is_alive(client)) {
+				ecs::Log(world).error("[Networking] Kick: that entity isn't a Remote Client");
+			}
+		}
+	}
+}
+
+// Closes a hosting Server to others, in place.
+void CloseServer(const flecs::world& world, const flecs::world& stage) {
+	Session& session = SessionOf(world);
+	const std::string reason = "the Server closed";
+	while (!session.peers.empty()) {
+		const auto& [connection, peer] = *session.peers.begin();
+		if (peer.client == 0) {
+			Refuse(world, stage, connection, reason);
+		}
+		else {
+			EndClient(world, stage, connection, NetworkFailure::ServerClosed, reason);
+		}
+	}
+	session.listening.clear();
+	RestoreFixedStep(world);
+	UpdateStatus(world, [](NetworkStatus& status) { status.hosting = false; });
+}
+
+void CarryOutLeave(const flecs::world& world, flecs::world stage) {
+	Session& session = SessionOf(world);
+	EndServerLink(world, stage, NetworkFailure::Left, "left");
+	if (world.get<NetworkStatus>().role == NetworkRole::RemoteClient) {
+		ForgetServer(world);
+		SetNetworkRole(stage, NetworkRole::Server);
+		stage.merge();
+		UpdateStatus(world, [](NetworkStatus& status) { status.level.clear(); });
+		CreateLocalClient(stage);
+		stage.merge();
+	}
+	if (!session.listening.empty()) {
+		CloseServer(world, stage);
+	}
+}
+
+// ── joining ──────────────────────────────────────────────────────────────────
 
 void CarryOutJoin(const flecs::world& world, JoinCall call) {
 	Session& session = SessionOf(world);
@@ -103,6 +299,14 @@ void CarryOutJoin(const flecs::world& world, JoinCall call) {
 		}
 	}
 
+	const auto noRoute = [&world](const std::string& text) {
+		ecs::Log(world).info("[Networking] Join failed: {}", text);
+		UpdateStatus(world, [&](NetworkStatus& status) {
+			status.progress = JoinProgress::None;
+			status.failure = NetworkFailure::NoRoute;
+			status.failureText = text;
+		});
+	};
 	UpdateStatus(world, [](NetworkStatus& status) {
 		status.progress = JoinProgress::Connecting;
 		status.failure = NetworkFailure::None;
@@ -113,19 +317,19 @@ void CarryOutJoin(const flecs::world& world, JoinCall call) {
 	if (!transport) {
 		const TransportAdapter* adapter = FindAdapter(session, call.target.address);
 		if (adapter == nullptr) {
-			FailJoin(world, NetworkFailure::NoRoute, std::format("nothing can reach '{}'", call.target.address));
+			noRoute(std::format("nothing can reach '{}'", call.target.address));
 			return;
 		}
-		auto made = adapter->connect(call.target.address);
+		auto made = adapter->connect(call.target.address, world.get<NetworkSettings>());
 		if (!made) {
-			FailJoin(world, NetworkFailure::NoRoute, made.error());
+			noRoute(made.error());
 			return;
 		}
 		transport = std::move(*made);
 	}
 	const auto connection = transport->Connect(call.target.address);
 	if (!connection) {
-		FailJoin(world, NetworkFailure::NoRoute, connection.error());
+		noRoute(connection.error());
 		return;
 	}
 	session.server = ServerLink{
@@ -142,6 +346,7 @@ void BecomeRemoteClient(const flecs::world& world, flecs::world stage, const Wel
 	session.encoding = welcome.encoding;
 	session.sendInterval = static_cast<int>(welcome.sendInterval);
 
+	ForgetServer(world);
 	// First, so the game can save in its reaction while the world is still its own.
 	RemoveLocalClient(world);
 	// Through a stage the status and ecs::RunningRole change at once, but which systems are OutOfRole only at the
@@ -151,26 +356,17 @@ void BecomeRemoteClient(const flecs::world& world, flecs::world stage, const Wel
 	ShareFixedStep(world, static_cast<int>(welcome.tickRate));
 	UpdateStatus(world, [&](NetworkStatus& status) {
 		status.progress = JoinProgress::Joined;
+		status.failure = NetworkFailure::None;
+		status.failureText.clear();
 		status.level = welcome.level;
 	});
 }
 
-// The Session is over for a Remote Client. What the world keeps, and how a game learns why, come with Leave.
-void LoseServer(const flecs::world& world, const std::string_view why) {
-	Session& session = SessionOf(world);
-	ecs::Log(world).warn("[Networking] Lost the Server: {}", why);
-	session.server->transport->Disconnect(session.server->connection, why);
-	session.server.reset();
-	session.outbox.clear();
-	RestoreFixedStep(world);
-	UpdateStatus(world, [](NetworkStatus& status) { status.progress = JoinProgress::None; });
-}
-
-void HandleAnswer(const flecs::world& world, flecs::world stage, const std::span<const std::byte> payload) {
+void HandleAnswer(const flecs::world& world, const flecs::world& stage, const std::span<const std::byte> payload) {
 	const auto frame = DecodeHandshake(payload);
 	if (frame && frame->kind == FrameKind::Refused) {
 		if (const auto reason = DecodeRefused(frame->body)) {
-			FailJoin(world, NetworkFailure::Refused, *reason);
+			EndServerLink(world, stage, NetworkFailure::Refused, *reason);
 			return;
 		}
 	}
@@ -180,17 +376,41 @@ void HandleAnswer(const flecs::world& world, flecs::world stage, const std::span
 			return;
 		}
 	}
-	FailJoin(world, NetworkFailure::BadMessage, "the Server's answer doesn't decode");
+	EndServerLink(world, stage, NetworkFailure::BadMessage, "the Server's answer doesn't decode");
 }
 
-void HandleFromServer(const flecs::world& world, const std::span<const std::byte> payload) {
-	if (payload.empty() || static_cast<FrameKind>(payload.front()) != FrameKind::Message) {
-		LoseServer(world, "the Server sent something that isn't a Message");
+void HandleFromServer(const flecs::world& world, const flecs::world& stage, const std::span<const std::byte> payload) {
+	Session& session = SessionOf(world);
+	const auto kind = payload.empty() ? FrameKind{} : static_cast<FrameKind>(payload.front());
+	const auto body = payload.empty() ? payload : payload.subspan(1);
+	std::string bad = "the Server sent something that doesn't decode";
+	if (kind == FrameKind::Message) {
+		const auto error = QueueReceived(world, session.encoding, body, false, 0);
+		if (!error) {
+			return;
+		}
+		bad = *error;
+	}
+	else if (kind == FrameKind::KeepAlive && body.empty()) {
 		return;
 	}
-	if (const auto error = QueueReceived(world, SessionOf(world).encoding, payload.subspan(1), false, 0)) {
-		LoseServer(world, *error);
+	else if (kind == FrameKind::Level) {
+		if (const auto level = DecodeLevel(body)) {
+			++session.server->levelsReceived;
+			UpdateStatus(world, [&](NetworkStatus& status) { status.level = *level; });
+			return;
+		}
 	}
+	else if (kind == FrameKind::Goodbye) {
+		if (const auto goodbye = DecodeGoodbye(body)) {
+			const bool servers = goodbye->kind == NetworkFailure::Kicked
+								 || goodbye->kind == NetworkFailure::BadMessage
+								 || goodbye->kind == NetworkFailure::Silent;
+			EndServerLink(world, stage, servers ? goodbye->kind : NetworkFailure::ServerClosed, goodbye->text);
+			return;
+		}
+	}
+	EndServerLink(world, stage, NetworkFailure::BadMessage, bad);
 }
 
 void ReceiveFromServer(const flecs::world& world, const flecs::world& stage) {
@@ -210,19 +430,17 @@ void ReceiveFromServer(const flecs::world& world, const flecs::world& stage) {
 		}
 		if (std::holds_alternative<Connected>(event)) {
 			transport->Send(connection, Lane::Reliable, session.server->request);
+			session.server->requestSent = true;
 			UpdateStatus(world, [](NetworkStatus& status) { status.progress = JoinProgress::Joining; });
 		}
 		else if (const auto* gone = std::get_if<Disconnected>(&event)) {
-			if (session.server->joined) {
-				LoseServer(world, gone->reason);
-			}
-			else {
-				FailJoin(world, NetworkFailure::ServerNotResponding, gone->reason);
-			}
+			const auto kind = session.server->joined ? NetworkFailure::Silent : NetworkFailure::ServerNotResponding;
+			EndServerLink(world, stage, kind, gone->reason);
 		}
 		else if (const auto* received = std::get_if<Received>(&event)) {
+			session.server->traffic.silent = {};
 			if (session.server->joined) {
-				HandleFromServer(world, received->payload);
+				HandleFromServer(world, stage, received->payload);
 			}
 			else {
 				HandleAnswer(world, stage, received->payload);
@@ -232,7 +450,7 @@ void ReceiveFromServer(const flecs::world& world, const flecs::world& stage) {
 	if (session.server
 		&& !session.server->joined
 		&& world.get<NetworkClock>().now() - session.server->started >= kJoinTimeout) {
-		FailJoin(world, NetworkFailure::ServerNotResponding, "the Server didn't answer in time");
+		EndServerLink(world, stage, NetworkFailure::ServerNotResponding, "the Server didn't answer in time");
 	}
 }
 
@@ -257,7 +475,7 @@ void CarryOutHost(const flecs::world& world, HostOptions options) {
 		if (!adapter.listen) {
 			continue;
 		}
-		auto made = adapter.listen(options);
+		auto made = adapter.listen(options, world.get<NetworkSettings>());
 		if (!made) {
 			fail(made.error());
 			return;
@@ -274,39 +492,13 @@ void CarryOutHost(const flecs::world& world, HostOptions options) {
 	session.encoding = options.encoding;
 	session.sendInterval = world.get<NetworkSettings>().sendInterval;
 	session.host = std::move(options);
+	session.level = world.get<NetworkSettings>().level;
 	ShareFixedStep(world, std::nullopt);
 	UpdateStatus(world, [](NetworkStatus& status) {
 		status.hosting = true;
 		status.failure = NetworkFailure::None;
 		status.failureText.clear();
 	});
-}
-
-// Closes a Client's connection and removes its entity, if it has one.
-void DropPeer(const flecs::world& world, const ConnectionId connection, const std::string_view why) {
-	Session& session = SessionOf(world);
-	const auto found = session.peers.find(connection);
-	if (found == session.peers.end()) {
-		return;
-	}
-	const Peer peer = found->second;
-	// Forgotten first, so what the game sends as the Client is removed doesn't go to it.
-	session.peers.erase(found);
-	peer.transport->Disconnect(connection, why);
-	if (peer.client != 0 && world.is_alive(peer.client)) {
-		world.entity(peer.client).destruct();
-	}
-}
-
-void Refuse(const flecs::world& world, const ConnectionId connection, const std::string_view reason) {
-	ecs::Log(world).info("[Networking] Refused a joiner: {}", reason);
-	SessionOf(world).peers.at(connection).transport->Send(connection, Lane::Reliable, EncodeRefused(reason));
-	DropPeer(world, connection, reason);
-}
-
-void Drop(const flecs::world& world, const ConnectionId connection, const std::string_view why) {
-	ecs::Log(world).warn("[Networking] Disconnected a Client: {}", why);
-	DropPeer(world, connection, why);
 }
 
 // The join request: the protocol version, the fingerprint, the game's accept function, then the Client limit.
@@ -319,16 +511,16 @@ void HandleJoin(
 	Session& session = SessionOf(world);
 	const auto frame = DecodeHandshake(payload);
 	if (!frame || frame->kind != FrameKind::Join) {
-		Drop(world, connection, "it sent something other than a join request first");
+		Drop(world, stage, connection, "it sent something other than a join request first");
 		return;
 	}
 	const auto request = frame->version == kProtocolVersion ? DecodeJoinRequest(frame->body) : std::nullopt;
 	if (frame->version != kProtocolVersion || (request && request->fingerprint != BuildFingerprint(world))) {
-		Refuse(world, connection, "the Server is running a different version of the game");
+		Refuse(world, stage, connection, "the Server is running a different version of the game");
 		return;
 	}
 	if (!request) {
-		Drop(world, connection, "its join request doesn't decode");
+		Drop(world, stage, connection, "its join request doesn't decode");
 		return;
 	}
 
@@ -336,24 +528,26 @@ void HandleJoin(
 	if (session.joinData) {
 		data = session.joinData->create();
 		if (!DecodeBinary(world, session.joinData->type, data.get(), request->joinData)) {
-			Drop(world, connection, "its join data doesn't decode");
+			Drop(world, stage, connection, "its join data doesn't decode");
 			return;
 		}
 		if (session.joinData->accept) {
 			const auto address = session.peers.at(connection).transport->RemoteAddress(connection);
 			const auto accepted = session.joinData->accept(stage, data.get(), address);
-			stage.merge(); // a Client the function destroyed no longer counts
+			stage.merge();
+			CarryOutKicks(world, stage); // a Client the function kicked no longer counts
 			if (!accepted) {
-				Refuse(world, connection, accepted.error());
+				Refuse(world, stage, connection, accepted.error());
 				return;
 			}
 		}
 	}
 	if (world.count<Client>() >= session.host.maxClients) {
-		Refuse(world, connection, "the Server is full");
+		Refuse(world, stage, connection, "the Server is full");
 		return;
 	}
 
+	AnnounceLevel(world); // before this joiner counts: their Welcome names the Level
 	const flecs::entity client = world.entity();
 	if (session.joinData) {
 		session.joinData->set(client, data.get());
@@ -378,22 +572,40 @@ void HandleJoin(
 
 void HandleFromClient(
 	const flecs::world& world,
+	const flecs::world& stage,
 	const ConnectionId connection,
 	const std::span<const std::byte> payload
 ) {
 	Session& session = SessionOf(world);
-	const flecs::entity_t client = session.peers.at(connection).client;
+	Peer& peer = session.peers.at(connection);
 	const auto kind = payload.empty() ? FrameKind{} : static_cast<FrameKind>(payload.front());
-	if (kind == FrameKind::LevelReady && payload.size() == 1) {
-		return; // nothing waits for it until Level entities replicate
+	const auto body = payload.empty() ? payload : payload.subspan(1);
+	std::string bad = "it sent something that doesn't decode";
+	if (kind == FrameKind::Message) {
+		const auto error = QueueReceived(world, session.encoding, body, true, peer.client);
+		if (!error) {
+			return;
+		}
+		bad = *error;
 	}
-	if (kind != FrameKind::Message) {
-		Drop(world, connection, "it sent something that isn't a Message");
+	else if (kind == FrameKind::KeepAlive && body.empty()) {
 		return;
 	}
-	if (const auto error = QueueReceived(world, session.encoding, payload.subspan(1), true, client)) {
-		Drop(world, connection, *error);
+	else if (kind == FrameKind::LevelReady) {
+		if (const auto count = DecodeLevelReady(body)) {
+			// One for a Level the Server has since left behind counts for nothing.
+			peer.levelReady = *count == peer.levelsSent;
+			return;
+		}
 	}
+	else if (kind == FrameKind::Goodbye) {
+		if (const auto goodbye = DecodeGoodbye(body)) {
+			const bool clients = goodbye->kind == NetworkFailure::BadMessage || goodbye->kind == NetworkFailure::Silent;
+			EndClient(world, stage, connection, clients ? goodbye->kind : NetworkFailure::Left, goodbye->text);
+			return;
+		}
+	}
+	Drop(world, stage, connection, bad);
 }
 
 void ReceiveFromClients(const flecs::world& world, const flecs::world& stage) {
@@ -405,21 +617,132 @@ void ReceiveFromClients(const flecs::world& world, const flecs::world& stage) {
 				session.peers[accepted->connection] = {.transport = transport};
 			}
 			else if (const auto* gone = std::get_if<Disconnected>(&event)) {
-				DropPeer(world, gone->connection, gone->reason);
+				EndClient(world, stage, gone->connection, NetworkFailure::Silent, gone->reason);
 			}
 			else if (const auto* received = std::get_if<Received>(&event)) {
 				const auto peer = session.peers.find(received->connection);
 				if (peer == session.peers.end()) {
 					continue; // dropped by an earlier event
 				}
+				peer->second.traffic.silent = {};
 				if (peer->second.client == 0) {
 					HandleJoin(world, stage, received->connection, received->payload);
 				}
 				else if (world.is_alive(peer->second.client)) {
-					HandleFromClient(world, received->connection, received->payload);
+					HandleFromClient(world, stage, received->connection, received->payload);
 				}
 			}
 		}
+	}
+}
+
+// ── silence ──────────────────────────────────────────────────────────────────
+
+void ChargeSilence(const flecs::world& world) {
+	Session& session = SessionOf(world);
+	const std::chrono::microseconds now = world.get<NetworkClock>().now();
+	const auto gap = std::min<std::chrono::microseconds>(now - session.lastFrame, kMostSilencePerFrame);
+	session.lastFrame = now;
+	if (session.server) {
+		session.server->traffic.silent += gap;
+	}
+	for (auto& [connection, peer] : session.peers) {
+		peer.traffic.silent += gap;
+	}
+}
+
+// A Transport that hears the peer's machine knows better than the module, which hears only its game loop.
+std::chrono::microseconds
+SilentFor(const ITransport& transport, const ConnectionId connection, const Traffic& traffic) {
+	return transport.SilentFor(connection).value_or(traffic.silent);
+}
+
+void EndSilent(const flecs::world& world, const flecs::world& stage) {
+	Session& session = SessionOf(world);
+	const std::chrono::microseconds limit = SilenceLimit(world);
+	if (session.server && session.server->joined) {
+		const auto silent = SilentFor(*session.server->transport, session.server->connection, session.server->traffic);
+		world.get_mut<NetworkStatus>().serverSilenceSeconds = std::chrono::duration<float>(silent).count();
+		if (silent >= limit) {
+			EndServerLink(world, stage, NetworkFailure::Silent, "nothing arrived from the Server for too long");
+		}
+	}
+	std::vector<ConnectionId> silent;
+	for (const auto& [connection, peer] : session.peers) {
+		if (SilentFor(*peer.transport, connection, peer.traffic) >= limit) {
+			silent.push_back(connection);
+		}
+	}
+	for (const ConnectionId connection : silent) {
+		EndClient(world, stage, connection, NetworkFailure::Silent, "nothing arrived from this Client for too long");
+	}
+}
+
+// ── stopping the program ─────────────────────────────────────────────────────
+
+// Says goodbye and leaves the world whole, for the save. The connections stay open until the other side closes them,
+// which shows that the goodbye arrived.
+void SayGoodbye(flecs::world& world) {
+	Session& session = SessionOf(world);
+	if (session.server && session.server->requestSent) {
+		FlushOutbox(session, session.server->connection);
+		session.server->transport->Send(
+			session.server->connection,
+			Lane::Reliable,
+			EncodeGoodbye(NetworkFailure::Left, "left")
+		);
+	}
+	else if (session.server) {
+		session.server->transport->Disconnect(session.server->connection, "left");
+		session.server.reset();
+	}
+	for (const auto& [connection, peer] : session.peers) {
+		FlushOutbox(session, connection);
+		peer.transport->Send(
+			connection,
+			Lane::Reliable,
+			peer.client == 0 ? EncodeRefused("the Server closed")
+							 : EncodeGoodbye(NetworkFailure::ServerClosed, "the Server closed")
+		);
+	}
+}
+
+// Takes no more joiners, and answers true once every other side has closed. Nothing reaches the game any more.
+bool GoodbyesArrived(flecs::world& world) {
+	Session& session = SessionOf(world);
+	for (const std::shared_ptr<ITransport>& transport : session.listening) {
+		for (const TransportEvent& event : transport->Poll()) {
+			if (const auto* accepted = std::get_if<Accepted>(&event)) {
+				transport->Send(accepted->connection, Lane::Reliable, EncodeRefused("the Server closed"));
+				transport->Disconnect(accepted->connection, "the Server closed");
+			}
+			else if (const auto* gone = std::get_if<Disconnected>(&event)) {
+				session.peers.erase(gone->connection);
+			}
+		}
+	}
+	if (session.server) {
+		for (const TransportEvent& event : session.server->transport->Poll()) {
+			const auto* gone = std::get_if<Disconnected>(&event);
+			if (gone != nullptr && gone->connection == session.server->connection) {
+				session.server.reset();
+				break;
+			}
+		}
+	}
+	return session.peers.empty() && !session.server;
+}
+
+// The Client entities go while the world is whole, so the game's observers of that removal can read what they need.
+void RemoveAllClients(flecs::world& world) {
+	std::vector<flecs::entity> clients;
+	world.query_builder<>().with<Client>().build().each([&clients](const flecs::entity client) {
+		clients.push_back(client);
+	});
+	for (const flecs::entity client : clients) {
+		client.set<SessionEnd>({.kind = NetworkFailure::ServerClosed, .text = "the world closed"});
+		client.remove<Client>();
+		client.destruct();
 	}
 }
 
@@ -427,32 +750,65 @@ void ReceiveFromClients(const flecs::world& world, const flecs::world& stage) {
 
 void Receive(const flecs::world& world, const flecs::world& stage) {
 	Session& session = SessionOf(world);
+	ChargeSilence(world);
+	CarryOutKicks(world, stage);
 	for (auto& call : std::exchange(session.calls, {})) {
 		if (auto* host = std::get_if<HostOptions>(&call)) {
 			CarryOutHost(world, std::move(*host));
 		}
+		else if (auto* join = std::get_if<JoinCall>(&call)) {
+			CarryOutJoin(world, std::move(*join));
+		}
 		else {
-			CarryOutJoin(world, std::move(std::get<JoinCall>(call)));
+			CarryOutLeave(world, stage);
 		}
 	}
 	ReceiveFromServer(world, stage);
 	ReceiveFromClients(world, stage);
+	EndSilent(world, stage);
 }
 
-void Send(const flecs::world& world) {
+void Send(const flecs::world& world, const flecs::world& stage) {
 	Session& session = SessionOf(world);
+	CarryOutKicks(world, stage);
+	// A Client entity the game destroyed itself ends its connection too.
+	std::vector<ConnectionId> removed;
+	for (const auto& [connection, peer] : session.peers) {
+		if (peer.client != 0 && !world.is_alive(peer.client)) {
+			removed.push_back(connection);
+		}
+	}
+	for (const ConnectionId connection : removed) {
+		EndClient(world, stage, connection, NetworkFailure::Kicked, "the Server removed this Client");
+	}
+	AnnounceLevel(world);
+
+	const std::chrono::microseconds now = world.get<NetworkClock>().now();
+	const auto keepAlive =
+		[&](const std::shared_ptr<ITransport>& transport, const ConnectionId connection, Traffic& traffic) {
+			if (std::ranges::contains(session.outbox, connection, &Outgoing::connection)) {
+				traffic.lastSent = now;
+			}
+			else if (now - traffic.lastSent >= kKeepAlive) {
+				traffic.lastSent = now;
+				session.outbox.push_back({
+					.transport = transport,
+					.connection = connection,
+					.frame = {static_cast<std::byte>(FrameKind::KeepAlive)},
+				});
+			}
+		};
+	for (auto& [connection, peer] : session.peers) {
+		if (peer.client != 0) {
+			keepAlive(peer.transport, connection, peer.traffic);
+		}
+	}
+	if (session.server && session.server->joined) {
+		keepAlive(session.server->transport, session.server->connection, session.server->traffic);
+	}
 	for (const Outgoing& outgoing : std::exchange(session.outbox, {})) {
 		outgoing.transport->Send(outgoing.connection, Lane::Reliable, outgoing.frame);
 	}
-	// A Client entity the game destroyed ends its connection, behind what was already sent to it.
-	std::erase_if(session.peers, [&world](const auto& entry) {
-		const auto& [connection, peer] = entry;
-		if (peer.client == 0 || world.is_alive(peer.client)) {
-			return false;
-		}
-		peer.transport->Disconnect(connection, "the Server removed this Client");
-		return true;
-	});
 }
 
 bool HasSession(const flecs::world& world) {
@@ -469,6 +825,9 @@ void RegisterSessions(const flecs::world& world) {
 	world.component<NetworkClock>();
 	world.component<SessionState>();
 	world.component<Controls>().add(flecs::Exclusive);
+	world.get_mut<core::StopSteps>().steps.push_back(
+		{.beforeSave = SayGoodbye, .finished = GoodbyesArrived, .beforeTeardown = RemoveAllClients}
+	);
 	world.set<NetworkClock>({.now = [] {
 		return std::chrono::duration_cast<std::chrono::microseconds>(
 			std::chrono::steady_clock::now().time_since_epoch()
@@ -486,8 +845,9 @@ void RegisterSessions(const flecs::world& world) {
 		})
 		.add<ecs::FrameSample>();
 
-	world.system("NetworkSend").kind(flecs::PostFrame).run([](flecs::iter& it) {
-		Send(it.stage());
+	// Immediate for the same reason: a kicked Client's entity goes between one step and the next.
+	world.system("NetworkSend").kind(flecs::PostFrame).immediate().run([](flecs::iter& it) {
+		Send(it.world(), it.stage());
 		while (it.next()) {}
 	});
 }
@@ -498,6 +858,7 @@ void QueueMessageFrame(
 	const ConnectionId connection,
 	const std::vector<std::byte>& message
 ) {
+	AnnounceLevel(world); // a Message about the new Level arrives behind the news of it
 	std::vector<std::byte> frame;
 	frame.reserve(message.size() + 1);
 	frame.push_back(static_cast<std::byte>(FrameKind::Message));
@@ -529,6 +890,19 @@ void Host(const flecs::world& world, HostOptions options) {
 	}
 }
 
+void Leave(const flecs::world& world) {
+	if (HasSession(world)) {
+		SessionOf(world).calls.emplace_back(LeaveCall{});
+	}
+}
+
+void Kick(const flecs::entity& client, std::string reason) {
+	const flecs::world world = client.world();
+	if (HasSession(world)) {
+		SessionOf(world).kicks.emplace_back(client.id(), std::move(reason));
+	}
+}
+
 void ReportLevelReady(const flecs::world& world) {
 	if (!HasSession(world)) {
 		return;
@@ -538,7 +912,7 @@ void ReportLevelReady(const flecs::world& world) {
 		session.outbox.push_back({
 			.transport = session.server->transport,
 			.connection = session.server->connection,
-			.frame = {static_cast<std::byte>(FrameKind::LevelReady)},
+			.frame = EncodeLevelReady(session.server->levelsReceived),
 		});
 	}
 }

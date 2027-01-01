@@ -39,6 +39,14 @@ One Remote Client's time with one Server, from joining it to leaving or losing i
 another.
 _Avoid_: match, room, lobby, connection (one link a Transport carries)
 
+**Frozen**:
+A Remote Client whose Session ended without its leaving: it shows the last state, and simulates nothing.
+_Avoid_: paused, disconnected
+
+**Level Entity**:
+An entity that is part of the Level, as opposed to one spawned during play. It outlives the Client that controls it.
+_Avoid_: static entity, map entity
+
 **Join Data**:
 A struct the game defines, carried in every join request and kept on the Client entity.
 _Avoid_: credentials, login, username

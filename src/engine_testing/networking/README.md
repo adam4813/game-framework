@@ -36,7 +36,8 @@ const bool joined = worlds.StepUntil([&] {
 - **Worlds**: `Server()` is made by the constructor. `AddRemoteClient` makes a world and joins it. `AddWorld` makes one
   that has joined nothing; pass `Connection()` to `networking::Join` when it should.
 - **Time**: `Step(n)` advances the test clock one Tick's worth at a time, running one Frame of every world, Server
-  first. `StepUntil(done, maxFrames)` returns false when `done` never held.
+  first. `StepUntil(done, maxFrames)` returns false when `done` never held. `Elapse(time)` lets time pass with no world
+  running, as a Level load does.
 - **A bad network**: `NetworkTestSettings::network` adds lag, jitter and loss to every connection, and `seed` makes a
   run repeat: `NetworkTestWorlds worlds{MyGame, {.network = {.lag = 100ms, .lossPercent = 5.0F}}};`
 - **Ending things**: `Remove(world)` and `RemoveServer()` destroy a world, which closes its connections.

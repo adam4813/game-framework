@@ -4,9 +4,12 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
+#include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -16,10 +19,21 @@
 
 namespace engine::networking {
 
+// When a connection was last used, for the keep-alive and the silence limit.
+struct Traffic {
+	// How long nothing has arrived, counting only time in which this world was polling.
+	std::chrono::microseconds silent{0};
+	std::chrono::microseconds lastSent{0};
+};
+
 // A connection to a listening end of this world.
 struct Peer {
 	std::shared_ptr<ITransport> transport;
 	flecs::entity_t client{0}; // 0 until its join request is accepted
+	Traffic traffic;
+	std::uint32_t levelsSent{0}; // Level changes since its Welcome
+	// It has loaded the Level the Server names now. Replication holds state back until then.
+	bool levelReady{false};
 };
 
 // This world's connection to the Server it is joining or has joined.
@@ -28,7 +42,10 @@ struct ServerLink {
 	ConnectionId connection{};
 	std::chrono::microseconds started{0};
 	std::vector<std::byte> request; // the join request, sent on Connected
+	bool requestSent{false};
 	bool joined{false};
+	Traffic traffic;
+	std::uint32_t levelsReceived{0}; // Level changes since the Welcome
 };
 
 struct Outgoing {
@@ -43,11 +60,19 @@ struct JoinCall {
 	std::shared_ptr<const void> data;
 };
 
+struct LeaveCall {};
+
 struct Session {
 	std::vector<TransportAdapter> adapters;
 	std::optional<detail::JoinDataType> joinData;
-	// Host and Join calls, carried out at the start of the next Frame in the order made.
-	std::vector<std::variant<HostOptions, JoinCall>> calls;
+	// Host, Join and Leave calls, carried out at the start of the next Frame in the order made.
+	std::vector<std::variant<HostOptions, JoinCall, LeaveCall>> calls;
+	// Kick calls: the Client entity and the reason.
+	std::vector<std::pair<flecs::entity_t, std::string>> kicks;
+	// The Level Remote Clients were last told of.
+	std::string level;
+	// NetworkClock at this world's last Frame.
+	std::chrono::microseconds lastFrame{0};
 
 	HostOptions host;
 	std::vector<std::shared_ptr<ITransport>> listening; // empty unless hosting

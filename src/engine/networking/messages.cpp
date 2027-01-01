@@ -27,16 +27,6 @@ std::shared_ptr<const RegisteredMessage> Find(const MessageState& state, const f
 	return found == state.types.end() ? nullptr : *found;
 }
 
-void CreateLocalClient(const flecs::world& world) {
-	if (!world.get<NetworkSettings>().localClient) {
-		return;
-	}
-	auto& state = world.get_mut<MessageState>();
-	if (state.localClient == 0 || !world.is_alive(state.localClient)) {
-		state.localClient = world.entity().add<LocalClient>().add<Client>().id();
-	}
-}
-
 // Runs the handler of every Message that was waiting when the Tick began; what a handler sends waits for the next one.
 // `world` is the real world, and each handler works through `stage`, merged before the next one runs.
 void DeliverMessages(const flecs::world& world, flecs::world stage) {
@@ -239,6 +229,20 @@ std::optional<std::string> QueueReceived(
 		.targetId = decoded->target,
 	});
 	return std::nullopt;
+}
+
+void CreateLocalClient(const flecs::world& world) {
+	if (!world.get<NetworkSettings>().localClient) {
+		return;
+	}
+	auto& state = world.get_mut<MessageState>();
+	if (state.localClient == 0 || !world.is_alive(state.localClient)) {
+		state.localClient = world.entity().add<LocalClient>().add<Client>().id();
+	}
+}
+
+void DropReceived(const flecs::world& world) {
+	std::erase_if(world.get_mut<MessageState>().pending, [](const PendingMessage& pending) { return pending.remote; });
 }
 
 void RemoveLocalClient(const flecs::world& world) {

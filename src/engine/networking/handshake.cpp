@@ -54,6 +54,26 @@ std::vector<std::byte> EncodeRefused(const std::string_view reason) {
 	return out;
 }
 
+std::vector<std::byte> EncodeGoodbye(const NetworkFailure kind, const std::string_view text) {
+	constexpr std::size_t kLongestText = 1024;
+	std::vector<std::byte> out{static_cast<std::byte>(FrameKind::Goodbye)};
+	AppendUint32(out, static_cast<std::uint32_t>(kind));
+	AppendString(out, text.substr(0, kLongestText));
+	return out;
+}
+
+std::vector<std::byte> EncodeLevel(const std::string_view level) {
+	std::vector<std::byte> out{static_cast<std::byte>(FrameKind::Level)};
+	AppendString(out, level);
+	return out;
+}
+
+std::vector<std::byte> EncodeLevelReady(const std::uint32_t levelsReceived) {
+	std::vector<std::byte> out{static_cast<std::byte>(FrameKind::LevelReady)};
+	AppendUint32(out, levelsReceived);
+	return out;
+}
+
 std::optional<HandshakeFrame> DecodeHandshake(std::span<const std::byte> bytes) {
 	const auto version = TakeUint32(bytes);
 	if (!version || bytes.empty()) {
@@ -99,5 +119,24 @@ std::optional<Welcome> DecodeWelcome(std::span<const std::byte> body) {
 }
 
 std::optional<std::string> DecodeRefused(std::span<const std::byte> body) { return TakeString(body); }
+
+std::optional<Goodbye> DecodeGoodbye(std::span<const std::byte> body) {
+	const auto kind = TakeUint32(body);
+	auto text = TakeString(body);
+	if (!kind || !text || !body.empty() || *kind > static_cast<std::uint32_t>(NetworkFailure::Silent)) {
+		return std::nullopt;
+	}
+	return Goodbye{.kind = static_cast<NetworkFailure>(*kind), .text = std::move(*text)};
+}
+
+std::optional<std::string> DecodeLevel(std::span<const std::byte> body) {
+	auto level = TakeString(body);
+	return body.empty() ? level : std::nullopt;
+}
+
+std::optional<std::uint32_t> DecodeLevelReady(std::span<const std::byte> body) {
+	const auto count = TakeUint32(body);
+	return body.empty() ? count : std::nullopt;
+}
 
 } // namespace engine::networking

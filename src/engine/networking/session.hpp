@@ -43,9 +43,18 @@ struct HostOptions {
 struct TransportAdapter {
 	std::function<bool(std::string_view address)> takes;
 	// A new end for a Join to `address`. The module calls Connect(address) on it.
-	std::function<std::expected<std::shared_ptr<ITransport>, std::string>(std::string_view address)> connect;
+	// `settings` holds the silence setting, which the end must notice a lost peer within.
+	std::function<std::expected< std::shared_ptr<ITransport>, std::string>(
+		std::string_view address,
+		const NetworkSettings& settings
+	)>
+		connect;
 	// A listening end for a Host, or null when these options ask nothing of this adapter.
-	std::function<std::expected<std::shared_ptr<ITransport>, std::string>(const HostOptions& options)> listen;
+	std::function<std::expected< std::shared_ptr<ITransport>, std::string>(
+		const HostOptions& options,
+		const NetworkSettings& settings
+	)>
+		listen;
 };
 
 // Call once per world at startup, with the `networking` module imported.
@@ -134,6 +143,18 @@ void Join(const flecs::world& world, JoinTarget target, const T& joinData) {
 		ecs::IsRegistered<T>(world) ? static_cast<flecs::entity_t>(world.id<T>()) : flecs::entity_t{0};
 	detail::QueueJoin(world, std::move(target), type, std::make_shared<const T>(joinData));
 }
+
+// Ends this world's part in networking, at the start of the next Frame, and does nothing where there is none.
+// A Remote Client, joined or frozen, says goodbye, drops the Session and becomes a private Server with a new Local
+// Client; its Level is the game's to unload. A hosting Server closes to others: each Remote Client is told, its Client
+// entity goes, and the hosting player plays on. A join in progress is cancelled. Leave, then Host or Join, in one Frame
+// works.
+void Leave(const flecs::world& world);
+
+// Ends a Remote Client's Session: it is told `reason`, its Client entity goes and it no longer counts toward the limit.
+// It takes effect at the next point networking runs: within this Frame, or, from the accept function, before the limit
+// is checked.
+void Kick(const flecs::entity& client, std::string reason);
 
 // A Remote Client says it has loaded the Level named in NetworkStatus. Does nothing in any other world.
 void ReportLevelReady(const flecs::world& world);

@@ -21,13 +21,16 @@ NetworkingModule::NetworkingModule(const flecs::world& world) {
 		.member(&NetworkStatus::progress, "progress")
 		.member(&NetworkStatus::failure, "failure")
 		.member(&NetworkStatus::failureText, "failure_text")
-		.member(&NetworkStatus::level, "level");
+		.member(&NetworkStatus::level, "level")
+		.member(&NetworkStatus::serverSilenceSeconds, "server_silence_seconds");
 
 	world.component<NetworkSettings>()
 		.member(&NetworkSettings::localClient, "local_client")
 		.member(&NetworkSettings::level, "level")
 		.member(&NetworkSettings::version, "version")
-		.member(&NetworkSettings::sendInterval, "send_interval");
+		.member(&NetworkSettings::sendInterval, "send_interval")
+		.member(&NetworkSettings::silenceSeconds, "silence_seconds");
+	world.component<SessionEnd>().member(&SessionEnd::kind, "kind").member(&SessionEnd::text, "text");
 	world.component<Client>();
 	world.component<LocalClient>();
 	world.set<NetworkSettings>({});
