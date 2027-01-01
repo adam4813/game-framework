@@ -17,18 +17,20 @@
 #include <flecs.h>
 #include <nlohmann/json.hpp>
 
-namespace engine::networking {
+#include "fingerprint.hpp"
+#include "networking_components.hpp"
 
-enum class MessageEncoding : int {
-	Binary, // little-endian and fixed width, independent of struct layout
-	Json,   // for reading by people: field names, and enums by name
-};
+namespace engine::networking {
 
 // How deeply structs, arrays and lists may nest.
 inline constexpr int kMaxValueDepth = 32;
 
 // Whether every reflected field of `type` can be encoded. The error names the first that can't.
 std::expected<void, std::string> CheckEncodable(const flecs::world& world, flecs::entity_t type);
+
+// Adds what `type` is to a fingerprint: its kind, its fields by name, how they nest and any enum constants. No sizes
+// or offsets, so every build of the same declarations adds the same. `type` must be encodable.
+void HashType(const flecs::world& world, flecs::entity_t type, Fingerprint& fingerprint);
 
 // Appends `value` to `out`. Fails for a value the decoder would refuse: an enum value with no constant, or lists
 // nested beyond kMaxValueDepth. `out` is then half written.

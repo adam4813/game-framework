@@ -39,6 +39,18 @@ One Remote Client's time with one Server, from joining it to leaving or losing i
 another.
 _Avoid_: match, room, lobby, connection (one link a Transport carries)
 
+**Join Data**:
+A struct the game defines, carried in every join request and kept on the Client entity.
+_Avoid_: credentials, login, username
+
+**Welcome**:
+The Server's answer to a joiner it accepts. The joiner's world becomes a Remote Client when it arrives.
+_Avoid_: join response, handshake (the whole exchange)
+
+**Build Fingerprint**:
+A number both ends compute from what they must agree on to talk. A joiner whose number differs is refused.
+_Avoid_: version number, checksum
+
 **Transport**:
 Whatever carries Messages between Clients and a Server, on two Lanes.
 _Avoid_: socket, network layer

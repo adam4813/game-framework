@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "engine/ecs/ecs.hpp"
+#include "session_state.hpp"
 
 namespace engine::networking {
 
@@ -45,11 +46,15 @@ void DeliverMessages(const flecs::world& world, flecs::world stage) {
 	const std::vector<PendingMessage> batch = std::exchange(world.get_mut<MessageState>().pending, {});
 	for (const PendingMessage& pending : batch) {
 		const std::string& name = pending.message->name;
-		// Looked up each time: an earlier handler may have ended the Client or the target.
-		const flecs::entity_t client = world.get<MessageState>().localClient;
-		if (client == 0 || !world.is_alive(client)) {
-			ecs::Log(world).debug("[Networking] Dropped {}: there is no Local Client", name);
-			continue;
+		// Looked up each time: an earlier handler may have ended the Client or the target. A Server's Message to a
+		// Remote Client needs no Client entity.
+		flecs::entity_t client = 0;
+		if (pending.toServer || !pending.remote) {
+			client = pending.remote ? pending.client : world.get<MessageState>().localClient;
+			if (client == 0 || !world.is_alive(client)) {
+				ecs::Log(world).debug("[Networking] Dropped {}: there is no Client", name);
+				continue;
+			}
 		}
 		if (pending.targetEntity != 0 && !world.is_alive(pending.targetEntity)) {
 			ecs::Log(world).debug("[Networking] Dropped {}: its target is gone", name);
@@ -151,22 +156,56 @@ void QueueMessage(
 
 	const bool toServer = recipient == Recipient::Server;
 	const bool isServer = world.get<NetworkStatus>().role == NetworkRole::Server;
-	// The roles' two errors: nothing joins yet, so a Remote Client has no Server to reach.
+	const Session& session = *world.get<SessionState>().session;
+	// Encoded once, and only if a Transport is to carry it.
+	const auto encode = [&]() -> std::optional<std::vector<std::byte>> {
+		auto bytes = EncodeMessage(world.get_world(), session.encoding, type, target.id, message.get());
+		if (!bytes) {
+			ecs::Log(world).error("[Networking] Send {}: {}", registered->name, bytes.error());
+			return std::nullopt;
+		}
+		return std::move(*bytes);
+	};
+
 	if (!isServer) {
-		ecs::Log(world).error(
-			"[Networking] Send {}: a Remote Client {}",
-			registered->name,
-			toServer ? "has no Session" : "can't send as the Server"
-		);
+		if (!toServer) {
+			ecs::Log(world).error("[Networking] Send {}: a Remote Client can't send as the Server", registered->name);
+		}
+		else if (!session.server || !session.server->joined) {
+			ecs::Log(world).error("[Networking] Send {}: a Remote Client has no Session", registered->name);
+		}
+		else if (const auto bytes = encode()) {
+			QueueMessageFrame(world, session.server->transport, session.server->connection, *bytes);
+		}
 		return;
 	}
 	if (toServer && !world.get<NetworkSettings>().localClient) {
 		ecs::Log(world).error("[Networking] Send {}: there is no Local Client to send it", registered->name);
 		return;
 	}
+
 	if (recipient == Recipient::OneClient && (client == 0 || client != state.localClient)) {
-		ecs::Log(world).error("[Networking] Send {}: that entity isn't a connected Client", registered->name);
+		const auto peer =
+			std::ranges::find(session.peers, client, [](const auto& entry) { return entry.second.client; });
+		if (client == 0 || peer == session.peers.end()) {
+			ecs::Log(world).error("[Networking] Send {}: that entity isn't a connected Client", registered->name);
+		}
+		else if (const auto bytes = encode()) {
+			QueueMessageFrame(world, peer->second.transport, peer->first, *bytes);
+		}
 		return;
+	}
+	if (recipient == Recipient::AllClients) {
+		std::optional<std::vector<std::byte>> bytes;
+		for (const auto& [connection, peer] : session.peers) {
+			if (peer.client == 0) {
+				continue;
+			}
+			if (!bytes && !(bytes = encode())) {
+				break;
+			}
+			QueueMessageFrame(world, peer.transport, connection, *bytes);
+		}
 	}
 
 	state.pending.push_back({
@@ -179,6 +218,46 @@ void QueueMessage(
 }
 
 } // namespace detail
+
+std::optional<std::string> QueueReceived(
+	const flecs::world& world,
+	const MessageEncoding encoding,
+	const std::span<const std::byte> bytes,
+	const bool toServer,
+	const flecs::entity_t client
+) {
+	auto decoded = DecodeMessage(world, encoding, bytes);
+	if (!decoded) {
+		return "a Message doesn't decode: " + decoded.error();
+	}
+	world.get_mut<MessageState>().pending.push_back({
+		.message = std::move(decoded->message),
+		.toServer = toServer,
+		.remote = true,
+		.client = client,
+		.value = std::move(decoded->value),
+		.targetId = decoded->target,
+	});
+	return std::nullopt;
+}
+
+void RemoveLocalClient(const flecs::world& world) {
+	auto& state = world.get_mut<MessageState>();
+	const flecs::entity_t localClient = std::exchange(state.localClient, 0);
+	std::erase_if(state.pending, [](const PendingMessage& pending) { return !pending.remote; });
+	if (localClient != 0 && world.is_alive(localClient)) {
+		world.entity(localClient).destruct();
+	}
+}
+
+void HashMessageTypes(const flecs::world& world, Fingerprint& fingerprint) {
+	const MessageState& state = Sealed(world);
+	fingerprint.Add(static_cast<std::uint64_t>(state.types.size()));
+	for (const auto& message : state.types) {
+		fingerprint.Add(message->name);
+		HashType(world, message->type.type, fingerprint);
+	}
+}
 
 std::expected<std::vector<std::byte>, std::string> EncodeMessage(
 	const flecs::world& world,

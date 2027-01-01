@@ -220,6 +220,46 @@ Result Check(const flecs::world& world, const flecs::entity_t type, std::vector<
 	return result;
 }
 
+// `path` holds the types on the way here: a type that holds a list of itself names its place instead of recursing.
+void Hash(
+	const flecs::world& world,
+	const flecs::entity_t type,
+	Fingerprint& fingerprint,
+	std::vector<flecs::entity_t>& path
+) {
+	if (const auto found = std::ranges::find(path, type); found != path.end()) {
+		fingerprint.Add("back");
+		fingerprint.Add(static_cast<std::uint64_t>(found - path.begin()));
+		return;
+	}
+	const auto shape = Describe(world, type);
+	if (!shape) {
+		return;
+	}
+	// The wire width, not the size in memory, so a pointer-sized integer is the same on wasm32.
+	fingerprint.Add(static_cast<std::uint64_t>(shape->kind));
+	fingerprint.Add(static_cast<std::uint64_t>(shape->width));
+	path.push_back(type);
+	for (const ecs_enum_constant_t& declared : shape->constants.declared) {
+		const EnumConstant constant = shape->constants.Read(declared);
+		fingerprint.Add(constant.name);
+		fingerprint.Add(constant.bits);
+	}
+	if (shape->kind == Kind::Struct) {
+		fingerprint.Add(static_cast<std::uint64_t>(Members(*shape->structure).size()));
+		for (const ecs_member_t& member : Members(*shape->structure)) {
+			fingerprint.Add(member.name);
+			fingerprint.Add(static_cast<std::uint64_t>(InlineCount(member)));
+			Hash(world, member.type, fingerprint, path);
+		}
+	}
+	else if (shape->kind == Kind::Array || shape->kind == Kind::List) {
+		fingerprint.Add(static_cast<std::uint64_t>(shape->count));
+		Hash(world, shape->element, fingerprint, path);
+	}
+	path.pop_back();
+}
+
 // The least bytes a value of `type` takes in the binary encoding. It ends, since a list counts only its length.
 std::size_t MinBytes(const flecs::world& world, const flecs::entity_t type) {
 	const auto shape = Describe(world, type);
@@ -500,6 +540,11 @@ struct Reading {
 std::expected<void, std::string> CheckEncodable(const flecs::world& world, const flecs::entity_t type) {
 	std::vector<flecs::entity_t> seen;
 	return Check(world, type, seen);
+}
+
+void HashType(const flecs::world& world, const flecs::entity_t type, Fingerprint& fingerprint) {
+	std::vector<flecs::entity_t> path;
+	Hash(world, type, fingerprint, path);
 }
 
 std::expected<void, std::string>

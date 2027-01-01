@@ -1,27 +1,48 @@
 #include "networking_module.hpp"
 
+#include "engine/core/core.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "message_registry.hpp"
 #include "network_role.hpp"
+#include "session_state.hpp"
 
 namespace engine::networking {
 
 NetworkingModule::NetworkingModule(const flecs::world& world) {
 	ecs::RegisterPipelineTags(world);
+	flecs::world(world.c_ptr()).import<core::CoreModule>(); // reflects the std::string members below
 	world.component<NetworkRole>();
-	world.component<NetworkStatus>().member(&NetworkStatus::role, "role").member(&NetworkStatus::frozen, "frozen");
+	world.component<JoinProgress>();
+	world.component<NetworkFailure>();
+	world.component<NetworkStatus>()
+		.member(&NetworkStatus::role, "role")
+		.member(&NetworkStatus::frozen, "frozen")
+		.member(&NetworkStatus::hosting, "hosting")
+		.member(&NetworkStatus::progress, "progress")
+		.member(&NetworkStatus::failure, "failure")
+		.member(&NetworkStatus::failureText, "failure_text")
+		.member(&NetworkStatus::level, "level");
 
-	world.component<NetworkSettings>().member(&NetworkSettings::localClient, "local_client");
+	world.component<NetworkSettings>()
+		.member(&NetworkSettings::localClient, "local_client")
+		.member(&NetworkSettings::level, "level")
+		.member(&NetworkSettings::version, "version")
+		.member(&NetworkSettings::sendInterval, "send_interval");
 	world.component<Client>();
 	world.component<LocalClient>();
 	world.set<NetworkSettings>({});
 
 	SetNetworkRole(world, NetworkRole::Server);
 	RegisterMessaging(world);
+	RegisterSessions(world); // after, so the Local Client exists before anything is received
 }
 
 void SetNetworkRole(const flecs::world& world, const NetworkRole role, const bool frozen) {
-	world.set<NetworkStatus>({.role = role, .frozen = frozen});
+	const auto* current = world.try_get<NetworkStatus>();
+	NetworkStatus status = current == nullptr ? NetworkStatus{} : *current;
+	status.role = role;
+	status.frozen = frozen;
+	world.set<NetworkStatus>(status);
 	ecs::RunningRole running = ecs::RunningRole::Neither;
 	if (!frozen) {
 		running = role == NetworkRole::Server ? ecs::RunningRole::Server : ecs::RunningRole::RemoteClient;

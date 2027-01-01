@@ -1,14 +1,19 @@
 # Networking Module
 
-**Experimental.** Gives a world a network role and typed Messages, and has the Transports that will carry them. Its API
-will change, and it can't host or join yet. Terms are in [GLOSSARY.md](GLOSSARY.md); why a hosting player shares the Server's world is in
+**Experimental.** Gives a world a network role, lets others join it and carries typed Messages between them. Its API
+will change, and nothing is replicated yet. The only Transport so far is the in-memory one. Terms are in
+[GLOSSARY.md](GLOSSARY.md); why a hosting player shares the Server's world is in
 [ADR 0016](../../../docs/adr/0016-one-world-for-the-hosting-player.md), and why there are two network Transports in
 [ADR 0017](../../../docs/adr/0017-two-network-transports.md).
 
 ## Structure
 
 - **networking_components.hpp** — `NetworkRole`, the `NetworkStatus` and `NetworkSettings` singletons, the `Client`
-  and `LocalClient` tags, and `NetworkId`.
+  and `LocalClient` tags, the `Controls` relationship and `NetworkId`.
+- **session.hpp / .cpp** — `Host`, `Join`, join data, Transport adapters, `NetworkClock`, and the systems that receive
+  and send.
+- **session_state.hpp**, **handshake.hpp / .cpp**, **fingerprint.hpp** — Connections, the join request's and Welcome's
+  format and the build fingerprint, internal to the module.
 - **messages.hpp / .cpp** — `RegisterMessage`, the three send calls, and the systems that run handlers.
 - **message_registry.hpp** — The registry, the queue and one Message's bytes, internal to the module and its tests.
 - **value_codec.hpp**, **value_walk.hpp / .cpp**, **binary_codec.cpp**, **json_codec.cpp** — Reflected values to bytes
@@ -28,6 +33,67 @@ The module is optional; a game that doesn't import it pays nothing.
 ctx.GetModuleRegistry().Import(world, "networking"); // the world is now a private Server
 const auto& status = world.get<engine::networking::NetworkStatus>(); // read it, never write it
 ```
+
+## Sessions
+
+```cpp
+struct PlayerInfo {
+	std::string name;
+};
+
+// In every role, before a Host or Join (a module constructor is the place).
+world.component<PlayerInfo>().member(&PlayerInfo::name, "name");
+networking::RegisterJoinData<PlayerInfo>(
+	world,
+	[](const flecs::world&, const PlayerInfo& info, const std::optional<std::string>&) -> std::expected<void, std::string> {
+		return info.name.empty() ? std::unexpected("pick a name") : std::expected<void, std::string>{};
+	}
+);
+
+// The Server.
+world.get_mut<networking::NetworkSettings>().level = "Arena"; // the Level joiners load
+networking::Host(world, {.maxClients = 8});
+
+// A joiner.
+networking::Join(world, address, PlayerInfo{"ann"});
+```
+
+- **Calls** take effect at the start of the next Frame, so UI code can make them. `Host` or `Join` while hosting,
+  joining or joined logs an error and changes nothing.
+- **Hosting** opens the running world in place. Its player goes on as the Local Client.
+- **Joining**: the joiner stays a private Server, still playing, until the Welcome. `NetworkStatus::progress` goes
+  `Connecting`, `Joining`, `Joined`. A failure sets `failure` and `failureText` and changes nothing else. A join gives
+  up after 20 seconds of `NetworkClock` time.
+- **The Server's checks**, in order: the build fingerprint, the game's accept function, the Client limit. The function
+  may destroy another Client entity to free its seat.
+- **At the Welcome** the Local Client is removed (save in an `OnRemove` observer, while the world is still whole), the
+  world becomes a Remote Client, then the status says `Joined`. The Server's Tick rate applies.
+- **Level**: load the Level in `NetworkStatus::level` your own way, then call `ReportLevelReady(world)`.
+- **Client entities**: the joiner's data is on it as your component before the `Client` tag is added, so an observer of
+  `Client` can read it and send to it. Say which entity it controls with `client.add<networking::Controls>(entity)`.
+  Destroying a Client entity disconnects it. A Client that leaves has its entity destroyed.
+- **Pause**: while hosting or joined, Ticks run through a pause (`FixedStepConfig::run_while_paused`), so simulation
+  belongs on the Tick. The game's setting comes back afterwards.
+- **Not built yet**: closing a Session (`Leave`, `Kick`, silence, what a Remote Client's world does when the Server is
+  lost) and replication. A Remote Client that loses its Server only returns `progress` to `None`.
+
+### The build fingerprint
+
+A join is refused unless both builds agree on the protocol version, every Message type's name and reflected fields
+(names, kinds, nesting, enum constants), the join data type's fields and `NetworkSettings::version`. Set the version
+text to cover what the engine can't see, such as an edited Level or script. Message type names differ between compilers
+for a type in an anonymous namespace, so register plain named structs.
+
+### Transport adapters
+
+An address picks the adapter that takes it. Register each once at startup:
+
+```cpp
+networking::RegisterTransportAdapter(world, {.takes = IsMyAddress, .connect = MakeMyEnd, .listen = MakeMyListener});
+```
+
+`HostOptions::transports` and a `JoinTarget` holding an `ITransport` skip the adapters, as tests do. The
+[test library](../../engine_testing/networking/README.md) runs a Server and Remote Clients in one process.
 
 ## Which systems run where
 
@@ -63,8 +129,9 @@ world.observer<Health>().event(flecs::OnSet).each([](flecs::entity e, Health& he
 `ecs::RunningRole` is there in every world, with this module or without. Only an observer that needs to tell a frozen
 Remote Client's role apart reads `NetworkStatus`.
 
-The module's own systems are `CreateLocalClient` (`ServerOnly`, once per Frame) and `DeliverMessages` (every role, at the
-start of each Tick: `ecs::TickStart`).
+The module's own systems are `CreateLocalClient` (`ServerOnly`, once per Frame), `NetworkReceive` (once per Frame,
+before the Ticks), `NetworkSend` (`PostFrame`) and `DeliverMessages` (every role, at the start of each Tick:
+`ecs::TickStart`).
 
 ## Clients
 
@@ -113,8 +180,8 @@ networking::SendToAll(world, Chat{"everyone"});          // from the Server
   type.
 - **Targets**: a send takes an optional entity, which the handler gets as `target.entity`. A Message whose target is
   destroyed before delivery is dropped. Naming a target across the network needs replication, which isn't built.
-- **Dropped with a log line**: a send in the wrong role, a send to the Server with the Local Client off, and, for now,
-  any send from a Remote Client.
+- **Dropped with a log line**: a send in the wrong role, a send to the Server with the Local Client off, and a send
+  from a Remote Client with no Session.
 
 ### What a Message can hold
 
@@ -148,7 +215,7 @@ doesn't depend on registration order; two builds must register the same types.
 A Transport (`ITransport`) is one end of a link: it connects or accepts, sends whole Messages on two Lanes, and returns
 what happened from `Poll()`. `Connect` returns at once; `Connected` or `Disconnected` follows. Ask
 `LargestMessage(connection, lane)` before sending, since each Transport and connection has its own limit.
-`transport.hpp` states the promises. The module doesn't drive Transports yet.
+`transport.hpp` states the promises.
 
 `InMemoryTransport` is one listening end that any number of connecting ends join:
 

@@ -172,6 +172,14 @@ target_link_libraries(engine_presentation PUBLIC engine_lib ${PRESENTATION_LINK_
 setup_tracy(engine_presentation)
 add_library(game_framework::engine_presentation ALIAS engine_presentation)
 
+# ── engine_networking_testing: the public test library for networked games (its README says how to link it) ──
+# Built only when something links it.
+add_library(engine_networking_testing STATIC EXCLUDE_FROM_ALL src/engine_testing/networking/network_test_worlds.cpp)
+target_compile_options(engine_networking_testing PRIVATE ${GAME_COMPILE_OPTS})
+target_precompile_headers(engine_networking_testing REUSE_FROM engine_lib)
+target_link_libraries(engine_networking_testing PUBLIC engine_lib)
+add_library(game_framework::networking_testing ALIAS engine_networking_testing)
+
 # ── scene equivalence test ────────────────────────────────────────────────────
 # It needs GoogleTest (cmake/Testing.cmake), which only a BUILD_TESTING configure finds.
 if (BUILD_SCENE_EQUIVALENCE_TEST AND BUILD_TESTING AND NOT EMSCRIPTEN)

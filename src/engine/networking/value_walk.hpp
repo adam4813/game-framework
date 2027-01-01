@@ -26,14 +26,16 @@ struct EnumConstants {
 	bool isUnsigned{false};
 	std::uint64_t mask{0}; // the bits the enum's size holds
 
+	[[nodiscard]] EnumConstant Read(const ecs_enum_constant_t& constant) const {
+		const std::uint64_t value = isUnsigned ? constant.value_unsigned : static_cast<std::uint64_t>(constant.value);
+		return {.name = constant.name, .bits = value & mask};
+	}
+
 	// The first constant `match` accepts.
 	template<typename Match>
 	[[nodiscard]] std::optional<EnumConstant> Find(const Match& match) const {
 		for (const ecs_enum_constant_t& constant : declared) {
-			const std::uint64_t value =
-				isUnsigned ? constant.value_unsigned : static_cast<std::uint64_t>(constant.value);
-			const EnumConstant found{.name = constant.name, .bits = value & mask};
-			if (match(found)) {
+			if (const EnumConstant found = Read(constant); match(found)) {
 				return found;
 			}
 		}
