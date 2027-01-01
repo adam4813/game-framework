@@ -981,7 +981,7 @@ TEST_P(Replication, ALevelEntityMadeAgainUnderItsNameIsBoundAgain) {
 
 // ── Ordered components ──
 
-constexpr NetworkTestSettings kBadNetwork{.network = {.lag = 40ms, .jitter = 35ms, .lossPercent = 20}};
+const NetworkTestSettings kBadNetwork{.network = {.lag = 40ms, .jitter = 35ms, .lossPercent = 20}};
 
 // Every value of T a Client's entities are set to, in turn; "gone" for a removal.
 template<typename T>
