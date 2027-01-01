@@ -25,6 +25,18 @@ constexpr std::array kMouseButtonNames{
 	std::pair{std::string_view{"middle"}, MouseButton::Middle},
 };
 
+constexpr std::array kMouseAxisNames{
+	std::pair{std::string_view{"motion"}, MouseAxis::Motion},
+	std::pair{std::string_view{"canvas_motion"}, MouseAxis::CanvasMotion},
+	std::pair{std::string_view{"wheel"}, MouseAxis::Wheel},
+};
+
+// The name `value` has in `names`, which lists every value.
+template<typename Names, typename Value>
+std::string_view NameOf(const Names& names, const Value value) {
+	return std::ranges::find(names, value, [](const auto& entry) { return entry.second; })->first;
+}
+
 // The key `j[field]` names, or Unknown when the field is absent or (a problem) names no key.
 int ParseKey(const json& j, const char* field, std::vector<std::string>& problems) {
 	const auto it = j.find(field);
@@ -38,20 +50,43 @@ int ParseKey(const json& j, const char* field, std::vector<std::string>& problem
 	return code.value_or(KeyCode::Unknown);
 }
 
+// What `j["mouse"]` names: a button, or an axis with its optional `scale`.
+std::optional<Binding> ParseMouse(const json& j, std::vector<std::string>& problems) {
+	const auto& mouse = j.at("mouse");
+	const std::string name = mouse.is_string() ? mouse.get<std::string>() : std::string{};
+	for (const auto& [buttonName, button] : kMouseButtonNames) {
+		if (name == buttonName) {
+			return MouseBinding{.button = button};
+		}
+	}
+	for (const auto& [axisName, axis] : kMouseAxisNames) {
+		if (name != axisName) {
+			continue;
+		}
+		MouseAxisBinding binding{.axis = axis};
+		if (const auto scale = j.find("scale"); scale != j.end()) {
+			if (scale->is_number()) {
+				binding.scale = scale->get<float>();
+			}
+			else {
+				problems.push_back(std::format("'scale' must be a number, got {}", scale->dump()));
+			}
+		}
+		return binding;
+	}
+	problems.push_back(
+		std::format("unknown mouse input {} (use left, right, middle, motion, canvas_motion or wheel)", mouse.dump())
+	);
+	return std::nullopt;
+}
+
 std::optional<Binding> ParseBinding(const json& j, std::vector<std::string>& problems) {
 	if (j.contains("key")) {
 		const KeyBinding binding{.key = ParseKey(j, "key", problems)};
 		return binding == KeyBinding{} ? std::nullopt : std::optional<Binding>{binding};
 	}
 	if (j.contains("mouse")) {
-		const auto& name = j.at("mouse");
-		for (const auto& [buttonName, button] : kMouseButtonNames) {
-			if (name.is_string() && name.get_ref<const std::string&>() == buttonName) {
-				return MouseBinding{.button = button};
-			}
-		}
-		problems.push_back(std::format("unknown mouse button {} (use left, right or middle)", name.dump()));
-		return std::nullopt;
+		return ParseMouse(j, problems);
 	}
 	if (j.contains("negative") || j.contains("positive")) {
 		const Axis1DBinding binding{
@@ -92,9 +127,13 @@ json WriteBinding(const Binding& binding) {
 				WriteKey(j, "key", b.key);
 			}
 			else if constexpr (std::is_same_v<T, MouseBinding>) {
-				j["mouse"] = std::ranges::find(kMouseButtonNames, b.button, [](const auto& entry) {
-								 return entry.second;
-							 })->first;
+				j["mouse"] = NameOf(kMouseButtonNames, b.button);
+			}
+			else if constexpr (std::is_same_v<T, MouseAxisBinding>) {
+				j["mouse"] = NameOf(kMouseAxisNames, b.axis);
+				if (b.scale != 1.0F) {
+					j["scale"] = b.scale;
+				}
 			}
 			else if constexpr (std::is_same_v<T, Axis1DBinding>) {
 				WriteKey(j, "negative", b.negative);

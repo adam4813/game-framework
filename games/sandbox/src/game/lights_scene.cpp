@@ -125,10 +125,9 @@ void LightsScene::HandleInput(const flecs::world& world, const input::InputState
 }
 
 void LightsScene::Mouselook(const flecs::world& world) const {
-	// Mouse motion can't be bound to an Action, so this reads the InputState.
 	// The lock the window holds, not the one asked for: a browser grants it late and drops it on Esc.
-	const auto& motion = world.get<input::InputState>().mouse.raw_relative;
-	if (!world.get<input::InputSample>().cursor_locked || (motion.x == 0.0F && motion.y == 0.0F)) return;
+	const auto look = input::GetAction(world, "look");
+	if (!world.get<input::InputSample>().cursor_locked || !look.down) return;
 	const auto camera = sceneRoot_.lookup("Camera");
 	const auto focus = sceneRoot_.lookup("Focus");
 	if (!camera || !focus) return;
@@ -137,9 +136,9 @@ void LightsScene::Mouselook(const flecs::world& world) const {
 	auto target = focus.get<spatial::Transform>();
 	const glm::vec3 aim = target.position - eye;
 	const float distance = glm::length(aim);
-	const float yaw = std::atan2(aim.x, aim.z) - motion.x * kLookRadiansPerPixel;
+	const float yaw = std::atan2(aim.x, aim.z) - look.axis.x * kLookRadiansPerPixel;
 	const float pitch =
-		std::clamp(std::asin(aim.y / distance) - motion.y * kLookRadiansPerPixel, -kMaxPitch, kMaxPitch);
+		std::clamp(std::asin(aim.y / distance) + look.axis.y * kLookRadiansPerPixel, -kMaxPitch, kMaxPitch);
 	target.position =
 		eye + distance * glm::vec3{std::cos(pitch) * std::sin(yaw), std::sin(pitch), std::cos(pitch) * std::cos(yaw)};
 	world.entity(focus).set<spatial::Transform>(target);

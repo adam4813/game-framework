@@ -25,8 +25,6 @@ struct SceneList {
 // On the list's ScrollRect entity: the row the keys act on, an index into SceneList::entries.
 struct SceneListSelection {
 	int row{0};
-	int held_step{0};      // the direction "list_move" was held last Frame: -1, 0 or 1
-	float repeat_in{0.0F}; // seconds until a held direction moves the selection again
 };
 
 // Registers the types above. Call once, before any AddToSceneList.

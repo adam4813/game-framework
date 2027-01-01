@@ -30,18 +30,29 @@ enum class ActionMagnitude {
 	Raw,       // as combined: a diagonal is about 1.41 long
 };
 
+// How often a held Action is `pressed`.
+enum class ActionTrigger {
+	Single, // once, on the Frame it goes down
+	Repeat, // then again after `repeat_delay`, and every `repeat_interval` while it is held
+};
+
 // What an Action is, as its asset declares it. On every Action entity.
 struct Action {
 	ActionKind kind{ActionKind::Button};
 	ActionMagnitude magnitude{ActionMagnitude::Clamp}; // Axis2D only
+	ActionTrigger trigger{ActionTrigger::Single};
+	float repeat_delay{0.4F};     // seconds from the press to the first repeat
+	float repeat_interval{0.06F}; // seconds between repeats
 };
 
 // An Action's value this Frame, written once per Frame by ActionEvaluate. `down` is a held Button or a nonzero axis.
 struct ActionValue {
 	bool down{false};
-	bool pressed{false};  // went down this Frame
+	bool pressed{false};  // went down this Frame, or repeated (ActionTrigger::Repeat)
 	bool released{false}; // went up this Frame
-	glm::vec2 axis{0.0F}; // Axis1D uses x. Axis2D: right is +x, up is +y. Zero for a Button
+	// Axis1D uses x. Axis2D: right is +x, up is +y. Zero for a Button. Keys give a level, -1 to 1, held until released;
+	// mouse motion and the wheel add the amount moved this Frame, which has no limit.
+	glm::vec2 axis{0.0F};
 };
 
 // While an Action entity has one, it replaces what the Bindings say: `down` and `axis` are taken as given (`axis`
@@ -51,8 +62,8 @@ struct ActionOverride {
 	glm::vec2 axis{0.0F};
 };
 
-// Events raised on an Action's entity, under the id of its Action component, on the Frame its `pressed` or `released` is
-// set. They are enqueued: observers run once every Action of the Frame is evaluated, before the Ticks, and may change the
+// Events raised on an Action's entity, under the id of its Action component, on each Frame its `pressed` or `released` is
+// set, repeats included. They are enqueued: observers run once every Action of the Frame is evaluated, before the Ticks, and may change the
 // world. README, "Reacting to an Action", shows how to observe one Action or all of them.
 struct ActionPressed {};
 struct ActionReleased {};
@@ -63,6 +74,13 @@ enum class MouseButton {
 	Middle,
 };
 
+// A mouse movement that drives an axis, by the amount moved this Frame.
+enum class MouseAxis {
+	Motion,       // the cursor's movement in window pixels, whatever the Canvas scale: for looking around
+	CanvasMotion, // the same in Canvas pixels: for dragging something drawn there
+	Wheel,        // notches scrolled, up is positive; an Axis1D takes the vertical ones
+};
+
 // The Binding types. Keys are KeyCode constants; an axis direction left at Unknown has no key.
 struct KeyBinding {
 	int key{KeyCode::Unknown};
@@ -71,6 +89,11 @@ struct KeyBinding {
 struct MouseBinding {
 	MouseButton button{MouseButton::Left};
 	bool operator==(const MouseBinding&) const = default;
+};
+struct MouseAxisBinding {
+	MouseAxis axis{MouseAxis::Motion};
+	float scale{1.0F}; // what one pixel or notch adds to the axis
+	bool operator==(const MouseAxisBinding&) const = default;
 };
 struct Axis1DBinding {
 	int negative{KeyCode::Unknown};
@@ -84,8 +107,9 @@ struct Axis2DBinding {
 	int right{KeyCode::Unknown};
 	bool operator==(const Axis2DBinding&) const = default;
 };
-// A Button takes key and mouse Bindings; an axis takes the Binding of its own kind.
-using Binding = std::variant<KeyBinding, MouseBinding, Axis1DBinding, Axis2DBinding>;
+// A Button takes key and mouse button Bindings. An axis takes the key Binding of its own kind and mouse axes, an Axis1D
+// only the wheel.
+using Binding = std::variant<KeyBinding, MouseBinding, MouseAxisBinding, Axis1DBinding, Axis2DBinding>;
 
 // The Bindings that drive one Action. On every Action entity; change them with SetBindings.
 struct ActionBindings {

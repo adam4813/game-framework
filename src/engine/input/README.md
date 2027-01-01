@@ -112,15 +112,25 @@ input::LoadActions(world, "input/actions.json"); // games/<name>/assets/input/ac
 | --- | --- | --- |
 | `button` | `{ "key" }` or `{ "mouse": "left" / "right" / "middle" }` | `down`, `pressed`, `released` |
 | `axis1d` | `{ "negative", "positive" }` | `axis.x`, -1 to 1 |
+| | `{ "mouse": "wheel" }` | `axis.x`, notches this Frame, up is positive |
 | `axis2d` | `{ "up", "down", "left", "right" }` | `axis`, right is +x and up is +y |
+| | `{ "mouse": "motion" }` | `axis`, window pixels moved this Frame (looking around) |
+| | `{ "mouse": "canvas_motion" }` | `axis`, Canvas pixels moved this Frame (dragging) |
+| | `{ "mouse": "wheel" }` | `axis`, notches this Frame, both ways |
 
 - Keys are KeyCode names (below). An axis Binding may leave directions out.
 - Bindings for one direction combine by max, so W and Up together give 1. Opposite directions cancel.
 - `magnitude` (`axis2d` only) scales the combined vector: `clamp` (default) to a length of at most 1, `normalize` to
   exactly 1 when nonzero, `raw` not at all, so a diagonal is about 1.41 long.
+- **Keys give a level, the mouse an amount.** A key's axis stays at 1 while it is held, so scale it by the Frame's time.
+  Motion and the wheel give what moved this Frame, so don't. An optional `"scale"` multiplies it, and it is added after
+  `magnitude`, unclamped. In a FixedStep system every Tick of the Frame would apply it again: read it per Frame.
+- `"trigger"` says how often a held Action is `pressed`: `"single"` (default) once, `"repeat"` again after
+  `"repeat_delay"` seconds (0.4) and then every `"repeat_interval"` (0.06). A repeating axis also starts over, at once,
+  when its direction changes. The timing is the Action's, not the OS key repeat's.
 - One key may drive several Actions; all of them fire.
-- An unknown key, kind or magnitude, or a Binding that doesn't fit its Action's kind, is logged and skipped (an unknown
-  magnitude falls back to `clamp`), and the rest loads. An Action name can't contain `.` or `:`.
+- An unknown key, kind, magnitude or trigger, or a Binding that doesn't fit its Action's kind, is logged and skipped (an
+  unknown magnitude falls back to `clamp`, a trigger to `single`), and the rest loads. An Action name can't contain `.` or `:`.
 - Loading again replaces the whole map. `LoadActions` needs the real world, not a stage.
 
 ### Reading an Action
@@ -131,13 +141,14 @@ if (input::GetAction(it.stage(), "confirm").pressed) { ... }
 ```
 
 Each Action is an entity, `engine::input::actions::<name>`, with an `Action` (kind and magnitude) and an `ActionValue`:
-`down` (a held Button, or a nonzero axis), `pressed`, `released` and `axis`. `pressed` and `released` last one Frame.
+`down` (a held Button, or a nonzero axis), `pressed`, `released` and `axis`. `pressed` and `released` last one Frame, and
+a repeating Action is `pressed` again on each repeat.
 Input the UI or the debug UI captured never reaches an Action, and Actions read the same while paused.
 
 ### Reacting to an Action
 
-`ActionPressed` and `ActionReleased` are raised on the Action's entity with the matching edge, whether its Bindings or an
-`ActionOverride` caused it:
+`ActionPressed` and `ActionReleased` are raised on the Action's entity whenever `pressed` or `released` is set, repeats
+included, whether its Bindings or an `ActionOverride` caused it:
 
 ```cpp
 // One Action, for as long as its entity lives

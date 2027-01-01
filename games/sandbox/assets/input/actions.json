@@ -9,7 +9,7 @@
     "option_4": { "kind": "button", "bindings": [{ "key": "Key4" }] },
     "option_5": { "kind": "button", "bindings": [{ "key": "Key5" }] },
 
-    "list_move": { "kind": "axis1d", "bindings": [{ "negative": "Up", "positive": "Down" }] },
+    "list_move": { "kind": "axis1d", "trigger": "repeat", "bindings": [{ "negative": "Up", "positive": "Down" }] },
     "list_open": { "kind": "button", "bindings": [{ "key": "Return" }, { "key": "NumPadEnter" }] },
 
     "jump": { "kind": "button", "bindings": [{ "key": "Space" }, { "mouse": "left" }] },
@@ -27,6 +27,7 @@
     "quick_load": { "kind": "button", "bindings": [{ "key": "F9" }] },
 
     "toggle_outside_lights": { "kind": "button", "bindings": [{ "key": "O" }] },
+    "look": { "kind": "axis2d", "bindings": [{ "mouse": "motion" }] },
     "toggle_mouselook": { "kind": "button", "bindings": [{ "key": "M" }] },
 
     "toggle_sweep": { "kind": "button", "bindings": [{ "key": "Space" }] },
