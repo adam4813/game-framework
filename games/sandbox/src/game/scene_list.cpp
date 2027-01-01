@@ -16,10 +16,6 @@ constexpr float kRowHeight = 44.0F;
 constexpr float kRowSpacing = 6.0F;
 constexpr float kDescriptionHeight = 24.0F;
 
-// A held direction moves again after the delay, then at every interval.
-constexpr float kRepeatDelay = 0.4F;
-constexpr float kRepeatInterval = 0.06F;
-
 constexpr const char* kListName = "SceneList";
 constexpr const char* kRowsName = "Rows";
 constexpr const char* kDescriptionName = "SceneDescription";
@@ -43,24 +39,11 @@ void ScrollIntoView(ui::ScrollRect& scroll, const core::Rect& viewport, const co
 	scroll.scroll.y = std::max(scroll.scroll.y, bottom - viewport.h);
 }
 
-// The rows to move this Frame: one when `direction` (-1, 0 or 1) starts, then more as it repeats.
-int RepeatedStep(SceneListSelection& selection, const int direction, const float dt) {
-	if (direction != selection.held_step) {
-		selection.held_step = direction;
-		selection.repeat_in = kRepeatDelay;
-		return direction;
-	}
-	selection.repeat_in -= dt;
-	if (direction == 0 || selection.repeat_in > 0.0F) return 0;
-	selection.repeat_in = kRepeatInterval;
-	return direction;
-}
-
 } // namespace
 
 void RegisterSceneList(const flecs::world& world) {
 	world.component<SceneList>();
-	world.component<SceneListSelection>().member<int>("row").member<int>("held_step").member<float>("repeat_in");
+	world.component<SceneListSelection>().member<int>("row");
 	world.set<SceneList>({});
 }
 
@@ -125,10 +108,9 @@ void HandleSceneListInput(const flecs::world& world, const flecs::entity parent)
 	const flecs::entity list = world.entity(parent).lookup(kListName);
 	if (!list || entries.empty()) return;
 
-	auto& selection = list.get_mut<SceneListSelection>();
-	const auto direction = static_cast<int>(input::GetAction(world, "list_move").axis.x);
-	const int step = RepeatedStep(selection, direction, world.delta_time());
-	int& selected = selection.row;
+	const auto move = input::GetAction(world, "list_move"); // repeats while held
+	const int step = move.pressed ? static_cast<int>(move.axis.x) : 0;
+	int& selected = list.get_mut<SceneListSelection>().row;
 	if (step != 0) {
 		// An entry added since the title scene loaded has no row yet.
 		const int next = std::clamp(selected + step, 0, static_cast<int>(entries.size()) - 1);

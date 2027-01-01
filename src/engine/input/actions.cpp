@@ -33,6 +33,17 @@ constexpr std::array kMagnitudeNames{
 	std::pair{std::string_view{"raw"}, ActionMagnitude::Raw},
 };
 
+constexpr std::array kTriggerNames{
+	std::pair{std::string_view{"single"}, ActionTrigger::Single},
+	std::pair{std::string_view{"repeat"}, ActionTrigger::Repeat},
+};
+
+// Where a Repeat Action is between repeats.
+struct RepeatTimer {
+	float remaining{0.0F};     // seconds to the next one
+	glm::vec2 direction{0.0F}; // the sign of each axis component; a change starts over
+};
+
 // The Bindings the asset gave an Action, for ResetBindings.
 struct DefaultBindings {
 	ActionBindings defaults;
@@ -50,9 +61,12 @@ auto FromName(const Names& names, const nlohmann::json& value) -> std::optional<
 }
 
 bool Fits(const ActionKind kind, const Binding& binding) {
+	const auto* mouseAxis = std::get_if<MouseAxisBinding>(&binding);
 	switch (kind) {
-	case ActionKind::Axis1D: return std::holds_alternative<Axis1DBinding>(binding);
-	case ActionKind::Axis2D: return std::holds_alternative<Axis2DBinding>(binding);
+	case ActionKind::Axis1D:
+		return std::holds_alternative<Axis1DBinding>(binding)
+			   || (mouseAxis != nullptr && mouseAxis->axis == MouseAxis::Wheel);
+	case ActionKind::Axis2D: return std::holds_alternative<Axis2DBinding>(binding) || mouseAxis != nullptr;
 	case ActionKind::Button: break;
 	}
 	return std::holds_alternative<KeyBinding>(binding) || std::holds_alternative<MouseBinding>(binding);
@@ -97,10 +111,21 @@ bool IsButtonDown(const MouseState& mouse, const MouseButton button) {
 	return mouse.left.state;
 }
 
+// How far a mouse axis moved this Frame, with up as +y.
+glm::vec2 MouseMoved(const MouseState& mouse, const MouseAxis axis) {
+	switch (axis) {
+	case MouseAxis::CanvasMotion: return {mouse.relative.x, 0.0F - mouse.relative.y}; // no -0
+	case MouseAxis::Wheel: return {mouse.scroll.x, mouse.scroll.y};
+	case MouseAxis::Motion: break;
+	}
+	return {mouse.raw_relative.x, 0.0F - mouse.raw_relative.y};
+}
+
 // What an Action's Bindings say this Frame.
 ActionOverride EvaluateBindings(const Action& action, const ActionBindings& list, const InputState& input) {
 	bool held = false;
 	Directions push;
+	glm::vec2 moved{0.0F}; // added after the held directions are scaled: an amount, not a level
 	const auto raise = [&input](float& direction, const int key) {
 		direction = std::max(direction, input.IsKeyDown(key) ? 1.0F : 0.0F);
 	};
@@ -112,6 +137,10 @@ ActionOverride EvaluateBindings(const Action& action, const ActionBindings& list
 				}
 				else if constexpr (std::is_same_v<T, MouseBinding>) {
 					held = held || IsButtonDown(input.mouse, b.button);
+				}
+				else if constexpr (std::is_same_v<T, MouseAxisBinding>) {
+					const glm::vec2 amount = MouseMoved(input.mouse, b.axis) * b.scale;
+					moved += action.kind == ActionKind::Axis1D ? glm::vec2{amount.y, 0.0F} : amount;
 				}
 				else if constexpr (std::is_same_v<T, Axis1DBinding>) {
 					raise(push.left, b.negative);
@@ -138,7 +167,45 @@ ActionOverride EvaluateBindings(const Action& action, const ActionBindings& list
 	if (rescale) {
 		axis /= length;
 	}
-	return {.down = length > 0.0F, .axis = axis};
+	axis += moved;
+	return {.down = axis != glm::vec2{0.0F}, .axis = axis};
+}
+
+// True when a held Repeat Action is `pressed` this Frame: as it goes down, when its direction changes, and as the timer
+// runs out. At most one a Frame.
+bool Repeats(const Action& action, const bool wentDown, const glm::vec2 axis, const float dt, RepeatTimer& timer) {
+	const glm::vec2 direction = glm::sign(axis);
+	if (wentDown || direction != timer.direction) {
+		timer = {.remaining = action.repeat_delay, .direction = direction};
+		return true;
+	}
+	timer.remaining -= dt;
+	if (timer.remaining > 0.0F) {
+		return false;
+	}
+	timer.remaining = action.repeat_interval;
+	return true;
+}
+
+// The seconds under `key`, or `def`, logging when it is there but isn't a positive number.
+float ReadSeconds(
+	const flecs::world& world,
+	const std::string_view file,
+	const std::string& name,
+	const nlohmann::json& entry,
+	const char* key,
+	const float def
+) {
+	const auto it = entry.find(key);
+	if (it == entry.end()) {
+		return def;
+	}
+	if (it->is_number() && it->get<float>() > 0.0F) {
+		return it->get<float>();
+	}
+	ecs::Log(world)
+		.warn("[InputModule] '{}': Action '{}': {} must be a positive number; using {}", file, name, key, def);
+	return def;
 }
 
 // Reads one Action of the asset and creates its entity.
@@ -173,6 +240,21 @@ void CreateAction(
 		action.magnitude = magnitude.value_or(ActionMagnitude::Clamp);
 	}
 
+	if (entry.contains("trigger")) {
+		const auto trigger = FromName(kTriggerNames, entry.at("trigger"));
+		if (!trigger) {
+			log.warn(
+				"[InputModule] '{}': Action '{}' has unknown trigger {} (use single or repeat); using single",
+				file,
+				name,
+				entry.at("trigger").dump()
+			);
+		}
+		action.trigger = trigger.value_or(ActionTrigger::Single);
+	}
+	action.repeat_delay = ReadSeconds(world, file, name, entry, "repeat_delay", action.repeat_delay);
+	action.repeat_interval = ReadSeconds(world, file, name, entry, "repeat_interval", action.repeat_interval);
+
 	std::vector<std::string> problems;
 	ActionBindings bindings = ParseBindings(entry.value("bindings", nlohmann::json::array()), problems);
 	for (const auto& problem : problems) {
@@ -186,7 +268,8 @@ void CreateAction(
 		.set<Action>(action)
 		.set<DefaultBindings>({.defaults = bindings})
 		.set<ActionBindings>(std::move(bindings))
-		.set<ActionValue>({});
+		.set<ActionValue>({})
+		.set<RepeatTimer>({});
 }
 
 // GetAction(name) hands a script a copy of the Action's value.
@@ -280,7 +363,15 @@ void RegisterActions(const flecs::world& world) {
 		.constant("Clamp", ActionMagnitude::Clamp)
 		.constant("Normalize", ActionMagnitude::Normalize)
 		.constant("Raw", ActionMagnitude::Raw);
-	world.component<Action>().member<ActionKind>("kind").member<ActionMagnitude>("magnitude");
+	world.component<ActionTrigger>()
+		.constant("Single", ActionTrigger::Single)
+		.constant("Repeat", ActionTrigger::Repeat);
+	world.component<Action>()
+		.member<ActionKind>("kind")
+		.member<ActionMagnitude>("magnitude")
+		.member<ActionTrigger>("trigger")
+		.member<float>("repeat_delay")
+		.member<float>("repeat_interval");
 	world.component<ActionValue>()
 		.member<bool>("down")
 		.member<bool>("pressed")
@@ -291,6 +382,7 @@ void RegisterActions(const flecs::world& world) {
 	world.component<ActionReleased>();
 	world.component<ActionBindings>();
 	world.component<DefaultBindings>();
+	world.component<RepeatTimer>();
 	world.entity(kActionsScope);
 
 	RegisterActionScriptGlobals(world);
@@ -298,18 +390,23 @@ void RegisterActions(const flecs::world& world) {
 	// === SYSTEM: Evaluate every Action once per Frame ===
 	// A FrameSample system in InputPoll's phase, registered after it, so it reads this Frame's gated InputState, runs
 	// paused or not, and every Tick sees the result. Each run rewrites `pressed` and `released`, so they last one Frame.
-	world.system<const Action, const ActionBindings, const ActionOverride*, ActionValue>("ActionEvaluate")
+	world.system<const Action, const ActionBindings, const ActionOverride*, ActionValue, RepeatTimer>("ActionEvaluate")
 		.kind(flecs::OnLoad)
 		.each([](const flecs::iter& it,
 				 const size_t i,
 				 const Action& action,
 				 const ActionBindings& bindings,
 				 const ActionOverride* actionOverride,
-				 ActionValue& value) {
+				 ActionValue& value,
+				 RepeatTimer& timer) {
 			const auto [down, axis] = actionOverride != nullptr
 										  ? *actionOverride
 										  : EvaluateBindings(action, bindings, it.stage().get<InputState>());
-			value = {.down = down, .pressed = down && !value.down, .released = !down && value.down, .axis = axis};
+			bool pressed = down && !value.down;
+			if (down && action.trigger == ActionTrigger::Repeat) {
+				pressed = Repeats(action, pressed, axis, it.delta_time(), timer);
+			}
+			value = {.down = down, .pressed = pressed, .released = !down && value.down, .axis = axis};
 			if (value.pressed) {
 				RaiseActionEvent<ActionPressed>(it.stage(), it.entity(i));
 			}

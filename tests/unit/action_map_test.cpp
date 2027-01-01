@@ -1,5 +1,6 @@
 // The Action Map: a JSON asset's Actions, evaluated from their Bindings once per Frame, overridden and rebound by name.
 
+#include <cmath>
 #include <memory>
 #include <numbers>
 #include <string>
@@ -95,6 +96,56 @@ TEST(ActionMap, MagnitudeScalesADiagonalAndLeavesASingleKeyAlone) {
 	ExpectAxis(w.Frame("move"), kHalfRoot2, kHalfRoot2); // clamp is the default
 	ExpectAxis(w.Frame("move_normalize"), kHalfRoot2, kHalfRoot2);
 	ExpectAxis(w.Frame("move_raw"), 1.0F, 1.0F);
+}
+
+TEST(ActionMap, ARepeatingActionIsPressedAgainWhileHeld) {
+	ActionWorld w;
+	w.assets.Write("input/repeat.json", R"({ "actions": { "list_move": {
+		"kind": "axis1d", "trigger": "repeat", "repeat_delay": 0.5, "repeat_interval": 0.1,
+		"bindings": [{ "negative": "Up", "positive": "Down" }]
+	} } })");
+	ASSERT_TRUE(input::LoadActions(w.world, "input/repeat.json"));
+	int events = 0;
+	input::FindAction(w.world, "list_move").observe<input::ActionPressed>([&events] { ++events; });
+	const auto pressesIn = [&](const float seconds) {
+		const int before = events;
+		w.engine.Step(static_cast<int>(std::lround(seconds / 0.05F)), 0.05F);
+		return events - before;
+	};
+
+	w.engine.Hold(KeyCode::Down);
+	EXPECT_EQ(pressesIn(0.45F), 1); // the press alone, until the delay is over
+	EXPECT_EQ(pressesIn(0.6F), 6);  // then one every interval
+
+	w.engine.Hold(KeyCode::Up); // opposite keys cancel, so the axis is up
+	EXPECT_EQ(pressesIn(0.5F), 0);
+	w.engine.Release(KeyCode::Down);
+	EXPECT_EQ(pressesIn(0.05F), 1);
+}
+
+TEST(ActionMap, MotionAndWheelGiveWhatMovedThisFrame) {
+	ActionWorld w;
+	constexpr auto kMouse = R"({ "actions": {
+		"look": { "kind": "axis2d", "bindings": [{ "mouse": "motion", "scale": 0.5 }, { "right": "D" }] },
+		"zoom": { "kind": "axis1d", "bindings": [{ "mouse": "wheel" }, { "mouse": "motion" }] }
+	} })";
+	w.assets.Write("input/mouse.json", kMouse);
+	ASSERT_TRUE(input::LoadActions(w.world, "input/mouse.json"));
+	EXPECT_EQ(input::GetMapBindings(w.world).actions.at("zoom").bindings.size(), 1U); // motion doesn't fit an axis1d
+
+	auto& sample = w.world.get_mut<input::InputSample>();
+	sample.raw_delta = {.x = 40.0F, .y = 10.0F}; // down the screen
+	sample.wheel = {.x = 0.0F, .y = 3.0F};
+	w.engine.Hold(KeyCode::D);
+	ExpectAxis(w.Frame("look"), 21.0F, -5.0F); // unclamped, and the held key's 1 on top
+	ExpectAxis(input::GetAction(w.world, "zoom"), 3.0F, 0.0F);
+
+	sample = {};
+	w.engine.Release(KeyCode::D);
+	EXPECT_FALSE(w.Frame("look").down);
+
+	const nlohmann::json saved = input::GetMapBindings(w.world);
+	EXPECT_EQ(saved["actions"]["look"]["bindings"], nlohmann::json::parse(kMouse)["actions"]["look"]["bindings"]);
 }
 
 TEST(ActionMap, PressedAndReleasedLastOneFramePausedOrNot) {
