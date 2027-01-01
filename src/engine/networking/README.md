@@ -133,7 +133,7 @@ Every ending has a kind (`NetworkFailure`) and a text.
 ### The build fingerprint
 
 A join is refused unless both builds agree on the protocol version, every Message type's name and reflected fields
-(names, kinds, nesting, enum constants), the names of the prefabs, the join data type's fields and
+(names, kinds, nesting, enum constants), the names of the `Replicated` prefabs, the join data type's fields and
 `NetworkSettings::version`. Set the version
 text to cover what the engine can't see, such as an edited Level or script. Message type names differ between compilers
 for a type in an anonymous namespace, so register plain named structs.
@@ -216,11 +216,13 @@ world.entity().is_a(world.lookup("Crate")).set<spatial::Transform>({.position = 
 ```
 
 - **Prefabs**: a replicated entity must be an instance (`is_a`) of a named prefab. Each Client instantiates its own, which
-  may have parts the Server's lacks, such as a mesh. The tag may sit on the prefab or on the entity. An entity with no
-  such prefab, outside a Level, logs an error and stays on the Server.
-- **Every build defines the same prefabs**: the fingerprint holds the path of every named prefab that isn't part of
-  another prefab, replicated or not, since any of them may be spawned. Define them before `Host` or `Join`, in every
-  role. One defined later, such as in a Scene's `Load`, in one world and not the other refuses the join.
+  may have parts the Server's lacks, such as a mesh. An entity with no such prefab, outside a Level, logs an error and
+  stays on the Server.
+- **Put `Replicated` on the prefab** where possible, and **define replicated prefabs in a module's setup**, in every
+  role, before any join, not in a Scene's `Load`. The fingerprint holds the path of each prefab carrying the tag, so a
+  build missing one is refused. Other prefabs may differ between builds. An entity tagged itself, from an untagged
+  prefab, replicates too, but nothing is checked at the join: a Client with no prefab of that name ends its Session
+  with `BadMessage`, naming it, when the spawn arrives.
 - **Level entities** (`ecs::LevelEntity`) aren't spawned, and aren't replicated yet.
 - **Level first**: a Client is sent nothing until it calls `ReportLevelReady`, a game without Levels included (report
   `NetworkStatus::level`, which is then empty).

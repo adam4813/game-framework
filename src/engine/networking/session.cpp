@@ -449,9 +449,11 @@ void HandleFromServer(const flecs::world& world, const flecs::world& stage, cons
 		return;
 	}
 	else if (kind == FrameKind::Spawn) {
-		if (ReceiveSpawn(world, body)) {
+		const auto error = ReceiveSpawn(world, body);
+		if (!error) {
 			return;
 		}
+		bad = *error;
 	}
 	else if (kind == FrameKind::Destroy) {
 		if (ReceiveDestroy(world, body)) {

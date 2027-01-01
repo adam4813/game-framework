@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <format>
 #include <string>
 #include <utility>
 #include <vector>
@@ -83,8 +84,7 @@ void Spawn(
 ) {
 	const flecs::entity prefab = world.lookup(prefabPath.c_str());
 	if (!prefab || !prefab.has(flecs::Prefab)) {
-		ecs::Log(world).error("[Replication] There is no prefab '{}' to spawn", prefabPath);
-		return;
+		return; // the game has destroyed it since the Spawn arrived
 	}
 	const flecs::entity_t entity = stage.entity().is_a(prefab.id()).id();
 	stage.merge(); // so the instance has the prefab's components
@@ -312,7 +312,7 @@ void RegisterReplication(const flecs::world& world) {
 void HashPrefabs(const flecs::world& world, Fingerprint& fingerprint) {
 	std::vector<std::string> names;
 	world.each(flecs::Prefab, [&names](const flecs::entity prefab) {
-		if (IsNamedPrefab(prefab)) {
+		if (IsNamedPrefab(prefab) && prefab.has<Replicated>()) {
 			names.emplace_back(prefab.path("::", "").c_str());
 		}
 	});
@@ -440,12 +440,18 @@ bool ReceiveConfirm(Peer& peer, std::span<const std::byte> body) {
 	return true;
 }
 
-bool ReceiveSpawn(const flecs::world& world, std::span<const std::byte> body) {
+std::optional<std::string> ReceiveSpawn(const flecs::world& world, std::span<const std::byte> body) {
 	Session& session = SessionOf(world);
 	auto prefab = TakeString(body);
 	const auto first = prefab ? TakeEntity(body, PartTypes(), session.encoding) : std::nullopt;
 	if (!first || !body.empty()) {
-		return false;
+		return "a spawn from the Server doesn't decode";
+	}
+	const flecs::entity found = world.lookup(prefab->c_str());
+	if (!found || !found.has(flecs::Prefab)) {
+		std::string why = std::format("there is no prefab '{}' to spawn", *prefab);
+		ecs::Log(world).error("[Replication] {}", why);
+		return why;
 	}
 	Parts parts;
 	ApplyParts(parts, first->parts);
@@ -458,7 +464,7 @@ bool ReceiveSpawn(const flecs::world& world, std::span<const std::byte> body) {
 			Spawn(real, stage, id, prefab, parts);
 		}
 	);
-	return true;
+	return std::nullopt;
 }
 
 bool ReceiveDestroy(const flecs::world& world, std::span<const std::byte> body) {

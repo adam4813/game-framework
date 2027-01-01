@@ -8,7 +8,9 @@
 // A Client confirms a send, by its tick, only once it has applied all of it.
 
 #include <cstddef>
+#include <optional>
 #include <span>
+#include <string>
 
 #include <flecs.h>
 
@@ -24,7 +26,8 @@ struct Session;
 // The components replication adds, and the system that writes received state to a Remote Client's entities.
 void RegisterReplication(const flecs::world& world);
 
-// Adds the paths of this build's prefabs, sorted: every named one that isn't part of another prefab.
+// Adds the paths, sorted, of the prefabs this build says it replicates: named ones carrying Replicated that aren't part
+// of another prefab. One spawned without the tag is checked as its Spawn arrives instead.
 void HashPrefabs(const flecs::world& world, Fingerprint& fingerprint);
 
 // ── a Server ─────────────────────────────────────────────────────────────────
@@ -46,8 +49,8 @@ bool ReceiveConfirm(Peer& peer, std::span<const std::byte> body);
 
 // ── a Remote Client ──────────────────────────────────────────────────────────
 
-// Each takes any bytes at all and returns false for those that don't decode.
-bool ReceiveSpawn(const flecs::world& world, std::span<const std::byte> body);
+// Each takes any bytes at all. A returned text or false says why the Session can't go on.
+std::optional<std::string> ReceiveSpawn(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveDestroy(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveState(const flecs::world& world, std::span<const std::byte> body);
 

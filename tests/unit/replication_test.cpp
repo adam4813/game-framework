@@ -366,8 +366,31 @@ TEST(ReplicationRules, AReplicatedEntityFromNeitherAPrefabNorTheLevelIsAnError) 
 	EXPECT_TRUE(Replicas(client).empty());
 }
 
-TEST(ReplicationRules, ABuildMissingAPrefabIsRefused) {
-	NetworkTestWorlds worlds{[](engine::EngineContext& context) { context.GetWorld()->prefab("Door"); }};
+TEST(ReplicationRules, AnUntaggedPrefabIsMissedOnlyWhenItIsSpawned) {
+	const test_support::ScopedDefaultLogger log;
+	NetworkTestWorlds worlds{Game};
+	flecs::world& server = worlds.Server();
+	worlds.Host();
+	flecs::world& client = worlds.AddWorld();
+	client.lookup("Barrel").destruct(); // as a build without it
+	networking::Join(client, worlds.Connection());
+	ASSERT_TRUE(JoinAll(worlds, {&client}));
+	worlds.Step(5);
+
+	Spawn(server, "Barrel", {}).add<Replicated>();
+	ASSERT_TRUE(worlds.StepUntil([&] { return Status(client).failure != networking::NetworkFailure::None; }));
+	worlds.Step(3);
+	EXPECT_EQ(Status(client).failure, networking::NetworkFailure::BadMessage);
+	const std::string why = "there is no prefab 'Barrel' to spawn";
+	EXPECT_EQ(Status(client).failureText, why);
+	EXPECT_NE(log.Output().find("[error] [Replication] " + why), std::string::npos) << log.Output();
+	EXPECT_NE(log.Output().find("A Client's Session ended: " + why), std::string::npos) << log.Output();
+}
+
+TEST(ReplicationRules, ABuildMissingAReplicatedPrefabIsRefused) {
+	NetworkTestWorlds worlds{[](engine::EngineContext& context) {
+		context.GetWorld()->prefab("Door").add<Replicated>();
+	}};
 	worlds.Host();
 	flecs::world& client = worlds.AddWorld();
 	client.lookup("Door").destruct(); // as a build without it
