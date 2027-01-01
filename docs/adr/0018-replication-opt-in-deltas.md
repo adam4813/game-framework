@@ -17,5 +17,7 @@ from `WorldTransform` or `Transform`, whichever is the truth for that entity.
 ## Consequences
 
 - Games that spawn replicated entities define a prefab for each kind, on both sides.
+- Only prefabs tagged `Replicated` are checked at the join, so builds may differ in their other prefabs. An entity
+  tagged itself from an untagged prefab is checked as its spawn arrives, which ends the Session if it is unknown.
 - Two encoders are kept working, so replication tests run with each.
 - Renaming a replicated component or field changes the fingerprint, so older builds can't join.
