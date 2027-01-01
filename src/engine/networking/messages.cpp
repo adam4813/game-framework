@@ -97,7 +97,7 @@ void RegisterMessaging(const flecs::world& world) {
 			DeliverMessages(it.world(), it.stage());
 			while (it.next()) {}
 		})
-		.add<ecs::FixedStep>();
+		.add<ecs::TickStart>(); // before the simulation, so a handler may switch Scene
 }
 
 namespace detail {

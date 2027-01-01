@@ -5,7 +5,8 @@
 namespace engine::fixed_step {
 
 // Runs one Frame of `world`, `dt` seconds after the last: the FrameSample systems (input), then zero to
-// FixedStepConfig::max_catch_up_ticks Ticks as the accumulator decides, then the Frame pipeline (`world.progress(dt)`:
+// FixedStepConfig::max_catch_up_ticks Ticks as the accumulator decides (each the TickStart systems, then the active
+// scene's fixed-step pipeline), then the Frame pipeline (`world.progress(dt)`:
 // the per-Frame update and render). A windowed game calls it through App::Tick; a headless world (a server, a test)
 // calls it with real dt, so it needs no Tick loop of its own.
 //

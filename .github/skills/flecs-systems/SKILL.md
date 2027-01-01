@@ -139,6 +139,7 @@ Tags on the system entity pick which pipelines run it (`engine/ecs/pipelines.hpp
 | --- | --- |
 | `ecs::Pausable` | Per-Frame simulation; the paused pipeline drops it (ADR 0004). Input, render, UI, audio, debug omit it. |
 | `ecs::FixedStep` | Runs on the fixed Tick, not per Frame (ADR 0008). No `Pausable`: pause stops the whole fixed step. |
+| `ecs::TickStart` | Runs at the start of each Tick, outside the scene's pipeline; instead of `FixedStep` if it may switch Scene. |
 | `ecs::FrameSample` | Samples input once per Frame before the Ticks; runs in every scene, paused or not. |
 | `ecs::ServerOnly` / `ecs::RemoteClientOnly` | Runs only in that network role; a world without networking is a Server (`src/engine/networking/README.md`). |
 | `ecs::GameScene` / `ecs::MenuScene` | Module-registered system that runs in every gameplay / every menu scene. |

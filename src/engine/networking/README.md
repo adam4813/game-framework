@@ -63,8 +63,8 @@ world.observer<Health>().event(flecs::OnSet).each([](flecs::entity e, Health& he
 `ecs::RunningRole` is there in every world, with this module or without. Only an observer that needs to tell a frozen
 Remote Client's role apart reads `NetworkStatus`.
 
-The module's own systems are `CreateLocalClient` (`ServerOnly`, once per Frame) and `DeliverMessages` (every role, on
-the Tick).
+The module's own systems are `CreateLocalClient` (`ServerOnly`, once per Frame) and `DeliverMessages` (every role, at the
+start of each Tick: `ecs::TickStart`).
 
 ## Clients
 
@@ -104,8 +104,9 @@ networking::SendToAll(world, Chat{"everyone"});          // from the Server
 
 - **The Local Client** sends and receives with no Transport and no encoding, through the same queue. A hosting or
   offline player needs no special case.
-- **When handlers run**: at the start of a Tick (`OnLoad`), in the order the Messages were received, on the main thread.
-  What a handler sends waits for the next Tick. None runs while an offline game is paused; the Messages wait.
+- **When handlers run**: at the start of a Tick, before the simulation, in the order the Messages were received, on the
+  main thread. What a handler sends waits for the next Tick. A handler may switch Scene: the new one's simulation runs
+  in that same Tick. None runs while an offline game is paused; the Messages wait.
 - **What a handler may do**: spawn, change, destroy and send through the `world` and entities it is given, as a system
   does. The changes apply when it returns, so the next handler sees them.
 - **Handlers live as long as the world**, so they must not hold anything a Scene unloads. There is one registration per

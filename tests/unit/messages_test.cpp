@@ -144,6 +144,57 @@ TEST(Messages, ALocalClientTurnedOffInSetupIsNeverSeen) {
 	EXPECT_EQ(handled, 0);
 }
 
+struct GameplayScene {};
+struct ResultsScene {};
+
+// A menu, so its fixed step leaves the gameplay systems out.
+class ResultsMenu : public engine::scene::SceneBase {
+public:
+	void InitializePipeline(const flecs::world& world) override {
+		BuildPipelines(world, {.excluded_tag = world.id<engine::ecs::GameScene>(), .pausable = false});
+	}
+};
+
+TEST(Messages, ASceneSwitchFromAHandlerTakesOverFromThatTickOn) {
+	auto w = NetworkedWorld();
+	flecs::world& world = w.World();
+	engine::scene::RegisterScene<GameplayScene>(world, std::make_shared<engine::scene::SceneBase>());
+	engine::scene::RegisterScene<ResultsScene>(world, std::make_shared<ResultsMenu>());
+	engine::scene::ActivateScene<GameplayScene>(world);
+	ASSERT_TRUE(
+		RegisterMessage<Wave>(world, {.onClient = [](const flecs::world& stage, const Wave&, const MessageTarget&) {
+								  engine::scene::ActivateScene<ResultsScene>(stage);
+							  }})
+	);
+
+	// Which simulation ran in which Tick. Sent in the first Tick, the Message is handled in the second.
+	std::vector<std::string> ran;
+	const auto tick = [](const flecs::world& stage) { return stage.get<engine::fixed_step::FixedStepState>().tick; };
+	world.system("Gameplay")
+		.kind(flecs::OnUpdate)
+		.run([&](flecs::iter& it) {
+			ran.push_back("gameplay " + std::to_string(tick(it.world())));
+			if (tick(it.world()) == 0) {
+				SendToAll(it.stage(), Wave{});
+			}
+			while (it.next()) {}
+		})
+		.add<engine::ecs::FixedStep>()
+		.add<engine::ecs::GameScene>();
+	world.system("Results")
+		.kind(flecs::OnUpdate)
+		.run([&](flecs::iter& it) {
+			ran.push_back("results " + std::to_string(tick(it.world())));
+			while (it.next()) {}
+		})
+		.add<engine::ecs::FixedStep>()
+		.add<engine::ecs::MenuScene>();
+
+	w.Step(1, 4.0F * test_support::kFrameSeconds);
+
+	EXPECT_EQ(ran, (std::vector<std::string>{"gameplay 0", "results 1", "results 2", "results 3"}));
+}
+
 struct Holder {
 	std::string name;
 	flecs::entity owner;
