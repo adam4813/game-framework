@@ -48,7 +48,7 @@ public:
 	void Load(flecs::world& world) override;
 	void Unload(flecs::world& world) override;
 	void Tick(const flecs::world& world, float deltaTime) override;
-	void HandleInput(const flecs::world& world, const engine::input::InputState& input) override;
+	void HandleInput(const flecs::world& world) override;
 
 private:
 	flecs::entity sceneRoot_;

@@ -1,9 +1,11 @@
 #include "farm_world_scene.hpp"
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -45,6 +47,10 @@ constexpr float kStep = 0.5F;
 constexpr float kObjectQuadWidthTiles = 1.0F;
 
 // Hotbar layout constants (in screen pixels).
+// The Action that picks each hotbar slot (assets/input/actions.json).
+constexpr std::array<std::string_view, 8>
+	kSlotActions{"slot_1", "slot_2", "slot_3", "slot_4", "slot_5", "slot_6", "slot_7", "slot_8"};
+
 constexpr float kSlotSize = 48.0F;
 constexpr float kSlotGap = 4.0F;
 constexpr float kHotbarPadBot = 12.0F;
@@ -308,10 +314,10 @@ void FarmWorldScene::Tick(const flecs::world& world, float) {
 	else if (!mapOpen && world.has<ecs::Paused>()) world.remove<ecs::Paused>();
 }
 
-void FarmWorldScene::HandleInput(const flecs::world& world, const input::InputState& input) {
+void FarmWorldScene::HandleInput(const flecs::world& world) {
 	const bool mapOpen = mapModal_.is_valid() && mapModal_.has<ui::Modal>() && mapModal_.get<ui::Modal>().open;
 
-	if (input.keys[input::KeyCode::M].pressed && !mapOpen) {
+	if (input::GetAction(world, "open_map").pressed && !mapOpen) {
 		// Open the map and centre on player.
 		if (mapModal_.is_valid() && mapModal_.has<ui::Modal>()) {
 			mapModal_.get_mut<ui::Modal>().open = true;
@@ -320,7 +326,7 @@ void FarmWorldScene::HandleInput(const flecs::world& world, const input::InputSt
 		return;
 	}
 
-	if (input.keys[input::KeyCode::Escape].pressed) {
+	if (input::GetAction(world, "back").pressed) {
 		if (mapOpen) {
 			// Close map first — ESC does not also pause.
 			mapModal_.get_mut<ui::Modal>().open = false;
@@ -622,21 +628,21 @@ void FarmWorldScene::RebuildObjectMeshes(const flecs::world& world, const float 
 }
 
 void FarmWorldScene::RegisterHudSystems(flecs::world& world) {
-	// Hotbar slot selection: number keys 1–8 switch the equipped slot; scroll wheel cycles.
+	// Hotbar slot selection: the "slot_1" to "slot_8" Actions switch the equipped slot; "slot_cycle" (the wheel) cycles.
 	// Not Pausable — inventory management should remain accessible while paused.
 	auto hotbarInput = world.system<PlayerInventory>("FarmHotbarInput")
 						   .with<PlayerControlled>()
 						   .kind(flecs::PreUpdate)
 						   .each([](const flecs::iter& it, size_t, PlayerInventory& inv) {
-							   const auto& in = it.stage().get<input::InputState>();
-							   for (int i = 0; i < 8; ++i) {
-								   if (in.keys[static_cast<std::size_t>(input::KeyCode::Key1 + i)].pressed) {
-									   inv.equippedSlot = i;
+							   for (size_t i = 0; i < kSlotActions.size(); ++i) {
+								   if (input::GetAction(it.stage(), kSlotActions[i]).pressed) {
+									   inv.equippedSlot = static_cast<int>(i);
 									   break;
 								   }
 							   }
-							   if (in.mouse.scroll.y > 0.5F) inv.equippedSlot = std::max(0, inv.equippedSlot - 1);
-							   if (in.mouse.scroll.y < -0.5F)
+							   const float cycle = input::GetAction(it.stage(), "slot_cycle").axis.x;
+							   if (cycle > 0.5F) inv.equippedSlot = std::max(0, inv.equippedSlot - 1);
+							   if (cycle < -0.5F)
 								   inv.equippedSlot =
 									   std::min(static_cast<int>(inv.slots.size()) - 1, inv.equippedSlot + 1);
 						   });

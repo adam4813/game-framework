@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <set>
 #include <sstream>
@@ -132,6 +133,86 @@ std::string InternalIncludes(std::istream& text, const std::string_view file) {
 	return found;
 }
 
+// Calls `visit` with each file under every built game's `folder`, named from the games directory. Returns how many.
+int ForEachGameFile(
+	const std::string_view folder,
+	const std::function<void(std::istream&, const std::string&)>& visit
+) {
+	int read = 0;
+	for (const auto& game : fs::directory_iterator{ENGINE_GAMES_DIR}) {
+		const fs::path root = game.path() / folder;
+		if (!fs::is_directory(root) || fs::exists(game.path() / "OUT_OF_BUILD.md")) {
+			continue;
+		}
+		for (const auto& entry : fs::recursive_directory_iterator{root}) {
+			if (entry.is_regular_file()) {
+				std::ifstream text{entry.path()};
+				visit(text, entry.path().lexically_relative(ENGINE_GAMES_DIR).generic_string());
+				++read;
+			}
+		}
+	}
+	return read;
+}
+
+// How code reads keys, mouse buttons and mouse movement itself. The pointer's position isn't here: no Action has it.
+constexpr std::array<std::string_view, 12> kRawReads{
+	"KeyCode::",
+	"IsKeyDown(",
+	"IsKeyUp(",
+	"WasKeyPressed",
+	"RawInput",
+	".mouse.left",
+	".mouse.right",
+	".mouse.middle",
+	".mouse.scroll",
+	".mouse.relative",
+	".mouse.raw_relative",
+	"GetInputState(", // scripts
+};
+
+// Games not on the Action Map yet. Take a file out when it is; add none.
+constexpr std::array<std::string_view, 4> kStillRaw{
+	"crabnado/src/controls.cpp",
+	"crabnado/src/story_comic.cpp",
+	"crabnado/src/title_scene.cpp",
+	"signal-room/src/room/bindings.cpp",
+};
+
+// The lines of `text` that read input raw, as "file:line: <what>" lines.
+std::string RawInputReads(std::istream& text, const std::string_view file) {
+	std::string found;
+	std::string line;
+	for (int number = 1; std::getline(text, line); ++number) {
+		for (const auto read : kRawReads) {
+			if (line.contains(read)) {
+				found += std::format("  {}:{}: {}\n", file, number, read);
+			}
+		}
+	}
+	return found;
+}
+
+TEST(GameInput, GamesReadActions) {
+	std::string found;
+	const auto check = [&found](std::istream& text, const std::string& file) {
+		const bool code = file.ends_with(".hpp") || file.ends_with(".cpp") || file.ends_with(".as");
+		if (code && !std::ranges::contains(kStillRaw, file)) {
+			found += RawInputReads(text, file);
+		}
+	};
+	ASSERT_GT(ForEachGameFile("src", check), 0) << "read no sources from " << ENGINE_GAMES_DIR;
+	ASSERT_GT(ForEachGameFile("assets/scripts", check), 0) << "read no scripts from " << ENGINE_GAMES_DIR;
+
+	EXPECT_EQ(found, "") << "Bind an Action and read it with input::GetAction (src/engine/input/README.md).";
+}
+
+TEST(GameInput, ARawReadIsNamedByFileAndLine) {
+	std::istringstream text{"int a;\nif (input.IsKeyDown(key)) {}\n"};
+
+	EXPECT_EQ(RawInputReads(text, "farm/a.cpp"), "  farm/a.cpp:2: IsKeyDown(\n");
+}
+
 TEST(EngineFolders, NoneDependsOnItselfThroughOthers) {
 	const Includes includes = ReadEngine(ENGINE_SOURCE_DIR);
 	ASSERT_TRUE(includes.contains("render")) << "read no includes from " << ENGINE_SOURCE_DIR;
@@ -158,20 +239,11 @@ TEST(EngineFolders, ALoopIsNamedByTheIncludesThatCloseIt) {
 
 TEST(PublicHeaders, GamesIncludeNothingElse) {
 	std::string found;
-	int read = 0;
-	for (const auto& game : fs::directory_iterator{ENGINE_GAMES_DIR}) {
-		const fs::path sources = game.path() / "src"; // a game's tests may reach inside the engine
-		if (!fs::is_directory(sources) || fs::exists(game.path() / "OUT_OF_BUILD.md")) {
-			continue;
+	const int read = ForEachGameFile("src", [&found](std::istream& text, const std::string& file) {
+		if (file.ends_with(".hpp") || file.ends_with(".cpp")) {
+			found += InternalIncludes(text, file);
 		}
-		for (const auto& entry : fs::recursive_directory_iterator{sources}) {
-			if (const auto extension = entry.path().extension(); extension == ".hpp" || extension == ".cpp") {
-				std::ifstream text{entry.path()};
-				found += InternalIncludes(text, entry.path().lexically_relative(ENGINE_GAMES_DIR).generic_string());
-				++read;
-			}
-		}
-	}
+	});
 
 	ASSERT_GT(read, 0) << "read no sources from " << ENGINE_GAMES_DIR;
 	EXPECT_EQ(found, "")

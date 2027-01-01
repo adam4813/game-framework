@@ -440,7 +440,7 @@ Scripts call the same queries (`Raycast`, `RaycastAll`, `SphereCast`, `CapsuleCa
 
 ## Debug drawing
 
-The debug render key (`input::kDebugRenderKey`) toggles physics debug drawing in a world with a Renderer. While it's on,
+The `debug_draw` Action (`input::kDebugDrawAction`, F3 by default) toggles physics debug drawing in a world with a Renderer. While it's on,
 every body draws as a wireframe, and every query (C++ or script) draws:
 
 - **`Raycast` / `RaycastAll`:** the ray from its origin to the nearest hit in green, and on past it to `max_distance`

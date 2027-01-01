@@ -242,6 +242,15 @@ struct UIFocus {
 	flecs::entity focused;
 };
 
+// Singleton: the pointer the widgets act on this Frame, before UICapture withholds it from gameplay. The button and the
+// scroll are the "ui_click" and "ui_scroll" Actions, so a game can rebind them.
+struct UIPointer {
+	glm::vec2 position{0.0F}; // Canvas pixels
+	bool down{false};
+	bool pressed{false};    // went down this Frame
+	glm::vec2 scroll{0.0F}; // notches this Frame, up is +y
+};
+
 // Programmatic click request. Add this tag to a Button entity (from a script, a test, or the
 // flecs-api tool) to fire its OnClick handler + SoundEffect exactly as a real mouse click would,
 // without synthesising mouse input. UIButtonClickRequest consumes and removes it each frame.

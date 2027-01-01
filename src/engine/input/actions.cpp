@@ -38,6 +38,11 @@ constexpr std::array kTriggerNames{
 	std::pair{std::string_view{"repeat"}, ActionTrigger::Repeat},
 };
 
+// On the engine's own Actions, which stay when a Game loads its map: the Bindings they have without one.
+struct EngineAction {
+	ActionBindings bindings;
+};
+
 // Where a Repeat Action is between repeats.
 struct RepeatTimer {
 	float remaining{0.0F};     // seconds to the next one
@@ -122,18 +127,24 @@ glm::vec2 MouseMoved(const MouseState& mouse, const MouseAxis axis) {
 }
 
 // What an Action's Bindings say this Frame.
-ActionOverride EvaluateBindings(const Action& action, const ActionBindings& list, const InputState& input) {
+template<typename Input> // InputState, or RawInput for a `before_ui` Action
+ActionOverride EvaluateBindings(const Action& action, const ActionBindings& list, const Input& input) {
 	bool held = false;
 	Directions push;
 	glm::vec2 moved{0.0F}; // added after the held directions are scaled: an amount, not a level
-	const auto raise = [&input](float& direction, const int key) {
-		direction = std::max(direction, input.IsKeyDown(key) ? 1.0F : 0.0F);
+	const auto isDown = [&input](const int key) {
+		return key > KeyCode::Unknown
+			   && static_cast<size_t>(key) < input.keys.size()
+			   && input.keys[static_cast<size_t>(key)].state;
+	};
+	const auto raise = [&isDown](float& direction, const int key) {
+		direction = std::max(direction, isDown(key) ? 1.0F : 0.0F);
 	};
 	for (const auto& binding : list.bindings) {
 		std::visit(
 			[&]<typename T>(const T& b) {
 				if constexpr (std::is_same_v<T, KeyBinding>) {
-					held = held || input.IsKeyDown(b.key);
+					held = held || isDown(b.key);
 				}
 				else if constexpr (std::is_same_v<T, MouseBinding>) {
 					held = held || IsButtonDown(input.mouse, b.button);
@@ -208,6 +219,45 @@ float ReadSeconds(
 	return def;
 }
 
+// Creates an Action's entity. Precondition: the map has no Action of that name.
+flecs::entity
+DefineAction(const flecs::world& world, const std::string_view name, const Action& action, ActionBindings bindings) {
+	return world.entity()
+		.child_of(world.lookup(kActionsScope))
+		.set_name(std::string{name}.c_str())
+		.set<Action>(action)
+		.set<DefaultBindings>({.defaults = bindings})
+		.set<ActionBindings>(std::move(bindings))
+		.set<ActionValue>({})
+		.set<RepeatTimer>({});
+}
+
+void DefineEngineAction(
+	const flecs::world& world,
+	const std::string_view name,
+	const Action& action,
+	const ActionBindings& bindings
+) {
+	DefineAction(world, name, action, bindings).set<EngineAction>({.bindings = bindings});
+}
+
+// The `bindings` of one of the asset's entries that fit `kind`, logging the rest.
+ActionBindings ReadBindings(
+	const flecs::world& world,
+	const std::string_view file,
+	const std::string& name,
+	const ActionKind kind,
+	const nlohmann::json& entry
+) {
+	std::vector<std::string> problems;
+	ActionBindings bindings = ParseBindings(entry.value("bindings", nlohmann::json::array()), problems);
+	for (const auto& problem : problems) {
+		ecs::Log(world).warn("[InputModule] '{}': Action '{}': {}; skipped", file, name, problem);
+	}
+	DropMisfits(world, name, kind, bindings);
+	return bindings;
+}
+
 // Reads one Action of the asset and creates its entity.
 void CreateAction(
 	const flecs::world& world,
@@ -219,6 +269,14 @@ void CreateAction(
 	// The name is one step of an entity path, which C++ separates with "::" and the Remote API with ".".
 	if (name.empty() || name.find_first_of(".:") != std::string::npos) {
 		log.warn("[InputModule] '{}': Action name '{}' is empty or has a '.' or ':'; skipped", file, name);
+		return;
+	}
+	if (const flecs::entity existing = FindAction(world, name); existing && existing.has<EngineAction>()) {
+		if (entry.contains("bindings")) {
+			const ActionBindings bindings = ReadBindings(world, file, name, existing.get<Action>().kind, entry);
+			existing.set<DefaultBindings>({.defaults = bindings});
+			existing.set<ActionBindings>(bindings);
+		}
 		return;
 	}
 	const auto kind = entry.contains("kind") ? FromName(kKindNames, entry.at("kind")) : std::nullopt;
@@ -255,21 +313,7 @@ void CreateAction(
 	action.repeat_delay = ReadSeconds(world, file, name, entry, "repeat_delay", action.repeat_delay);
 	action.repeat_interval = ReadSeconds(world, file, name, entry, "repeat_interval", action.repeat_interval);
 
-	std::vector<std::string> problems;
-	ActionBindings bindings = ParseBindings(entry.value("bindings", nlohmann::json::array()), problems);
-	for (const auto& problem : problems) {
-		log.warn("[InputModule] '{}': Action '{}': {}; skipped", file, name, problem);
-	}
-	DropMisfits(world, name, action.kind, bindings);
-
-	world.entity()
-		.child_of(world.lookup(kActionsScope))
-		.set_name(name.c_str())
-		.set<Action>(action)
-		.set<DefaultBindings>({.defaults = bindings})
-		.set<ActionBindings>(std::move(bindings))
-		.set<ActionValue>({})
-		.set<RepeatTimer>({});
+	DefineAction(world, name, action, ReadBindings(world, file, name, action.kind, entry));
 }
 
 // GetAction(name) hands a script a copy of the Action's value.
@@ -302,7 +346,18 @@ bool LoadActions(const flecs::world& world, const std::string_view path) {
 		ecs::Log(world).error("[InputModule] '{}' has no 'actions' object", file);
 		return false;
 	}
-	world.delete_with(flecs::ChildOf, world.lookup(kActionsScope));
+	std::vector<flecs::entity> replaced;
+	world.lookup(kActionsScope).children([&replaced](const flecs::entity action) { replaced.push_back(action); });
+	for (const flecs::entity action : replaced) {
+		if (const auto* engineAction = action.try_get<EngineAction>()) {
+			const ActionBindings bindings = engineAction->bindings;
+			action.set<DefaultBindings>({.defaults = bindings});
+			action.set<ActionBindings>(bindings);
+		}
+		else {
+			action.destruct();
+		}
+	}
 	for (const auto& [name, entry] : actions->items()) {
 		CreateAction(world, file, name, entry);
 	}
@@ -371,7 +426,8 @@ void RegisterActions(const flecs::world& world) {
 		.member<ActionMagnitude>("magnitude")
 		.member<ActionTrigger>("trigger")
 		.member<float>("repeat_delay")
-		.member<float>("repeat_interval");
+		.member<float>("repeat_interval")
+		.member<bool>("before_ui");
 	world.component<ActionValue>()
 		.member<bool>("down")
 		.member<bool>("pressed")
@@ -383,7 +439,16 @@ void RegisterActions(const flecs::world& world) {
 	world.component<ActionBindings>();
 	world.component<DefaultBindings>();
 	world.component<RepeatTimer>();
+	world.component<EngineAction>();
 	world.entity(kActionsScope);
+	DefineEngineAction(world, kDebugDrawAction, {}, {{KeyBinding{KeyCode::F3}}});
+	DefineEngineAction(world, kUiClickAction, {.before_ui = true}, {{MouseBinding{MouseButton::Left}}});
+	DefineEngineAction(
+		world,
+		kUiScrollAction,
+		{.kind = ActionKind::Axis2D, .before_ui = true},
+		{{MouseAxisBinding{.axis = MouseAxis::Wheel}}}
+	);
 
 	RegisterActionScriptGlobals(world);
 
@@ -399,9 +464,15 @@ void RegisterActions(const flecs::world& world) {
 				 const ActionOverride* actionOverride,
 				 ActionValue& value,
 				 RepeatTimer& timer) {
-			const auto [down, axis] = actionOverride != nullptr
-										  ? *actionOverride
-										  : EvaluateBindings(action, bindings, it.stage().get<InputState>());
+			const auto [down, axis] = [&]() -> ActionOverride {
+				if (actionOverride != nullptr) {
+					return *actionOverride;
+				}
+				if (action.before_ui) {
+					return EvaluateBindings(action, bindings, it.stage().get<RawInput>());
+				}
+				return EvaluateBindings(action, bindings, it.stage().get<InputState>());
+			}();
 			bool pressed = down && !value.down;
 			if (down && action.trigger == ActionTrigger::Repeat) {
 				pressed = Repeats(action, pressed, axis, it.delta_time(), timer);

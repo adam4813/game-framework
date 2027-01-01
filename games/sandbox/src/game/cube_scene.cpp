@@ -216,7 +216,7 @@ void CubeScene::Tick(const flecs::world& world, const float deltaTime) {
 	}
 }
 
-void CubeScene::HandleInput(const flecs::world& world, const input::InputState&) {
+void CubeScene::HandleInput(const flecs::world& world) {
 	// Toggle pause on "back" — input detection only; the pause menu is retained UI driven by Tick.
 	if (input::GetAction(world, "back").pressed) {
 		if (world.has<ecs::Paused>()) {
@@ -233,7 +233,7 @@ void CubeScene::HandleInput(const flecs::world& world, const input::InputState&)
 	if (input::GetAction(world, "toggle_uncapped").pressed) stress.uncapped = !stress.uncapped;
 }
 
-void CubeScene::DrawUI(const flecs::world& world, const input::InputState&, draw2d::DrawList& list) {
+void CubeScene::DrawUI(const flecs::world& world, draw2d::DrawList& list) {
 	const auto& stress = world.get<CubeStress>();
 	if (stress.items == 0 && !stress.uncapped) return;
 	const auto& stats = world.get<render::RenderStats>();

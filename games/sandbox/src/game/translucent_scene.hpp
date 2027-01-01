@@ -17,7 +17,7 @@ class TranslucentScene : public engine::scene::SceneBase {
 public:
 	void InitializePipeline(const flecs::world& world) override;
 	void Load(flecs::world& world) override;
-	void HandleInput(const flecs::world& world, const engine::input::InputState& input) override;
+	void HandleInput(const flecs::world& world) override;
 	void Unload(flecs::world& world) override;
 
 private:

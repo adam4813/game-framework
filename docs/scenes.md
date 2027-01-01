@@ -15,9 +15,9 @@ All lifecycle methods are virtual with empty defaults — override only what you
 | `Load()`                    | Once, when the scene becomes **Active** (`OnSceneActivate` observer)      | Create the scene's entities (world objects, UI roots). Sets the world pipeline first, then calls `Load()`.                           |
 | `Unload()`                  | Once, when the scene stops being Active (`OnSceneDeactivate` observer)    | **Destroy everything `Load()` created** so re-activation doesn't duplicate entities or leak.                                         |
 | `Tick(world, dt)`           | Every frame while active (`ActiveSceneTick`, `OnUpdate`)                  | Per-frame scene logic; e.g. open the pause modal while paused.                                                                       |
-| `HandleInput(world, input)` | Every frame while active (`ActiveSceneInput`, `OnUpdate`)                 | React to `InputState` (keys/mouse) sampled in `PreUpdate`.                                                                           |
+| `HandleInput(world)`        | Every frame while active (`ActiveSceneInput`, `OnUpdate`)                 | Act on the player's Actions (`input::GetAction`), sampled before the Ticks.                                                           |
 | `DrawDebugUI() const`       | Every frame while active (`ActiveSceneDebugUI`, `OnUI`)                   | ImGui debug panels.                                                                                                                  |
-| `DrawUI(world, input, list)` | Every frame while active (`ActiveSceneUI`, `OnUI`)                       | Push a 2D overlay onto `list`, the Frame's one 2D list (`draw2d::DrawList`), under every UI element. Never draws itself.|
+| `DrawUI(world, list)`       | Every frame while active (`ActiveSceneUI`, `OnUI`)                       | Push a 2D overlay onto `list`, the Frame's one 2D list (`draw2d::DrawList`), under every UI element. Never draws itself.|
 
 Accessors: `GetPipeline()` returns the running pipeline; `GetPausedPipeline()` returns
 `pausedPipeline_` if set, else falls back to `pipeline_` (i.e. a scene that never pauses needs no second pipeline);

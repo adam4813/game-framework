@@ -169,6 +169,25 @@ world.observer<const input::Action>()
 - Poll `GetAction` for axes and held Buttons, and in FixedStep systems, where every Tick of the Frame sees the edge.
   Scripts poll too.
 
+### The engine's Actions
+
+Every map also holds the engine's own Actions, loaded or not:
+
+| Action | Default | Does |
+| --- | --- | --- |
+| `debug_draw` (`kDebugDrawAction`) | F3 | Toggles the debug overlays: physics shapes, paths |
+| `ui_click` (`kUiClickAction`) | left mouse button | Presses the button, slider or field under the pointer |
+| `ui_scroll` (`kUiScrollAction`) | wheel | Scrolls the list under the pointer |
+
+Rebind one with `SetBindings`, or list it in the asset with only its `bindings`. `GetMapBindings` includes them. The
+`ui_*` Actions read the input before the UI's own capture, so they work over a button, where gameplay's Actions don't.
+`UICapture` withholds the mouse from gameplay, not a key: if `ui_click` is bound to a key, gameplay sees that key too.
+
+### When to read raw input
+
+Last resort. `InputState` is for what an Action can't say: where the pointer is (`mouse.window_position`). Typed text is
+the UI's (`TypedText`). `GameInput.GamesReadActions` fails when a game's code reads keys, buttons or mouse movement itself.
+
 ### Overriding an Action
 
 Tests and the Remote API set an `ActionOverride` on the Action's entity instead of pressing keys. While it is there, its

@@ -3,7 +3,6 @@
 #include <flecs.h>
 
 #include "engine/ecs/ecs.hpp"
-#include "engine/input/input.hpp"
 
 namespace engine::draw2d {
 struct DrawList;
@@ -48,9 +47,8 @@ public:
 	// deltaTime: elapsed time since last frame in seconds.
 	virtual void Tick([[maybe_unused]] const flecs::world& world, [[maybe_unused]] float deltaTime) {}
 
-	// Called every frame to handle input events.
-	virtual void
-	HandleInput([[maybe_unused]] const flecs::world& world, [[maybe_unused]] const input::InputState& input) {}
+	// Called every frame to act on the player's Actions: `input::GetAction(world, "back").pressed`.
+	virtual void HandleInput([[maybe_unused]] const flecs::world& world) {}
 
 	// Called every frame to render debug UI.
 	virtual void DrawDebugUI() const {}
@@ -58,11 +56,7 @@ public:
 	// Called every frame to draw a 2D scene overlay (frame stats, a status line) by pushing onto `list`, the Frame's one
 	// 2D list, already at draw2d::kSceneOverlayLayer: under every UI element, over the 3D scene. Runs in the OnUI phase;
 	// the list is drawn after it. Buttons and HUD are UI elements instead (engine/ui).
-	virtual void DrawUI(
-		[[maybe_unused]] const flecs::world& world,
-		[[maybe_unused]] const input::InputState& input,
-		[[maybe_unused]] draw2d::DrawList& list
-	) {}
+	virtual void DrawUI([[maybe_unused]] const flecs::world& world, [[maybe_unused]] draw2d::DrawList& list) {}
 
 	// Gets the pipeline entity for this scene (set during InitializePipeline).
 	[[nodiscard]] flecs::entity GetPipeline() const { return pipeline_; }

@@ -137,6 +137,7 @@ optional `LookAt` target.
 
 | Name                   | Kind            | Phase       | Scope | Pausable |
 |------------------------|-----------------|-------------|-------|----------|
+| `UIPointerSample`      | system `.run()` | `OnLoad`    | all   | Sample   |
 | `UILayout`             | system `.run()` | `PreUpdate` | all   | ✘       |
 | `UIScrollRectUpdate`   | system          | `OnUpdate`  | all   | ✘       |
 | `UISpinnerAnimate`     | system          | `OnUpdate`  | all   | ✘       |

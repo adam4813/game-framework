@@ -67,7 +67,7 @@ void TranslucentScene::BuildTranslucentWall(const flecs::world& world) {
 					  .add<assets::Translucent>();
 }
 
-void TranslucentScene::HandleInput(const flecs::world& world, const input::InputState&) {
+void TranslucentScene::HandleInput(const flecs::world& world) {
 	if (input::GetAction(world, "back").pressed) {
 		scene::ActivateScene<TitleSceneTag>(world);
 	}

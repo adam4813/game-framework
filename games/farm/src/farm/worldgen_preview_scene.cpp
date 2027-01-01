@@ -665,21 +665,21 @@ void WorldGenPreviewScene::BuildParamsPanel(const flecs::world& world, const cor
 	});
 }
 
-void WorldGenPreviewScene::HandleInput(const flecs::world&, const input::InputState& input) {
-	const float mx = input.mouse.window_position.x;
-	const float my = input.mouse.window_position.y;
+void WorldGenPreviewScene::HandleInput(const flecs::world& world) {
+	const auto [mx, my] = world.get<input::InputState>().mouse.window_position;
 	const bool insideMap =
 		mx >= mapRect_.x && my >= mapRect_.y && mx <= mapRect_.x + mapRect_.w && my <= mapRect_.y + mapRect_.h;
 	if (!insideMap) {
 		return;
 	}
 
-	if (const float wheel = input.mouse.scroll.y; wheel != 0.0f) {
+	if (const float wheel = input::GetAction(world, "map_zoom").axis.x; wheel != 0.0f) {
 		zoom_ = std::clamp(zoom_ * (1.0f + wheel * 0.12f), kMinZoom, kMaxZoom);
 	}
-	if (input.mouse.left.state) {
-		panCentreCell_.x -= input.mouse.relative.x / zoom_;
-		panCentreCell_.y -= input.mouse.relative.y / zoom_;
+	if (input::GetAction(world, "map_drag").down) {
+		const glm::vec2 pan = input::GetAction(world, "map_pan").axis;
+		panCentreCell_.x -= pan.x / zoom_;
+		panCentreCell_.y += pan.y / zoom_; // the map's y runs down the screen
 		panCentreCell_.x = std::clamp(panCentreCell_.x, 0.0f, static_cast<float>(world_.grid.width));
 		panCentreCell_.y = std::clamp(panCentreCell_.y, 0.0f, static_cast<float>(world_.grid.height));
 	}
@@ -837,8 +837,6 @@ void WorldGenPreviewScene::DrawMap(const flecs::world& world, draw2d::DrawList& 
 	list.PushRectLines(mapRect_, 1.0f, core::colors::Border);
 }
 
-void WorldGenPreviewScene::DrawUI(const flecs::world& world, const input::InputState&, draw2d::DrawList& list) {
-	DrawMap(world, list);
-}
+void WorldGenPreviewScene::DrawUI(const flecs::world& world, draw2d::DrawList& list) { DrawMap(world, list); }
 
 } // namespace game::farm

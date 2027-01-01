@@ -15,6 +15,7 @@
 #include <flecs.h>
 
 #include "engine/engine.hpp"
+#include "engine_world.hpp"
 #include "farm/farm_components.hpp"
 #include "farm/world_interaction_system.hpp"
 #include "player_inventory.hpp"
@@ -359,11 +360,12 @@ TEST_F(ExecuteInteractionTest, Interactable_FiresInteractWithEvent) {
 /// Verifies that the interaction system only fires on a key PRESS (rising edge),
 /// not while the key is held down (state only, pressed=false).
 TEST(WorldInteractionSystemTest, NoDoubleFire_ConfirmConsumedOnPress) {
-	flecs::world world;
+	test_support::EngineWorld engine{FARM_TEST_ASSET_DIR};
+	flecs::world& world = engine.World();
 	RegisterTestComponents(world);
+	ASSERT_TRUE(input::LoadActions(world, "input/actions.json"));
 
 	// Set up required singletons.
-	world.set<input::InputState>({});
 	world.set<CropRegistry>({});
 	world.set<InteractionHint>({});
 
@@ -381,10 +383,8 @@ TEST(WorldInteractionSystemTest, NoDoubleFire_ConfirmConsumedOnPress) {
 	RegisterWorldInteractionSystems(world, sceneRoot);
 
 	// Frame 1: press E → hoe on bare (5,6) → TilledSoil created.
-	auto& input1 = world.get_mut<input::InputState>();
-	input1.keys[input::KeyCode::E].pressed = true;
-	input1.keys[input::KeyCode::E].state = true;
-	world.progress(0.016F);
+	engine.Hold(input::KeyCode::E);
+	engine.Step();
 
 	auto countTiles = [&]() {
 		int n = 0;
@@ -397,10 +397,7 @@ TEST(WorldInteractionSystemTest, NoDoubleFire_ConfirmConsumedOnPress) {
 
 	// Frame 2: key still physically held, but NOT a new press (rising edge gone).
 	// The interaction system should NOT fire again.
-	auto& input2 = world.get_mut<input::InputState>();
-	input2.keys[input::KeyCode::E].pressed = false; // held, not newly pressed
-	input2.keys[input::KeyCode::E].state = true;
-	world.progress(0.016F);
+	engine.Step();
 
 	// Still only one TilledSoil (hoe on existing TilledSoil with no Crop → no DetermineInteraction match
 	// for "hoe on tilled soil" in ticket 06, but also .pressed is false so nothing fires anyway).
@@ -409,9 +406,10 @@ TEST(WorldInteractionSystemTest, NoDoubleFire_ConfirmConsumedOnPress) {
 
 /// An InteractWith observer may change entities: it runs at the merge, not while the interaction system does.
 TEST(WorldInteractionSystemTest, InteractWithObserverCanChangeEntities) {
-	flecs::world world;
+	test_support::EngineWorld engine{FARM_TEST_ASSET_DIR};
+	flecs::world& world = engine.World();
 	RegisterTestComponents(world);
-	world.set<input::InputState>({});
+	ASSERT_TRUE(input::LoadActions(world, "input/actions.json"));
 	world.set<CropRegistry>({});
 	world.set<InteractionHint>({});
 
@@ -434,8 +432,8 @@ TEST(WorldInteractionSystemTest, InteractWithObserverCanChangeEntities) {
 		});
 
 	RegisterWorldInteractionSystems(world, world.entity("SceneRoot"));
-	world.get_mut<input::InputState>().keys[input::KeyCode::E].pressed = true;
-	world.progress(0.016F);
+	engine.Hold(input::KeyCode::E);
+	engine.Step();
 
 	ASSERT_TRUE(door.has<DoorOpen>());
 	EXPECT_TRUE(door.get<DoorOpen>().open);

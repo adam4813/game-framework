@@ -105,14 +105,13 @@ TEST(SceneList, AHeldKeyMovesOnceThenRepeats) {
 }
 
 TEST(SceneList, TheMouseWheelScrollsWithoutMovingTheSelection) {
-	const SceneListWorld sandbox;
+	SceneListWorld sandbox;
 	const core::Rect view = sandbox.List().get<ui::UIRect>().rect;
-	auto& mouse = sandbox.World().get_mut<input::RawInput>().mouse;
-	mouse.window_position = {.x = view.x + view.w / 2.0F, .y = view.y + view.h / 2.0F};
-	mouse.scroll.y = -2.0F;
+	auto& sample = sandbox.World().get_mut<input::InputSample>();
+	sample.position = {.x = view.x + view.w / 2.0F, .y = view.y + view.h / 2.0F};
+	sample.wheel.y = -2.0F;
 
-	// The system alone: a whole Frame would poll the input again, and a headless window has no wheel.
-	test_support::RunSystem(sandbox.World(), "UIScrollRectUpdate");
+	sandbox.Step();
 
 	EXPECT_GT(sandbox.Scroll(), 0.0F);
 	EXPECT_EQ(sandbox.Selected(), 0);

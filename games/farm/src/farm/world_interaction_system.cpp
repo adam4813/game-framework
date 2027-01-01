@@ -317,8 +317,7 @@ void RegisterWorldInteractionSystems(flecs::world& world, flecs::entity sceneRoo
 					// hints like "Equip seeds to plant" (kind = None, label non-empty).
 					hint.visible = !available.label.empty();
 
-					const auto& input = w.get<input::InputState>();
-					if (input.keys[input::KeyCode::E].pressed && available.kind != InteractionKind::None)
+					if (input::GetAction(w, "interact").pressed && available.kind != InteractionKind::None)
 						ExecuteInteraction(
 							w,
 							playerEntity,

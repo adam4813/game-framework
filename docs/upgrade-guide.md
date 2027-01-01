@@ -50,6 +50,9 @@ the bottom of everything that uses them.
 | `debug::GpuTimingsHistory`, `debug::RegisterGpuTimingsPanel`, `debug::RegisterSystemStatsPanel` | the same names in `dev_panels::` | `engine/dev_panels/` (was `engine/debug/`) |
 | `scripting::RegisterAssetRoleForScripts` | `assets::RegisterAssetRoleForScripts` | `engine/assets/assets.hpp` |
 | `engine::ecs::InitializeRemoteAPI`, `RestPortEnv`, `kRestPortEnv`, `kRestApiEnabled` | the same names in `engine::` | `engine/app/flecs_remote.hpp` (was `engine/ecs/`) |
+| `SceneBase::HandleInput(world, input)` | `HandleInput(world)` | read Actions: `input::GetAction(world, "back").pressed` |
+| `SceneBase::DrawUI(world, input, list)` | `DrawUI(world, list)` | |
+| `input::kDebugRenderKey` | `input::kDebugDrawAction` | an Action now: `input::GetAction(world, input::kDebugDrawAction).pressed` |
 
 A game that includes `engine/engine.hpp` needs no include change, except for two headers it doesn't cover:
 `flecs_remote.hpp` and `jolt_module.hpp`. A game started with `RunApp` that takes physics from the `ModuleRegistry` needs
