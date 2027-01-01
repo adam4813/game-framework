@@ -39,7 +39,9 @@ void LoadAsLevel(SceneBase& scene, flecs::world& world) {
 	for (const flecs::entity_t id : made) {
 		const flecs::entity entity = world.entity(id);
 		// What Load registers or defines isn't something placed in the Level.
-		if (entity.has(flecs::System) || entity.has(flecs::Observer) || entity.has<flecs::Component>()
+		if (entity.has(flecs::System)
+			|| entity.has(flecs::Observer)
+			|| entity.has<flecs::Component>()
 			|| entity.has(flecs::Prefab)) {
 			continue;
 		}
