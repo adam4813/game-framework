@@ -32,13 +32,21 @@ struct SentState {
 struct ServerReplication {
 	struct Replica {
 		flecs::entity_t entity{0};
-		std::string prefab; // its full path
+		// One a Client spawns has a prefab, its full path. One a Client already has is bound by `path`, from the
+		// world's root or from the `anchor` entity that brought it.
+		std::string prefab;
+		std::string path;
+		NetworkId anchor{NetworkId::None};
+		bool level{false};             // part of the Level, so a Level change ends it
+		bool gone{false};              // bound, and destroyed since: a Client that binds it now destroys it
+		std::set<flecs::entity_t> had; // the components it has had, whose removal is sent
 	};
 	std::map<NetworkId, Replica> replicas;
 	// Still names an entity that has just been destroyed, so a Message addressed to it before then can be sent.
 	std::unordered_map<flecs::entity_t, NetworkId> ids;
 	std::uint32_t lastId{0}; // never goes back, so no id is reused
 	std::uint32_t nextSendTick{0};
+	std::set<std::pair<NetworkId, PartId>> tooLarge; // reported, once each
 };
 
 // What a Server knows of one Client.
@@ -57,8 +65,12 @@ struct PeerReplication {
 struct ClientReplication {
 	// Named by a Spawn that has arrived and no Destroy since.
 	std::set<NetworkId> known;
-	// This world's instance of each, once spawned. The game may have destroyed it.
+	// This world's entity for each, once spawned or bound. The game may have destroyed it.
 	std::unordered_map<NetworkId, flecs::entity_t> entities;
+	// Those named by a path rather than spawned, and of them those that are part of the Level.
+	std::set<NetworkId> bound;
+	std::set<NetworkId> boundInLevel;
+	std::uint32_t levelNumber{0}; // of the Level the Server named last
 	// What networking last wrote to each.
 	std::map<NetworkId, Parts> shown;
 

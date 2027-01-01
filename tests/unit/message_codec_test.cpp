@@ -10,6 +10,7 @@
 #include <glm/gtc/quaternion.hpp>
 #include <gtest/gtest.h>
 
+#include "engine/networking/component_parts.hpp"  // what the build fingerprint holds of them
 #include "engine/networking/message_registry.hpp" // the bytes: nothing public shows them
 #include "engine_world.hpp"
 
@@ -19,6 +20,15 @@ using engine::networking::EncodeMessage;
 using engine::networking::MessageEncoding;
 using engine::networking::NetworkId;
 using engine::networking::RegisterMessage;
+
+// Named, so that every compiler gives the types the same path.
+namespace marked {
+struct Health {
+	int value{0};
+	std::string note;
+};
+struct Stunned {};
+} // namespace marked
 
 namespace {
 
@@ -202,6 +212,20 @@ TEST(MessageCodec, ATypesFingerprintIsTheSameOnEveryPlatform) {
 	engine::networking::Fingerprint fingerprint;
 	engine::networking::HashType(w.World(), w.World().id<Everything>(), fingerprint);
 	EXPECT_EQ(fingerprint.Value(), 4941512713472407988ULL);
+}
+
+TEST(MessageCodec, TheReplicatedTypesFingerprintIsTheSameOnEveryPlatform) {
+	test_support::EngineWorld w{".", [](engine::EngineContext& context) {
+									context.GetModuleRegistry().Import(*context.GetWorld(), "networking");
+								}};
+	flecs::world& world = w.World();
+	world.component<marked::Health>().member(&marked::Health::value, "value").member(&marked::Health::note, "note");
+	world.component<marked::Stunned>();
+	ASSERT_TRUE(engine::networking::RegisterReplicated<marked::Stunned>(world));
+	ASSERT_TRUE(engine::networking::RegisterReplicated<marked::Health>(world));
+	engine::networking::Fingerprint fingerprint;
+	engine::networking::HashReplicatedTypes(world, fingerprint);
+	EXPECT_EQ(fingerprint.Value(), 99838245744400109ULL);
 }
 
 TEST(MessageCodec, ACutShortMessageIsAnError) {

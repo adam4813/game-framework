@@ -6,6 +6,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include "component_parts.hpp"
 #include "engine/core/stop_steps.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/fixed_step/fixed_step_components.hpp"
@@ -62,6 +63,7 @@ std::uint64_t BuildFingerprint(const flecs::world& world) {
 	fingerprint.Add(static_cast<std::uint64_t>(kProtocolVersion));
 	HashMessageTypes(world, fingerprint);
 	HashPrefabs(world, fingerprint);
+	HashReplicatedTypes(world, fingerprint);
 	if (const auto& joinData = SessionOf(world).joinData) {
 		fingerprint.Add("join data");
 		HashType(world, joinData->type, fingerprint);
@@ -140,29 +142,6 @@ std::chrono::microseconds SilenceLimit(const flecs::world& world) {
 	return std::chrono::duration_cast<std::chrono::microseconds>(
 		std::chrono::duration<float>(world.get<NetworkSettings>().silenceSeconds)
 	);
-}
-
-// Tells Remote Clients of a Level the settings now name, ahead of anything sent after the change.
-void AnnounceLevel(const flecs::world& world) {
-	Session& session = SessionOf(world);
-	if (session.listening.empty()) {
-		return;
-	}
-	const std::string& level = world.get<NetworkSettings>().level;
-	if (level == session.level) {
-		return;
-	}
-	session.level = level;
-	const std::vector<std::byte> frame = EncodeLevel(level);
-	for (auto& [connection, peer] : session.peers) {
-		if (peer.client == 0) {
-			continue;
-		}
-		++peer.levelsSent;
-		peer.levelReady = false;
-		peer.replication.ForgetSends(); // a Full Sync once the Level is ready
-		session.outbox.push_back({.transport = peer.transport, .connection = connection, .frame = frame});
-	}
 }
 
 // ── the end of a Session, as a Remote Client ─────────────────────────────────
@@ -322,7 +301,10 @@ void CarryOutLeave(const flecs::world& world, flecs::world stage) {
 		ForgetServer(world);
 		SetNetworkRole(stage, NetworkRole::Server);
 		stage.merge();
-		UpdateStatus(world, [](NetworkStatus& status) { status.level.clear(); });
+		UpdateStatus(world, [](NetworkStatus& status) {
+			status.level.clear();
+			status.levelNumber = 0;
+		});
 		CreateLocalClient(stage);
 		stage.merge();
 	}
@@ -401,6 +383,8 @@ void BecomeRemoteClient(const flecs::world& world, flecs::world stage, const Wel
 	session.sendInterval = static_cast<int>(welcome.sendInterval);
 
 	ForgetServer(world);
+	session.level.clear(); // the Level this world had announced is not the one it is now in
+	session.replicas.levelNumber = welcome.levelNumber;
 	// First, so the game can save in its reaction while the world is still its own.
 	RemoveLocalClient(world);
 	// Through a stage the status and ecs::RunningRole change at once, but which systems are OutOfRole only at the
@@ -413,6 +397,7 @@ void BecomeRemoteClient(const flecs::world& world, flecs::world stage, const Wel
 		status.failure = NetworkFailure::None;
 		status.failureText.clear();
 		status.level = welcome.level;
+		status.levelNumber = welcome.levelNumber;
 	});
 }
 
@@ -455,6 +440,13 @@ void HandleFromServer(const flecs::world& world, const flecs::world& stage, cons
 		}
 		bad = *error;
 	}
+	else if (kind == FrameKind::Bind) {
+		const auto error = ReceiveBind(world, body);
+		if (!error) {
+			return;
+		}
+		bad = *error;
+	}
 	else if (kind == FrameKind::Destroy) {
 		if (ReceiveDestroy(world, body)) {
 			return;
@@ -467,8 +459,11 @@ void HandleFromServer(const flecs::world& world, const flecs::world& stage, cons
 	}
 	else if (kind == FrameKind::Level) {
 		if (const auto level = DecodeLevel(body)) {
-			++session.server->levelsReceived;
-			UpdateStatus(world, [&](NetworkStatus& status) { status.level = *level; });
+			UnbindLevel(world, stage, level->number);
+			UpdateStatus(world, [&](NetworkStatus& status) {
+				status.level = level->name;
+				status.levelNumber = level->number;
+			});
 			return;
 		}
 	}
@@ -563,7 +558,6 @@ void CarryOutHost(const flecs::world& world, HostOptions options) {
 	session.encoding = options.encoding;
 	session.sendInterval = world.get<NetworkSettings>().sendInterval;
 	session.host = std::move(options);
-	session.level = world.get<NetworkSettings>().level;
 	ShareFixedStep(world, std::nullopt);
 	UpdateStatus(world, [](NetworkStatus& status) {
 		status.hosting = true;
@@ -618,7 +612,6 @@ void HandleJoin(
 		return;
 	}
 
-	AnnounceLevel(world); // before this joiner counts: their Welcome names the Level
 	const flecs::entity client = world.entity();
 	if (session.joinData) {
 		session.joinData->set(client, data.get());
@@ -635,7 +628,8 @@ void HandleJoin(
 							: std::uint32_t{60},
 			.sendInterval = static_cast<std::uint32_t>(session.sendInterval),
 			.encoding = session.encoding,
-			.level = world.get<NetworkSettings>().level,
+			.level = session.level,
+			.levelNumber = session.levelNumber,
 		}),
 	});
 	client.add<Client>();
@@ -668,9 +662,9 @@ void HandleFromClient(
 		}
 	}
 	else if (kind == FrameKind::LevelReady) {
-		if (const auto count = DecodeLevelReady(body)) {
+		if (const auto number = DecodeLevelReady(body)) {
 			// One for a Level the Server has since left behind counts for nothing.
-			peer.levelReady = *count == peer.levelsSent;
+			peer.levelReady = *number == session.levelNumber;
 			return;
 		}
 	}
@@ -857,10 +851,12 @@ void Send(const flecs::world& world, const flecs::world& stage) {
 	for (const ConnectionId connection : removed) {
 		EndClient(world, stage, connection, NetworkFailure::Kicked, "the Server removed this Client");
 	}
-	AnnounceLevel(world);
-	const bool serving = world.get<NetworkStatus>().role == NetworkRole::Server && !session.listening.empty();
+	const bool server = world.get<NetworkStatus>().role == NetworkRole::Server;
+	const bool serving = server && !session.listening.empty();
+	if (server) {
+		RegisterReplicas(world, serving);
+	}
 	if (serving) {
-		RegisterReplicas(world);
 		SendSpawns(world); // ahead of the Messages waiting, which may be addressed to them
 	}
 
@@ -890,8 +886,10 @@ void Send(const flecs::world& world, const flecs::world& stage) {
 	for (const Outgoing& outgoing : std::exchange(session.outbox, {})) {
 		SendOutgoing(world, outgoing);
 	}
-	if (serving) {
+	if (server) {
 		SendDestroys(world); // behind the Messages waiting, so one about a destroyed entity finds it
+	}
+	if (serving) {
 		SendState(world);
 	}
 	else {
@@ -954,7 +952,6 @@ void QueueMessageFrame(
 	const std::vector<std::byte>& message,
 	const std::string& type
 ) {
-	AnnounceLevel(world); // a Message about the new Level arrives behind the news of it
 	if (auto frame = FrameMessage(world, *transport, connection, message, type)) {
 		SessionOf(world).outbox.push_back(
 			{.transport = transport, .connection = connection, .frame = std::move(*frame)}
@@ -968,7 +965,6 @@ void QueueTargetedMessage(
 	const ConnectionId connection,
 	TargetedMessage message
 ) {
-	AnnounceLevel(world);
 	SessionOf(world).outbox.push_back({
 		.transport = transport,
 		.connection = connection,
@@ -1006,20 +1002,51 @@ void Kick(const flecs::entity& client, std::string reason) {
 	}
 }
 
-void ReportLevelReady(const flecs::world& world, const std::string_view level) {
+void AnnounceLevel(const flecs::world& world, std::string level) {
+	if (!HasSession(world)) {
+		return;
+	}
+	if (world.get<NetworkStatus>().role != NetworkRole::Server) {
+		ecs::Log(world).error("[Networking] AnnounceLevel: a Remote Client's Level is the Server's to name");
+		return;
+	}
+	Session& session = SessionOf(world);
+	session.level = std::move(level);
+	++session.levelNumber;
+	UpdateStatus(world, [&session](NetworkStatus& status) {
+		status.level = session.level;
+		status.levelNumber = session.levelNumber;
+	});
+	ForgetLevelReplicas(world);
+	// Queued now, so what is sent about the new Level arrives behind the news of it.
+	const std::vector<std::byte> frame = EncodeLevel({.number = session.levelNumber, .name = session.level});
+	for (auto& [connection, peer] : session.peers) {
+		if (peer.client == 0) {
+			continue;
+		}
+		peer.levelReady = false;
+		peer.replication.ForgetSends(); // a Full Sync once the Level is ready
+		session.outbox.push_back({.transport = peer.transport, .connection = connection, .frame = frame});
+	}
+}
+
+void ReportLevelReady(const flecs::world& world, const std::uint32_t levelNumber) {
 	if (!HasSession(world)) {
 		return;
 	}
 	Session& session = SessionOf(world);
 	if (session.server && session.server->joined) {
-		if (level != world.get<NetworkStatus>().level) {
-			ecs::Log(world).debug("[Networking] Ignored a ready report for '{}', which the Server has left", level);
+		if (levelNumber != world.get<NetworkStatus>().levelNumber) {
+			ecs::Log(world).debug(
+				"[Networking] Ignored a ready report for Level announcement {}, which the Server has left",
+				levelNumber
+			);
 			return;
 		}
 		session.outbox.push_back({
 			.transport = session.server->transport,
 			.connection = session.server->connection,
-			.frame = EncodeLevelReady(session.server->levelsReceived),
+			.frame = EncodeLevelReady(levelNumber),
 		});
 	}
 }

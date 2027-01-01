@@ -45,8 +45,10 @@ struct NetworkStatus {
 	// Client entity instead (SessionEnd).
 	NetworkFailure failure{NetworkFailure::None};
 	std::string failureText;
-	// On a Remote Client, the Level the Server named. It changes when the Server changes Level.
+	// The Level the Server announced (AnnounceLevel), and the announcement's number, which grows with each one. On a
+	// Remote Client, load the Level when the number changes, and report that number once it is loaded.
 	std::string level;
+	std::uint32_t levelNumber{0};
 	// On a joined Remote Client, how long nothing has arrived from the Server. Written every Frame without an OnSet.
 	float serverSilenceSeconds{0.0F};
 };
@@ -55,9 +57,6 @@ struct NetworkStatus {
 struct NetworkSettings {
 	// Whether a Local Client is created at the start of the first Frame. A Dedicated Server turns it off before then.
 	bool localClient{true};
-	// The Level joiners are told to load. Changing it while hosting tells every Remote Client, which loads it and reports
-	// ready again.
-	std::string level;
 	// The game's own version text. A joiner whose text differs is refused: set it to cover what the engine can't see,
 	// such as an edited Level or script.
 	std::string version;
@@ -95,15 +94,16 @@ struct Controls {};
 enum class NetworkId : std::uint32_t { None = 0 };
 
 // Tag that opts an entity in to replication: it exists on every Client too, moves there and goes when it goes here. It
-// may sit on the entity or on its prefab. The entity must be an instance of a named prefab, by IsA, which every build
-// defines; each Client instantiates its own.
+// may sit on the entity or on its prefab. The entity must be one of: an instance of a named prefab, by IsA, which every
+// build defines and each Client instantiates; part of the Level (ecs::LevelEntity), or a child such a prefab brings,
+// both of which each Client already has and finds by its name path.
 struct Replicated {};
 
 // Tag on a replicated entity, or on its prefab, whose movement isn't sent: the Client's instance stays as its prefab
 // and the game leave it.
 struct NoMovementReplication {};
 
-// On a replicated entity, in the Server's world and in every Client's: its Network Id. Networking sets it; games read
+// On a replicated entity, in a hosting Server's world and in every Client's: its Network Id. Networking sets it; games read
 // it.
 struct NetworkIdentity {
 	NetworkId id{NetworkId::None};

@@ -135,7 +135,7 @@ TEST_P(Sessions, TwoRemoteClientsJoinARunningOfflineGameAndChat) {
 	NetworkTestWorlds worlds{Game, {.network = GetParam().conditioner}};
 	flecs::world& server = worlds.Server();
 	server.get_mut<FixedStepConfig>().tick_rate = 30;
-	server.get_mut<networking::NetworkSettings>().level = "Arena";
+	networking::AnnounceLevel(server, "Arena");
 	const flecs::entity crate = server.entity("Crate").set<Name>({"crate"});
 	worlds.Step(5);
 	const flecs::entity local = server.query_builder<>().with<LocalClient>().build().first();
@@ -171,7 +171,7 @@ TEST_P(Sessions, TwoRemoteClientsJoinARunningOfflineGameAndChat) {
 	}
 	const int simulatedAtJoin = ann.get<Simulated>().ticks;
 
-	networking::ReportLevelReady(ann, Status(ann).level);
+	networking::ReportLevelReady(ann, Status(ann).levelNumber);
 	networking::SendToServer(ann, Say{"hi"});
 	ASSERT_TRUE(worlds.StepUntil([&] { return Lines(bob).size() >= 2; }));
 	networking::SendToServer(server, Say{"hello"});

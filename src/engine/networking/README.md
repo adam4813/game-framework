@@ -1,7 +1,7 @@
 # Networking Module
 
 **Experimental.** Gives a world a network role, lets others join it, carries typed Messages between them and
-replicates entities with their movement. Its API will change. The only Transport so far is the in-memory one. Terms are in
+replicates entities with their movement and marked components. Its API will change. The only Transport so far is the in-memory one. Terms are in
 [GLOSSARY.md](GLOSSARY.md); why a hosting player shares the Server's world is in
 [ADR 0016](../../../docs/adr/0016-one-world-for-the-hosting-player.md), and why there are two network Transports in
 [ADR 0017](../../../docs/adr/0017-two-network-transports.md).
@@ -20,6 +20,8 @@ replicates entities with their movement. Its API will change. The only Transport
   and what each side remembers, internal to the module.
 - **latest_state.hpp / .cpp** — An entity's state as a list of binary parts: deltas and their wire form.
 - **movement.hpp / .cpp** — Movement, the first two parts.
+- **replicated_components.hpp** — `RegisterReplicated`.
+- **component_parts.hpp / .cpp** — The marked types as parts: capturing and writing them, internal to the module.
 - **message_registry.hpp** — The registry, the queue and one Message's bytes, internal to the module and its tests.
 - **value_codec.hpp**, **value_walk.hpp / .cpp**, **binary_codec.cpp**, **json_codec.cpp** — Reflected values to bytes
   and back, internal to the module.
@@ -59,7 +61,8 @@ networking::RegisterJoinData<PlayerInfo>(
 );
 
 // The Server.
-world.get_mut<networking::NetworkSettings>().level = "Arena"; // the Level joiners load
+LoadArena(world);
+networking::AnnounceLevel(world, "Arena"); // the Level joiners load
 networking::Host(world, {.maxClients = 8});
 
 // A joiner.
@@ -76,9 +79,10 @@ networking::Join(world, address, PlayerInfo{"ann"});
   may destroy another Client entity to free its seat.
 - **At the Welcome** the Local Client is removed (save in an `OnRemove` observer, while the world is still whole), the
   world becomes a Remote Client, then the status says `Joined`. The Server's Tick rate applies.
-- **Level**: load the Level in `NetworkStatus::level` your own way, then call `ReportLevelReady(world, level)` with the
-  name you loaded. A report for a Level the Server has since left is ignored. A name can't tell two visits apart: after
-  A, B, A, a late report for the first A counts for the second.
+- **Level**: the Server calls `AnnounceLevel(world, name)` once its own world has the Level up and the one before gone,
+  on every change, a reload included, hosting or not. A Client reads `NetworkStatus::level` and `levelNumber` as it
+  begins loading, loads it its own way, then calls `ReportLevelReady(world, levelNumber)`. A report for an announcement
+  the Server has since replaced is ignored.
 - **Client entities**: the joiner's data is on it as your component before the `Client` tag is added, so an observer of
   `Client` can read it and send to it. Say which entity it controls with `client.add<networking::Controls>(entity)`.
   Destroying a Client entity disconnects it. A Client that leaves has its entity destroyed.
@@ -124,8 +128,9 @@ Every ending has a kind (`NetworkFailure`) and a text.
 - **Rejoining is a new Session** with a new Client entity. To hand someone their old seat back, `Kick` their old Client
   in the accept function, which runs before the limit is checked. Recognize them by a random token the game stores: a
   name can be impersonated.
-- **Changing Level**: set `NetworkSettings::level` while hosting. Each Remote Client's `NetworkStatus::level` changes,
-  ahead of any Message sent after the change; load it and report it with `ReportLevelReady` again.
+- **Changing Level**: call `AnnounceLevel` again. Each Remote Client's `NetworkStatus::level` and `levelNumber` change,
+  ahead of any Message sent after the call, and the Network Ids come off the old Level's entities. Unload it, load the
+  new one and report it with `ReportLevelReady`.
 - **Stopping the program** (`RunApp` and `RunHeadless`): no more joiners are taken, everyone is told goodbye, the save
   function runs with every Client and body still there, and the program waits up to 2 seconds for the goodbyes. A
   closing browser tab sends nothing, so the others notice by silence.
@@ -133,7 +138,7 @@ Every ending has a kind (`NetworkFailure`) and a text.
 ### The build fingerprint
 
 A join is refused unless both builds agree on the protocol version, every Message type's name and reflected fields
-(names, kinds, nesting, enum constants), the names of the `Replicated` prefabs, the join data type's fields and
+(names, kinds, nesting, enum constants), every replicated component type likewise, the names of the `Replicated` prefabs, the join data type's fields and
 `NetworkSettings::version`. Set the version
 text to cover what the engine can't see, such as an edited Level or script. Message type names differ between compilers
 for a type in an anonymous namespace, so register plain named structs.
@@ -201,7 +206,7 @@ world.get_mut<engine::networking::NetworkSettings>().localClient = false;
 ## Replication
 
 Tag an entity `networking::Replicated` and it exists on every Remote Client, moves there and goes when it is destroyed
-here. Nothing else is needed on either side but the same prefab.
+here. Nothing else is needed on either side but the same prefab or Level.
 
 ```cpp
 // In every role, at startup, before Host or Join (a module constructor is the place).
@@ -211,34 +216,53 @@ world.prefab("Crate")
 	.set<physics::CollisionShape>({})
 	.set<physics::RigidBody>({});
 
+// Which components cross, in every role too.
+world.component<Health>().member(&Health::value, "value");
+networking::RegisterReplicated<Health>(world);
+
 // On the Server only.
-world.entity().is_a(world.lookup("Crate")).set<spatial::Transform>({.position = {0.0F, 4.0F, 0.0F}});
+world.entity().is_a(world.lookup("Crate")).set<spatial::Transform>({.position = {0.0F, 4.0F, 0.0F}}).set<Health>({5});
 ```
 
-- **Prefabs**: a replicated entity must be an instance (`is_a`) of a named prefab. Each Client instantiates its own, which
-  may have parts the Server's lacks, such as a mesh. An entity with no such prefab, outside a Level, logs an error and
-  stays on the Server.
+- **Prefabs**: an entity spawned during play must be an instance (`is_a`) of a named prefab. Each Client instantiates its
+  own, which may have parts the Server's lacks, such as a mesh. Define one in C++, or from a level JSON file with
+  `level::DefinePrefab`. An entity with no such prefab, outside a Level, logs an error and stays on the Server.
 - **Put `Replicated` on the prefab** where possible, and **define replicated prefabs in a module's setup**, in every
   role, before any join, not in a Scene's `Load`. The fingerprint holds the path of each prefab carrying the tag, so a
   build missing one is refused. Other prefabs may differ between builds. An entity tagged itself, from an untagged
   prefab, replicates too, but nothing is checked at the join: a Client with no prefab of that name ends its Session
   with `BadMessage`, naming it, when the spawn arrives.
-- **Level entities** (`ecs::LevelEntity`) aren't spawned, and aren't replicated yet.
+- **Level entities** (`ecs::LevelEntity`), and the children a prefab brings, aren't spawned: each Client has its own,
+  and binds it by name path (a child's from its spawned root). In level JSON, `"replicated": {}` opts an entity in, and
+  `{"movement": false}` leaves its movement to the game.
+  - A step of the path with no name logs an error, and the entity stays out. A path a Client can't find is logged there
+    and ignored, so a Server may have details of its own.
+  - One destroyed on the Server is destroyed on Clients, later joiners included. Create its like again from a prefab: a
+    Client that destroyed the first has none to bind.
+  - Disabling one, or taking `Replicated` off, only stops its updates.
 - **Level first**: a Client is sent nothing until it calls `ReportLevelReady`, a game without Levels included (report
   `NetworkStatus::level`, which is then empty).
 - **Network Ids**: each replicated entity carries `NetworkIdentity{id}` on the Server and on every Client, once the
   Server is hosting. An id is never used again in that Server's run.
+- **Components**: only types marked with `RegisterReplicated` cross, each as its newest value (`Delivery::Latest`). A
+  tag's presence is its value. On a Client they are written with `set`, `add` and `remove`, only when the value differs,
+  so observers run. A component the entity inherits from its prefab (`OnInstantiate, Inherit`) and doesn't override isn't
+  sent; removing an override on the Server removes the Client's, and its prefab's value shows again. Fields follow the
+  rules for [Messages](#what-a-message-can-hold).
+- **Size**: one entity's state must fit one unreliable Message (about 1,200 bytes). The largest component that doesn't
+  is logged once and left out; the Client keeps what it last had.
 - **Movement** is networking's own state: position, orientation, and scale when it changes. It is read from
   `WorldTransform` for an entity with `WorldTransformOwned` (a physics body), otherwise from `Transform`, and written
   back to the same place. `Transform` is local, and parents don't cross yet. Velocity isn't sent. Add
   `NoMovementReplication`, to the entity or its prefab, to leave movement to the game.
-- **Applying**: spawns and destroys happen at the start of a Tick, in order with Messages; movement is written in the
-  Tick's `OnLoad` phase, and only when what the Server sent changes.
+- **Applying**: spawns, binds and destroys happen at the start of a Tick, in order with Messages; movement and components
+  are written in the Tick's `OnLoad` phase, and only when what the Server sent changes.
 - **A dynamic body** is still simulated on the Client between updates, so it should rest on the same things there as on
   the Server.
 - **A Client's game may destroy** a spawned entity: it isn't spawned again.
-- **`Leave`** destroys what the Server spawned and removes every `NetworkIdentity`.
-- **Sending**: a spawn and a destroy go on the reliable Lane. State goes on the unreliable Lane every
+- **`Leave`** destroys what the Server spawned and removes every `NetworkIdentity`. The Level's entities are the game's
+  to unload.
+- **Sending**: a spawn, a bind and a destroy go on the reliable Lane. State goes on the unreliable Lane every
   `NetworkSettings::sendInterval` Ticks, as what differs from the last send the Client confirmed, split to fit the
   connection. A Client that has confirmed none of the last 32 sends gets everything again. An entity at rest sends
   nothing.

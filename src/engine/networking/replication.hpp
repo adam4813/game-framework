@@ -2,7 +2,8 @@
 
 // Internal to the networking module: replicated entities crossing from a Server to its Remote Clients.
 //
-// A Spawn (Network Id, prefab, first state) and a Destroy go on the reliable Lane. Latest state goes on the unreliable
+// A Spawn (Network Id, prefab, first state), a Bind (the anchor's Network Id, a name path, first state: an entity the
+// Client already has, from its Level or a prefab it spawned) and a Destroy go on the reliable Lane. Latest state goes on the unreliable
 // Lane every send interval, as what differs from the send the Client last confirmed:
 // [tick u32][baseline tick u32, 0 for a Full Sync][message index u32][messages in this send u32][entities].
 // A Client confirms a send, by its tick, only once it has applied all of it.
@@ -32,8 +33,12 @@ void HashPrefabs(const flecs::world& world, Fingerprint& fingerprint);
 
 // ── a Server ─────────────────────────────────────────────────────────────────
 
-// Gives a Network Id to each entity that has become replicated. Call before anything that names one is sent.
-void RegisterReplicas(const flecs::world& world);
+// Gives a Network Id to each entity that has become replicated, and with `identify` puts it on the entity. Call before
+// anything that names one is sent, and while not hosting too, so that what a Level loses before a Host is known.
+void RegisterReplicas(const flecs::world& world, bool identify);
+
+// Forgets every entity of the Level, as the Server names another: a Client unloads its own.
+void ForgetLevelReplicas(const flecs::world& world);
 
 // Tells each Client whose Level is ready of the entities it hasn't been sent.
 void SendSpawns(const flecs::world& world);
@@ -51,11 +56,15 @@ bool ReceiveConfirm(Peer& peer, std::span<const std::byte> body);
 
 // Each takes any bytes at all. A returned text or false says why the Session can't go on.
 std::optional<std::string> ReceiveSpawn(const flecs::world& world, std::span<const std::byte> body);
+std::optional<std::string> ReceiveBind(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveDestroy(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveState(const flecs::world& world, std::span<const std::byte> body);
 
 // Confirms the newest send applied since the last call.
 void SendConfirm(const flecs::world& world);
+
+// Takes the Network Ids off the entities of the Level the Server has left, before it sends the next Level's.
+void UnbindLevel(const flecs::world& world, const flecs::world& stage, std::uint32_t levelNumber);
 
 // Destroys what the Server spawned here and clears every Network Id, as a world leaves its Server.
 void ForgetReplicas(const flecs::world& world);
