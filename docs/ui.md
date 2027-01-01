@@ -194,8 +194,8 @@ too. The UI claims the pointer through the `input::UICapture` singleton, `{ poin
   previous Frame's layout. It shows only when the layout moves under a still cursor: the Frame a `Modal` opens leaks
   that Frame's press to gameplay.
 
-Since a captured press is hidden from `InputState`, the UI reads the mouse from `input::RawInput` (the mouse before
-the UI's own gate; the debug UI's still applies). Gameplay reads `InputState`. Don't read `RawInput` outside UI code.
+Since a captured press is hidden from `InputState`, the UI reads the `UIPointer` singleton: the cursor, the
+`ui_click` Action and the `ui_scroll` Action, all taken before the UI's own gate (the debug UI's still applies). Gameplay reads `InputState`. Don't read `RawInput` outside UI code.
 
 ## Keyboard capture
 

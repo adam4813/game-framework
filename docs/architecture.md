@@ -75,7 +75,7 @@ void App::PostTick() const { context_->GetDeferredTaskQueue().ProcessTasks(); }
 
 `RunFrame` runs a Frame in three steps ([fixed_step](../src/engine/fixed_step/README.md), ADR 0008):
 
-1. the `ecs::FrameSample` systems (`InputPoll`, `ActionEvaluate`), once;
+1. the `ecs::FrameSample` systems (`InputPoll`, `ActionEvaluate`, `UIPointerSample`), once;
 2. zero to `max_catch_up_ticks` **Ticks**, as the fixed step's accumulator decides: each runs the active scene's
    fixed-step pipeline (the `ecs::FixedStep` systems, such as the physics step) once with the fixed dt;
 3. `world->progress(dt)`: whichever Frame **pipeline** is currently active (see [scenes.md](scenes.md) for how the

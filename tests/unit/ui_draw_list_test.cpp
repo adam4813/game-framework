@@ -49,7 +49,7 @@ struct OverlaySceneTag {};
 // A scene whose DrawUI pushes one text: the Lights scene's frame stats, say.
 class OverlayScene final : public SceneBase {
 public:
-	void DrawUI(const flecs::world&, const engine::input::InputState&, engine::draw2d::DrawList& list) override {
+	void DrawUI(const flecs::world&, engine::draw2d::DrawList& list) override {
 		list.PushText("overlay", 16.0F, 14.0F, 20.0F, kWhite);
 	}
 };

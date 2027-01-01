@@ -209,6 +209,7 @@ reflected fields are compared.
 | `Dropdown`    | selected(int), placeholder(string), open, font_size, row_height, colors(Rgba), roundness, hovered, hover_index                                  | ✅     | `options`(vector) + `std::function` skipped; not compared       |
 | `DataBinding` | (std::function + entity handles)                                                                                                                | 🚫     | Binding wiring (callbacks/entity refs); not author-compared     |
 | `UIFocus`     | (singleton; flecs::entity)                                                                                                                      | 🚫     | Runtime keyboard-focus handle; not authored                     |
+| `UIPointer`   | (singleton; position, down, pressed, scroll) | 🚫     | Runtime; sampled each Frame |
 
 ---
 

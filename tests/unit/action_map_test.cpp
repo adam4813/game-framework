@@ -4,6 +4,7 @@
 #include <memory>
 #include <numbers>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -192,7 +193,7 @@ TEST(ActionMap, ABadEntryIsSkippedAndTheRestLoads) {
 
 	EXPECT_FALSE(input::FindAction(w.world, "bogus"));
 	const auto map = input::GetMapBindings(w.world);
-	EXPECT_EQ(map.actions.size(), 6U);
+	EXPECT_TRUE(map.actions.contains("fire"));
 	EXPECT_EQ(
 		map.actions.at("confirm").bindings,
 		(std::vector<input::Binding>{input::KeyBinding{KeyCode::Return}, input::KeyBinding{KeyCode::W}})
@@ -222,6 +223,50 @@ TEST(ActionMap, BindingsAreReplacedSavedRestoredAndReset) {
 
 	input::SetMapBindings(w.world, saved.get<input::ActionMapBindings>());
 	EXPECT_EQ(input::GetMapBindings(w.world), remapped);
+}
+
+TEST(ActionMap, AnEngineActionTakesItsBindingsFromTheAssetAndOutlivesIt) {
+	ActionWorld w;
+	w.assets.Write("input/engine.json", R"({ "actions": { "debug_draw": { "bindings": [{ "key": "F4" }] } } })");
+	ASSERT_TRUE(input::LoadActions(w.world, "input/engine.json"));
+	w.engine.Hold(KeyCode::F4);
+	EXPECT_TRUE(w.Frame("debug_draw").pressed);
+
+	ASSERT_TRUE(input::LoadActions(w.world, "input/actions.json"));
+	EXPECT_FALSE(w.Frame("debug_draw").down);
+	w.engine.Hold(KeyCode::F3);
+	EXPECT_TRUE(w.Frame("debug_draw").pressed);
+}
+
+TEST(ActionMap, ReboundUiClickPressesAButtonWithoutGameplaySeeingTheMouse) {
+	ActionWorld w;
+	int clicks = 0;
+	std::ignore = engine::ui::CreateButton(
+		w.world,
+		{.x = 100.0F, .y = 100.0F, .w = 50.0F, .h = 50.0F},
+		"Go",
+		[&clicks](const flecs::entity) { ++clicks; }
+	);
+	auto& sample = w.world.get_mut<input::InputSample>();
+	sample.position = {.x = 110.0F, .y = 110.0F};
+	w.engine.Step(2); // the hover captures the pointer from the next Frame on
+	const auto click = [&](bool input::InputSample::* mouseButton) {
+		sample.*mouseButton = true;
+		w.engine.Step();
+		const bool seen = input::GetAction(w.world, "fire").down;
+		sample.*mouseButton = false;
+		w.engine.Step();
+		return seen;
+	};
+
+	EXPECT_FALSE(click(&input::InputSample::left_down));
+	EXPECT_EQ(clicks, 1);
+
+	input::SetBindings(w.world, input::kUiClickAction, {{input::MouseBinding{input::MouseButton::Right}}});
+	click(&input::InputSample::left_down);
+	EXPECT_EQ(clicks, 1);
+	click(&input::InputSample::right_down);
+	EXPECT_EQ(clicks, 2);
 }
 
 TEST(ActionMap, AnOverrideDrivesAnActionWithoutKeys) {

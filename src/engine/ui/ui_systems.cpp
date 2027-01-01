@@ -757,6 +757,27 @@ void LayoutNode(const flecs::entity entity, const core::Rect& canvas) {
 } // namespace
 
 void RegisterUISystems(const flecs::world& world) {
+	// === SYSTEM: Sample the pointer (OnLoad, after ActionEvaluate) ===
+	// Once per Frame, so each widget reads one struct rather than looking the Actions up.
+	world.system("UIPointerSample")
+		.kind(flecs::OnLoad)
+		.write<UIPointer>()
+		.run([](const flecs::iter& it) {
+			const flecs::world w = it.stage();
+			if (!ecs::HasSingleton<input::RawInput>(w)) {
+				return; // no InputModule
+			}
+			const auto& at = w.get<input::RawInput>().mouse.window_position;
+			const auto click = input::GetAction(w, input::kUiClickAction);
+			w.get_mut<UIPointer>() = {
+				.position = {at.x, at.y},
+				.down = click.down,
+				.pressed = click.pressed,
+				.scroll = input::GetAction(w, input::kUiScrollAction).axis,
+			};
+		})
+		.add<ecs::FrameSample>();
+
 	// Systems — split across phases like ordinary simulation, and splitting "view" (tree/layout +
 	// draw-command construction) from "presentation" (moving those commands into the RenderFrame):
 	//   PreUpdate  — UILayout: position stack children so hit-test rects are final.
@@ -823,19 +844,19 @@ void RegisterUISystems(const flecs::world& world) {
 			sr.content_size = extent;
 
 			const glm::vec2 range{std::max(0.0F, extent.x - ui.rect.w), std::max(0.0F, extent.y - ui.rect.h)};
-			const auto& input = entity.world().get<input::RawInput>();
-			const glm::vec2 mouse{input.mouse.window_position.x, input.mouse.window_position.y};
+			const auto& pointer = entity.world().get<UIPointer>();
+			const glm::vec2 mouse = pointer.position;
 			const core::Rect viewport = ResolvedRect(entity, ui);
-			const bool mouse_down = input.mouse.left.state;
-			const bool mouse_pressed = input.mouse.left.pressed;
+			const bool mouse_down = pointer.down;
+			const bool mouse_pressed = pointer.pressed;
 
 			// --- 2. Mouse-wheel scroll (requires cursor inside the viewport) ---
 			if (viewport.Contains(mouse)) {
-				if (sr.vertical && input.mouse.scroll.y != 0.0F) {
-					sr.scroll.y -= input.mouse.scroll.y * sr.wheel_speed;
+				if (sr.vertical && pointer.scroll.y != 0.0F) {
+					sr.scroll.y -= pointer.scroll.y * sr.wheel_speed;
 				}
-				if (sr.horizontal && input.mouse.scroll.x != 0.0F) {
-					sr.scroll.x -= input.mouse.scroll.x * sr.wheel_speed;
+				if (sr.horizontal && pointer.scroll.x != 0.0F) {
+					sr.scroll.x -= pointer.scroll.x * sr.wheel_speed;
 				}
 			}
 
@@ -915,9 +936,8 @@ void RegisterUISystems(const flecs::world& world) {
 			if (!modal.open || !modal.close_on_backdrop) {
 				return;
 			}
-			const auto& input = entity.world().get<input::RawInput>();
-			if (const glm::vec2 mouse{input.mouse.window_position.x, input.mouse.window_position.y};
-				input.mouse.left.pressed && !ResolvedRect(entity, ui).Contains(mouse)) {
+			const auto& pointer = entity.world().get<UIPointer>();
+			if (pointer.pressed && !ResolvedRect(entity, ui).Contains(pointer.position)) {
 				modal.open = false;
 				entity.world().get_mut<UIModalState>().pointer_consumed = true;
 			}
@@ -931,13 +951,13 @@ void RegisterUISystems(const flecs::world& world) {
 	world.system<Dropdown, const UIRect>("UIDropdownInteraction")
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::entity entity, Dropdown& dd, const UIRect& ui) {
-			const auto& input = entity.world().get<input::RawInput>();
-			const glm::vec2 mouse{input.mouse.window_position.x, input.mouse.window_position.y};
+			const auto& pointer = entity.world().get<UIPointer>();
+			const glm::vec2 mouse = pointer.position;
 			const auto& modal_state = entity.world().get<UIModalState>();
 			const core::Rect box = ResolvedRect(entity, ui);
 			dd.hovered = ElementInteractable(entity, mouse, modal_state) && box.Contains(mouse);
 			dd.hover_index = -1;
-			const bool pressed = input.mouse.left.pressed;
+			const bool pressed = pointer.pressed;
 			if (dd.open) {
 				const auto count = static_cast<int>(dd.options.size());
 				for (int i = 0; i < count; ++i) {
@@ -980,8 +1000,8 @@ void RegisterUISystems(const flecs::world& world) {
 	world.system<Button, const UIRect>("UIButtonInteraction")
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::entity entity, Button& button, const UIRect& ui) {
-			const auto& input = entity.world().get<input::RawInput>();
-			const glm::vec2 mouse{input.mouse.window_position.x, input.mouse.window_position.y};
+			const auto& pointer = entity.world().get<UIPointer>();
+			const glm::vec2 mouse = pointer.position;
 			const auto& modal_state = entity.world().get<UIModalState>();
 
 			const bool interactable = ElementInteractable(entity, mouse, modal_state);
@@ -992,8 +1012,8 @@ void RegisterUISystems(const flecs::world& world) {
 			// Start a press only on the rising edge over the button, so a press cannot begin mid-hold
 			// (e.g. the frame after a modal backdrop closes and unblocks the button). A release while
 			// still hovering completes the click.
-			const bool mouse_down = input.mouse.left.state;
-			if (hovering && input.mouse.left.pressed) {
+			const bool mouse_down = pointer.down;
+			if (hovering && pointer.pressed) {
 				button.pressed = true;
 			}
 			if (button.pressed && !mouse_down) {
@@ -1010,15 +1030,15 @@ void RegisterUISystems(const flecs::world& world) {
 	world.system<Slider, const UIRect>("UISliderInteraction")
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::entity entity, Slider& slider, const UIRect& ui) {
-			const auto& input = entity.world().get<input::RawInput>();
-			const glm::vec2 mouse{input.mouse.window_position.x, input.mouse.window_position.y};
+			const auto& pointer = entity.world().get<UIPointer>();
+			const glm::vec2 mouse = pointer.position;
 			const core::Rect r = ResolvedRect(entity, ui);
 			const auto& modal_state = entity.world().get<UIModalState>();
 
 			slider.hovered = ElementInteractable(entity, mouse, modal_state) && r.Contains(mouse);
 
-			const bool mouse_down = input.mouse.left.state;
-			if (slider.hovered && input.mouse.left.pressed) {
+			const bool mouse_down = pointer.down;
+			if (slider.hovered && pointer.pressed) {
 				slider.dragging = true;
 			}
 			if (!mouse_down) {
@@ -1061,11 +1081,11 @@ void RegisterUISystems(const flecs::world& world) {
 	world.system<Checkbox, const UIRect>("UICheckboxInteraction")
 		.kind(flecs::OnUpdate)
 		.each([](const flecs::entity entity, Checkbox& cb, const UIRect& ui) {
-			const auto& input = entity.world().get<input::RawInput>();
-			const glm::vec2 mouse{input.mouse.window_position.x, input.mouse.window_position.y};
+			const auto& pointer = entity.world().get<UIPointer>();
+			const glm::vec2 mouse = pointer.position;
 			const auto& modal_state = entity.world().get<UIModalState>();
 			cb.hovered = ElementInteractable(entity, mouse, modal_state) && ResolvedRect(entity, ui).Contains(mouse);
-			if (cb.hovered && input.mouse.left.pressed) {
+			if (cb.hovered && pointer.pressed) {
 				cb.checked = !cb.checked;
 				PlayElementSound(entity);
 				if (cb.on_change) {
@@ -1080,11 +1100,11 @@ void RegisterUISystems(const flecs::world& world) {
 	world.system<Radio, const UIRect>("UIRadioInteraction")
 		.kind(flecs::OnUpdate)
 		.each([radio_query](const flecs::entity entity, Radio& rb, const UIRect& ui) {
-			const auto& input = entity.world().get<input::RawInput>();
-			const glm::vec2 mouse{input.mouse.window_position.x, input.mouse.window_position.y};
+			const auto& pointer = entity.world().get<UIPointer>();
+			const glm::vec2 mouse = pointer.position;
 			const auto& modal_state = entity.world().get<UIModalState>();
 			rb.hovered = ElementInteractable(entity, mouse, modal_state) && ResolvedRect(entity, ui).Contains(mouse);
-			if (rb.hovered && input.mouse.left.pressed && !rb.selected) {
+			if (rb.hovered && pointer.pressed && !rb.selected) {
 				rb.selected = true;
 				const std::string group = rb.group;
 				PlayElementSound(entity);
@@ -1108,11 +1128,11 @@ void RegisterUISystems(const flecs::world& world) {
 		.kind(flecs::OnUpdate)
 		.run([text_input_query, text_area_query](const flecs::iter& it) {
 			const flecs::world w = it.stage();
-			const auto& input = w.get<input::RawInput>();
-			if (!input.mouse.left.pressed) {
+			const auto& pointer = w.get<UIPointer>();
+			if (!pointer.pressed) {
 				return;
 			}
-			const glm::vec2 mouse{input.mouse.window_position.x, input.mouse.window_position.y};
+			const glm::vec2 mouse = pointer.position;
 			const auto& modal_state = w.get<UIModalState>();
 			flecs::entity hit{};
 			text_input_query.each([&](const flecs::entity e, const TextInput&, const UIRect& ui) {
@@ -1229,8 +1249,7 @@ void RegisterUISystems(const flecs::world& world) {
 	world.system("UIPointerCapture").kind(flecs::OnUpdate).write<input::UICapture>().run([=](const flecs::iter& it) {
 		const flecs::world w = it.stage();
 		const auto& modal_state = w.get<UIModalState>();
-		const auto& mouse_pos = w.get<input::RawInput>().mouse.window_position;
-		const glm::vec2 mouse{mouse_pos.x, mouse_pos.y};
+		const glm::vec2 mouse = w.get<UIPointer>().position;
 		bool captured = modal_state.any_open;
 		button_query.each([&](const Button& b) { captured = captured || b.hovered || b.pressed; });
 		slider_query.each([&](const Slider& s) { captured = captured || s.hovered || s.dragging; });

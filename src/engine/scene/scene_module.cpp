@@ -8,7 +8,6 @@
 
 #include "engine/draw2d/draw2d.hpp"
 #include "engine/ecs/ecs.hpp"
-#include "engine/input/input.hpp"
 #include "engine/scripting/scripting.hpp"
 #include "scene_base.hpp"
 #include "scene_components.hpp"
@@ -120,17 +119,13 @@ void SceneModule::RegisterSceneSystems(const flecs::world& world) {
 			}
 		});
 
-	// System to handle input for the active scene. EngineContext imports InputModule after this one, so register the
-	// singleton these systems read; InputModule sets it and adds its reflection.
-	world.component<input::InputState>();
-	world.system<SceneComponent, const input::InputState>("ActiveSceneInput")
-		.term_at<input::InputState>()
-		.src<input::InputState>()
+	// System to handle input for the active scene
+	world.system<SceneComponent>("ActiveSceneInput")
 		.with<Active>()
 		.kind(flecs::OnUpdate)
-		.each([](const flecs::iter& it, size_t, const SceneComponent& scene_comp, const input::InputState& input) {
+		.each([](const flecs::iter& it, size_t, const SceneComponent& scene_comp) {
 			if (scene_comp.instance) {
-				scene_comp.instance->HandleInput(it.stage(), input);
+				scene_comp.instance->HandleInput(it.stage());
 			}
 		});
 
@@ -146,19 +141,17 @@ void SceneModule::RegisterSceneSystems(const flecs::world& world) {
 
 	// System that lets the active scene push its 2D overlay onto the 2D list, at the scene overlay layer (under every
 	// UI element). Runs in OnUI, before the list is drawn in OnUIFlush. A world with no UI module has no list.
-	world.system<SceneComponent, const input::InputState>("ActiveSceneUI")
-		.term_at<input::InputState>()
-		.src<input::InputState>()
+	world.system<SceneComponent>("ActiveSceneUI")
 		.with<Active>()
 		.kind<ecs::OnUI>()
-		.each([](const flecs::iter& it, size_t, const SceneComponent& scene_comp, const input::InputState& input) {
+		.each([](const flecs::iter& it, size_t, const SceneComponent& scene_comp) {
 			const flecs::world world = it.stage();
 			if (!scene_comp.instance || !ecs::HasSingleton<draw2d::DrawList>(world)) {
 				return;
 			}
 			auto& list = world.get_mut<draw2d::DrawList>();
 			list.SetLayer(draw2d::kSceneOverlayLayer);
-			scene_comp.instance->DrawUI(world, input, list);
+			scene_comp.instance->DrawUI(world, list);
 		});
 }
 

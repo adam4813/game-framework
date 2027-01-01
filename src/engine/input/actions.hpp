@@ -43,6 +43,8 @@ struct Action {
 	ActionTrigger trigger{ActionTrigger::Single};
 	float repeat_delay{0.4F};     // seconds from the press to the first repeat
 	float repeat_interval{0.06F}; // seconds between repeats
+	// Reads the input before UICapture takes the UI's share of it: for what the UI itself acts on. Engine Actions only.
+	bool before_ui{false};
 };
 
 // An Action's value this Frame, written once per Frame by ActionEvaluate. `down` is a held Button or a nonzero axis.
@@ -67,6 +69,12 @@ struct ActionOverride {
 // world. README, "Reacting to an Action", shows how to observe one Action or all of them.
 struct ActionPressed {};
 struct ActionReleased {};
+
+// The engine's own Actions, in every Action Map. A Game rebinds one like its own, or gives it other Bindings in its
+// asset; what the Action is stays the engine's.
+inline constexpr std::string_view kDebugDrawAction = "debug_draw"; // toggles the debug overlays (physics, paths): F3
+inline constexpr std::string_view kUiClickAction = "ui_click";     // presses what is under the pointer: left button
+inline constexpr std::string_view kUiScrollAction = "ui_scroll";   // scrolls the list under the pointer: wheel
 
 enum class MouseButton {
 	Left,
@@ -131,7 +139,8 @@ void to_json(nlohmann::json& j, const ActionMapBindings& map);
 void from_json(const nlohmann::json& j, ActionMapBindings& map);
 
 // Loads the Game's Action Map from the JSON asset at `path` (under the AssetRoot), replacing any map loaded before. Each
-// Action becomes the entity `engine::input::actions::<name>`. An entry that can't be read is logged and skipped.
+// Action becomes the entity `engine::input::actions::<name>`. An entry named after an engine Action only gives it
+// Bindings. An entry that can't be read is logged and skipped.
 // Returns false, leaving the current map alone, when the file can't be read or has no `actions` object.
 // Precondition: `world` is the real world, not a stage (call it from a module constructor or a scene's Load).
 bool LoadActions(const flecs::world& world, std::string_view path);

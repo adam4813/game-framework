@@ -304,7 +304,7 @@ UI tree's commands are built in `PreStore`. Overlays drawn from outside the tree
 A scene's `DrawUI` is handed the list already at its layer:
 
 ```cpp
-void DrawUI(const flecs::world& world, const input::InputState&, draw2d::DrawList& list) override {
+void DrawUI(const flecs::world& world, draw2d::DrawList& list) override {
     list.PushText(std::format("Lights {}", count), 16.0F, 14.0F, 20.0F, core::colors::Title); // the default font
 }
 ```

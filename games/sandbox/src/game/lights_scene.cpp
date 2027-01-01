@@ -106,7 +106,7 @@ void LightsScene::SpawnLights(const flecs::world& world, const LightsDemo& demo)
 	spawn(demo.outside_lights, kOutsideCenter);
 }
 
-void LightsScene::HandleInput(const flecs::world& world, const input::InputState&) {
+void LightsScene::HandleInput(const flecs::world& world) {
 	if (input::GetAction(world, "back").pressed) {
 		scene::ActivateScene<TitleSceneTag>(world);
 		return;
@@ -154,7 +154,7 @@ void LightsScene::Tick(const flecs::world& world, const float deltaTime) {
 	if (const auto ms = frameTimes_.Add(deltaTime)) demo.frame_ms = *ms;
 }
 
-void LightsScene::DrawUI(const flecs::world& world, const input::InputState&, draw2d::DrawList& list) {
+void LightsScene::DrawUI(const flecs::world& world, draw2d::DrawList& list) {
 	const auto& demo = world.get<LightsDemo>();
 	const auto& stats = world.get<render::RenderStats>();
 	const std::string counts = std::format(

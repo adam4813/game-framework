@@ -6,6 +6,23 @@
         { "up": "W", "down": "S", "left": "A", "right": "D" },
         { "up": "Up", "down": "Down", "left": "Left", "right": "Right" }
       ]
-    }
+    },
+    "interact": { "kind": "button", "bindings": [{ "key": "E" }] },
+    "open_map": { "kind": "button", "bindings": [{ "key": "M" }] },
+    "back": { "kind": "button", "bindings": [{ "key": "Escape" }] },
+
+    "slot_1": { "kind": "button", "bindings": [{ "key": "Key1" }] },
+    "slot_2": { "kind": "button", "bindings": [{ "key": "Key2" }] },
+    "slot_3": { "kind": "button", "bindings": [{ "key": "Key3" }] },
+    "slot_4": { "kind": "button", "bindings": [{ "key": "Key4" }] },
+    "slot_5": { "kind": "button", "bindings": [{ "key": "Key5" }] },
+    "slot_6": { "kind": "button", "bindings": [{ "key": "Key6" }] },
+    "slot_7": { "kind": "button", "bindings": [{ "key": "Key7" }] },
+    "slot_8": { "kind": "button", "bindings": [{ "key": "Key8" }] },
+    "slot_cycle": { "kind": "axis1d", "bindings": [{ "mouse": "wheel" }] },
+
+    "map_drag": { "kind": "button", "bindings": [{ "mouse": "left" }] },
+    "map_pan": { "kind": "axis2d", "bindings": [{ "mouse": "canvas_motion" }] },
+    "map_zoom": { "kind": "axis1d", "bindings": [{ "mouse": "wheel" }] }
   }
 }

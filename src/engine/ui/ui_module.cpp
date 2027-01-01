@@ -49,6 +49,12 @@ UIModule::UIModule(const flecs::world& world) {
 	world.set<UIModalState>({});
 	world.component<UIFocus>();
 	world.set<UIFocus>({});
+	world.component<UIPointer>()
+		.member<glm::vec2>("position")
+		.member<bool>("down")
+		.member<bool>("pressed")
+		.member<glm::vec2>("scroll");
+	world.set<UIPointer>({});
 
 	// (2) Reflection — expose the plain-data components in the Flecs Explorer. core::Rect is
 	// registered here (it has no other Flecs home) so UIRect can reference it as a member type.

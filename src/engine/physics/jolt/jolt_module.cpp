@@ -91,13 +91,15 @@ void InstallDebugRenderer(const flecs::world& world, JoltBackend& physics) {
 						  adapter->Flush(it.stage().get_mut<render::LineQueue>().lines);
 					  });
 
-	// === SYSTEM: Toggle debug rendering on the debug render key ===
+	// === SYSTEM: Toggle debug rendering on the "debug_draw" Action ===
+	// The InputState term keeps it out of a world with no input.
+	world.component<input::InputState>();
 	std::ignore = world.system<const input::InputState>("PhysicsDebugRenderSync")
 					  .kind(flecs::OnUpdate)
 					  .term_at<input::InputState>()
 					  .src<input::InputState>()
-					  .each([adapter](const input::InputState& input_state) {
-						  if (input_state.keys[input::kDebugRenderKey].pressed) {
+					  .each([adapter](const flecs::iter& it, size_t, const input::InputState&) {
+						  if (input::GetAction(it.stage(), input::kDebugDrawAction).pressed) {
 							  adapter->SetEnabled(!adapter->Enabled());
 						  }
 					  })

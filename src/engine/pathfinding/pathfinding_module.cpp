@@ -530,13 +530,15 @@ PathfindingModule::PathfindingModule(const flecs::world& world) {
 		ecs::Log(world).warn("[PathfindingModule] Failed to disable PathDebugDrawSystem initially");
 	}
 
+	world.component<input::InputState>(); // InputModule may come later, or not at all
 	std::ignore =
-		world.system<const input::InputState>("PathDebugToggle")
+		world
+			.system<const input::InputState>("PathDebugToggle") // the term keeps it out of a world with no input
 			.kind(flecs::OnUpdate)
 			.term_at<input::InputState>()
 			.src<input::InputState>()
-			.each([debug_draw = debug_draw_sys.id()](const flecs::iter& it, size_t, const input::InputState& input) {
-				if (!input.keys[input::kDebugRenderKey].pressed) return;
+			.each([debug_draw = debug_draw_sys.id()](const flecs::iter& it, size_t, const input::InputState&) {
+				if (!input::GetAction(it.stage(), input::kDebugDrawAction).pressed) return;
 				const flecs::entity debug_draw_sys = it.stage().entity(debug_draw);
 				if (debug_draw_sys.enabled()) {
 					if (!debug_draw_sys.disable()) {
