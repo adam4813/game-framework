@@ -1,5 +1,7 @@
 #pragma once
 
+#include <expected>
+#include <string>
 #include <string_view>
 
 #include <flecs.h>
@@ -56,6 +58,14 @@ void RegisterTag(const flecs::world& world, const std::string_view name) {
 // (so a scene can own the whole tree under one root and tear it down with a single destruct).
 // Returns the number of top-level entities created (-1 on load failure).
 int LoadLevel(const flecs::world& world, std::string_view path, flecs::entity parent = {});
+
+// Defines a prefab called `name` at the world's root from the entity definition in the JSON file at asset path `path`:
+// what a level's "entities" holds for one entity, read by the loaders this world has, "children" included (its "name" is
+// ignored). A component no module here loads is skipped with a warning, so each build makes its own version from one
+// file. Instantiate it with `world.entity().is_a(prefab)`. Call it after the modules whose components the file names are
+// imported, and outside a system. The error is also logged.
+std::expected<flecs::entity, std::string>
+DefinePrefab(const flecs::world& world, std::string_view name, std::string_view path);
 
 // Load a level from an inline JSON string rather than a file. Useful for tests and
 // procedurally generated level definitions. Returns the number of top-level entities (-1 on parse error).

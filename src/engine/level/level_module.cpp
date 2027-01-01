@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -86,7 +87,10 @@ public:
 			e.set_name(name.c_str());
 			named_[name] = e; // record for name-based ref resolution (see ResolveRefs)
 		}
-		if (ecs::IsRegistered<ecs::LevelEntity>(world_)) {
+		if (prefab_) {
+			e.add(flecs::Prefab); // before its components, so no observer or system takes it for a live entity
+		}
+		else if (ecs::IsRegistered<ecs::LevelEntity>(world_)) {
 			e.add<ecs::LevelEntity>();
 		}
 		ApplyComponents(e, def, cur_dir);
@@ -104,6 +108,15 @@ public:
 			}
 		}
 		return e;
+	}
+
+	// Build `def` as a prefab called `name` at the root, its children as the prefab's.
+	flecs::entity BuildPrefab(json def, const std::string_view name, const fs::path& cur_dir) {
+		prefab_ = true;
+		def["name"] = name;
+		const flecs::entity prefab = Build(def, {}, cur_dir);
+		ResolveRefs();
+		return prefab;
 	}
 
 	// Second pass: wire every "refs" entry now that all named entities exist. Runs after the whole
@@ -229,6 +242,7 @@ private:
 	}
 
 	const flecs::world& world_;
+	bool prefab_{false}; // building a prefab rather than a Level's entities
 	std::unordered_map<std::string, flecs::entity> named_;
 	std::set<std::pair<flecs::entity_t, std::string>> sibling_names_; // (parent id, name) pairs built so far
 	std::vector<PendingRef> pending_refs_;
@@ -359,6 +373,37 @@ int LoadLevel(const flecs::world& world, const std::string_view path, const flec
 	const int count = LoadLevelDocument(world, *doc_opt, parent, base_dir, fs::path{file});
 	ecs::Log(world).info("[Level] Loaded '{}' ({} top-level entities)", file, count);
 	return count;
+}
+
+std::expected<flecs::entity, std::string>
+DefinePrefab(const flecs::world& world, const std::string_view name, const std::string_view path) {
+	const auto fail = [&world](std::string error) -> std::expected<flecs::entity, std::string> {
+		ecs::Log(world).error("[Level] DefinePrefab: {}", error);
+		return std::unexpected(std::move(error));
+	};
+	if (!ecs::HasSingleton<LevelRegistry>(world)) {
+		return fail("the level module isn't imported");
+	}
+	const std::string file = core::ResolvePath(world.get<core::AssetRoot>(), path);
+	const auto doc = core::LoadJsonFile(file, "Level");
+	if (!doc || !doc->is_object()) {
+		return fail(std::format("'{}' isn't an entity definition", file));
+	}
+	// A module's setup has its own scope, and a prefab belongs at the root, where every build finds it by name.
+	flecs::world at = world;
+	const flecs::entity scope = at.set_scope(flecs::entity{});
+	const std::string prefabName{name};
+	flecs::entity prefab;
+	const bool taken = static_cast<bool>(world.lookup(prefabName.c_str()));
+	if (!taken) {
+		EntityBuilder builder(world, fs::path{file});
+		prefab = builder.BuildPrefab(*doc, prefabName, fs::path{file}.lexically_normal().parent_path());
+	}
+	at.set_scope(scope);
+	if (taken) {
+		return fail(std::format("there is already an entity called '{}'", name));
+	}
+	return prefab;
 }
 
 int LoadLevelFromSource(const flecs::world& world, const std::string_view json_source, const flecs::entity parent) {

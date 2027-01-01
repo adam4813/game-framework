@@ -109,6 +109,16 @@ Scene's `Load` places (not its systems, observers, components or prefabs): it is
 play. Networking keeps such an entity when the Client controlling it leaves. Add the tag yourself to anything else your
 code places as part of the Level. Without networking the tag doesn't exist.
 
+## Prefabs from a file
+
+`DefinePrefab(world, name, path)` defines a prefab at the world's root from one entity definition, the object an
+`entities` entry holds, `children` included. The same loaders read it, so each build makes its own version from one file:
+
+```cpp
+engine::level::DefinePrefab(world, "Cart", "prefabs/cart.json");
+world.entity().is_a(world.lookup("Cart"));
+```
+
 ## Built-in component loaders
 
 **Core**: `transform`, `blackboard` (`floats`, `bools` and `strings` maps)
@@ -116,6 +126,7 @@ code places as part of the Level. Without networking the tag doesn't exist.
 `emissive_map`, `shader`, `directional_light`, `point_light`, `spot_light`
 **Physics**: `rigid_body`, `collision_shape`, `physics_velocity`
 **Audio**: `sound_effect`, `music`
+**Networking** (when imported): `replicated` (`{}`, or `{"movement": false}`; see the networking README)
 **Scripting**: `script`
 **Particles**: `particle_emitter`
 **Tilemap**: `tilemap`, `grid_position`
