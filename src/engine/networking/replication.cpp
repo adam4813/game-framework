@@ -295,9 +295,7 @@ void RegisterReplication(const flecs::world& world) {
 	world.component<NoMovementReplication>();
 	world.component<ReplicationRefused>();
 	// A copy of a replicated entity is another entity, without its Network Id.
-	world.component<NetworkIdentity>()
-		.member<std::uint32_t>("id")
-		.add(flecs::OnInstantiate, flecs::DontInherit);
+	world.component<NetworkIdentity>().member<std::uint32_t>("id").add(flecs::OnInstantiate, flecs::DontInherit);
 
 	// On the Tick, in its first phase, so the game's systems and prediction see the Server's state.
 	world.system("NetworkApplyState")
@@ -454,10 +452,11 @@ bool ReceiveSpawn(const flecs::world& world, std::span<const std::byte> body) {
 	session.replicas.known.insert(first->id);
 	QueueAction(
 		world,
-		[id = first->id, prefab = std::move(*prefab), parts = std::move(parts)](
-			const flecs::world& real,
-			flecs::world& stage
-		) { Spawn(real, stage, id, prefab, parts); }
+		[id = first->id,
+		 prefab = std::move(*prefab),
+		 parts = std::move(parts)](const flecs::world& real, flecs::world& stage) {
+			Spawn(real, stage, id, prefab, parts);
+		}
 	);
 	return true;
 }

@@ -101,11 +101,8 @@ void AppendEntity(
 	}
 }
 
-std::optional<EntityChange> TakeEntity(
-	std::span<const std::byte>& bytes,
-	const std::span<const PartType> types,
-	const MessageEncoding encoding
-) {
+std::optional<EntityChange>
+TakeEntity(std::span<const std::byte>& bytes, const std::span<const PartType> types, const MessageEncoding encoding) {
 	const auto id = TakeVar(bytes);
 	const auto count = TakeVar(bytes);
 	if (!id || *id == 0 || !count || *count > types.size()) {

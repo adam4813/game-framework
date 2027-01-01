@@ -95,12 +95,8 @@ std::optional<std::vector<std::byte>> FrameMessage(
 	}
 	// 0 is a connection that has just closed.
 	if (largest > 0) {
-		ecs::Log(world).error(
-			"[Networking] Dropped {}: it is {} bytes and the Transport carries {}",
-			type,
-			frame.size(),
-			largest
-		);
+		ecs::Log(world)
+			.error("[Networking] Dropped {}: it is {} bytes and the Transport carries {}", type, frame.size(), largest);
 	}
 	return std::nullopt;
 }

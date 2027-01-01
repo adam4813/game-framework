@@ -69,8 +69,7 @@ std::vector<std::byte> EncodePose(const Pose& pose) {
 	const glm::quat q = glm::normalize(pose.orientation);
 	const std::array<float, 4> components{q.x, q.y, q.z, q.w};
 	const auto largest = static_cast<std::size_t>(
-		std::ranges::max_element(components, {}, [](const float c) { return std::abs(c); })
-		- components.begin()
+		std::ranges::max_element(components, {}, [](const float c) { return std::abs(c); }) - components.begin()
 	);
 	// q and -q are one rotation, so the component left out is always taken as positive.
 	const float sign = components[largest] < 0.0F ? -1.0F : 1.0F;
@@ -119,7 +118,8 @@ std::optional<std::array<float, N>> Numbers(const nlohmann::json& object, const 
 		if (!(*found)[i].is_number() && !(*found)[i].is_null()) {
 			return std::nullopt;
 		}
-		numbers[i] = (*found)[i].is_null() ? std::numeric_limits<float>::quiet_NaN() : (*found)[i].template get<float>();
+		numbers[i] =
+			(*found)[i].is_null() ? std::numeric_limits<float>::quiet_NaN() : (*found)[i].template get<float>();
 	}
 	return numbers;
 }

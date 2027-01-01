@@ -179,14 +179,13 @@ TEST_P(Replication, SpawnsMovementAndDestructionReachTwoClientsThroughLossAndReo
 		auto theirs = Replicas(server);
 		const auto ours = Replicas(client);
 		theirs.erase(IdOf(statue));
-		return ours.size() == theirs.size() + 1
-			   && std::ranges::all_of(theirs, [&ours](const auto& entry) {
-					  const auto found = ours.find(entry.first);
-					  return found != ours.end()
-							 && glm::distance(found->second.position, entry.second.position) < 0.001F
-							 && std::abs(glm::dot(found->second.orientation, entry.second.orientation)) > 0.9999F
-							 && glm::distance(found->second.scale, entry.second.scale) < 0.001F;
-				  });
+		return ours.size() == theirs.size() + 1 && std::ranges::all_of(theirs, [&ours](const auto& entry) {
+				   const auto found = ours.find(entry.first);
+				   return found != ours.end()
+						  && glm::distance(found->second.position, entry.second.position) < 0.001F
+						  && std::abs(glm::dot(found->second.orientation, entry.second.orientation)) > 0.9999F
+						  && glm::distance(found->second.scale, entry.second.scale) < 0.001F;
+			   });
 	};
 	EXPECT_TRUE(worlds.StepUntil([&] { return settled(first) && settled(second); }));
 	EXPECT_EQ(Replicas(first).size(), 3U);
@@ -295,9 +294,8 @@ TEST_P(Replication, AMessageFindsItsEntityOnTheOtherSide) {
 	worlds.Host({.encoding = GetParam()});
 	flecs::world& client = worlds.AddRemoteClient();
 	ASSERT_TRUE(JoinAll(worlds, {&client}));
-	const flecs::entity clientsEntity = server.query_builder().with<networking::Client>().without<networking::LocalClient>()
-											.build()
-											.first();
+	const flecs::entity clientsEntity =
+		server.query_builder().with<networking::Client>().without<networking::LocalClient>().build().first();
 	worlds.Step(3); // the Server hears that the Level is ready
 
 	// Sent the same Frame as the entity is made, and one just before it is destroyed.
@@ -323,7 +321,7 @@ TEST_P(Replication, AMessageFindsItsEntityOnTheOtherSide) {
 
 	server.get_mut<Pokes>().heard.clear();
 	networking::SendToServer(client, Poke{3}, client.entity(cratesCopy));
-	networking::SendToServer(client, Poke{4}, goneId); // gone
+	networking::SendToServer(client, Poke{4}, goneId);                      // gone
 	networking::SendToServer(client, Poke{5}, static_cast<NetworkId>(999)); // never sent
 	worlds.Step(5);
 	const auto& heard = server.get<Pokes>().heard;
@@ -369,9 +367,7 @@ TEST(ReplicationRules, AReplicatedEntityFromNeitherAPrefabNorTheLevelIsAnError) 
 }
 
 TEST(ReplicationRules, ABuildMissingAPrefabIsRefused) {
-	NetworkTestWorlds worlds{[](engine::EngineContext& context) {
-		context.GetWorld()->prefab("Door");
-	}};
+	NetworkTestWorlds worlds{[](engine::EngineContext& context) { context.GetWorld()->prefab("Door"); }};
 	worlds.Host();
 	flecs::world& client = worlds.AddWorld();
 	client.lookup("Door").destruct(); // as a build without it
