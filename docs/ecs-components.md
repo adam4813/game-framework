@@ -129,7 +129,8 @@ singleton `AudioSettings` (music/effects volume and mute). A game registers its 
 namespace, tag `InputEnabled`.
 
 The Action Map (`src/engine/input/actions.hpp`): `Action` (kind, magnitude), `ActionValue`, `ActionBindings` and the
-optional `ActionOverride`, on one entity per Action under `engine::input::actions`.
+optional `ActionOverride`, on one entity per Action under `engine::input::actions`. Events `ActionPressed` and
+`ActionReleased` are raised on that entity.
 
 ### scene (`src/engine/scene/scene_components.hpp`)
 

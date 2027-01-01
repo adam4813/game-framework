@@ -21,7 +21,8 @@ every Frame, before the Ticks, paused or not.
 | `InputResetFrameState` | system `.run()` | `PostUpdate` | all   | ✘       |
 
 `InputPoll` copies the `InputSample`, which the window's poll (`window::PollWindow`) filled before the Frame's systems.
-`ActionEvaluate` then writes each Action's `ActionValue` from its Bindings or its `ActionOverride`.
+`ActionEvaluate` then writes each Action's `ActionValue` from its Bindings or its `ActionOverride`, and
+raises `ActionPressed` or `ActionReleased` when it changes.
 Input polls before everything, the Frame's Ticks included (so systems see fresh state), and clears per-frame flags
 after everything (so a key "pressed" edge survives exactly one Frame, and every Tick in it).
 

@@ -65,6 +65,12 @@ void DropMisfits(const flecs::world& world, const std::string_view name, const A
 	}
 }
 
+// Enqueued, not emitted: observers may change the world, which is read-only while ActionEvaluate runs.
+template<typename Event>
+void RaiseActionEvent(const flecs::world& stage, const flecs::entity action) {
+	stage.event<Event>().template id<Action>().entity(action).enqueue();
+}
+
 // The Action's entity, logging when there is none.
 flecs::entity RequireAction(const flecs::world& world, const std::string_view name) {
 	const flecs::entity action = FindAction(world, name);
@@ -281,6 +287,8 @@ void RegisterActions(const flecs::world& world) {
 		.member<bool>("released")
 		.member<glm::vec2>("axis");
 	world.component<ActionOverride>().member<bool>("down").member<glm::vec2>("axis");
+	world.component<ActionPressed>();
+	world.component<ActionReleased>();
 	world.component<ActionBindings>();
 	world.component<DefaultBindings>();
 	world.entity(kActionsScope);
@@ -293,7 +301,7 @@ void RegisterActions(const flecs::world& world) {
 	world.system<const Action, const ActionBindings, const ActionOverride*, ActionValue>("ActionEvaluate")
 		.kind(flecs::OnLoad)
 		.each([](const flecs::iter& it,
-				 size_t,
+				 const size_t i,
 				 const Action& action,
 				 const ActionBindings& bindings,
 				 const ActionOverride* actionOverride,
@@ -302,6 +310,12 @@ void RegisterActions(const flecs::world& world) {
 										  ? *actionOverride
 										  : EvaluateBindings(action, bindings, it.stage().get<InputState>());
 			value = {.down = down, .pressed = down && !value.down, .released = !down && value.down, .axis = axis};
+			if (value.pressed) {
+				RaiseActionEvent<ActionPressed>(it.stage(), it.entity(i));
+			}
+			else if (value.released) {
+				RaiseActionEvent<ActionReleased>(it.stage(), it.entity(i));
+			}
 		})
 		.add<ecs::FrameSample>();
 }
