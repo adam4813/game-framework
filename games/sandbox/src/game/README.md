@@ -3,6 +3,25 @@
 `src/game/` is the `sandbox` executable: engine demo scenes, not a game. None of them is a minimal template; each is
 the working reference for a few engine features. Find the feature you need below, read that file, and copy the pattern.
 
+## Adding a scene to the title list
+
+Register the scene in `game.cpp`, and call `AddToSceneList` (`scene_list.hpp`) next to it:
+
+```cpp
+scene::RegisterScene<MySceneTag>(world, std::make_shared<MyScene>());
+AddToSceneList(
+	world,
+	{.name = "My Scene", .activate = scene::ActivateScene<MySceneTag>, .description = "One line, optional"}
+);
+```
+
+The title scene adds a row in registration order; its code doesn't change. The row's button is named after the letters
+and digits of `name` (`MySceneButton`), so names must differ. Give the scene a way back to the title, and add a shot to
+`tools/shoot-scenes.mjs` (its `probe` mode prints the row's position). Up and Down select a row and Enter opens it; the
+keys are ignored while a modal is open or a text field has focus.
+
+## Where to look
+
 | Need | Look at |
 | --- | --- |
 | A scene's shape: pipeline, `Load`/`Unload` under one root entity, `Tick` | `synth_scene.cpp` (smallest), `cube_scene.cpp` |
@@ -30,6 +49,7 @@ the working reference for a few engine features. Find the feature you need below
 | A 3D debug overlay: project world points onto the Canvas and push lines onto the 2D list (`draw2d::DrawList`) in `OnUI`, toggled by F3 | `PathDebugDrawSystem` in `src/engine/pathfinding/pathfinding_module.cpp` |
 | An ImGui panel | `EngineDebugPanel` in `src/engine/dev_panels/dev_panels_module.cpp` |
 | Retained 2D UI (labels, buttons, sliders, prompts, pause modal) | `synth_scene.cpp`, `cube_scene.cpp` (`BuildUI`) |
+| A scrolling list built from registered entries, with keyboard selection that scrolls into view (`ScrollRect` + `Stack`) | `scene_list.cpp` |
 | Edge-triggered keys in a scene | `synth_scene.cpp` (`Tick`: `WasKeyPressed`) |
 | Script-facing functions and callbacks | `src/engine/dialog/dialog_module.cpp` (`RegisterScripting`), `assets/scripts/tile_callback_demo.as`, `assets/scripts/tilemap_dialog.as` |
 | Save data | `meta_save_example.cpp`, `save_ui.cpp` |
