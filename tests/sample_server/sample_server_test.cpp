@@ -2,9 +2,9 @@
 // (Windows, where Ctrl+C can't be sent to one process group; both reach the same handler).
 
 #include <chrono>
-#include <functional>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -74,7 +74,15 @@ public:
 		AllocConsole();
 		STARTUPINFOA startup{.cb = sizeof(STARTUPINFOA)};
 		if (!CreateProcessA(
-				nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NEW_PROCESS_GROUP, nullptr, nullptr, &startup,
+				nullptr,
+				command.data(),
+				nullptr,
+				nullptr,
+				TRUE,
+				CREATE_NEW_PROCESS_GROUP,
+				nullptr,
+				nullptr,
+				&startup,
 				&process_
 			)) {
 			ADD_FAILURE() << "couldn't start " << command << ": error " << GetLastError();
@@ -190,7 +198,8 @@ std::optional<int> TryListen(const int port) {
 	sockaddr_in address = Address(INADDR_ANY, port);
 	socklen_t size = sizeof(address);
 	std::optional<int> got;
-	if (bind(listener, reinterpret_cast<sockaddr*>(&address), size) == 0 && listen(listener, 1) == 0
+	if (bind(listener, reinterpret_cast<sockaddr*>(&address), size) == 0
+		&& listen(listener, 1) == 0
 		&& getsockname(listener, reinterpret_cast<sockaddr*>(&address), &size) == 0) {
 		got = ntohs(address.sin_port);
 	}

@@ -102,12 +102,8 @@ std::string DescribeLoop(const Includes& includes) {
 
 // What a game may include: engine.hpp, engine_context.hpp, a folder's index header `<folder>/<folder>.hpp`, and the few
 // kept out of engine.hpp because most games need none of them.
-constexpr std::array<std::string_view, 4> kPublicByName{
-	"app/run_app.hpp",
-	"app/run_headless.hpp",
-	"app/flecs_remote.hpp",
-	"physics/jolt/jolt_module.hpp"
-};
+constexpr std::array<std::string_view, 4>
+	kPublicByName{"app/run_app.hpp", "app/run_headless.hpp", "app/flecs_remote.hpp", "physics/jolt/jolt_module.hpp"};
 
 bool IsPublicHeader(const std::string_view path) {
 	const size_t slash = path.find('/');

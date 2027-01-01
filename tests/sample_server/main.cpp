@@ -52,8 +52,7 @@ int main(const int argc, char** argv) {
 		};
 		const auto progress = std::make_shared<Progress>();
 		world.system("ReportReady").run([directory, progress](flecs::iter& it) {
-			while (it.next()) {
-			}
+			while (it.next()) {}
 			if (progress->frames == 0) {
 				progress->start = std::chrono::steady_clock::now();
 			}
