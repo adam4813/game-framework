@@ -409,9 +409,9 @@ networking::Join(world, "game.example.com:27800");     // a joiner
 - **Silence**: `NetworkSettings::silenceSeconds` ends a connection whose peer's machine stops answering. A peer whose
   game loop is blocked, as by a long Level load, still answers.
 - **Limits**: a Server holds at most 2 MiB it hasn't polled for each Client; the sender keeps the rest and sends it
-  again. The largest reliable Message is 512 KiB, and the largest unreliable one 1200 bytes. The 2 MiB is the
-  library's limit for each of its lanes, and a sender chooses how many it uses, up to 255: a peer that writes its own
-  packets to do so can make a Server hold more.
+  again. The largest reliable Message is 512 KiB, and the largest unreliable one 1200 bytes. The library counts the
+  2 MiB for each of its lanes, and with this repo's port (below) a peer gets 3 at most, so a hostile one can make a
+  Server hold about 6 MiB.
 - A network that blocks UDP blocks this Transport.
 
 #### Building it
@@ -428,7 +428,10 @@ A game that fetches the Framework has its own `vcpkg.json`, so it:
    { "name": "gamenetworkingsockets", "default-features": false, "platform": "!emscripten" }
    ```
 
-2. Sets the option before it fetches the Framework: `set(ENABLE_NETWORKING_GNS ON)`.
-3. Links `game_framework::engine_networking_gns` to its game and its Server.
+2. Takes the Framework's port of it: copy `vcpkg-ports/gamenetworkingsockets/` into its own overlay ports (its
+   `vcpkg.json`'s `vcpkg-configuration.overlay-ports`), again at each Framework upgrade. Without it the library accepts
+   255 lanes, so a hostile peer can make a Server hold about 500 MiB on one connection. The adapter works either way.
+3. Sets the option before it fetches the Framework: `set(ENABLE_NETWORKING_GNS ON)`.
+4. Links `game_framework::engine_networking_gns` to its game and its Server.
 
 On Windows the libraries are DLLs that vcpkg copies beside the program; ship them with it.

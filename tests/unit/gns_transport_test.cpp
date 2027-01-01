@@ -10,6 +10,7 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <steam/steamnetworkingsockets.h>
 
 #include "engine/engine.hpp"
 #include "engine/networking/gns/address.hpp"
@@ -164,6 +165,21 @@ TEST(GnsTransport, ALongCloseReasonIsCutBetweenCharacters) {
 		return !reason.empty();
 	}));
 	EXPECT_EQ(reason, kept);
+}
+
+// Our vcpkg port builds the library with two lanes. Without that, one hostile peer multiplies a Server's receive queue by
+// 255. A peer built the same way can't even ask for more, so this checks the build; the receiving side's refusal is the
+// library's own.
+TEST(GnsTransport, TheLibraryIsBuiltForTwoLanes) {
+	const auto started = GnsTransport::MakeConnectingEnd(); // the library runs while an end lives
+	ASSERT_TRUE(started);
+	HSteamNetConnection first{};
+	HSteamNetConnection second{};
+	ASSERT_TRUE(SteamNetworkingSockets()->CreateSocketPair(&first, &second, false, nullptr, nullptr));
+	EXPECT_EQ(SteamNetworkingSockets()->ConfigureConnectionLanes(first, 2, nullptr, nullptr), k_EResultOK);
+	EXPECT_EQ(SteamNetworkingSockets()->ConfigureConnectionLanes(first, 3, nullptr, nullptr), k_EResultInvalidParam);
+	SteamNetworkingSockets()->CloseConnection(first, 0, nullptr, false);
+	SteamNetworkingSockets()->CloseConnection(second, 0, nullptr, false);
 }
 
 TEST(GnsTransport, TheFormsOfAnAddress) {

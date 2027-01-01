@@ -434,7 +434,9 @@ if (TARGET engine_networking_gns)
     # WEBGPU_RUNTIME: this folder holds Dawn's Release abseil_dll.dll for other tests, and a Debug build here needs the
     # Release GameNetworkingSockets that goes with it (cmake/WebGpuRuntime.cmake).
     add_engine_test(gns_transport_test WEBGPU_RUNTIME gns_transport_test.cpp)
-    target_link_libraries(gns_transport_test PRIVATE game_framework::engine_networking_gns)
+    # The library itself too, for the one check on how it was built (vcpkg-ports/gamenetworkingsockets).
+    target_link_libraries(gns_transport_test PRIVATE game_framework::engine_networking_gns
+        $<IF:$<TARGET_EXISTS:GameNetworkingSockets::shared>,GameNetworkingSockets::shared,GameNetworkingSockets::static>)
     if (WIN32)
         target_link_libraries(gns_transport_test PRIVATE ws2_32)
     endif ()

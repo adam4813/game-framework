@@ -23,7 +23,7 @@ inline constexpr std::uint16_t kGnsDefaultPort = 27800;
 // What may wait, received and not yet polled, on each connection of a listening end. Past it a reliable Message isn't
 // acknowledged, so its sender holds it and sends it again, and an unreliable one is dropped. It is four of the largest
 // Message, and twice what a Server lets wait from one Client (1 MB), so that limit is reached before this one. The
-// library counts it for each of its lanes (see the README on a peer that uses more than the two this adapter does).
+// library counts it for each of its lanes, of which our vcpkg port lets a peer use 3 (vcpkg-ports/gamenetworkingsockets).
 inline constexpr std::size_t kGnsServerReceiveQueueBytes = std::size_t{2} * 1024 * 1024;
 
 struct GnsSettings {
