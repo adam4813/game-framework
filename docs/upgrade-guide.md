@@ -126,6 +126,25 @@ material and image Assets. They used to be skipped there, and each `MeshPart::ma
 imports `debug::DebugModule` by itself no longer gets the panels, nor the system that hands the debug UI to the
 `RenderFrame`: import `DevPanelsModule`, which imports the debug module too.
 
+#### Grid movement walks by an axis, not by keys
+
+`tilemap::RegisterGridMovementSystems` no longer reads WASD and the arrow keys: **a player that isn't given an axis
+stands still**. Each Frame, write the direction to `GridMover::axis` on the `PlayerControlled` entity, in grid directions
+(x is +X, y is +Z). A system in `PostLoad`, a child of the scene's root, keeps the old behavior:
+
+```cpp
+world.system<tilemap::GridMover>("PlayerMoveAxis")
+	.with<tilemap::PlayerControlled>()
+	.kind(flecs::PostLoad)
+	.each([](const flecs::entity player, tilemap::GridMover& mover) {
+		const glm::vec2 move = input::GetAction(player.world(), "move").axis;
+		mover.axis = {-move.x, move.y}; // the keys used to assume a camera with +Z up the screen
+	})
+	.child_of(sceneRoot);
+```
+
+`"move"` is an `axis2d` Action of the game's Action Map (`src/engine/input/README.md`) with both sets of keys bound.
+
 ### Flecs paths
 
 Full component paths, as the Remote API, `tools/flecs-api.js` and saved Explorer queries use them.

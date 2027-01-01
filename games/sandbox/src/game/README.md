@@ -53,6 +53,7 @@ keys are ignored while a modal is open or a text field has focus.
 | The Action Map: every key the sandbox reads, as named Actions in one JSON asset | `assets/input/actions.json`, loaded in `game.cpp`, `src/engine/input/README.md` ("Action Map") |
 | Reading an Action: a press in C++, an axis, a press in a script | `raycast_scene.cpp` (`HandleInput`), `shadows_scene.cpp` (`Tick`), `assets/scripts/cube_jump.as` |
 | Reacting to an Action's event, for as long as the scene lives | `synth_scene.cpp` (`Load`: `ActionPressed`) |
+| Walking a grid-locked player by an Action (`GridMover::axis`) | `tilemap_scene.cpp` (`RegisterInputSystems`) |
 | Repeating while an Action is held | `scene_list.cpp` (`RepeatedStep`) |
 | Script-facing functions and callbacks | `src/engine/dialog/dialog_module.cpp` (`RegisterScripting`), `assets/scripts/tile_callback_demo.as`, `assets/scripts/tilemap_dialog.as` |
 | Save data | `meta_save_example.cpp`, `save_ui.cpp` |

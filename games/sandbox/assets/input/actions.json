@@ -39,6 +39,14 @@
       "bindings": [{ "up": "Up", "down": "Down", "left": "Left", "right": "Right" }]
     },
 
+    "move": {
+      "kind": "axis2d",
+      "bindings": [
+        { "up": "W", "down": "S", "left": "A", "right": "D" },
+        { "up": "Up", "down": "Down", "left": "Left", "right": "Right" }
+      ]
+    },
+
     "synth_click": { "kind": "button", "bindings": [{ "key": "Space" }] }
   }
 }

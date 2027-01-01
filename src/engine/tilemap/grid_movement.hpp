@@ -6,8 +6,8 @@
 
 namespace engine::tilemap {
 
-/// Tag marking the entity the player directly controls via keyboard input. Pure data-less tag —
-/// the movement system queries `.with<PlayerControlled>()` to find the single driven entity.
+/// Tag marking the entity the player directly controls. Pure data-less tag — the movement system
+/// queries `.with<PlayerControlled>()` and walks the entity by its `GridMover::axis`.
 struct PlayerControlled {};
 
 /// Smooth per-tile interpolation state for a grid-locked mover. A mover is authored as
@@ -22,6 +22,10 @@ struct GridMover {
 	bool moving{false};
 	float hold_elapsed{0.0f};
 	float initial_delay{0.1f};
+	/// Where a PlayerControlled mover is asked to walk, in grid directions: x is +X, y is +Z, each -1 to 1. The game
+	/// writes it every Frame before PreUpdate (PostLoad), from an Action turned to suit its camera; zero stands still.
+	glm::vec2 axis{};
+	glm::ivec2 held_step{}; // the movement system's own: the direction `axis` asked for last Frame
 };
 
 /// Register the level-loader factories for grid movement: the `player_controlled` tag and the
@@ -29,7 +33,7 @@ struct GridMover {
 /// at startup (shared by every scene that authors a grid-locked player).
 void RegisterGridMovementLoaders(const flecs::world& world);
 
-/// Register the two grid-movement systems (input → initiate move, and smooth interpolation toward
+/// Register the two grid-movement systems (`GridMover::axis` → initiate move, and smooth interpolation toward
 /// the target tile) as children of `sceneRoot` so they are torn down with the scene. `tilemapEntity`
 /// supplies the Tilemap + TileSet used for walkability checks.
 void RegisterGridMovementSystems(const flecs::world& world, flecs::entity sceneRoot, flecs::entity tilemapEntity);

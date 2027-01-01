@@ -16,3 +16,8 @@ endfunction()
 add_sandbox_test(sandbox_scene_list_test
     scene_list_test.cpp
 )
+
+# The Tilemap scene's player: the "move" Action's keys to tiles
+add_sandbox_test(sandbox_grid_movement_test
+    grid_movement_test.cpp
+)

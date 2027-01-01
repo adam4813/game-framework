@@ -128,6 +128,16 @@ void TilemapScene::RegisterInputSystems(const flecs::world& world) const {
 	// The grid-movement systems are shared with the farm scene; register them scoped to this
 	// scene's root so they tear down with the scene.
 	tilemap::RegisterGridMovementSystems(world, sceneRoot_, tilemap_entity_);
+
+	// The "move" Action walks the player. The camera has +Z up the screen, so right is -X.
+	std::ignore = world.system<GridMover>("PlayerMoveAxis")
+					  .with<PlayerControlled>()
+					  .kind(flecs::PostLoad)
+					  .each([](const flecs::entity player, GridMover& mover) {
+						  const glm::vec2 move = input::GetAction(player.world(), "move").axis;
+						  mover.axis = {-move.x, move.y};
+					  })
+					  .child_of(sceneRoot_);
 }
 
 void TilemapScene::SetupTilemap(const flecs::world& world) {
