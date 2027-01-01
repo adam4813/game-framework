@@ -4,13 +4,7 @@
 
 #include "constants.hpp"
 #include "engine/engine.hpp"
-#include "lights_scene.hpp"
-#include "noise_scene.hpp"
-#include "raycast_scene.hpp"
-#include "shadows_scene.hpp"
-#include "synth_scene.hpp"
-#include "tilemap_scene.hpp"
-#include "translucent_scene.hpp"
+#include "scene_list.hpp"
 
 using namespace engine;
 
@@ -43,105 +37,24 @@ void TitleScene::Load(flecs::world& world) {
 			.child_of(uiRoot_);
 
 	std::ignore =
-		ui::CreateLabel(
-			world,
-			{.x = 0.0F, .y = h / 2.0F + 70.0F, .w = w, .h = 20.0F},
-			"Press F1 for the debug menu",
-			16.0F
-		)
+		ui::CreateLabel(world, {.x = 0.0F, .y = h - 32.0F, .w = w, .h = 20.0F}, "Press F1 for the debug menu", 16.0F)
 			.set<ui::Label>({.text = "Press F1 for the debug menu", .font_size = 16.0F, .color = core::colors::Subtle})
 			.child_of(uiRoot_);
 
-	// Play Cube button (left)
-	std::ignore = ui::CreateButton(
-					  world,
-					  {.x = w / 2.0F - 230.0F, .y = h / 2.0F - 20.0F, .w = 200.0F, .h = 56.0F},
-					  "Play Cube",
-					  [onPlay = onPlayPressed](const flecs::entity button) {
-						  if (onPlay) {
-							  onPlay(button.world());
-						  }
-					  }
-	)
-					  .set_name("PlayCubeButton")
-					  .child_of(uiRoot_);
-
-	// Play Tilemap button (right)
-	std::ignore = ui::CreateButton(
-					  world,
-					  {.x = w / 2.0F + 30.0F, .y = h / 2.0F - 20.0F, .w = 200.0F, .h = 56.0F},
-					  "Play Tilemap",
-					  [](const flecs::entity e) { scene::ActivateScene<TilemapSceneTag>(e.world()); }
-	)
-					  .set_name("PlayTilemapButton")
-					  .child_of(uiRoot_);
-
-	// Noise Demo button
-	std::ignore = ui::CreateButton(
-					  world,
-					  {.x = w / 2.0F - 100.0F, .y = h / 2.0F - 90.0F, .w = 200.0F, .h = 44.0F},
-					  "Noise Demo",
-					  [](const flecs::entity e) { scene::ActivateScene<NoiseSceneTag>(e.world()); }
-	)
-					  .set_name("NoiseDemoButton")
-					  .child_of(uiRoot_);
-
-	// Synth Demo button (procedural audio stream)
-	std::ignore = ui::CreateButton(
-					  world,
-					  {.x = w / 2.0F + 130.0F, .y = h / 2.0F - 90.0F, .w = 200.0F, .h = 44.0F},
-					  "Synth Demo",
-					  [](const flecs::entity e) { scene::ActivateScene<SynthSceneTag>(e.world()); }
-	)
-					  .set_name("SynthDemoButton")
-					  .child_of(uiRoot_);
-
-	// Translucent Demo button (the render translucent pass)
-	std::ignore = ui::CreateButton(
-					  world,
-					  {.x = w / 2.0F - 330.0F, .y = h / 2.0F - 90.0F, .w = 200.0F, .h = 44.0F},
-					  "Translucent Demo",
-					  [](const flecs::entity e) { scene::ActivateScene<TranslucentSceneTag>(e.world()); }
-	)
-					  .set_name("TranslucentDemoButton")
-					  .child_of(uiRoot_);
-
-	// Many Lights button (clustered point lights)
-	std::ignore = ui::CreateButton(
-					  world,
-					  {.x = w / 2.0F - 330.0F, .y = h / 2.0F + 52.0F, .w = 200.0F, .h = 44.0F},
-					  "Many Lights",
-					  [](const flecs::entity e) { scene::ActivateScene<LightsSceneTag>(e.world()); }
-	)
-					  .set_name("ManyLightsButton")
-					  .child_of(uiRoot_);
-
-	// Raycast Demo button (physics hit-scan against bodies and characters)
-	std::ignore = ui::CreateButton(
-					  world,
-					  {.x = w / 2.0F + 130.0F, .y = h / 2.0F + 52.0F, .w = 200.0F, .h = 44.0F},
-					  "Raycast Demo",
-					  [](const flecs::entity e) { scene::ActivateScene<RaycastSceneTag>(e.world()); }
-	)
-					  .set_name("RaycastDemoButton")
-					  .child_of(uiRoot_);
-
-	// Shadows Demo button (the sun's, a spot light's and a point light's shadows)
-	std::ignore = ui::CreateButton(
-					  world,
-					  {.x = w / 2.0F - 330.0F, .y = h / 2.0F + 108.0F, .w = 200.0F, .h = 44.0F},
-					  "Shadows Demo",
-					  [](const flecs::entity e) { scene::ActivateScene<ShadowsSceneTag>(e.world()); }
-	)
-					  .set_name("ShadowsDemoButton")
-					  .child_of(uiRoot_);
+	// The scene list: a row per entry registered with AddToSceneList (see game.cpp).
+	constexpr float kListWidth = 400.0F;
+	BuildSceneList(
+		world,
+		uiRoot_,
+		{.x = (w - kListWidth) / 2.0F, .y = h / 2.0F - 124.0F, .w = kListWidth, .h = h / 2.0F + 52.0F}
+	);
 
 	// Script-bound button: it is created with no C++ handler; a script assigns its onClick via
 	// SetOnClick (see assets/scripts/button_click_demo.as), demonstrating callback binding to a
 	// flecs component's existing storage.
 	const auto scriptButton = ui::CreateButton(
 								  world,
-								  {.x = w / 2.0F - 100.0F, .y = h / 2.0F + 52.0F, .w = 200.0F, .h = 48.0F},
+								  {.x = w - 290.0F, .y = h / 2.0F + 190.0F, .w = 200.0F, .h = 48.0F},
 								  "Script Button",
 								  nullptr
 	)
@@ -237,6 +150,10 @@ void TitleScene::Load(flecs::world& world) {
 	)
 					  .set_name("SettingsButton")
 					  .child_of(uiRoot_);
+}
+
+void TitleScene::HandleInput(const flecs::world& world, const input::InputState& input) {
+	HandleSceneListInput(world, uiRoot_, input);
 }
 
 void TitleScene::Unload(flecs::world&) {
