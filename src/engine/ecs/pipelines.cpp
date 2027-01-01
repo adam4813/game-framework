@@ -1,6 +1,7 @@
 #include "pipelines.hpp"
 
 #include "pausable.hpp"
+#include "role_tags.hpp"
 #include "scene_tags.hpp"
 
 namespace engine::ecs {
@@ -8,12 +9,13 @@ namespace engine::ecs {
 namespace {
 
 // The terms Flecs' own default pipeline uses: systems in a phase, sorted by phase dependency, skipping a system
-// whose phase or parent is disabled.
+// whose phase or parent is disabled. A system that doesn't fit the running role is skipped too.
 flecs::pipeline_builder<> PhasedSystems(const flecs::world& world) {
 	RegisterPipelineTags(world);
 	// clang-format off
 	return world.pipeline()
 		.with(flecs::System)
+		.without<OutOfRole>()
 		.with(flecs::Phase).cascade(flecs::DependsOn)
 		.without(flecs::Disabled).up(flecs::DependsOn)
 		.without(flecs::Disabled).up(flecs::ChildOf);
@@ -29,6 +31,7 @@ void RegisterPipelineTags(const flecs::world& world) {
 	world.component<GameScene>();
 	world.component<MenuScene>();
 	world.component<Paused>();
+	RegisterRoleTags(world);
 }
 
 flecs::pipeline_builder<> FramePipeline(const flecs::world& world) {
