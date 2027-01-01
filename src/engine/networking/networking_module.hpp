@@ -4,7 +4,7 @@
 
 namespace engine::networking {
 
-// Flecs module: makes the world a private Server and holds its NetworkStatus. Experimental. Optional: import it with
+// Flecs module: makes the world a private Server with Clients and Messages. Experimental. Optional: import it with
 // the ModuleRegistry's "networking" entry.
 class NetworkingModule {
 public:

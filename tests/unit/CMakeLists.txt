@@ -434,6 +434,16 @@ add_engine_test(network_conditioner_test
     network_conditioner_test.cpp
 )
 
+# Messages in whole worlds: the Local Client, handler order and timing, pause, and what registration refuses
+add_engine_test(messages_test
+    messages_test.cpp
+)
+
+# One Message's bytes in both encodings: round trips, a fixed layout, and cut short, damaged and hostile input
+add_engine_test(message_codec_test
+    message_codec_test.cpp
+)
+
 # Game-defined collision layers: the registry (built-ins, next bit, re-registering, the 32-layer cap, names), bodies
 # and characters on game layers by name in level JSON, unknown names, raycasts, serialization, script lookups
 add_engine_test(collision_layers_test
