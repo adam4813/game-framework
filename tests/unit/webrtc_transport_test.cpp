@@ -17,6 +17,18 @@
 #include <gtest/gtest.h>
 #include <rtc/rtc.hpp>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <tlhelp32.h>
+#else
+#include <filesystem>
+#endif
+
 #include "engine/engine.hpp"
 #include "engine/networking/networking.hpp"
 #include "engine/networking/webrtc/webrtc_transport.hpp"
@@ -29,27 +41,36 @@ using namespace std::chrono_literals;
 
 // A signaling service in memory: one listening end, and a connecting end for each Client.
 class MemorySignaling {
+	using Queue = std::vector<SignalEvent>;
 	struct Queues {
-		std::vector<SignalEvent> toServer;
-		std::map<SignalPeer, std::vector<SignalEvent>> toClients;
+		Queue toServer;
+		// The Client that now holds each number.
+		std::map<SignalPeer, std::shared_ptr<Queue>> toClients;
+		// How often the listening end was finished with each.
+		std::map<SignalPeer, int> finished;
 	};
 
 	class End final : public ISignaling {
 	public:
-		End(std::shared_ptr<Queues> queues, const SignalPeer client) : queues(std::move(queues)), client(client) {}
+		End(std::shared_ptr<Queues> queues, const SignalPeer client, std::shared_ptr<Queue> inbox) :
+			queues(std::move(queues)), client(client), inbox(std::move(inbox)) {}
 
 		void Send(const SignalPeer peer, const SignalDescription& description) override { Pass(peer, description); }
 		void Send(const SignalPeer peer, const SignalCandidate& candidate) override { Pass(peer, candidate); }
 
-		std::vector<SignalEvent> Poll() override {
-			return std::exchange(client == 0 ? queues->toServer : queues->toClients[client], {});
+		std::vector<SignalEvent> Poll() override { return std::exchange(client == 0 ? queues->toServer : *inbox, {}); }
+
+		void Finished(const SignalPeer peer) override {
+			if (client == 0) {
+				++queues->finished[peer];
+			}
 		}
 
 	private:
 		template<typename Message>
 		void Pass(const SignalPeer peer, const Message& message) {
 			if (client == 0) {
-				queues->toClients[peer].push_back({.peer = 0, .what = message});
+				queues->toClients[peer]->push_back({.peer = 0, .what = message});
 			}
 			else {
 				queues->toServer.push_back({.peer = client, .what = message});
@@ -57,21 +78,67 @@ class MemorySignaling {
 		}
 
 		std::shared_ptr<Queues> queues;
-		SignalPeer client; // 0 for the listening end
+		SignalPeer client;            // 0 for the listening end
+		std::shared_ptr<Queue> inbox; // a Client's
 	};
 
 public:
-	std::shared_ptr<ISignaling> Server() { return std::make_shared<End>(queues, 0); }
-	std::shared_ptr<ISignaling> Client() {
-		const SignalPeer client = ++clients;
-		queues->toClients[client].push_back({.peer = 0, .what = SignalIceServers{}});
-		return std::make_shared<End>(queues, client);
+	std::shared_ptr<ISignaling> Server() { return std::make_shared<End>(queues, 0, nullptr); }
+	std::shared_ptr<ISignaling> Client() { return Client(++clients); }
+	// A Client under a number of the caller's choosing, as signaling that starts over hands one out again.
+	std::shared_ptr<ISignaling> Client(const SignalPeer number) {
+		const auto inbox = std::make_shared<Queue>(Queue{{.what = SignalIceServers{}}});
+		queues->toClients[number] = inbox;
+		return std::make_shared<End>(queues, number, inbox);
 	}
+	[[nodiscard]] int TimesFinished(const SignalPeer number) const { return queues->finished[number]; }
 
 private:
 	std::shared_ptr<Queues> queues = std::make_shared<Queues>();
 	SignalPeer clients{0};
 };
+
+// Another signaling, with what arrives through it changed on the way.
+class Tampered final : public ISignaling {
+public:
+	Tampered(std::shared_ptr<ISignaling> inner, std::function<void(std::vector<SignalEvent>&)> change) :
+		inner(std::move(inner)), change(std::move(change)) {}
+
+	void Send(const SignalPeer peer, const SignalDescription& description) override { inner->Send(peer, description); }
+	void Send(const SignalPeer peer, const SignalCandidate& candidate) override { inner->Send(peer, candidate); }
+	std::vector<SignalEvent> Poll() override {
+		auto events = inner->Poll();
+		change(events);
+		return events;
+	}
+	void Finished(const SignalPeer peer) override { inner->Finished(peer); }
+
+private:
+	std::shared_ptr<ISignaling> inner;
+	std::function<void(std::vector<SignalEvent>&)> change;
+};
+
+// Threads in this process, where there is a way to count them.
+std::optional<std::size_t> ThreadCount() {
+#if defined(_WIN32)
+	const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+	THREADENTRY32 entry{.dwSize = sizeof(THREADENTRY32)};
+	std::size_t count = 0;
+	for (BOOL more = Thread32First(snapshot, &entry); more; more = Thread32Next(snapshot, &entry)) {
+		count += entry.th32OwnerProcessID == GetCurrentProcessId() ? 1U : 0U;
+	}
+	CloseHandle(snapshot);
+	return count;
+#elif defined(__linux__)
+	std::size_t count = 0;
+	for ([[maybe_unused]] const auto& task : std::filesystem::directory_iterator("/proc/self/task")) {
+		++count;
+	}
+	return count;
+#else
+	return std::nullopt;
+#endif
+}
 
 // Loopback only, so that no firewall asks about it.
 WebRtcSettings Loopback() { return {.bindAddress = "127.0.0.1"}; }
@@ -474,6 +541,106 @@ TEST(WebRtcTransport, SignalingThatFailsOrNeverAnswersEndsTheAttempt) {
 	EXPECT_EQ(reasonOf({{.what = SignalIceServers{}}}), "the peer didn't answer in time");
 }
 
+// Signaling numbers its Clients from 1 again with a new code, so a number can come back while its first holder plays
+// on.
+TEST(WebRtcTransport, AClientUnderAReusedSignalingNumberConnects) {
+	MemorySignaling signaling;
+	Polled server{.transport = WebRtcTransport::MakeListeningEnd(signaling.Server(), Loopback()), .events = {}};
+	const auto join = [&] {
+		Polled client{.transport = WebRtcTransport::MakeConnectingEnd(signaling.Client(1), Loopback()), .events = {}};
+		EXPECT_TRUE(client.transport->Connect({}).has_value());
+		server.events.clear();
+		EXPECT_TRUE(PumpUntil(
+			[&] {
+				server.Poll();
+				client.Poll();
+				return client.First<Connected>() != nullptr && server.First<Accepted>() != nullptr;
+			},
+			5s
+		));
+		return client;
+	};
+	const Polled first = join();
+	ASSERT_NE(server.First<Accepted>(), nullptr);
+	const ConnectionId firstAtServer = server.First<Accepted>()->connection;
+	const Polled second = join();
+	// Ending the first says nothing more about the number, which is the second's now.
+	server.transport->Disconnect(firstAtServer, "left");
+	EXPECT_EQ(signaling.TimesFinished(1), 2);
+}
+
+// libdatachannel looks each host name up on a thread of its own, so what a peer may make it look up is bounded.
+TEST(WebRtcTransport, ThePeersHostNameCandidatesStartFewLookups) {
+	if (!ThreadCount()) {
+		GTEST_SKIP() << "no way to count threads here";
+	}
+	// With the description of `kind` come 100 candidates inside it and 200 behind it, all host names.
+	const auto flooded = [](std::shared_ptr<ISignaling> inner, const std::string& kind) {
+		return std::make_shared<Tampered>(std::move(inner), [kind](std::vector<SignalEvent>& events) {
+			for (std::size_t at = 0; at < events.size(); ++at) {
+				auto* description = std::get_if<SignalDescription>(&events[at].what);
+				if (description == nullptr || description->kind != kind) {
+					continue;
+				}
+				const auto name = [&kind](const int i) {
+					return "candidate:1 1 UDP 2122317823 " + kind + std::to_string(i) + ".local 5000 typ host";
+				};
+				for (int i = 0; i < 100; ++i) {
+					description->sdp += "a=" + name(i) + "\r\n";
+				}
+				const SignalPeer peer = events[at].peer;
+				for (int i = 100; i < 300; ++i) {
+					events.push_back({.peer = peer, .what = SignalCandidate{.candidate = name(i), .mid = "0"}});
+				}
+				return;
+			}
+		});
+	};
+	const Joined warmUp = JoinedPair(); // the library's own threads are all running after this
+	const auto mostThreadsStarted = [&](const std::string& floodedKind) {
+		MemorySignaling signaling;
+		auto toServer = signaling.Server();
+		auto toClient = signaling.Client();
+		(floodedKind == "offer" ? toServer : toClient) =
+			flooded(floodedKind == "offer" ? toServer : toClient, floodedKind);
+		Polled server{.transport = WebRtcTransport::MakeListeningEnd(toServer, Loopback()), .events = {}};
+		Polled client{.transport = WebRtcTransport::MakeConnectingEnd(toClient, Loopback()), .events = {}};
+		EXPECT_TRUE(client.transport->Connect({}).has_value());
+		const std::size_t before = *ThreadCount();
+		std::size_t most = before;
+		EXPECT_TRUE(PumpUntil([&] {
+			server.Poll();
+			most = std::max(most, *ThreadCount());
+			client.Poll();
+			most = std::max(most, *ThreadCount());
+			return client.First<Connected>() != nullptr;
+		}));
+		return most - before;
+	};
+	// A listening end looks up a few `.local` names and no others; a connecting end no more than its candidates' cap.
+	EXPECT_LE(mostThreadsStarted("offer"), 12U);
+	EXPECT_LE(mostThreadsStarted("answer"), 40U);
+}
+
+TEST(WebRtcTransport, APeerThatTakesLessThanAnUnreliableMessageIsRefused) {
+	WebRtcSettings settings = Loopback();
+	settings.silence = 1s;
+	MemorySignaling signaling;
+	Polled server{.transport = WebRtcTransport::MakeListeningEnd(signaling.Server(), settings), .events = {}};
+	RawPeer tiny(signaling.Client(), 64);
+	bool opened = false;
+	EXPECT_TRUE(PumpUntil(
+		[&] {
+			tiny.Pump();
+			server.Poll();
+			opened = opened || tiny.Open();
+			return tiny.lanes[0]->isClosed();
+		},
+		5s
+	));
+	EXPECT_EQ(server.First<Accepted>(), nullptr);
+}
+
 // A world that hosts or joins, stepped in real time.
 struct World {
 	std::unique_ptr<EngineContext> context = std::make_unique<EngineContext>();
@@ -513,6 +680,78 @@ TEST(WebRtcTransport, OneServerTakesAWebRtcClientAndAnInMemoryOne) {
 
 	Leave(browser.world);
 	EXPECT_TRUE(stepAll([&] { return server.world.count<Client>() == 1; }));
+}
+
+// Both ends are told of each other, and nothing either could be reached by gets through.
+TEST(WebRtcTransport, AJoinWithNoWayThroughFailsAsNoRouteBeforeTheJoinTimesOut) {
+	const auto unreachable = [](std::shared_ptr<ISignaling> inner) {
+		return std::make_shared<Tampered>(std::move(inner), [](std::vector<SignalEvent>& events) {
+			std::erase_if(events, [](const SignalEvent& event) {
+				return std::holds_alternative<SignalCandidate>(event.what);
+			});
+			for (SignalEvent& event : events) {
+				if (auto* description = std::get_if<SignalDescription>(&event.what)) {
+					for (auto at = description->sdp.find("a=candidate:"); at != std::string::npos;
+						 at = description->sdp.find("a=candidate:")) {
+						description->sdp.erase(at, description->sdp.find('\n', at) + 1 - at);
+					}
+				}
+			}
+		});
+	};
+	MemorySignaling signaling;
+	const World server;
+	const World client;
+	server.world.get_mut<NetworkSettings>().localClient = false;
+	WebRtcSettings settings = Loopback();
+	settings.setupTimeout = 1s;
+	Host(server.world, {.transports = {WebRtcTransport::MakeListeningEnd(unreachable(signaling.Server()), settings)}});
+	Join(
+		client.world,
+		JoinTarget{std::shared_ptr<ITransport>(
+			WebRtcTransport::MakeConnectingEnd(unreachable(signaling.Client()), settings)
+		)}
+	);
+	ASSERT_TRUE(PumpUntil([&] {
+		server.Step();
+		client.Step();
+		return client.Status().failure != NetworkFailure::None;
+	}));
+	EXPECT_EQ(client.Status().failure, NetworkFailure::NoRoute) << client.Status().failureText;
+}
+
+// What signaling says of a failed join reaches the game: the kind to tell the player, and the code behind it.
+TEST(WebRtcTransport, ASignalingErrorFailsTheJoinWithItsReasonAndCode) {
+	struct Refusing final : ISignaling {
+		std::vector<SignalEvent> events;
+		void Send(SignalPeer, const SignalDescription&) override {}
+		void Send(SignalPeer, const SignalCandidate&) override {}
+		std::vector<SignalEvent> Poll() override { return std::exchange(events, {}); }
+	};
+	const std::pair<const char*, NetworkFailure> cases[] = {
+		{"code_not_found", NetworkFailure::CodeNotFound},
+		{"wrong_game", NetworkFailure::CodeNotFound},
+		{"server_not_responding", NetworkFailure::ServerNotResponding},
+		{"outdated_version", NetworkFailure::OutdatedGame},
+		{"rate_limited", NetworkFailure::ServiceUnreachable},
+		{"", NetworkFailure::ServiceUnreachable}, // the socket failed
+	};
+	for (const auto& [code, failure] : cases) {
+		SCOPED_TRACE(code);
+		auto signaling = std::make_shared<Refusing>();
+		signaling->events = {{.what = SignalError{.code = code, .message = "refused"}}};
+		const World client;
+		Join(
+			client.world,
+			JoinTarget{std::shared_ptr<ITransport>(WebRtcTransport::MakeConnectingEnd(signaling, Loopback()))}
+		);
+		ASSERT_TRUE(PumpUntil([&] {
+			client.Step();
+			return client.Status().failure != NetworkFailure::None;
+		}));
+		EXPECT_EQ(client.Status().failure, failure);
+		EXPECT_EQ(client.Status().failureCode, code);
+	}
 }
 
 } // namespace

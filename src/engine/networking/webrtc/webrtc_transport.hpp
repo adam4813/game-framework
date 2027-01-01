@@ -24,6 +24,9 @@ inline constexpr std::size_t kWebRtcLargestUnreliable = 1150;
 // ends: the library has no way to hold a sender back. Twice what a Server lets wait from one Client (1 MB), so that
 // limit is reached before this one.
 inline constexpr std::size_t kWebRtcServerReceiveQueueBytes = std::size_t{2} * 1024 * 1024;
+// How long a connection may take to open. It ends before the module's join limit, with room to spare, so that a Join
+// that found no route says so rather than running out of time.
+inline constexpr std::chrono::milliseconds kWebRtcSetupTimeout = kJoinTimeout - std::chrono::seconds{5};
 
 struct WebRtcSettings {
 	// How many bytes may wait to be sent on each connection. A reliable Message past this ends the connection. It is
@@ -31,8 +34,9 @@ struct WebRtcSettings {
 	std::size_t sendQueueBytes = std::size_t{64} * 1024 * 1024;
 	// A connection ends when nothing has arrived from the peer's machine for this long.
 	std::chrono::milliseconds silence = std::chrono::seconds{10};
-	// A connection not open this long after it was started is given up.
-	std::chrono::milliseconds setupTimeout = std::chrono::seconds{30};
+	// A connection not open this long after it was started is given up: as NoRoute if the offer and answer had crossed.
+	// Past kJoinTimeout the module gives up first, and a player is only told the Server didn't respond.
+	std::chrono::milliseconds setupTimeout = kWebRtcSetupTimeout;
 	// The numeric IP address of the one interface to use, such as 127.0.0.1. Empty is every interface.
 	std::string bindAddress{};
 };
@@ -40,10 +44,11 @@ struct WebRtcSettings {
 // An end of WebRTC, either listening or connecting. Connections are encrypted, and only as trustworthy as the signaling
 // that brought them together.
 //
-// A connecting end connects once, to whatever its signaling leads to, so Connect() ignores the address.
+// A connecting end connects once, to whatever its signaling leads to, so Connect() ignores the address. A peer that
+// says it takes less than kWebRtcLargestUnreliable is refused.
 //
-// Disconnect() and the destructor keep a connection open until the peer has every reliable Message. The destructor
-// waits for that, half a second at most.
+// Disconnect() and the destructor keep a connection open until the peer has every reliable Message, the destructor for
+// half a second at most: on desktop it waits that long; in a browser it returns at once and the page finishes.
 class WebRtcTransport final : public ITransport {
 public:
 	[[nodiscard]] static std::unique_ptr<WebRtcTransport>

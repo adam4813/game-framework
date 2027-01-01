@@ -111,7 +111,21 @@ Every ending has a kind (`NetworkFailure`) and a text.
 | `ServerClosed` | The Server called `Leave` or stopped its program. |
 | `Silent` | The connection was lost, or nothing arrived for `NetworkSettings::silenceSeconds` (10). |
 | `BadMessage` | One side sent something the other couldn't decode. |
-| `Refused` | A join the Server turned away. |
+
+A failed `Join` has one of these. `NetworkStatus::failureCode` also holds the signaling service's own error code,
+when it was the one that refused, so a game can word `rate_limited` apart.
+
+| Kind | What happened |
+|---|---|
+| `Refused` | The Server turned the joiner away; the text is its reason. |
+| `ServerNotResponding` | No answer from the Server. |
+| `NoRoute` | No way to the Server: a name that can't be found, or no route between the two ends. |
+| `CodeNotFound` | No Server has that Join Code. |
+| `ServiceUnreachable` | The signaling service couldn't be reached, or wouldn't serve this game or this address. |
+| `OutdatedGame` | The signaling service speaks another version than this build. |
+| `BadMessage` | The Server's answer doesn't decode. |
+
+A Transport says which through `Disconnected::kind` (`DisconnectKind` in `transport.hpp`).
 
 - **On a Remote Client**, `NetworkStatus::failure` and `failureText` say why. Unless it left, the world stays a
   **frozen** Remote Client: the last picture stays, and neither `ServerOnly` nor `RemoteClientOnly` systems run, until
@@ -404,13 +418,15 @@ networking::Join(world, "game.example.com:27800");     // a joiner
 ```
 
 - **Addresses** are `host:port`, `[IPv6]:port`, or a host alone, which takes port 27800. A name is looked up without
-  blocking the game loop; one that can't be found fails the Join with `NetworkFailure::NoRoute`.
+  blocking the game loop; one that can't be found fails the Join with `NetworkFailure::NoRoute`. A Server that never
+  answers fails it with `ServerNotResponding`.
 - **`HostOptions::port`** opens a UDP port on every interface. Set `bindAddress` to `"127.0.0.1"` to be reached from
   this machine only, which also keeps Windows Firewall from asking.
 - **Security**: connections are encrypted but not authenticated. Someone controlling the network could pose as the
   Server, so don't send real passwords as join data.
 - **Silence**: `NetworkSettings::silenceSeconds` ends a connection whose peer's machine stops answering. A peer whose
-  game loop is blocked, as by a long Level load, still answers.
+  game loop is blocked, as by a long Level load, still answers. Only time in which an answer was due counts, that is
+  while reliable data waits for its acknowledgement, so both ends may stand still at once.
 - **Limits**: a Server holds at most 2 MiB it hasn't polled for each Client; the sender keeps the rest and sends it
   again. The largest reliable Message is 512 KiB, and the largest unreliable one 1200 bytes. The library counts the
   2 MiB for each of its lanes, and with this repo's port (below) a peer gets 3 at most, so a hostile one can make a
@@ -461,12 +477,19 @@ networking::Join(
 - **Signaling** is polled from the end's `Poll()`. The connecting end offers once it is given the ICE servers, the
   listening end answers, and candidates trickle. A connecting end connects once and ignores the address.
 - **Largest Messages**: 256 KiB reliable, or less when the peer says it takes less; 1150 bytes unreliable, which is one
-  packet. A longer one from a peer ends the connection. The library would cut it short and deliver it, so its own limit
+  packet. A peer that says it takes less than that is refused. A longer one from a peer ends the connection. The library would cut it short and deliver it, so its own limit
   is set one byte above ours.
 - **Limits**: a Server holds at most 2 MiB (2048 Messages) of reliable data it hasn't polled for each Client, and ends
   the connection past it, since the library can't hold a sender back. Of unreliable data it holds 256 KiB, dropping the
   oldest. A connecting end holds 64 MiB and 4 MiB. `WebRtcSettings::sendQueueBytes` bounds what waits to be sent.
 - **Closing** sends the reason as a last message of the adapter's own, and closes once the peer's library has answered.
+  A destroyed end allows half a second for that, which all its connections share.
+- **Opening** has `WebRtcSettings::setupTimeout` (15 s), which ends before the module's 20 s join limit. A connecting
+  end that has the Server's answer by then, and no connection, reports `NoRoute`. A Server that never answered is
+  `ServerNotResponding`, and signaling that never came is `ServiceUnreachable`.
+- **Candidates**: a connection takes 32 of its peer's, those in the description included. `libdatachannel` looks each
+  host name up on a thread of its own, so a listening end looks up at most 4, all ending in `.local` (how a browser
+  hides its address), and drops other host names.
 - **Silence**: the adapter asks its peer whether it is there, up to once a second, and the peer's library thread answers,
   so a blocked game loop isn't taken for a lost one. The library's own signs can't be used: ICE consent checks and SCTP
   heartbeats are both answered below the game loop, but neither `libjuice` nor `libdatachannel` says when one was last

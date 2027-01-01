@@ -42,7 +42,9 @@ struct Goodbye {
 
 struct Ended {
 	std::string reason;
-	bool noRoute;
+	DisconnectKind kind{DisconnectKind::Other};
+	// The signaling service's error code, when it is why.
+	std::string code{};
 };
 
 class Inbox final : public IPeerSink {
@@ -67,7 +69,7 @@ public:
 	void OnMessage(Lane lane, std::span<const std::byte> payload) override;
 	std::optional<std::string> OnText(std::string_view text) override;
 	void OnViolation(std::string_view what) override;
-	void OnClosed(std::string_view reason, bool noRoute) override;
+	void OnClosed(std::string_view reason, DisconnectKind kind) override;
 
 	// The signals waiting, and with `messages` everything else too.
 	[[nodiscard]] Taken Take(bool messages);

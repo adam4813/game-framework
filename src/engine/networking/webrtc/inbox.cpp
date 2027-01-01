@@ -104,10 +104,10 @@ void Inbox::OnViolation(const std::string_view what) {
 	Break(what);
 }
 
-void Inbox::OnClosed(const std::string_view reason, const bool noRoute) {
+void Inbox::OnClosed(const std::string_view reason, const DisconnectKind kind) {
 	const std::lock_guard lock(mutex);
 	if (!closed) {
-		closed = Ended{std::string(reason), noRoute};
+		closed = Ended{std::string(reason), kind};
 		waiting.reliable.emplace_back(*closed);
 	}
 }

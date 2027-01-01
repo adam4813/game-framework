@@ -133,6 +133,8 @@ struct GnsTransport::Impl {
 		std::optional<std::string> address{};
 		// When the peer's machine was last heard, on the library's clock.
 		SteamNetworkingMicroseconds heard{0};
+		// Since when reliable data has waited for an acknowledgement. Empty when none does.
+		std::optional<SteamNetworkingMicroseconds> unanswered{};
 		// What was unacknowledged at the last look, plus what was sent since: less than this now means an answer came.
 		int unacknowledged{0};
 		// Why this end gave it up, for the next Poll() to report.
@@ -270,7 +272,7 @@ struct GnsTransport::Impl {
 					Disconnected{
 						.connection = id,
 						.reason = std::format("couldn't find the address of '{}'", connection.host),
-						.noRoute = true,
+						.kind = DisconnectKind::NoRoute,
 					}
 				);
 				connection.failed.emplace();
@@ -310,6 +312,12 @@ struct GnsTransport::Impl {
 				connection.heard = now;
 			}
 			connection.unacknowledged = unacknowledged;
+			if (unacknowledged == 0) {
+				connection.unanswered.reset();
+			}
+			else if (!connection.unanswered) {
+				connection.unanswered = now;
+			}
 		}
 	}
 
@@ -430,6 +438,9 @@ void GnsTransport::Send(const ConnectionId connection, const Lane lane, const st
 	}
 	else if (result > 0) {
 		open->unacknowledged += static_cast<int>(payload.size());
+		if (!open->unanswered) {
+			open->unanswered = SteamNetworkingUtils()->GetLocalTimestamp();
+		}
 	}
 }
 
@@ -452,12 +463,18 @@ std::optional<std::string> GnsTransport::RemoteAddress(const ConnectionId connec
 // The library has no "last heard" to ask for, so this is what shows the peer's machine answering: a Message of theirs,
 // stamped as it arrived, or an acknowledgement of ours. Both happen on the library's own thread, whatever the peer's
 // game loop is doing.
+//
+// Only time in which an answer was due counts, so that a stall at both ends, as when both load a Level, isn't silence.
+// Empty would leave that to the module, which hears only the peer's game loop and would drop one end's long load.
 std::optional<std::chrono::microseconds> GnsTransport::SilentFor(const ConnectionId connection) const {
 	const Impl::Connection* open = impl->Open(connection);
 	if (open == nullptr) {
 		return std::nullopt;
 	}
-	const auto silent = SteamNetworkingUtils()->GetLocalTimestamp() - open->heard;
+	if (!open->unanswered) {
+		return std::chrono::microseconds{0};
+	}
+	const auto silent = SteamNetworkingUtils()->GetLocalTimestamp() - std::max(*open->unanswered, open->heard);
 	return std::chrono::microseconds{std::max<SteamNetworkingMicroseconds>(silent, 0)};
 }
 

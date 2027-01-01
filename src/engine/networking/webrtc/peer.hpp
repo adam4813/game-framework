@@ -3,7 +3,9 @@
 // What the WebRTC Transport needs from a platform: one peer connection with a data channel for each Lane. rtc_peer.cpp
 // is the desktop one. The Transport above names no library.
 
+#include <chrono>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -31,8 +33,8 @@ public:
 	virtual std::optional<std::string> OnText(std::string_view text) = 0;
 	// The peer broke the rules, such as by opening a channel of its own.
 	virtual void OnViolation(std::string_view what) = 0;
-	// The connection ended or couldn't be made. `noRoute` when no way to the peer was found.
-	virtual void OnClosed(std::string_view reason, bool noRoute) = 0;
+	// The connection ended or couldn't be made. `kind` is NoRoute when no way to the peer was found.
+	virtual void OnClosed(std::string_view reason, DisconnectKind kind) = 0;
 };
 
 struct PeerConfig {
@@ -51,6 +53,10 @@ public:
 	virtual ~IPeer() = default;
 
 	// The other side's offer or answer. False when it can't be used. An answering end answers through the sink.
+	//
+	// The other side isn't trusted, so what its candidates cost, here and in the description, is bounded: 32 are taken
+	// and the rest dropped, and an answering end looks up a few host names ending in `.local` (a browser's way of hiding
+	// its address) and no other host name.
 	virtual bool SetRemoteDescription(const SignalDescription& description) = 0;
 	virtual void AddRemoteCandidate(const SignalCandidate& candidate) = 0;
 
@@ -73,5 +79,18 @@ public:
 // The platform's peer connection, reporting to `sink`, which it keeps alive as long as it may call it. An offering one
 // starts at once. Null when one can't be made.
 [[nodiscard]] std::unique_ptr<IPeer> MakePeer(const PeerConfig& config, std::shared_ptr<IPeerSink> sink);
+
+// A peer connection with a goodbye on the way, whose end is going.
+struct Lingering {
+	std::unique_ptr<IPeer> peer;
+	// Whether the other side has what was sent, or is gone. Safe to call until the peer is destroyed.
+	std::function<bool()> delivered;
+};
+
+// Takes over the peers of an end that is going: each stays open until its `delivered` says so, then closes, and all are
+// closed after `limit`, which they share. A platform whose library runs while this thread waits may block until then.
+// One whose callbacks need this thread (a browser) must return at once, keep the peers, and finish from its own events
+// and a timer.
+void CloseWhenDelivered(std::vector<Lingering> peers, std::chrono::milliseconds limit);
 
 } // namespace engine::networking::webrtc

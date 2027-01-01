@@ -4,7 +4,6 @@
 #include <cassert>
 #include <map>
 #include <optional>
-#include <thread>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -57,6 +56,20 @@ std::string CutReason(const std::string_view reason) {
 		--size;
 	}
 	return std::string(reason.substr(0, size));
+}
+
+// What a player is told of PROTOCOL.md's error codes.
+DisconnectKind KindOf(const std::string_view code) {
+	if (code == "code_not_found" || code == "wrong_game") {
+		return DisconnectKind::CodeNotFound;
+	}
+	if (code == "outdated_version") {
+		return DisconnectKind::OutdatedGame;
+	}
+	if (code == "server_not_responding") {
+		return DisconnectKind::Other;
+	}
+	return DisconnectKind::ServiceUnreachable;
 }
 
 } // namespace
@@ -119,10 +132,19 @@ struct WebRtcTransport::Impl {
 		return found != connections.end() && found->second.open && !found->second.failed ? &found->second : nullptr;
 	}
 
+	// The connection still being set up that signaling knows by this number. An open one needs no more signaling, and its
+	// number may by now be another Client's.
 	[[nodiscard]] std::map<ConnectionId, Connection>::iterator FindSignaled(const SignalPeer signalPeer) {
 		return std::ranges::find_if(connections, [signalPeer](const auto& entry) {
-			return entry.second.signalPeer == signalPeer;
+			return entry.second.signalPeer == signalPeer && !entry.second.open && !entry.second.failed;
 		});
+	}
+
+	// Says this end needs no more signaling for a connection that is ending. An open one said so as it opened.
+	void Finish(const Connection& connection) const {
+		if (!connection.open) {
+			signaling->Finished(connection.signalPeer);
+		}
 	}
 
 	// False when the platform can't make one.
@@ -138,7 +160,7 @@ struct WebRtcTransport::Impl {
 			connection.inbox
 		);
 		if (!connection.peer) {
-			connection.failed = webrtc::Ended{"couldn't start a WebRTC connection", false};
+			connection.failed = webrtc::Ended{"couldn't start a WebRTC connection"};
 		}
 		return connection.peer != nullptr;
 	}
@@ -149,9 +171,14 @@ struct WebRtcTransport::Impl {
 			signalingReady = true;
 			return;
 		}
-		const auto found = FindSignaled(event.peer);
+		auto found = FindSignaled(event.peer);
 		if (const auto* description = std::get_if<SignalDescription>(&event.what)) {
-			if (listening && found == connections.end() && description->kind == "offer") {
+			if (listening && description->kind == "offer") {
+				// A second offer under a number is another Client's, and whoever made the first has gone.
+				if (found != connections.end()) {
+					Retire(found->second, false, kCloseWait);
+					connections.erase(found);
+				}
 				const ConnectionId id = NextConnectionId();
 				Connection& connection = connections[id];
 				connection.signalPeer = event.peer;
@@ -167,7 +194,7 @@ struct WebRtcTransport::Impl {
 				if (connection.peer && !connection.answered) {
 					connection.answered = true;
 					if (!connection.peer->SetRemoteDescription(*description)) {
-						connection.failed = webrtc::Ended{"the Server's answer can't be used", false};
+						connection.failed = webrtc::Ended{"the Server's answer can't be used"};
 					}
 				}
 			}
@@ -179,7 +206,11 @@ struct WebRtcTransport::Impl {
 		}
 		else if (const auto* error = std::get_if<SignalError>(&event.what)) {
 			if (!listening && found != connections.end() && !found->second.open) {
-				found->second.failed = webrtc::Ended{error->message.empty() ? error->code : error->message, false};
+				found->second.failed = webrtc::Ended{
+					.reason = error->message.empty() ? error->code : error->message,
+					.kind = KindOf(error->code),
+					.code = error->code,
+				};
 			}
 		}
 	}
@@ -226,10 +257,15 @@ struct WebRtcTransport::Impl {
 		const auto end = [&](const webrtc::Ended& why) {
 			if (connection.open || !listening) {
 				events.emplace_back(
-					Disconnected{.connection = id, .reason = why.reason, .noRoute = why.noRoute && !connection.open}
+					Disconnected{
+						.connection = id,
+						.reason = why.reason,
+						.kind = connection.open ? DisconnectKind::Other : why.kind,
+						.code = why.code,
+					}
 				);
 			}
-			signaling->Finished(connection.signalPeer);
+			Finish(connection);
 			connection.failed = why;
 		};
 		const auto now = Clock::now();
@@ -242,19 +278,28 @@ struct WebRtcTransport::Impl {
 				Start(connection);
 			}
 			if (connection.failed || now - connection.started >= settings.setupTimeout) {
-				end(connection.failed.value_or(webrtc::Ended{"signaling didn't answer in time", false}));
+				end(connection.failed.value_or(
+					webrtc::Ended{"signaling didn't answer in time", DisconnectKind::ServiceUnreachable}
+				));
 			}
 			return;
 		}
 		if (const auto broken = connection.inbox->Broken()) {
 			SayGoodbye(connection, *broken);
-			end({*broken, false});
+			end({*broken});
 			return;
 		}
 
 		if (!connection.open && connection.inbox->Open()) {
-			connection.open = true;
 			const std::size_t remote = connection.peer->RemoteReceiveLimit();
+			// The module's own Messages have to fit in one packet of the peer's.
+			if (remote < kWebRtcLargestUnreliable) {
+				constexpr const char* kTooSmall = "it takes only Messages that are too small";
+				SayGoodbye(connection, kTooSmall);
+				end({kTooSmall});
+				return;
+			}
+			connection.open = true;
 			connection.largestReliable = std::min(kWebRtcLargestReliable, remote);
 			connection.largestUnreliable = std::min(kWebRtcLargestUnreliable, remote);
 			connection.address = connection.peer->RemoteAddress();
@@ -267,17 +312,20 @@ struct WebRtcTransport::Impl {
 			}
 		}
 		auto taken = connection.inbox->Take(connection.open);
-		for (const auto& signal : taken.signals) {
-			std::visit([&](const auto& message) { signaling->Send(connection.signalPeer, message); }, signal);
-		}
 		if (!connection.open) {
+			for (const auto& signal : taken.signals) {
+				std::visit([&](const auto& message) { signaling->Send(connection.signalPeer, message); }, signal);
+			}
 			// Ended before it was open, what it had sent waits in vain.
 			if (const auto closed = connection.inbox->Closed()) {
 				end(*closed);
 				Retire(connection, false, kCloseWait);
 			}
 			else if (now - connection.started >= settings.setupTimeout) {
-				end({"the peer didn't answer in time", false});
+				end(
+					connection.answered ? webrtc::Ended{"no route to the peer was found", DisconnectKind::NoRoute}
+										: webrtc::Ended{"the peer didn't answer in time"}
+				);
 				Retire(connection, false, kCloseWait);
 			}
 			return;
@@ -291,7 +339,7 @@ struct WebRtcTransport::Impl {
 				events.emplace_back(Received{.connection = id, .lane = Lane::Reliable, .payload = std::move(*payload)});
 			}
 			else if (const auto* goodbye = std::get_if<webrtc::Goodbye>(&arrival)) {
-				end({goodbye->reason, false});
+				end({goodbye->reason});
 				// The acknowledgement is on its way, so the other side closes.
 				Retire(connection, true, kCloseWait);
 				return;
@@ -304,12 +352,12 @@ struct WebRtcTransport::Impl {
 		}
 		if (connection.sendFailed) {
 			SayGoodbye(connection, "a Message couldn't be sent");
-			end({"a Message couldn't be sent", false});
+			end({"a Message couldn't be sent"});
 			return;
 		}
 		Listen(connection, now);
 		if (Silent(connection, now) >= settings.silence) {
-			end({"nothing arrived from the peer for too long", false});
+			end({"nothing arrived from the peer for too long"});
 			Retire(connection, false, kCloseWait);
 		}
 	}
@@ -362,14 +410,19 @@ WebRtcTransport::MakeListeningEnd(std::shared_ptr<ISignaling> signaling, const W
 WebRtcTransport::~WebRtcTransport() {
 	for (auto& [id, connection] : impl->connections) {
 		impl->SayGoodbye(connection, "transport closed");
-		impl->signaling->Finished(connection.signalPeer);
+		impl->Finish(connection);
 	}
 	impl->connections.clear();
-	const auto deadline = Clock::now() + kDestructorLinger;
-	while (std::ranges::any_of(impl->closing, &Impl::Closing::waiting) && Clock::now() < deadline) {
-		std::this_thread::sleep_for(std::chrono::milliseconds{1});
-		impl->CloseDelivered();
+	std::vector<webrtc::Lingering> lingering;
+	for (Impl::Closing& close : impl->closing) {
+		if (close.waiting) {
+			lingering.push_back({
+				.peer = std::move(close.peer),
+				.delivered = [inbox = close.inbox] { return inbox->Acknowledged() || inbox->Closed().has_value(); },
+			});
+		}
 	}
+	webrtc::CloseWhenDelivered(std::move(lingering), kDestructorLinger);
 }
 
 std::expected<ConnectionId, std::string> WebRtcTransport::Connect(std::string_view /*address*/) {
@@ -395,7 +448,7 @@ void WebRtcTransport::Send(const ConnectionId connection, const Lane lane, const
 		if (lane == Lane::Reliable) {
 			// The Lane has lost a Message, so the connection can't go on. Dropped at once: a goodbye would wait behind
 			// everything queued.
-			open->failed = webrtc::Ended{kOverflowReason, false};
+			open->failed = webrtc::Ended{kOverflowReason};
 			open->peer.reset();
 		}
 		return;
@@ -412,7 +465,7 @@ void WebRtcTransport::Disconnect(const ConnectionId connection, const std::strin
 		return;
 	}
 	impl->SayGoodbye(found->second, reason);
-	impl->signaling->Finished(found->second.signalPeer);
+	impl->Finish(found->second);
 	impl->connections.erase(found);
 	impl->CloseDelivered();
 }

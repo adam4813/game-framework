@@ -42,7 +42,7 @@ struct SignalIceServers {
 // Signaling has failed. A connecting end that isn't connected yet gives up, with `message` as the reason. A connection
 // already open goes on.
 struct SignalError {
-	std::string code; // PROTOCOL.md's, such as "code_not_found"
+	std::string code; // PROTOCOL.md's, such as "code_not_found". Empty when the socket failed or closed without one.
 	std::string message;
 };
 

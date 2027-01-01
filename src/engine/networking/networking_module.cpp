@@ -42,6 +42,7 @@ NetworkingModule::NetworkingModule(const flecs::world& world) {
 		.member(&NetworkStatus::progress, "progress")
 		.member(&NetworkStatus::failure, "failure")
 		.member(&NetworkStatus::failureText, "failure_text")
+		.member(&NetworkStatus::failureCode, "failure_code")
 		.member(&NetworkStatus::level, "level")
 		.member(&NetworkStatus::levelNumber, "level_number")
 		.member(&NetworkStatus::serverSilenceSeconds, "server_silence_seconds");

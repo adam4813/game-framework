@@ -24,12 +24,15 @@ enum class NetworkFailure : int {
 	None,
 	Refused,             // the Server turned the joiner away; the text is its reason
 	ServerNotResponding, // no answer from the Server
-	NoRoute,             // the address can't be used, or the Server couldn't be opened
+	NoRoute,             // no way to the Server, the address can't be used, or the Server couldn't be opened
 	BadMessage,          // one side sent something that doesn't decode
 	Left,                // the Client left, by Leave or by stopping its program
 	Kicked,              // the Server removed this Client
 	ServerClosed,        // the Server stopped hosting, or its program stopped
 	Silent,              // the connection was lost, or nothing arrived for NetworkSettings::silenceSeconds
+	CodeNotFound,        // no Server has that Join Code
+	ServiceUnreachable,  // the signaling service couldn't be reached, or wouldn't serve this game
+	OutdatedGame,        // the signaling service speaks another version than this build
 };
 
 // Singleton: the state of this world's networking. Games read it and never write it.
@@ -45,6 +48,8 @@ struct NetworkStatus {
 	// Client entity instead (SessionEnd).
 	NetworkFailure failure{NetworkFailure::None};
 	std::string failureText;
+	// The signaling service's own error code behind `failure`, such as "rate_limited". Empty when there is none.
+	std::string failureCode;
 	// The Level the Server announced (AnnounceLevel), and the announcement's number, which grows with each one. On a
 	// Remote Client, load the Level when the number changes, and report that number once it is loaded.
 	std::string level;

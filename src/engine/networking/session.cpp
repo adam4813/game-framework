@@ -20,7 +20,6 @@ namespace engine::networking {
 
 namespace {
 
-constexpr std::chrono::seconds kJoinTimeout{20};
 // A connection with nothing else to send says it is alive this often.
 constexpr std::chrono::seconds kKeepAlive{1};
 // The most silence one Frame adds. A longer gap between two of this world's Frames, as a Level load leaves, is time
@@ -148,7 +147,13 @@ std::chrono::microseconds SilenceLimit(const flecs::world& world) {
 
 // The one way this world's link to a Server ends, a join in progress included. A joined world stays a Remote Client,
 // frozen; one still joining is left as it was.
-void EndServerLink(const flecs::world& world, flecs::world stage, const NetworkFailure kind, const std::string& text) {
+void EndServerLink(
+	const flecs::world& world,
+	flecs::world stage,
+	const NetworkFailure kind,
+	const std::string& text,
+	const std::string& code = {}
+) {
 	Session& session = SessionOf(world);
 	if (!session.server) {
 		return;
@@ -177,8 +182,21 @@ void EndServerLink(const flecs::world& world, flecs::world stage, const NetworkF
 		status.progress = JoinProgress::None;
 		status.failure = kind;
 		status.failureText = text;
+		status.failureCode = code;
 		status.serverSilenceSeconds = 0.0F;
 	});
+}
+
+// Why a Join failed, from what the Transport could tell.
+NetworkFailure JoinFailure(const DisconnectKind kind) {
+	switch (kind) {
+	case DisconnectKind::NoRoute: return NetworkFailure::NoRoute;
+	case DisconnectKind::CodeNotFound: return NetworkFailure::CodeNotFound;
+	case DisconnectKind::ServiceUnreachable: return NetworkFailure::ServiceUnreachable;
+	case DisconnectKind::OutdatedGame: return NetworkFailure::OutdatedGame;
+	case DisconnectKind::Other: break;
+	}
+	return NetworkFailure::ServerNotResponding;
 }
 
 // What a Remote Client holds from its Server, cleared as it leaves or as it joins again from frozen.
@@ -341,12 +359,14 @@ void CarryOutJoin(const flecs::world& world, JoinCall call) {
 			status.progress = JoinProgress::None;
 			status.failure = NetworkFailure::NoRoute;
 			status.failureText = text;
+			status.failureCode.clear();
 		});
 	};
 	UpdateStatus(world, [](NetworkStatus& status) {
 		status.progress = JoinProgress::Connecting;
 		status.failure = NetworkFailure::None;
 		status.failureText.clear();
+		status.failureCode.clear();
 	});
 
 	std::shared_ptr<ITransport> transport = std::move(call.target.transport);
@@ -396,6 +416,7 @@ void BecomeRemoteClient(const flecs::world& world, flecs::world stage, const Wel
 		status.progress = JoinProgress::Joined;
 		status.failure = NetworkFailure::None;
 		status.failureText.clear();
+		status.failureCode.clear();
 		status.level = welcome.level;
 		status.levelNumber = welcome.levelNumber;
 	});
@@ -505,10 +526,8 @@ void ReceiveFromServer(const flecs::world& world, const flecs::world& stage) {
 			UpdateStatus(world, [](NetworkStatus& status) { status.progress = JoinProgress::Joining; });
 		}
 		else if (const auto* gone = std::get_if<Disconnected>(&event)) {
-			const auto kind = session.server->joined ? NetworkFailure::Silent
-							  : gone->noRoute        ? NetworkFailure::NoRoute
-													 : NetworkFailure::ServerNotResponding;
-			EndServerLink(world, stage, kind, gone->reason);
+			const auto kind = session.server->joined ? NetworkFailure::Silent : JoinFailure(gone->kind);
+			EndServerLink(world, stage, kind, gone->reason, gone->code);
 		}
 		else if (const auto* received = std::get_if<Received>(&event)) {
 			session.server->traffic.silent = {};
@@ -540,6 +559,7 @@ void CarryOutHost(const flecs::world& world, HostOptions options) {
 		UpdateStatus(world, [&](NetworkStatus& status) {
 			status.failure = NetworkFailure::NoRoute;
 			status.failureText = text;
+			status.failureCode.clear();
 		});
 	};
 
@@ -570,6 +590,7 @@ void CarryOutHost(const flecs::world& world, HostOptions options) {
 		status.hosting = true;
 		status.failure = NetworkFailure::None;
 		status.failureText.clear();
+		status.failureCode.clear();
 	});
 }
 

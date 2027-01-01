@@ -38,7 +38,7 @@ struct GnsSettings {
 // authenticated.
 //
 // A Connect() address is `host:port`, `[IPv6]:port`, or a host alone, which takes kGnsDefaultPort. A name is looked up
-// on a thread of its own, and one that can't be found ends the connection with Disconnected, its noRoute set.
+// on a thread of its own, and one that can't be found ends the connection with Disconnected, as NoRoute.
 //
 // Disconnect() and the destructor keep a connection open until the peer has every reliable Message. The destructor
 // waits for that, half a second at most.
