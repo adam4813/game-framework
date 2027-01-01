@@ -35,6 +35,13 @@ which makes the call a no-op; CI's game artifacts build that way.
 The **game** layer is a separate Flecs module (`game::GameModule`, `games/sandbox/src/game/game.cpp`) imported on top of the engine.
 It reads `EngineContextRef`, registers the save schema, registers scenes, and activates the title scene.
 
+## The two libraries
+
+The engine builds as `engine_lib`, which is headless, and `engine_presentation` on top of it: `RunApp`, `gfx` less
+`gfx/shaders`, the WebGPU Renderer, the SDL Window, the ImGui debug UI and the miniaudio backend (ADR 0015). The root
+`CMakeLists.txt` lists the presentation sources; every other file under `src/engine/` is `engine_lib`'s, which reaches a
+window, renderer or sound device only through the seams of ADR 0001.
+
 ## Folder layers
 
 Each folder of `src/engine/` includes only folders in the layers below it:

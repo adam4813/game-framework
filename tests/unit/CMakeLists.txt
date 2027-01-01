@@ -98,12 +98,12 @@ add_engine_test(shader_manifest_test
 )
 
 # The desktop's adapter choice: hardware first, else WARP or lavapipe by backend and ID, else none
-add_engine_test(adapter_choice_test
+add_engine_test(adapter_choice_test PRESENTATION
     adapter_choice_test.cpp
 )
 
 # The device-loss retry policy: 3 attempts about 1 s apart, more than 3 losses in 60 s a failure
-add_engine_test(device_loss_policy_test
+add_engine_test(device_loss_policy_test PRESENTATION
     device_loss_policy_test.cpp
 )
 
@@ -225,11 +225,11 @@ add_engine_test(debug_ui_test
 )
 
 if (ENABLE_DEBUG_UI)
-    add_engine_test(imgui_debug_ui_test
+    add_engine_test(imgui_debug_ui_test PRESENTATION
         imgui_debug_ui_test.cpp
     )
     # The SDL3 window with the debug UI showing: what a poll hands to each
-    add_engine_test(sdl_window_test
+    add_engine_test(sdl_window_test PRESENTATION
         sdl_window_test.cpp
     )
     # The GPU timings panel (debug builds only): its rolling history and what it shows with and without timestamps
@@ -362,7 +362,7 @@ add_engine_test(audio_backend_test
 )
 
 # The miniaudio backend with no device: levels, pitch, replays, streamed music and the synth, checked in the mix itself
-add_engine_test(miniaudio_audio_test
+add_engine_test(miniaudio_audio_test PRESENTATION
     miniaudio_audio_test.cpp
 )
 
@@ -581,16 +581,16 @@ add_engine_test(ui_child_order_test
 )
 
 # Dawn creates an instance, and the exe runs from its build folder with no missing DLL
-add_engine_test(webgpu_instance_test WEBGPU_RUNTIME
+add_engine_test(webgpu_instance_test PRESENTATION WEBGPU_RUNTIME
     webgpu_instance_test.cpp
 )
 # GPU time per pass on Dawn's Null device: read back Frames later, never more than 3 in flight
-add_engine_test(gpu_timer_test WEBGPU_RUNTIME
+add_engine_test(gpu_timer_test PRESENTATION WEBGPU_RUNTIME
     gpu_timer_test.cpp
 )
 # The shader manifest on the Null device: every entry compiles in every combination on the fixed layouts within
 # core limits; a broken shader names its file:line; the magenta fallback builds
-add_engine_test(surface_shaders_test WEBGPU_RUNTIME
+add_engine_test(surface_shaders_test PRESENTATION WEBGPU_RUNTIME
     surface_shaders_test.cpp
 )
 target_compile_definitions(surface_shaders_test PRIVATE
@@ -598,7 +598,7 @@ target_compile_definitions(surface_shaders_test PRIVATE
     ENGINE_GAMES_DIR="${CMAKE_SOURCE_DIR}/games"
     ENGINE_TEST_SHADERS_DIR="${CMAKE_SOURCE_DIR}/tests/scene_equivalence/shaders")
 # The SDL3 window's input: SDL events as the InputSample a Frame reads
-add_engine_test(sdl_input_test
+add_engine_test(sdl_input_test PRESENTATION
     sdl_input_test.cpp
 )
 
