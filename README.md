@@ -271,6 +271,8 @@ Quick reference:
   keep a `#canvas` element and the `{{{ SCRIPT }}}` placeholder.
 - `build/` — build output (generated, git-ignored)
 - `tools/` — build and debugging utilities (e.g., Flecs scripting, CI helpers)
+- `services/` — programs an owner deploys for their own games, built apart from the engine:
+  [`signaling/`](services/signaling/README.md), which gives out Join Codes
 - `docs/` — **[framework documentation](docs/README.md)** (start here for architecture details)
 
 ## Including Engine Headers in Game Code
