@@ -148,6 +148,32 @@ world.system<tilemap::GridMover>("PlayerMoveAxis")
 
 `"move"` is an `axis2d` Action of the game's Action Map (`src/engine/input/README.md`) with both sets of keys bound.
 
+#### Scenes read Actions, not `InputState`
+
+`SceneBase::HandleInput` and `DrawUI` no longer get the `InputState`. An override written without `override` still
+compiles and is **never called**. Declare the keys as Actions in an asset, load it once in the game's module with
+`input::LoadActions(world, "input/actions.json")`, and read them by name (`src/engine/input/README.md`, "Action Map"):
+
+```cpp
+// Old: void HandleInput(const flecs::world& world, const input::InputState& input) override
+//      if (input.keys[input::KeyCode::Escape].pressed) { ... }
+void HandleInput(const flecs::world& world) override {
+	if (input::GetAction(world, "back").pressed) { ... }
+}
+```
+
+To move a scene over later, get the old argument with `world.get<input::InputState>()`; it reads as before.
+
+Two things that came with the parameter are gone: `engine/scene/scene.hpp` no longer includes `engine/input/input.hpp`,
+and `SceneModule` no longer registers `InputState`. A bare test world that uses it imports `input::InputModule` or calls
+`world.component<input::InputState>()`.
+
+#### The UI reads the pointer once per Frame
+
+Widgets read the `ui::UIPointer` singleton, filled from the `ui_click` and `ui_scroll` Actions as each Frame starts.
+Players see no difference. A test that wrote the mouse into `input::RawInput` and ran one UI system now writes
+`input::InputSample` and runs a whole Frame.
+
 ### Flecs paths
 
 Full component paths, as the Remote API, `tools/flecs-api.js` and saved Explorer queries use them.
