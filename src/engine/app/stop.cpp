@@ -1,9 +1,13 @@
 #include "stop.hpp"
 
 #include <atomic>
+#include <chrono>
+#include <thread>
+#include <vector>
 
 #include <spdlog/spdlog.h>
 
+#include "engine/core/stop_steps.hpp"
 #include "engine/ecs/ecs.hpp"
 
 #if defined(_WIN32)
@@ -21,6 +25,9 @@
 namespace engine {
 
 namespace {
+
+// How long a stop waits, after the save, for the StopSteps to finish.
+constexpr std::chrono::seconds kStopWait{2};
 
 // Written from a signal handler (POSIX) or the console's own thread (Windows), so lock-free and nothing else.
 std::atomic<bool> g_stop_requested{false};
@@ -101,8 +108,32 @@ void StopProgram(flecs::world& world, const SaveFunction& save) {
 	ecs::Log(world).info("[App] Stopping");
 	// The log so far reaches the file even if the save hangs and a second Ctrl+C ends the process.
 	spdlog::default_logger()->flush();
+	// Copied, so a step may add another or change the world's singletons.
+	std::vector<core::StopStep> steps;
+	if (ecs::HasSingleton<core::StopSteps>(world)) {
+		steps = world.get<core::StopSteps>().steps;
+	}
+	for (const core::StopStep& step : steps) {
+		if (step.beforeSave) {
+			step.beforeSave(world);
+		}
+	}
 	if (save) {
 		save(world);
+	}
+	const auto deadline = std::chrono::steady_clock::now() + kStopWait;
+	// Every step is asked each time, since one may be what another waits for.
+	for (;;) {
+		bool finished = true;
+		for (const core::StopStep& step : steps) {
+			if (step.finished && !step.finished(world)) {
+				finished = false;
+			}
+		}
+		if (finished || std::chrono::steady_clock::now() >= deadline) {
+			return;
+		}
+		std::this_thread::sleep_for(std::chrono::milliseconds{5});
 	}
 }
 

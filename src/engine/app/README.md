@@ -88,8 +88,9 @@ Both loops stop between Frames, and only between Frames, when:
 - on desktop, the process gets Ctrl+C or SIGTERM (on Windows: Ctrl+C, Ctrl+Break or closing the console). These don't
   raise `window::CloseRequested`, so a game can't refuse them.
 
-Then the config's `save` function runs once, on the real world with nothing torn down yet, the world is destroyed and the
-process exits with 0. A second Ctrl+C or SIGTERM ends the process at once with a non-zero code, for a save that hangs.
+Then each module's `core::StopStep::beforeSave` runs, the config's `save` function runs once, on the real world with
+nothing torn down yet, the steps get up to 2 seconds to finish, the world is destroyed and the process exits with 0.
+Networking uses these to say goodbye to the other side of a Session (`src/engine/networking/README.md`). A second Ctrl+C or SIGTERM ends the process at once with a non-zero code, for a save that hangs.
 Windows gives a program whose console is closed about 5 s to finish.
 
 `save` does not run when the program can't go on (`RunApp` losing its graphics for good, a crash, a forced kill) or on

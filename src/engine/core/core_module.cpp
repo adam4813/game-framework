@@ -11,6 +11,7 @@
 #include "blackboard.hpp"
 #include "core_types.hpp"
 #include "engine/ecs/ecs.hpp"
+#include "stop_steps.hpp"
 
 namespace engine::core {
 
@@ -38,6 +39,8 @@ CoreModule::CoreModule(const flecs::world& world) {
 	world.component<Blackboard>(); // its maps have no Flecs reflection
 	world.component<AssetRoot>().member<std::string>("path");
 	world.set<AssetRoot>({}); // the working directory, until the WindowModule sets it
+	world.component<StopSteps>();
+	world.set<StopSteps>({});
 
 	ecs::Log(world).info("[CoreModule] Registered core types");
 }

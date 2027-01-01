@@ -17,6 +17,7 @@ Flecs module registering foundational types, math types, and value types used th
 - **json_file_ref.hpp/.cpp** — File References: `kFileRefSigil`, `IsFileRef`, `LoadFileRef`, `LoadJsonFileResolved`.
 - **deferred_task_queue.hpp** — `DeferredTaskQueue`, a FIFO of `std::function<void()>` for work that must wait until the
   Frame is over. `EngineContext` owns one.
+- **stop_steps.hpp** — `StopSteps`, what modules do around the save when the program stops, and before the world goes.
 - **core.hpp** — Umbrella header; included by `engine.hpp`.
 
 ## File References
