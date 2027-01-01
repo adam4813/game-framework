@@ -134,6 +134,30 @@ Each Action is an entity, `engine::input::actions::<name>`, with an `Action` (ki
 `down` (a held Button, or a nonzero axis), `pressed`, `released` and `axis`. `pressed` and `released` last one Frame.
 Input the UI or the debug UI captured never reaches an Action, and Actions read the same while paused.
 
+### Reacting to an Action
+
+`ActionPressed` and `ActionReleased` are raised on the Action's entity with the matching edge, whether its Bindings or an
+`ActionOverride` caused it:
+
+```cpp
+// One Action, for as long as its entity lives
+input::FindAction(world, "confirm").observe<input::ActionPressed>([] { ... });
+
+// Every Action, for as long as the scene lives
+world.observer<const input::Action>()
+	.event<input::ActionPressed>()
+	.each([](const flecs::entity action, const input::Action&) { /* action.name() */ })
+	.child_of(sceneRoot_);
+```
+
+- Observers run once all of the Frame's Actions are evaluated, before the Ticks. They may change the world, and
+  `GetAction` in them reads this Frame's values.
+- They run while paused too, as Actions do. An observer that shouldn't checks `ecs::Paused`.
+- A scene's observers are children of its root, so they end with it. `observe()` ties one to the Action's entity
+  instead, which outlives the scene but not the next `LoadActions`.
+- Poll `GetAction` for axes and held Buttons, and in FixedStep systems, where every Tick of the Frame sees the edge.
+  Scripts poll too.
+
 ### Overriding an Action
 
 Tests and the Remote API set an `ActionOverride` on the Action's entity instead of pressing keys. While it is there, its
@@ -255,7 +279,7 @@ on it in `PostLoad` or `PreUpdate`. Copies the `InputSample` into the InputState
 ### `ActionEvaluate` (OnLoad, FrameSample)
 
 Runs right after `InputPoll` and writes every Action's `ActionValue` from its `ActionOverride`, or from its Bindings and
-the gated `InputState` ("Action Map" above).
+the gated `InputState`, and raises `ActionPressed` and `ActionReleased` ("Action Map" above).
 
 ### Cursor lock
 

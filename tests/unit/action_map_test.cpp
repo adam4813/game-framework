@@ -191,6 +191,44 @@ TEST(ActionMap, AnOverrideDrivesAnActionWithoutKeys) {
 	ExpectAxis(removed, 0.0F, 0.0F);
 }
 
+TEST(ActionMap, ObserversHearEachEdgeOnceAndMayChangeTheWorld) {
+	ActionWorld w;
+	std::vector<std::string> all;
+	int confirms = 0;
+	w.world.observer<const input::Action>().event<input::ActionPressed>().each(
+		[&all](const flecs::entity action, const input::Action&) {
+			all.push_back("+" + std::string{action.name().c_str()});
+		}
+	);
+	w.world.observer<const input::Action>().event<input::ActionReleased>().each(
+		[&all](const flecs::entity action, const input::Action&) {
+			all.push_back("-" + std::string{action.name().c_str()});
+		}
+	);
+	const auto door = w.world.entity("Door");
+	input::FindAction(w.world, "confirm").observe<input::ActionPressed>([&] {
+		++confirms;
+		EXPECT_TRUE(input::GetAction(w.world, "confirm").pressed);
+		door.destruct();
+		w.world.entity("Opened");
+	});
+
+	w.engine.Hold(KeyCode::Return);
+	w.engine.Step(2);
+	w.engine.Release(KeyCode::Return);
+	w.engine.Step(2);
+	const auto fire = input::FindAction(w.world, "fire");
+	fire.set<input::ActionOverride>({.down = true});
+	w.engine.Step(2);
+	fire.remove<input::ActionOverride>();
+	w.engine.Step(2);
+
+	EXPECT_EQ(all, (std::vector<std::string>{"+confirm", "-confirm", "+fire", "-fire"}));
+	EXPECT_EQ(confirms, 1);
+	EXPECT_FALSE(door.is_alive());
+	EXPECT_TRUE(w.world.lookup("Opened"));
+}
+
 // What the test script read from GetAction.
 struct ActionProbe {
 	bool down{false};

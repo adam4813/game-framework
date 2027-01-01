@@ -51,6 +51,12 @@ struct ActionOverride {
 	glm::vec2 axis{0.0F};
 };
 
+// Events raised on an Action's entity, under the id of its Action component, on the Frame its `pressed` or `released` is
+// set. They are enqueued: observers run once every Action of the Frame is evaluated, before the Ticks, and may change the
+// world. README, "Reacting to an Action", shows how to observe one Action or all of them.
+struct ActionPressed {};
+struct ActionReleased {};
+
 enum class MouseButton {
 	Left,
 	Right,
