@@ -113,12 +113,18 @@ void Deliver(const flecs::world& world, const Outgoing& outgoing, const std::spa
 	outgoing.transport->Send(outgoing.connection, Lane::Reliable, frame);
 }
 
-// The one place a Client's queued frames are handed to its Transport.
-void FlushReliable(const ConnectionId connection, Peer& peer) {
-	for (const std::vector<std::byte>& frame : peer.reliable) {
+SendQueue::Hand HandTo(const ConnectionId connection, const Peer& peer) {
+	return [&peer, connection](const std::span<const std::byte> frame) {
 		peer.transport->Send(connection, Lane::Reliable, frame);
+	};
+}
+
+// With FlushEnding, the one place a Client's queued frames are handed to its Transport.
+void FlushReliable(const flecs::world& world, const ConnectionId connection, Peer& peer) {
+	const std::chrono::microseconds now = world.get<NetworkClock>().now();
+	if (peer.reliable.Flush(now, HandTo(connection, peer))) {
+		peer.traffic.lastSent = now;
 	}
-	peer.reliable.clear();
 }
 
 void SendOutgoing(const flecs::world& world, const Outgoing& outgoing) {
@@ -145,7 +151,7 @@ void SendOutgoing(const flecs::world& world, const Outgoing& outgoing) {
 	}
 }
 
-// Sends what waits for `connection` now, so that what is sent next arrives behind it.
+// Sends what waits for `connection` now, as its Session ends, so that what is sent next arrives behind it.
 void FlushOutbox(const flecs::world& world, const ConnectionId connection) {
 	std::erase_if(SessionOf(world).outbox, [&world, connection](const Outgoing& outgoing) {
 		if (outgoing.connection != connection) {
@@ -156,7 +162,7 @@ void FlushOutbox(const flecs::world& world, const ConnectionId connection) {
 	});
 	const auto peer = SessionOf(world).peers.find(connection);
 	if (peer != SessionOf(world).peers.end()) {
-		FlushReliable(connection, peer->second);
+		peer->second.reliable.FlushEnding(world.get<NetworkClock>().now(), HandTo(connection, peer->second));
 	}
 }
 
@@ -577,6 +583,9 @@ void ReceiveFromServer(const flecs::world& world, const flecs::world& stage) {
 		}
 		else if (const auto* received = std::get_if<Received>(&event)) {
 			session.server->traffic.silent = {};
+			if (received->lane == Lane::Reliable) {
+				session.server->received += static_cast<std::uint32_t>(received->payload.size());
+			}
 			if (session.server->joined) {
 				HandleFromServer(world, stage, received->payload);
 			}
@@ -692,6 +701,7 @@ void HandleJoin(
 	}
 	Peer& peer = session.peers.at(connection);
 	peer.client = client.id();
+	peer.reliable.Fix(session.host.fixedPacingWindow);
 	// Queued before the Client tag, so what the game sends in its reaction arrives behind the Welcome.
 	session.outbox.push_back({
 		.transport = peer.transport,
@@ -731,7 +741,7 @@ void HandleFromClient(
 		return;
 	}
 	else if (kind == FrameKind::Confirm) {
-		if (ReceiveConfirm(peer, body)) {
+		if (ReceiveConfirm(peer, body, world.get<NetworkClock>().now())) {
 			return;
 		}
 	}
@@ -954,11 +964,6 @@ void Send(const flecs::world& world, const flecs::world& stage) {
 				});
 			}
 		};
-	for (auto& [connection, peer] : session.peers) {
-		if (peer.client != 0) {
-			keepAlive(peer.transport, connection, peer.traffic);
-		}
-	}
 	if (session.server && session.server->joined) {
 		keepAlive(session.server->transport, session.server->connection, session.server->traffic);
 	}
@@ -969,7 +974,13 @@ void Send(const flecs::world& world, const flecs::world& stage) {
 		SendDestroys(world); // behind the Messages waiting, so one about a destroyed entity finds it
 	}
 	for (auto& [connection, peer] : session.peers) {
-		FlushReliable(connection, peer);
+		FlushReliable(world, connection, peer);
+		// Past the queue, so that a long Full Sync can't make a Server look silent.
+		if (peer.client != 0 && now - peer.traffic.lastSent >= kKeepAlive) {
+			peer.traffic.lastSent = now;
+			const std::byte keepAliveFrame{static_cast<std::byte>(FrameKind::KeepAlive)};
+			peer.reliable.SendNow({&keepAliveFrame, 1}, now, HandTo(connection, peer));
+		}
 	}
 	if (serving) {
 		SendState(world);
@@ -1034,16 +1045,24 @@ void QueueReliable(
 	const std::span<const std::byte> frame,
 	const std::uint32_t about
 ) {
-	const std::size_t largest = peer.transport->LargestMessage(connection, Lane::Reliable);
+	const std::size_t largest = std::min(peer.transport->LargestMessage(connection, Lane::Reliable), kPacedPieceBytes);
 	if (largest <= kPieceHeader) {
 		return; // 0 is a connection that has just closed
 	}
+	const auto kind = static_cast<FrameKind>(frame.front());
 	if (frame.size() <= largest) {
-		peer.reliable.emplace_back(frame.begin(), frame.end());
+		peer.reliable.Push({.bytes = {frame.begin(), frame.end()}, .kind = kind, .about = about});
 	}
 	else if (frame.size() <= kMaxSplitBytes) {
-		for (std::vector<std::byte>& piece : Split(frame, about, largest)) {
-			peer.reliable.push_back(std::move(piece));
+		std::vector<std::vector<std::byte>> pieces = Split(frame, about, largest);
+		for (std::size_t i = 0; i < pieces.size(); ++i) {
+			peer.reliable.Push({
+				.bytes = std::move(pieces[i]),
+				.kind = kind,
+				.about = about,
+				.first = i == 0,
+				.last = i + 1 == pieces.size(),
+			});
 		}
 	}
 	else {

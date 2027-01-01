@@ -71,7 +71,8 @@ struct ServerReplication {
 
 // What a Server knows of one Client.
 struct PeerReplication {
-	std::set<NetworkId> spawned; // the entities it has been sent and not told to destroy
+	std::set<NetworkId> spawned; // the entities it has been sent, or has queued for it, and not told to destroy
+	std::set<NetworkId> unheard; // of those, the ones whose Spawn or Bind it hasn't reported receiving
 	std::deque<SentState> history;
 	std::uint32_t confirmed{0}; // the Tick of the newest send it confirmed; 0 is none
 

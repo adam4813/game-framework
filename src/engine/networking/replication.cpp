@@ -23,6 +23,13 @@ namespace {
 struct ReplicationRefused {};
 
 constexpr std::size_t kStateHeader = 1 + 4 * sizeof(std::uint32_t);
+// The most of one send taken by entities the Baseline lacks: those just spawned, or, once a Client has confirmed
+// nothing for a history of sends, every one. The rest follow as sends are confirmed. Without a limit, a Client whose
+// link had stalled would be sent everything in each send from then on, more than a slow link carries, and would never
+// receive all of one to confirm it.
+constexpr std::size_t kNewEntityBytesPerSend = 8 * 1024;
+// How often a Client repeats a report that says nothing new.
+constexpr std::chrono::milliseconds kReportAgain{100};
 
 Session& SessionOf(const flecs::world& world) { return *world.get<SessionState>().session; }
 
@@ -195,6 +202,7 @@ void Erase(Session& session, const NetworkId id) {
 	);
 	for (auto& [connection, peer] : session.peers) {
 		peer.replication.spawned.erase(id);
+		peer.replication.unheard.erase(id);
 	}
 	server.replicas.erase(found);
 }
@@ -216,6 +224,19 @@ void Add(Session& session, const NetworkId id, ServerReplication::Replica replic
 		server.named.insert_or_assign({replica.anchor, replica.path}, id);
 	}
 	server.replicas[id] = std::move(replica);
+}
+
+// Forgets that a Client was to have `id` and what is anchored to it, none of which it will be sent.
+void Unspawn(const ServerReplication& server, Peer& peer, const NetworkId id) {
+	peer.replication.spawned.erase(id);
+	peer.replication.unheard.erase(id);
+	// An anchor has the lower id.
+	for (auto at = server.replicas.upper_bound(id); at != server.replicas.end(); ++at) {
+		if (at->second.anchor == id && peer.replication.spawned.contains(at->first)) {
+			peer.reliable.Drop(at->first);
+			Unspawn(server, peer, at->first);
+		}
+	}
 }
 
 // The replicas bound by a path under `anchor` that starts with `prefix`, that are destroyed.
@@ -489,13 +510,15 @@ std::vector<std::vector<std::byte>> PackState(
 	const std::deque<SentState>& history,
 	const SentState* baseline,
 	std::shared_ptr<const LatestState>& state,
-	const std::set<NetworkId>& spawned,
+	const PeerReplication& replication,
+	const bool syncing,
 	const std::size_t largest
 ) {
 	std::vector<std::vector<std::byte>> bodies(1);
 	std::vector<NetworkId> leftOut;
 	std::vector<std::pair<NetworkId, Parts>> trimmedParts;
 	Encoder encoder{.types = PartTypes(world)};
+	std::size_t newBytes = 0;
 	// Where each send since the Baseline has got to: all are in NetworkId order, as `state` is.
 	std::vector<std::pair<LatestState::const_iterator, LatestState::const_iterator>> since;
 	for (const SentState& sent : history) {
@@ -504,7 +527,9 @@ std::vector<std::vector<std::byte>> PackState(
 		}
 	}
 	for (const auto& [id, parts] : *state) {
-		if (!spawned.contains(id)) {
+		// While a queue still waits, an entity goes in a send only once the Client has reported its Spawn: one it
+		// didn't know would keep it from confirming any send of the whole sync.
+		if (!replication.spawned.contains(id) || (syncing && replication.unheard.contains(id))) {
 			leftOut.push_back(id);
 			continue;
 		}
@@ -512,6 +537,10 @@ std::vector<std::vector<std::byte>> PackState(
 		if (baseline != nullptr) {
 			const auto found = baseline->state->find(id);
 			before = found == baseline->state->end() ? nullptr : &found->second;
+		}
+		if (before == nullptr && newBytes >= kNewEntityBytesPerSend) {
+			leftOut.push_back(id);
+			continue;
 		}
 		encoder.since.clear();
 		for (auto& [at, end] : since) {
@@ -529,6 +558,9 @@ std::vector<std::vector<std::byte>> PackState(
 		}
 		if (trimmed) {
 			trimmedParts.emplace_back(id, std::move(*trimmed));
+		}
+		if (before == nullptr) {
+			newBytes += encoder.bytes.size();
 		}
 		if (kStateHeader + bodies.back().size() + encoder.bytes.size() > largest) {
 			bodies.emplace_back();
@@ -576,8 +608,17 @@ void SendStateTo(
 	const SentState* baseline = found == replication.history.end() ? nullptr : &*found;
 
 	std::shared_ptr<const LatestState> state = current;
-	const std::vector<std::vector<std::byte>> messages =
-		PackState(world, SessionOf(world), tick, replication.history, baseline, state, replication.spawned, largest);
+	const std::vector<std::vector<std::byte>> messages = PackState(
+		world,
+		SessionOf(world),
+		tick,
+		replication.history,
+		baseline,
+		state,
+		replication,
+		!peer.reliable.Empty(),
+		largest
+	);
 	// With nothing to tell, the Client already shows this: a value it may have been shown and that is since changed back
 	// counts as something to tell.
 	const bool nothing = messages.size() == 1 && messages.front().size() == kStateHeader;
@@ -698,6 +739,10 @@ void ForgetLevelReplicas(const flecs::world& world) {
 		level.push_back(id);
 	}
 	for (const NetworkId id : level) {
+		// What waits about the Level being left is of no use to anyone.
+		for (auto& [connection, peer] : session.peers) {
+			peer.reliable.Drop(id);
+		}
 		Erase(session, id);
 	}
 }
@@ -713,14 +758,27 @@ void SendSpawns(const flecs::world& world) {
 		if (unreliable <= kStateHeader) {
 			continue;
 		}
-		for (auto& [id, replica] : session.authority.replicas) {
+		// The Level's own entities first, which a Client needs to make sense of its Level, then the rest. What is
+		// anchored to another comes in the second pass, by id, behind its anchor.
+		std::vector<std::pair<NetworkId, ServerReplication::Replica*>> unsent;
+		for (const bool level : {true, false}) {
+			for (auto& [id, replica] : session.authority.replicas) {
+				if ((replica.level && replica.anchor == NetworkId::None) == level
+					&& !peer.replication.spawned.contains(id)) {
+					unsent.emplace_back(id, &replica);
+				}
+			}
+		}
+		for (const auto& [id, found] : unsent) {
+			ServerReplication::Replica& replica = *found;
 			const bool alive = !replica.gone && world.is_alive(replica.entity);
-			if ((!alive && !replica.gone) || peer.replication.spawned.contains(id)) {
+			if (!alive && !replica.gone) {
 				continue;
 			}
 			// While this Client isn't counted among those that have it.
 			UpdateOrdered(world, session, id, replica);
 			peer.replication.spawned.insert(id);
+			peer.replication.unheard.insert(id);
 			std::vector<std::byte> frame;
 			if (replica.path.empty()) {
 				frame = Frame(FrameKind::Spawn);
@@ -760,9 +818,15 @@ void SendDestroys(const flecs::world& world) {
 		std::vector<std::byte> frame = Frame(kind);
 		AppendUint32(frame, static_cast<std::uint32_t>(id));
 		for (auto& [connection, peer] : session.peers) {
-			if (peer.replication.spawned.contains(id)) {
-				QueueReliable(world, peer, connection, frame);
+			if (!peer.replication.spawned.contains(id)) {
+				continue;
 			}
+			// A Client is told nothing of what was destroyed before its Spawn left.
+			if (kind == FrameKind::Destroy && server.replicas.at(id).path.empty() && peer.reliable.Unsend(id)) {
+				Unspawn(server, peer, id);
+				continue;
+			}
+			QueueReliable(world, peer, connection, frame);
 		}
 	};
 	std::vector<NetworkId> over;      // to be forgotten
@@ -840,12 +904,16 @@ void SendState(const flecs::world& world) {
 	}
 }
 
-bool ReceiveConfirm(Peer& peer, std::span<const std::byte> body) {
+bool ReceiveConfirm(Peer& peer, std::span<const std::byte> body, const std::chrono::microseconds now) {
 	const auto tick = TakeUint32(body);
-	if (!tick || !body.empty()) {
+	const auto received = TakeUint32(body);
+	if (!received || !body.empty()) {
 		return false;
 	}
 	PeerReplication& replication = peer.replication;
+	for (const NetworkId id : peer.reliable.Report(*received, now)) {
+		replication.unheard.erase(id);
+	}
 	if (*tick > replication.confirmed && std::ranges::contains(replication.history, *tick, &SentState::tick)) {
 		replication.confirmed = *tick;
 		std::erase_if(replication.history, [&](const SentState& sent) { return sent.tick < *tick; });
@@ -988,11 +1056,19 @@ bool ReceiveState(const flecs::world& world, std::span<const std::byte> body) {
 void SendConfirm(const flecs::world& world) {
 	Session& session = SessionOf(world);
 	const std::uint32_t tick = std::exchange(session.replicas.toConfirm, 0);
-	if (tick == 0 || !session.server || !session.server->joined) {
+	if (!session.server || !session.server->joined) {
 		return;
 	}
+	ServerLink& link = *session.server;
+	const std::chrono::microseconds now = world.get<NetworkClock>().now();
+	if (tick == 0 && link.received == link.reported && now - link.reportedAt < kReportAgain) {
+		return;
+	}
+	link.reported = link.received;
+	link.reportedAt = now;
 	std::vector<std::byte> frame = Frame(FrameKind::Confirm);
 	AppendUint32(frame, tick);
+	AppendUint32(frame, link.received);
 	session.server->transport->Send(session.server->connection, Lane::Unreliable, frame);
 }
 

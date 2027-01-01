@@ -478,6 +478,12 @@ add_engine_test(replication_test
 )
 target_link_libraries(replication_test PRIVATE game_framework::networking_testing)
 
+# A Full Sync over a slow link, and what it does to updates meanwhile
+add_engine_test(pacing_test
+    pacing_test.cpp
+)
+target_link_libraries(pacing_test PRIVATE game_framework::networking_testing)
+
 # One Message's bytes in both encodings: round trips, a fixed layout, and cut short, damaged and hostile input
 add_engine_test(message_codec_test
     message_codec_test.cpp
