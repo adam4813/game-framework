@@ -1164,6 +1164,8 @@ std::vector<std::vector<std::byte>> PackState(
 	std::vector<std::pair<NetworkId, Parts>> trimmedParts;
 	Encoder encoder{.types = PartTypes(world)};
 	std::size_t newBytes = 0;
+	// Whether any entity may go to this Client as other than it goes to all.
+	const bool narrows = !replication.hidden.empty() || AnyOwnerOnlyType(world);
 	// New entities take the send's budget from where the last one ran out of it, and round again: starting from the
 	// lowest id each time, those far from it would have no turn while no send is confirmed.
 	const auto from = state->lower_bound(replication.nextNew);
@@ -1219,8 +1221,10 @@ std::vector<std::vector<std::byte>> PackState(
 					encoder.since.push_back(&at->second);
 				}
 			}
-			std::optional<Parts> own =
-				PartsFor(world, replication, id, session.authority.replicas.at(id).entity, parts);
+			std::optional<Parts> own;
+			if (narrows) {
+				own = PartsFor(world, replication, id, session.authority.replicas.at(id).entity, parts);
+			}
 			std::optional<Parts> trimmed;
 			if (!EncodeFitting(
 					world,

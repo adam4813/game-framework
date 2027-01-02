@@ -98,12 +98,12 @@ Sight Sights::Of(
 	}
 
 	// What is anchored has the higher id, so one destroyed and brought by another is settled first.
-	for (auto node = nodes_.rbegin(); node != nodes_.rend(); ++node) {
+	for (auto node = nodes_.rbegin(); node != nodes_.rend() && !sight.hidden.empty(); ++node) {
+		if (!node->gone || !node->spawned || forced.contains(node->id)) {
+			continue;
+		}
 		const auto found = followers_.find(node->id);
-		if (node->gone
-			&& node->spawned
-			&& found != followers_.end()
-			&& !forced.contains(node->id)
+		if (found != followers_.end()
 			&& std::ranges::all_of(found->second, [&sight](const NetworkId id) { return sight.hidden.contains(id); })) {
 			sight.hidden.insert(node->id);
 		}

@@ -52,9 +52,9 @@ struct ServerReplication {
 		std::string prefab;
 		std::string path;
 		NetworkId anchor{NetworkId::None};
-		bool level{false};             // part of the Level, so a Level change ends it
-		bool gone{false};              // bound, and destroyed since: a Client that binds it now destroys it
-		bool replaced{false};          // another has its path now, so a Client's entity there is to stay
+		bool level{false};    // part of the Level, so a Level change ends it
+		bool gone{false};     // bound, and destroyed since: a Client that binds it now destroys it
+		bool replaced{false}; // another has its path now, so a Client's entity there is to stay
 		// It was hidden from some Client as it was destroyed, so no Client that joins later is told.
 		bool secret{false};
 		std::set<flecs::entity_t> had; // the components it has had, whose removal is sent

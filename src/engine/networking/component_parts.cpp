@@ -123,7 +123,9 @@ std::optional<Parts> PartsFor(
 	const flecs::entity_t entity,
 	const Parts& parts
 ) {
-	if (!AnyOwnerOnlyType(world) && peer.hidden.empty()) {
+	// Movement alone is the same for all: a parent hidden from a Client takes what is under it too.
+	if ((!AnyOwnerOnlyType(world) && peer.hidden.empty())
+		|| std::ranges::none_of(parts, [](const Part& part) { return part.type >= kFirstComponentPart; })) {
 		return std::nullopt;
 	}
 	const ReplicatedTypes& registry = Sealed(world);
