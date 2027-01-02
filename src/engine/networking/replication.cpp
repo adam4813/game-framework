@@ -1329,9 +1329,9 @@ void SendDestroys(const flecs::world& world) {
 			QueueReliable(world, peer, connection, frame);
 		}
 	};
-	std::vector<NetworkId> over;      // to be forgotten
-	std::vector<NetworkId> destroyed; // to be remembered as destroyed, for later joiners
-	std::set<NetworkId> released;     // dropped while alive, and what is anchored to them goes with them
+	std::vector<NetworkId> over;        // to be forgotten
+	std::vector<NetworkId> destroyed;   // to be remembered as destroyed, for later joiners
+	std::set<NetworkId> released;       // dropped while alive, and what is anchored to them goes with them
 	std::set<NetworkId> destroyedAlive; // of those, the ones a Client destroys
 	// In id order, so an anchor comes before what is anchored to it.
 	for (auto& [id, replica] : server.replicas) {
