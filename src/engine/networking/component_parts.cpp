@@ -129,6 +129,17 @@ std::optional<Parts> PartsFor(
 		return std::nullopt;
 	}
 	const ReplicatedTypes& registry = Sealed(world);
+	// Most are the same for all: nothing of it was given as its owner's, and no type it has can read otherwise here.
+	const auto held = peer.given.lower_bound({entity, 0});
+	if ((held == peer.given.end() || held->first != entity) && std::ranges::none_of(parts, [&](const Part& part) {
+			if (part.type < kFirstComponentPart) {
+				return false;
+			}
+			const MarkedType& marked = *registry.types[part.type - kFirstComponentPart];
+			return marked.ownerOnly || (marked.entities && !peer.hidden.empty());
+		})) {
+		return std::nullopt;
+	}
 	const bool owner = peer.owned.contains(id);
 	Parts own;
 	bool differs = false;

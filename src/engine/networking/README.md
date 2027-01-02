@@ -410,8 +410,8 @@ networking::RegisterReplicated<Hand>(world, {.delivery = networking::Delivery::O
   `is_alive`.
 - **Network Ids are counted up**, so a Client can infer from the gaps how many entities have been replicated, though
   nothing of what or where they are.
-- **Memory**: a Client with something hidden from it has its own copy of the 32 sends remembered for it, where Clients
-  that see everything share one.
+- **Memory**: the 32 sends remembered are shared by the Clients, each of which keeps beside them only what it got
+  differently: which entities it didn't, and the parts of those that went to it otherwise.
 
 ### Ordered components
 

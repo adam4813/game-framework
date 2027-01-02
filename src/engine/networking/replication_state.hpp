@@ -3,6 +3,7 @@
 // Internal to the networking module: what replication remembers, on each side. Everything a Client can make the Server
 // hold is bounded.
 
+#include <algorithm>
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -27,7 +28,18 @@ inline constexpr std::size_t kSendHistory = 32;
 // The state as of one send.
 struct SentState {
 	std::uint32_t tick{0};
-	std::shared_ptr<const LatestState> state; // shared between the Clients that were sent the same
+	std::shared_ptr<const LatestState> state; // shared by the Clients of one send
+	// What this Client got otherwise than `state` has it, sorted by id: nothing of the entity, or other parts.
+	std::vector<std::pair<NetworkId, std::optional<Parts>>> own;
+
+	// The parts this Client got of `id`, where `shared` are the ones `state` holds. Null for nothing.
+	[[nodiscard]] const Parts* As(const NetworkId id, const Parts& shared) const {
+		const auto at = std::ranges::lower_bound(own, id, {}, [](const auto& entry) { return entry.first; });
+		if (at == own.end() || at->first != id) {
+			return &shared;
+		}
+		return at->second ? &*at->second : nullptr;
+	}
 };
 
 // What a Server last found of one Ordered component of a replica.

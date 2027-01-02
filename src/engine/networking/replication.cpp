@@ -1235,14 +1235,16 @@ bool EncodeFitting(
 }
 
 // The Latest state messages of one send to one Client, as what differs from the send of `baseline`, which `history`
-// holds with those made since. What is too large for a message is left out, of `state` too.
+// holds with those made since. `differs` is given what of `current` doesn't go to this Client as it is: what is too
+// large for a message among it.
 std::vector<std::vector<std::byte>> PackState(
 	const flecs::world& world,
 	Session& session,
 	const std::uint32_t tick,
 	const std::deque<SentState>& history,
 	const SentState* baseline,
-	std::shared_ptr<const LatestState>& state,
+	const LatestState& current,
+	std::vector<std::pair<NetworkId, std::optional<Parts>>>& differs,
 	PeerReplication& replication,
 	const bool syncing,
 	const std::size_t largest
@@ -1256,18 +1258,23 @@ std::vector<std::vector<std::byte>> PackState(
 	const bool narrows = !replication.hidden.empty() || AnyOwnerOnlyType(world);
 	// New entities take the send's budget from where the last one ran out of it, and round again: starting from the
 	// lowest id each time, those far from it would have no turn while no send is confirmed.
-	const auto from = state->lower_bound(replication.nextNew);
+	const auto from = current.lower_bound(replication.nextNew);
 	std::optional<NetworkId> ranOut;
-	// Where each send since the Baseline has got to: all are in NetworkId order, as `state` is.
-	std::vector<std::pair<LatestState::const_iterator, LatestState::const_iterator>> since;
-	for (const auto& [first, last] : {std::pair{from, state->end()}, std::pair{state->begin(), from}}) {
+	// Where each send since the Baseline has got to: all are in NetworkId order, as `current` is.
+	struct Cursor {
+		LatestState::const_iterator at;
+		LatestState::const_iterator end;
+		const SentState* sent;
+	};
+	std::vector<Cursor> since;
+	for (const auto& [first, last] : {std::pair{from, current.end()}, std::pair{current.begin(), from}}) {
 		if (first == last) {
 			continue;
 		}
 		since.clear();
 		for (const SentState& sent : history) {
 			if (baseline != nullptr && sent.tick > baseline->tick) {
-				since.emplace_back(sent.state->lower_bound(first->first), sent.state->end());
+				since.push_back({sent.state->lower_bound(first->first), sent.state->end(), &sent});
 			}
 		}
 		for (auto entity = first; entity != last; ++entity) {
@@ -1283,7 +1290,7 @@ std::vector<std::vector<std::byte>> PackState(
 			const Parts* before = nullptr;
 			if (baseline != nullptr) {
 				const auto found = baseline->state->find(id);
-				before = found == baseline->state->end() ? nullptr : &found->second;
+				before = found == baseline->state->end() ? nullptr : baseline->As(id, found->second);
 			}
 			if (const auto moved = replication.detached.find(id); moved != replication.detached.end()) {
 				if (baseline != nullptr && baseline->tick > moved->second) {
@@ -1301,12 +1308,14 @@ std::vector<std::vector<std::byte>> PackState(
 				continue;
 			}
 			encoder.since.clear();
-			for (auto& [at, end] : since) {
+			for (auto& [at, end, sent] : since) {
 				while (at != end && at->first < id) {
 					++at;
 				}
 				if (at != end && at->first == id) {
-					encoder.since.push_back(&at->second);
+					if (const Parts* was = sent->As(id, at->second)) {
+						encoder.since.push_back(was);
+					}
 				}
 			}
 			std::optional<Parts> own;
@@ -1345,16 +1354,14 @@ std::vector<std::vector<std::byte>> PackState(
 	if (ranOut) {
 		replication.nextNew = *ranOut;
 	}
-	if (!leftOut.empty() || !trimmedParts.empty()) {
-		auto sent = std::make_shared<LatestState>(*state);
-		for (const NetworkId id : leftOut) {
-			sent->erase(id);
-		}
-		for (auto& [id, parts] : trimmedParts) {
-			(*sent)[id] = std::move(parts);
-		}
-		state = std::move(sent);
+	differs.reserve(leftOut.size() + trimmedParts.size());
+	for (const NetworkId id : leftOut) {
+		differs.emplace_back(id, std::nullopt);
 	}
+	for (auto& [id, parts] : trimmedParts) {
+		differs.emplace_back(id, std::move(parts));
+	}
+	std::ranges::sort(differs, {}, [](const auto& entry) { return entry.first; });
 
 	std::vector<std::vector<std::byte>> messages;
 	messages.reserve(bodies.size());
@@ -1385,14 +1392,15 @@ void SendStateTo(
 	const auto found = std::ranges::find(replication.history, replication.confirmed, &SentState::tick);
 	const SentState* baseline = found == replication.history.end() ? nullptr : &*found;
 
-	std::shared_ptr<const LatestState> state = current;
+	std::vector<std::pair<NetworkId, std::optional<Parts>>> differs;
 	const std::vector<std::vector<std::byte>> messages = PackState(
 		world,
 		SessionOf(world),
 		tick,
 		replication.history,
 		baseline,
-		state,
+		*current,
+		differs,
 		replication,
 		!peer.reliable.Empty(),
 		largest
@@ -1400,13 +1408,14 @@ void SendStateTo(
 	// With nothing to tell, the Client already shows this: a value it may have been shown and that is since changed back
 	// counts as something to tell.
 	const bool nothing = messages.size() == 1 && messages.front().size() == kStateHeader;
-	if (nothing && (baseline != nullptr || state->empty())) {
+	const auto leftOut = std::ranges::count_if(differs, [](const auto& entry) { return !entry.second; });
+	if (nothing && (baseline != nullptr || std::cmp_equal(leftOut, current->size()))) {
 		return;
 	}
 	for (const std::vector<std::byte>& message : messages) {
 		peer.transport->Send(connection, Lane::Unreliable, message);
 	}
-	replication.history.push_back({.tick = tick, .state = std::move(state)});
+	replication.history.push_back({.tick = tick, .state = current, .own = std::move(differs)});
 	while (replication.history.size() > kSendHistory) {
 		replication.history.pop_front();
 	}
