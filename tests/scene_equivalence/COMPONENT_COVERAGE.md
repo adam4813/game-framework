@@ -31,6 +31,8 @@ Legend:
 | `Replicated`            | (tag)       | ✅     | Tag (`"replicated": {}`); scripts have no binding, the test registers one      |
 | `NoMovementReplication` | (tag)       | ✅     | `"replicated": {"movement": false}`                                            |
 | `NetworkIdentity`       | id          | 🚫     | Set by networking on a hosting Server and its Clients; not authored            |
+| `NoInterpolation`       | (tag)       | 🚫     | Set by a game on a Remote Client's entity that it predicts; not authored       |
+| `PlaybackClock`         | tick, delay | 🚫     | Singleton networking writes in a joined Remote Client; not authored              |
 
 ---
 

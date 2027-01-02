@@ -69,7 +69,35 @@ struct NetworkSettings {
 	int sendInterval{2};
 	// Either side ends a Session after this long without anything from the other. Transport adapters are given it too.
 	float silenceSeconds{10.0F};
+
+	// The rest is how a Remote Client shows others (README "Interpolation"). It reads its own world's settings.
+
+	// The least a Playback Clock trails the Server. It trails further on a link with more jitter, and never by less
+	// than two send intervals.
+	float interpolationDelaySeconds{0.1F};
+	// How long an entity is carried on past its newest state before it is held.
+	float extrapolationSeconds{0.25F};
+	// How long the move back from a wrong Extrapolation takes.
+	float correctionSeconds{0.1F};
+	// A Playback Clock further than this from where it should be jumps there, as after a Level load.
+	float clockSnapSeconds{0.5F};
+	// A move between two states faster than this, in units a second, is shown as a Teleport. 0 turns that off, leaving
+	// only MarkTeleport.
+	float teleportSpeed{60.0F};
 };
+
+// Singleton of a joined Remote Client: its Playback Clock. Networking writes it every Frame without an OnSet; games read
+// it.
+struct PlaybackClock {
+	// The Server Tick, with its fraction, that the last Frame showed.
+	double tick{0.0};
+	// How far it trails the newest state.
+	float delaySeconds{0.0F};
+};
+
+// Tag on a replicated entity in a Remote Client's world, or on its prefab: its movement is written as it arrives rather
+// than interpolated. Removing it blends the entity back.
+struct NoInterpolation {};
 
 // How Messages are written on the wire.
 enum class MessageEncoding : int {

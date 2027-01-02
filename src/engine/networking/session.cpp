@@ -943,6 +943,9 @@ void Receive(const flecs::world& world, const flecs::world& stage) {
 		}
 	}
 	ReceiveFromServer(world, stage);
+	if (session.server && session.server->joined) {
+		AdvancePlaybackClock(world, session.replicas);
+	}
 	ReceiveFromClients(world, stage);
 	EndSilent(world, stage);
 }

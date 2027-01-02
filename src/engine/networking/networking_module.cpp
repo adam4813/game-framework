@@ -52,7 +52,16 @@ NetworkingModule::NetworkingModule(const flecs::world& world) {
 		.member(&NetworkSettings::localClient, "local_client")
 		.member(&NetworkSettings::version, "version")
 		.member(&NetworkSettings::sendInterval, "send_interval")
-		.member(&NetworkSettings::silenceSeconds, "silence_seconds");
+		.member(&NetworkSettings::silenceSeconds, "silence_seconds")
+		.member(&NetworkSettings::interpolationDelaySeconds, "interpolation_delay_seconds")
+		.member(&NetworkSettings::extrapolationSeconds, "extrapolation_seconds")
+		.member(&NetworkSettings::correctionSeconds, "correction_seconds")
+		.member(&NetworkSettings::clockSnapSeconds, "clock_snap_seconds")
+		.member(&NetworkSettings::teleportSpeed, "teleport_speed");
+	world.component<PlaybackClock>()
+		.member(&PlaybackClock::tick, "tick")
+		.member(&PlaybackClock::delaySeconds, "delay_seconds");
+	world.component<NoInterpolation>();
 	world.component<SessionEnd>().member(&SessionEnd::kind, "kind").member(&SessionEnd::text, "text");
 	world.component<Client>();
 	world.component<LocalClient>();

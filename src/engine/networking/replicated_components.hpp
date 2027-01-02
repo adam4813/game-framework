@@ -7,6 +7,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -15,6 +16,7 @@
 #include <flecs.h>
 
 #include "engine/ecs/registration.hpp"
+#include "engine/spatial/spatial_components.hpp"
 #include "networking_components.hpp"
 
 namespace engine::networking {
@@ -149,5 +151,14 @@ RegisterReplicated(const flecs::world& world, const ReplicationOptions& options,
 	}
 	return detail::AddReplicatedType(world, std::move(type), options);
 }
+
+// In a Server's world: `entity`'s latest move was a Teleport, which Clients show as a jump and never a slide. Call it
+// whenever the game moves a replicated entity somewhere it didn't travel to.
+void MarkTeleport(flecs::entity entity);
+
+// In a Remote Client's world: where `entity` is shown at `serverTick`, as its transform under the parent it has now.
+// What is drawn is this at PlaybackClock::tick, and a Tick writes this at its own time, for collision. Nothing for an
+// entity that isn't interpolated, or whose state doesn't reach that far back.
+[[nodiscard]] std::optional<spatial::Transform> InterpolatedPose(flecs::entity entity, double serverTick);
 
 } // namespace engine::networking

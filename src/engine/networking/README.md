@@ -290,7 +290,8 @@ world.entity().is_a(world.lookup("Crate")).set<spatial::Transform>({.position = 
   back to the same place. Under a parent it is relative to it ([Links](#links-between-entities)). Velocity isn't sent.
   Add `NoMovementReplication`, to the entity or its prefab, to leave movement to the game.
 - **Applying**: spawns, binds, destroys and Ordered changes happen at the start of a Tick, in order with Messages; movement and components
-  are written in the Tick's `OnLoad` phase, and only when what the Server sent changes.
+  are written in the Tick's `OnLoad` phase, and only when what the Server sent changes. A Client shows movement a little
+  in the past ([Interpolation](#interpolation)); components are written as they arrive.
 - **A dynamic body** is still simulated on the Client between updates, so it should rest on the same things there as on
   the Server.
 - **A Client's game may destroy** a spawned entity: it isn't spawned again.
@@ -303,7 +304,39 @@ world.entity().is_a(world.lookup("Crate")).set<spatial::Transform>({.position = 
   confirmed. A Client that has confirmed none of the last 32 sends gets everything again. One send carries about 8 KB
   of entities the Client hasn't confirmed, starting where the last one stopped, so a large world takes several sends to
   go round and each entity still has its turn. A Client whose round trip is longer than 32 sends (about a second) never
-  confirms in time, and is sent everything this way throughout. An entity at rest sends nothing.
+  confirms in time, and is sent everything this way throughout. An entity at rest sends nothing. When a send has
+  nothing at all to tell, the first three in a row send a short mark saying so instead.
+
+### Interpolation
+
+A Remote Client doesn't show movement as it arrives, which would turn lag, jitter and loss into jumps. It keeps the
+states it receives by their Server Tick and shows each entity between two of them, by its **Playback Clock**, which
+trails the newest state by `NetworkSettings::interpolationDelaySeconds` (0.1). The delay grows with the link's jitter
+and is never less than two send intervals. The clock runs up to 5% fast or slow to stay there, and jumps when it is more
+than `clockSnapSeconds` (0.5) out, as after a Level load or a hidden browser tab.
+
+Two poses come of it, from one function of entity and time:
+
+- **On each Tick**, in `OnLoad`, every moving entity is `set` to its pose at that Tick's time. Physics and the game's
+  Tick systems read it: collision is against what is shown.
+- **Each Frame**, in `PostUpdate`, the pose at `PlaybackClock::tick` is written in place, for drawing. It moves no body.
+
+`InterpolatedPose(entity, serverTick)` gives the same pose at any time the Client still holds.
+
+- **A missing update** is bridged by carrying the position on at its last velocity for `extrapolationSeconds` (0.25),
+  then holding it. When the update arrives, the entity moves back over `correctionSeconds` (0.1).
+- **A Teleport** is shown as a jump. Call `MarkTeleport(entity)` on the Server whenever the game moves an entity
+  somewhere it didn't travel to. A move faster than `teleportSpeed` (60 units a second; 0 turns it off) counts as one
+  without being marked.
+- **A change of parent** is blended in the world, and happens as the clock reaches it. A parent that is destroyed takes
+  effect at once, as the Destroy does.
+- **Spawns and destroys** are not delayed: a new entity appears where it was spawned and starts to move when the clock
+  gets there.
+- **`NoInterpolation`**, on the Client's entity or its prefab, writes an entity's movement as it arrives instead, as a
+  game that predicts it wants. Removing it blends the entity back. This includes the entity the Client controls: it is
+  interpolated like any other until the game takes it out.
+
+The settings are read in the Remote Client's own world. None of this runs in a Server's.
 
 ### Links between entities
 

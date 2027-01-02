@@ -25,7 +25,7 @@ namespace {
 // On an entity that was refused replication, so it is reported once.
 struct ReplicationRefused {};
 
-constexpr std::size_t kStateHeader = 1 + 4 * sizeof(std::uint32_t);
+constexpr std::size_t kStateHeader = 1 + 5 * sizeof(std::uint32_t);
 // The most of one send taken by entities the Baseline lacks: those just spawned, or, once a Client has confirmed
 // nothing for a history of sends, every one. The rest follow as sends are confirmed. Without a limit, a Client whose
 // link had stalled would be sent everything in each send from then on, more than a slow link carries, and would never
@@ -837,6 +837,7 @@ std::vector<std::vector<std::byte>> PackState(
 		AppendUint32(message, baseline == nullptr ? 0 : baseline->tick);
 		AppendUint32(message, static_cast<std::uint32_t>(i));
 		AppendUint32(message, static_cast<std::uint32_t>(bodies.size()));
+		AppendUint32(message, replication.quietTick);
 		message.insert(message.end(), bodies[i].begin(), bodies[i].end());
 		messages.push_back(std::move(message));
 	}
@@ -876,8 +877,21 @@ void SendStateTo(
 	const bool nothing = messages.size() == 1 && messages.front().size() == kStateHeader;
 	const auto leftOut = std::ranges::count_if(differs, [](const auto& entry) { return !entry.second; });
 	if (nothing && (baseline != nullptr || std::cmp_equal(leftOut, current->size()))) {
+		// A Client can't tell an entity at rest from a lost send, so it is told there was nothing: a state of no parts.
+		if (baseline != nullptr) {
+			replication.quietTick = tick;
+			if (replication.quietRun < kQuietMarks) {
+				++replication.quietRun;
+				std::vector<std::byte> mark = Frame(FrameKind::State);
+				for (const std::uint32_t value : {tick, 0U, 0U, 0U, tick}) {
+					AppendUint32(mark, value);
+				}
+				peer.transport->Send(connection, Lane::Unreliable, mark);
+			}
+		}
 		return;
 	}
+	replication.quietRun = 0;
 	for (const std::vector<std::byte>& message : messages) {
 		peer.transport->Send(connection, Lane::Unreliable, message);
 	}
@@ -907,7 +921,15 @@ void ForgetGoneAnchors(const ServerReplication& server, PeerReplication& replica
 
 } // namespace
 
+void MarkTeleport(const flecs::entity entity) {
+	const auto* current = entity.try_get<TeleportCount>();
+	const int count = current == nullptr ? 0 : current->count;
+	entity.set<TeleportCount>({.count = static_cast<std::uint8_t>((count + 1) % kTeleportCounts)});
+}
+
 void RegisterReplication(const flecs::world& world) {
+	// Another entity's Teleports aren't a copy's.
+	world.component<TeleportCount>().add(flecs::OnInstantiate, flecs::DontInherit);
 	world.component<Replicated>();
 	world.component<NoMovementReplication>();
 	world.component<ReplicationRefused>();
