@@ -34,6 +34,9 @@
 
 namespace engine::networking {
 
+struct ClientReplication;
+struct Placement;
+
 struct Peer;
 struct Session;
 
@@ -87,6 +90,16 @@ bool ReceiveKeep(const flecs::world& world, std::span<const std::byte> body);
 
 // Reports the newest send applied since the last call, and the reliable bytes received (pacing.hpp).
 void SendConfirm(const flecs::world& world);
+
+// Moves `entity` to the parent `placement` names. False while that parent isn't here, which leaves it at the root.
+bool PlaceUnder(
+	const flecs::world& world,
+	flecs::world& stage,
+	ClientReplication& client,
+	NetworkId id,
+	flecs::entity_t entity,
+	const Placement& placement
+);
 
 // Takes the Network Ids off the entities of the Level the Server has left, before it sends the next Level's.
 void UnbindLevel(const flecs::world& world, const flecs::world& stage, std::uint32_t levelNumber);

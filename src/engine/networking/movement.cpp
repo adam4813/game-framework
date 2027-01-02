@@ -19,18 +19,14 @@ namespace {
 
 // The first part is [header u8][parent's Network Id u32, for Child][position][three of the quaternion, if it has a pose].
 // The header is the Place in its low two bits, then whether there is a pose, then which component of the quaternion was
-// left out.
+// left out, and in the top three bits the teleport count.
 constexpr std::uint32_t kHasPose = 1U << 2U;
 constexpr std::uint32_t kLargestShift = 3;
+constexpr std::uint32_t kTeleportShift = 5;
 constexpr std::size_t kPoseSize = 3 * sizeof(float) + 3 * sizeof(std::int16_t);
 constexpr std::size_t kScaleSize = 3 * sizeof(float);
 // None of the three smallest components of a unit quaternion is beyond 1/sqrt(2).
 constexpr float kQuatScale = 32767.0F * std::numbers::sqrt2_v<float>;
-
-struct Pose {
-	glm::vec3 position;
-	glm::quat orientation;
-};
 
 // Little-endian, whatever the machine is.
 void Append(std::vector<std::byte>& out, std::uint64_t bits, const std::size_t width) {
@@ -67,6 +63,7 @@ glm::vec3 ReadVec3(const std::span<const std::byte> bytes) {
 struct Placed {
 	Placement placement;
 	std::optional<Pose> pose;
+	std::uint8_t teleports{0};
 };
 
 std::vector<std::byte> EncodePlaced(const Placed& placed) {
@@ -83,7 +80,8 @@ std::vector<std::byte> EncodePlaced(const Placed& placed) {
 	// The header, a parent and a pose, allocated once: this runs for every entity each send.
 	bytes.reserve(23);
 	const auto header = static_cast<std::uint32_t>(placed.placement.place)
-						| (placed.pose ? kHasPose | static_cast<std::uint32_t>(largest) << kLargestShift : 0U);
+						| (placed.pose ? kHasPose | static_cast<std::uint32_t>(largest) << kLargestShift : 0U)
+						| static_cast<std::uint32_t>(placed.teleports % kTeleportCounts) << kTeleportShift;
 	Append(bytes, header, 1);
 	if (placed.placement.place == Place::Child) {
 		Append(bytes, static_cast<std::uint32_t>(placed.placement.parent), sizeof(std::uint32_t));
@@ -116,7 +114,10 @@ std::optional<Placed> DecodePlaced(const std::span<const std::byte> bytes) {
 	if (place > static_cast<std::uint32_t>(Place::World) || bytes.size() != 1 + parent + (hasPose ? kPoseSize : 0)) {
 		return std::nullopt;
 	}
-	Placed placed{.placement = {.place = static_cast<Place>(place)}};
+	Placed placed{
+		.placement = {.place = static_cast<Place>(place)},
+		.teleports = static_cast<std::uint8_t>(header >> kTeleportShift),
+	};
 	if (parent != 0) {
 		placed.placement.parent = static_cast<NetworkId>(Read(bytes, 1, parent));
 		if (placed.placement.parent == NetworkId::None) {
@@ -195,7 +196,8 @@ spatial::WorldTransform Under(const flecs::world& world, const flecs::entity par
 	return Decompose(glm::determinant(above) == 0.0F ? matrix : glm::inverse(above) * matrix);
 }
 
-// The transform `entity` has under its parent.
+} // namespace
+
 std::optional<spatial::Transform> LocalTransform(const flecs::world& world, const flecs::entity entity) {
 	if (Owned(world, entity)) {
 		const auto* held = entity.try_get<spatial::WorldTransform>();
@@ -221,7 +223,6 @@ std::optional<spatial::Transform> LocalTransform(const flecs::world& world, cons
 	return held == nullptr ? std::nullopt : std::optional{*held};
 }
 
-// Writes `local`, a transform under `parent`, to `entity`.
 void WriteLocal(
 	const flecs::world& world,
 	const flecs::world& stage,
@@ -240,8 +241,6 @@ void WriteLocal(
 	}
 }
 
-} // namespace
-
 std::array<PartType, 2> MovementPartTypes() {
 	PartType pose{.name = "movement"};
 	pose.valid = [](const flecs::world&, const std::span<const std::byte> bytes) {
@@ -258,6 +257,9 @@ std::array<PartType, 2> MovementPartTypes() {
 		}
 		else if (placed->placement.place == Place::World) {
 			json["world"] = true;
+		}
+		if (placed->teleports != 0) {
+			json["teleports"] = placed->teleports;
 		}
 		if (const auto& value = placed->pose) {
 			json["position"] = JsonArray(value->position);
@@ -285,6 +287,12 @@ std::array<PartType, 2> MovementPartTypes() {
 		}
 		else if (json.contains("world")) {
 			placed.placement.place = Place::World;
+		}
+		if (const auto count = json.find("teleports"); count != json.end()) {
+			if (!count->is_number_unsigned() || count->get<std::uint64_t>() >= kTeleportCounts) {
+				return std::nullopt;
+			}
+			placed.teleports = count->get<std::uint8_t>();
 		}
 		if (json.contains("position") || json.contains("orientation")) {
 			const auto position = Numbers<3>(json, "position");
@@ -351,6 +359,11 @@ void CaptureMovement(
 			scale = transform->scale;
 		}
 	}
+	if (ecs::IsRegistered<TeleportCount>(world)) {
+		if (const auto* teleports = entity.try_get<TeleportCount>()) {
+			placed.teleports = teleports->count;
+		}
+	}
 	if (!placed.pose && !moved) {
 		return;
 	}
@@ -360,6 +373,27 @@ void CaptureMovement(
 		AppendVec3(scaled.bytes, *scale);
 		parts.push_back(std::move(scaled));
 	}
+}
+
+std::optional<Movement> MovementIn(const Parts& parts) {
+	std::optional<Movement> movement;
+	for (const Part& part : parts) {
+		if (part.type == kPosePart) {
+			if (const std::optional<Placed> placed = DecodePlaced(part.bytes)) {
+				movement.emplace(
+					Movement{
+						.placement = placed->placement,
+						.pose = placed->pose,
+						.teleports = placed->teleports,
+					}
+				);
+			}
+		}
+		else if (part.type == kScalePart && part.bytes.size() == kScaleSize && movement) {
+			movement->scale = ReadVec3(part.bytes);
+		}
+	}
+	return movement;
 }
 
 std::optional<Placement> PlacementIn(const Parts& parts) {

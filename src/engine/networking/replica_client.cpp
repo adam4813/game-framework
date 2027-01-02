@@ -76,31 +76,27 @@ bool SaidCycle(const flecs::world& world, const ClientReplication& client, const
 // Puts the entity of `id` under the parent `movement` names and writes its movement there. `changed` is what of it
 // differs from what was written last. False when that parent isn't here: the entity then stays where it was last shown,
 // out from under the parent it had, which may be about to go.
-bool PlaceEntity(
+} // namespace
+
+bool PlaceUnder(
 	const flecs::world& world,
 	flecs::world& stage,
 	ClientReplication& client,
 	const NetworkId id,
 	const flecs::entity_t entity,
-	const Parts& movement,
-	const Parts& changed
+	const Placement& placement
 ) {
-	const std::optional<Placement> placement = PlacementIn(movement);
-	if (!placement) {
-		WriteMovement(world, stage, entity, changed);
-		return true;
-	}
 	const auto last = client.placed.find(id);
-	const bool moves = *placement != (last == client.placed.end() ? Placement{} : last->second);
+	const bool moves = placement != (last == client.placed.end() ? Placement{} : last->second);
 	if (moves) {
 		stage.merge(); // what it goes under may have been written a moment ago
 		flecs::entity_t target = 0;
 		bool missing = false;
-		if (placement->place == Place::Home) {
+		if (placement.place == Place::Home) {
 			target = HomeOf(world, client, id);
 		}
-		else if (placement->place == Place::Child) {
-			const auto found = client.entities.find(placement->parent);
+		else if (placement.place == Place::Child) {
+			const auto found = client.entities.find(placement.parent);
 			missing = found == client.entities.end() || !world.is_alive(found->second);
 			target = missing ? 0 : found->second;
 		}
@@ -124,7 +120,36 @@ bool PlaceEntity(
 		}
 		SetParent(world, stage, entity, target, client.names);
 		stage.merge();
-		client.placed[id] = *placement;
+		client.placed[id] = placement;
+	}
+	const flecs::entity parent = world.entity(entity).parent();
+	if (parent && IdOf(world, parent) != NetworkId::None) {
+		client.attached.insert(id);
+	}
+	else {
+		client.attached.erase(id);
+	}
+	return true;
+}
+
+namespace {
+
+bool PlaceEntity(
+	const flecs::world& world,
+	flecs::world& stage,
+	ClientReplication& client,
+	const NetworkId id,
+	const flecs::entity_t entity,
+	const Parts& movement,
+	const Parts& changed
+) {
+	const std::optional<Placement> placement = PlacementIn(movement);
+	if (!placement) {
+		WriteMovement(world, stage, entity, changed);
+		return true;
+	}
+	if (!PlaceUnder(world, stage, client, id, entity, *placement)) {
+		return false;
 	}
 	const flecs::entity parent = world.entity(entity).parent();
 	// One that has never been moved takes only what changed, as one simulated here may have drifted from the rest.
@@ -153,6 +178,13 @@ Parts MovementOf(const Parts& parts) {
 	return movement;
 }
 
+// For an entity moved other than from its samples, which must then be written to it again.
+void Rewrite(ClientReplication& client, const NetworkId id) {
+	if (const auto track = client.tracks.find(id); track != client.tracks.end()) {
+		Restart(track->second, track->second.parent);
+	}
+}
+
 // Back under the parent it was bound under, where it is in the world, for an entity that stays when what the Server has
 // said of it no longer holds.
 void SendHome(const flecs::world& world, flecs::world& stage, ClientReplication& client, const NetworkId id) {
@@ -161,6 +193,7 @@ void SendHome(const flecs::world& world, flecs::world& stage, ClientReplication&
 		const flecs::entity_t home = HomeOf(world, client, id);
 		if (home == 0 || !IsUnder(world.entity(home), found->second)) {
 			ReparentInPlace(world, stage, found->second, home, client.names);
+			Rewrite(client, id);
 			// The real world, as a world leaves its Server, has nothing queued.
 			if (stage.is_stage()) {
 				stage.merge();
@@ -201,6 +234,7 @@ void SetDownWhatWasPutUnder(
 	}
 	for (const auto& [other, entity] : put) {
 		ReparentInPlace(world, stage, entity, 0, client.names);
+		Rewrite(client, other);
 		client.placed[other] = {.place = Place::World};
 		client.attached.erase(other);
 		// So that its movement is written again, and it goes back once there is somewhere to, as when this is shown
@@ -264,7 +298,9 @@ void Arrive(
 	}
 	Parts shown = parts;
 	std::erase_if(shown, [](const Part& part) { return part.type < kFirstComponentPart; });
-	const Parts movement = MovementOf(client.arriving.contains(id) ? parts : client.received[id]);
+	// What has arrived since is shown when the clock gets there, unless nothing will show it.
+	const bool asSent = client.arriving.contains(id) || IsInterpolated(world, client, id, entity);
+	const Parts movement = MovementOf(asSent ? parts : client.received[id]);
 	if (PlaceEntity(world, stage, client, id, entity, movement, movement)) {
 		Parts components = std::move(shown);
 		shown = movement;
@@ -509,6 +545,12 @@ void WriteReceived(const flecs::world& world, flecs::world stage) {
 			return true;
 		}
 		WriteComponents(world, stage, client, id, entity, changed);
+		// An interpolated entity's movement is written from its samples, not here.
+		if (IsInterpolated(world, client, id, entity)) {
+			shown = parts;
+			std::erase_if(shown, [](const Part& part) { return part.type < kFirstComponentPart; });
+			return true;
+		}
 		const Parts moved = MovementOf(changed);
 		if (!moved.empty() && !PlaceEntity(world, stage, client, id, entity, MovementOf(parts), moved)) {
 			// Without its movement, which is then written again however it reads once the parent is here.
@@ -593,10 +635,22 @@ void RegisterReplicaClient(const flecs::world& world) {
 		.run([](flecs::iter& it) {
 			flecs::world stage = it.stage();
 			WriteReceived(it.world(), stage);
+			WriteTickPoses(it.world(), stage, SessionOf(it.world()).replicas);
 			FollowParents(it.world(), stage, SessionOf(it.world()).replicas);
 			while (it.next()) {}
 		})
 		.add<ecs::FixedStep>()
+		.add<ecs::RemoteClientOnly>();
+
+	// Each Frame, after the simulation and before WorldTransforms are propagated and drawn. Not Pausable: the Server
+	// goes on.
+	world.system("NetworkShowState")
+		.kind(flecs::PostUpdate)
+		.immediate()
+		.run([](flecs::iter& it) {
+			WriteDrawPoses(it.world(), SessionOf(it.world()).replicas);
+			while (it.next()) {}
+		})
 		.add<ecs::RemoteClientOnly>();
 }
 
@@ -617,6 +671,7 @@ std::optional<std::string> ReceiveSpawn(const flecs::world& world, std::span<con
 	Parts parts;
 	ApplyParts(parts, first->parts);
 	NoteShowing(session.replicas, first->id, *since);
+	StartTrack(session.replicas, first->id, *since, parts);
 	QueueAction(
 		world,
 		[id = first->id,
@@ -649,6 +704,7 @@ std::optional<std::string> ReceiveBind(const flecs::world& world, std::span<cons
 	}
 	Parts parts;
 	ApplyParts(parts, first->parts);
+	StartTrack(client, first->id, *since, parts);
 	QueueAction(
 		world,
 		[id = first->id, above, path = std::move(*path), parts = std::move(parts), level](
@@ -674,6 +730,7 @@ bool ReceiveForget(const flecs::world& world, std::span<const std::byte> body, c
 	client.known.erase(id);
 	client.received.erase(id);
 	client.receivedTick.erase(id);
+	client.tracks.erase(id);
 	client.pieces.Drop(*value);
 	QueueAction(world, [id, destroy](const flecs::world& real, flecs::world& stage) {
 		Forget(real, stage, id, destroy);
@@ -735,7 +792,18 @@ bool ReceiveDetach(const flecs::world& world, std::span<const std::byte> body) {
 			return;
 		}
 		const Parts movement = MovementOf(state->second);
-		if (PlaceEntity(real, stage, replicas, id, found->second, movement, movement)) {
+		if (IsInterpolated(real, replicas, id, found->second)) {
+			DetachTrack(
+				real,
+				stage,
+				replicas,
+				id,
+				found->second,
+				static_cast<std::uint32_t>(replicas.receivedTick[id]),
+				movement
+			);
+		}
+		else if (PlaceEntity(real, stage, replicas, id, found->second, movement, movement)) {
 			Parts& shown = replicas.shown[id];
 			std::erase_if(shown, [](const Part& part) { return part.type < kFirstComponentPart; });
 			shown.insert(shown.begin(), movement.begin(), movement.end());
@@ -754,7 +822,10 @@ bool ReceiveState(const flecs::world& world, std::span<const std::byte> body) {
 	const auto baseline = TakeUint32(body);
 	const auto index = TakeUint32(body);
 	const auto count = TakeUint32(body);
-	if (!count || *index >= *count) {
+	const auto quiet = TakeUint32(body);
+	// A state of no parts says only that nothing had changed.
+	const bool mark = quiet && *count == 0 && *index == 0 && body.empty();
+	if (!quiet || (!mark && *index >= *count)) {
 		return false;
 	}
 	std::vector<EntityChange> changes;
@@ -766,7 +837,9 @@ bool ReceiveState(const flecs::world& world, std::span<const std::byte> body) {
 		changes.push_back(std::move(*change));
 	}
 	ClientReplication& client = session.replicas;
-	if (*tick <= client.wholeTick) {
+	HearServerTick(world, client, *tick);
+	client.unchangedTick = std::max(client.unchangedTick, *quiet);
+	if (mark || *tick <= client.wholeTick) {
 		return true;
 	}
 	// Each entity as soon as it arrives, unless a newer send has brought it already. What it says is all that differs
@@ -780,6 +853,7 @@ bool ReceiveState(const flecs::world& world, std::span<const std::byte> body) {
 			newest = *tick;
 			ApplyParts(client.received[change.id], change.parts);
 			client.unwritten = true;
+			AddSample(client, change.id, *tick, client.received[change.id]);
 		}
 	}
 	ClientReplication::Assembly& send = client.assemblies[*tick];
@@ -787,6 +861,7 @@ bool ReceiveState(const flecs::world& world, std::span<const std::byte> body) {
 	send.count = *count;
 	send.parts.insert_or_assign(*index, std::move(changes));
 	if (send.parts.size() >= send.count) {
+		client.unchangedTick = std::max(client.unchangedTick, *tick); // what it left out hadn't changed
 		CompleteSend(client, *tick);
 	}
 	else if (client.assemblies.size() > kOpenSends) {
@@ -854,6 +929,13 @@ void UnbindLevel(const flecs::world& world, const flecs::world& stage, const std
 			PlaceEntity(world, queued, client, id, found->second, movement, movement);
 		}
 	}
+	// No move is blended across the change: each that stays starts over from its newest state.
+	for (auto& [id, track] : client.tracks) {
+		if (track.samples.size() > 1) {
+			track.samples.erase(track.samples.begin(), std::prev(track.samples.end()));
+		}
+		Restart(track, track.parent);
+	}
 	const std::set<NetworkId> level = std::exchange(client.boundInLevel, {});
 	// Back under the Level first, so that unloading it takes them.
 	for (const NetworkId id : level) {
@@ -870,6 +952,7 @@ void UnbindLevel(const flecs::world& world, const flecs::world& stage, const std
 		client.shown.erase(id);
 		client.received.erase(id);
 		client.receivedTick.erase(id);
+		client.tracks.erase(id);
 		client.pieces.Drop(static_cast<std::uint32_t>(id));
 		ForgetLinks(client, id);
 	}
@@ -880,6 +963,9 @@ void UnbindLevel(const flecs::world& world, const flecs::world& stage, const std
 
 void ForgetReceived(const flecs::world& world) {
 	ClientReplication client = std::exchange(SessionOf(world).replicas, {});
+	if (ecs::IsRegistered<PlaybackClock>(world)) {
+		world.remove<PlaybackClock>();
+	}
 	flecs::world real = world;
 	// What is of the Level stays: out from under what is about to go, and no longer naming it.
 	for (const NetworkId id : client.boundInLevel) {

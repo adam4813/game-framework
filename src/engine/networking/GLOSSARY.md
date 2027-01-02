@@ -156,5 +156,5 @@ Estimating a replicated entity past its newest received state, for a limited tim
 _Avoid_: dead reckoning, prediction (a Client running its own Commands early, which each game writes)
 
 **Teleport**:
-A move between two received states too large to be motion, shown as a jump and never a slide.
+A move an entity didn't travel, marked by the Server or too fast to be motion, shown as a jump and never a slide.
 _Avoid_: warp, snap

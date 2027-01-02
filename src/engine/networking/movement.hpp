@@ -12,7 +12,9 @@
 
 #include <flecs.h>
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
+#include "engine/spatial/spatial_components.hpp"
 #include "latest_state.hpp"
 
 namespace engine::networking {
@@ -33,6 +35,42 @@ struct Placement {
 
 	bool operator==(const Placement&) const = default;
 };
+
+// A position and orientation, relative to the parent a Placement names.
+struct Pose {
+	glm::vec3 position;
+	glm::quat orientation;
+};
+
+// What an entity's movement parts say.
+struct Movement {
+	Placement placement;
+	std::optional<Pose> pose;
+	std::optional<glm::vec3> scale;
+	std::uint8_t teleports{0}; // counts MarkTeleport calls, modulo kTeleportCounts
+};
+
+inline constexpr std::uint8_t kTeleportCounts = 8;
+
+// On a Server's entity: how often the game has said it teleported.
+struct TeleportCount {
+	std::uint8_t count{0};
+};
+
+// Nothing when `parts` hold no movement.
+std::optional<Movement> MovementIn(const Parts& parts);
+
+// `entity`'s transform under its parent, read from its WorldTransform when it has WorldTransformOwned.
+std::optional<spatial::Transform> LocalTransform(const flecs::world& world, flecs::entity entity);
+
+// Writes `local`, a transform under `parent`, to `entity`, with a set so that physics takes it.
+void WriteLocal(
+	const flecs::world& world,
+	const flecs::world& stage,
+	flecs::entity entity,
+	flecs::entity parent,
+	const spatial::Transform& local
+);
 
 // The PartTypes of kPosePart and kScalePart, in that order.
 std::array<PartType, 2> MovementPartTypes();

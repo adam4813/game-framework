@@ -490,6 +490,11 @@ add_engine_test(replication_visibility_test
 )
 target_link_libraries(replication_visibility_test PRIVATE game_framework::networking_testing)
 
+add_engine_test(interpolation_test
+    interpolation_test.cpp
+)
+target_link_libraries(interpolation_test PRIVATE game_framework::networking_testing)
+
 # A Full Sync over a slow link, and what it does to updates meanwhile
 add_engine_test(pacing_test
     pacing_test.cpp

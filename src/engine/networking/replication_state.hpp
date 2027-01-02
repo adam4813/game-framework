@@ -16,6 +16,7 @@
 
 #include <flecs.h>
 
+#include "interpolation.hpp"
 #include "latest_state.hpp"
 #include "movement.hpp"
 #include "split.hpp"
@@ -99,6 +100,9 @@ struct ServerReplication {
 	std::set<std::pair<NetworkId, PartId>> tooLarge; // reported, once each
 };
 
+// The send intervals with nothing to tell a Client that it is told of, so that one lost doesn't matter.
+inline constexpr int kQuietMarks = 3;
+
 // The Network Id a Server's entity goes by, or None for one that isn't replicated.
 inline NetworkId ServerIdOf(const flecs::world& world, const ServerReplication& server, const flecs::entity_t entity) {
 	if (entity == 0 || !world.is_alive(entity)) {
@@ -116,6 +120,9 @@ struct PeerReplication {
 	std::uint32_t confirmed{0}; // the Tick of the newest send it confirmed; 0 is none
 	// Where a send's budget for entities the Baseline lacks last ran out, and the next one's starts.
 	NetworkId nextNew{NetworkId::None};
+	// The Tick of the last send interval at which it had nothing to be told, and how many there have been in a row.
+	std::uint32_t quietTick{0};
+	int quietRun{0};
 	// Those told, on the reliable Lane, of a new place outside their state, by the Tick: a Baseline from no later than
 	// that doesn't say what the Client shows.
 	std::map<NetworkId, std::uint32_t> detached;
@@ -198,6 +205,12 @@ struct ClientReplication {
 	LatestState received;
 	std::map<NetworkId, std::uint32_t> receivedTick;
 	bool unwritten{false}; // `received` has changed since it was last written to the world
+
+	// What is shown is drawn from these.
+	std::map<NetworkId, Track> tracks;
+	ClockState clock;
+	// The newest Tick at which all that hadn't been sent is known to have been as last sent.
+	std::uint32_t unchangedTick{0};
 
 	Joiner pieces;       // the frames partly received
 	std::string refused; // why a change couldn't be applied, which ends the Session

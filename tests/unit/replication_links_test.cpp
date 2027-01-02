@@ -181,6 +181,10 @@ TEST_P(ReplicatedLinks, PickingUpAndDroppingWhileBothMoveShowsNoJump) {
 	flecs::world& client = worlds.AddRemoteClient();
 	ASSERT_TRUE(JoinAll(worlds, {&client}));
 	ASSERT_TRUE(worlds.StepUntil([&] { return Same(client, props[0]) && Same(client, props[1]); }));
+	// This is about what is received and how it is applied; interpolation_test.cpp covers what is shown of it.
+	for (const flecs::entity theirs : {carrier, props[0], props[1]}) {
+		On(client, theirs).add<networking::NoInterpolation>();
+	}
 
 	std::vector<std::deque<glm::vec3>> path(props.size());
 	int carried = 0;
