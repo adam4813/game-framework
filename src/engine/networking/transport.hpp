@@ -19,6 +19,10 @@ namespace engine::networking {
 // list of Transports can tell their connections apart. 0 is never issued, and no id is reused.
 enum class ConnectionId : std::uint32_t {};
 
+// How long the networking module gives a Join before it gives up. A Transport that can say why a connection didn't come
+// says so before this.
+inline constexpr std::chrono::seconds kJoinTimeout{20};
+
 // The two ways a Message can travel. A Transport may carry them however it likes, as long as it keeps these promises.
 enum class Lane : std::uint8_t {
 	// Every Message arrives, once, in the order it was sent on this Lane.
@@ -37,14 +41,29 @@ struct Accepted {
 	ConnectionId connection;
 };
 
+// Why a connection couldn't be made, as far as a player is told apart. A connection that had opened ends as Other.
+enum class DisconnectKind : std::uint8_t {
+	// None of the others: the peer closed it, it was lost, or the peer didn't answer.
+	Other,
+	// There is no way to the peer: the address leads nowhere, such as a name that can't be found, or both ends were told
+	// of each other and no route between them was found.
+	NoRoute,
+	// The signaling service has no Server under that Join Code.
+	CodeNotFound,
+	// The signaling service couldn't be reached, or wouldn't serve this end.
+	ServiceUnreachable,
+	// The signaling service speaks another version than this build.
+	OutdatedGame,
+};
+
 // The peer closed the connection, it was lost, or it couldn't be made. Nothing more arrives on it. A connection this
 // end closes with Disconnect() ends at once, without this event.
 struct Disconnected {
 	ConnectionId connection;
 	std::string reason;
-	// The connection was never tried: the address leads nowhere, such as a name that can't be found. A peer that
-	// didn't answer is not this.
-	bool noRoute{false};
+	DisconnectKind kind{DisconnectKind::Other};
+	// The signaling service's own error code, such as "rate_limited", when it was the one that failed the connection.
+	std::string code{};
 };
 
 // One whole Message, exactly as it was sent.

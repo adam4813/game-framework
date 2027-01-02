@@ -250,6 +250,38 @@ TEST(GnsTransport, ANameThatCantBeFoundFailsTheJoinAsNoRoute) {
 	EXPECT_EQ(client.Status().failureText, "couldn't find the address of 'nowhere.invalid'");
 }
 
+// Both load a Level at once: neither hears the other for longer than the silence setting, and neither was waiting for an
+// answer.
+TEST(GnsTransport, ASessionSurvivesBothEndsStallingPastTheSilenceSetting) {
+	const World server;
+	const World client;
+	server.world.get_mut<NetworkSettings>().localClient = false;
+	for (const World* world : {&server, &client}) {
+		world->world.get_mut<NetworkSettings>().silenceSeconds = 1.0F;
+	}
+	const std::uint16_t port = test_support::FreeUdpPort();
+	Host(server.world, {.port = port, .bindAddress = "127.0.0.1"});
+	Join(client.world, "127.0.0.1:" + std::to_string(port));
+	const auto stepBoth = [&](const std::function<bool()>& met) {
+		return PumpUntil([&] {
+			server.Step();
+			client.Step();
+			return met();
+		});
+	};
+	const auto stepFor = [&](const std::chrono::milliseconds time) {
+		const auto until = std::chrono::steady_clock::now() + time;
+		return stepBoth([&] { return std::chrono::steady_clock::now() >= until; });
+	};
+	ASSERT_TRUE(stepBoth([&] { return client.Status().progress == JoinProgress::Joined; }))
+		<< client.Status().failureText;
+	ASSERT_TRUE(stepFor(500ms));
+	std::this_thread::sleep_for(1500ms);
+	ASSERT_TRUE(stepFor(500ms));
+	EXPECT_EQ(server.world.count<Client>(), 1);
+	EXPECT_EQ(client.Status().failure, NetworkFailure::None) << client.Status().failureText;
+}
+
 } // namespace
 
 namespace checks {

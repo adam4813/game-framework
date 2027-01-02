@@ -82,6 +82,20 @@
 				}
 			]
 		},
+		"networking-webrtc": {
+			"description": "libdatachannel, for engine_networking_webrtc (ENABLE_NETWORKING_WEBRTC=ON, which adds this feature itself).",
+			"dependencies": [
+				{
+					"$comment": "ws is the WebSocket client and server that signaling goes over. srtp, for media, stays off.",
+					"name": "libdatachannel",
+					"platform": "!emscripten",
+					"default-features": false,
+					"features": [
+						"ws"
+					]
+				}
+			]
+		},
 		"profiling": {
 			"description": "The Tracy client and profiler GUI (ENABLE_TRACY=ON; the desktop-profile preset turns this on).",
 			"dependencies": [

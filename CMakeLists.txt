@@ -8,6 +8,10 @@ option(ENABLE_NETWORKING_GNS "Build engine_networking_gns, the GameNetworkingSoc
 if (ENABLE_NETWORKING_GNS)
     list(APPEND VCPKG_MANIFEST_FEATURES networking-gns)
 endif ()
+option(ENABLE_NETWORKING_WEBRTC "Build engine_networking_webrtc, the WebRTC Transport (desktop only)" OFF)
+if (ENABLE_NETWORKING_WEBRTC)
+    list(APPEND VCPKG_MANIFEST_FEATURES networking-webrtc)
+endif ()
 
 project(game LANGUAGES CXX)
 
@@ -212,6 +216,11 @@ if (ENABLE_NETWORKING_GNS AND NOT EMSCRIPTEN)
         $<IF:$<TARGET_EXISTS:GameNetworkingSockets::shared>,GameNetworkingSockets::shared,GameNetworkingSockets::static>
         $<$<BOOL:${WIN32}>:ws2_32>
     )
+endif ()
+if (ENABLE_NETWORKING_WEBRTC AND NOT EMSCRIPTEN)
+    # Linked statically (vcpkg-ports/libdatachannel says why).
+    find_package(LibDataChannel CONFIG REQUIRED)
+    engine_add_network_transport(webrtc LibDataChannel::LibDataChannel)
 endif ()
 
 # ── engine_networking_testing: the public test library for networked games (its README says how to link it) ──
