@@ -45,15 +45,21 @@ find_package(Threads REQUIRED)
 find_package(Dawn CONFIG REQUIRED)
 find_package(SDL3 CONFIG REQUIRED)
 
-# ── Shared dependency link list ──
-set(GAME_LINK_LIBS
+# ── Dependency link lists ──
+# engine_lib is headless (ADR 0015): nothing here may need a window, GPU, ImGui or sound device.
+set(ENGINE_LINK_LIBS
     $<IF:$<TARGET_EXISTS:flecs::flecs>,flecs::flecs,flecs::flecs_static>
     glm::glm-header-only
     nlohmann_json::nlohmann_json
     Angelscript::angelscript
-    $<$<BOOL:${ENABLE_DEBUG_UI}>:imgui::imgui>
     Jolt::Jolt
     spdlog::spdlog
+    Threads::Threads
+)
+
+# What engine_presentation adds to engine_lib.
+set(PRESENTATION_LINK_LIBS
+    $<$<BOOL:${ENABLE_DEBUG_UI}>:imgui::imgui>
     # miniaudio (header-only) streams on a thread and loads the system's audio library at run time
     Threads::Threads
     ${CMAKE_DL_LIBS}
@@ -89,8 +95,20 @@ set(GAME_COMPILE_OPTS
     $<$<CXX_COMPILER_ID:Clang>:-Wall;-Wpedantic;-Werror=return-type>
 )
 
-# ── engine_lib: pure engine infrastructure (no game semantics) ────────────────
+# ── engine_lib: pure engine infrastructure (no game semantics), headless ──────
 file(GLOB_RECURSE ENGINE_SOURCES CONFIGURE_DEPENDS "src/engine/*.cpp")
+# engine_presentation's sources (ADR 0015), taken out of engine_lib's. gfx/shaders stays in engine_lib: assets and render
+# data include it.
+file(GLOB_RECURSE PRESENTATION_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/audio/miniaudio/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/debug/imgui/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/gfx/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/render/webgpu/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/window/sdl/*.cpp"
+)
+list(FILTER PRESENTATION_SOURCES EXCLUDE REGEX "/src/engine/gfx/shaders/")
+list(APPEND PRESENTATION_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/app/run_app.cpp")
+list(REMOVE_ITEM ENGINE_SOURCES ${PRESENTATION_SOURCES})
 # The engine's own font, built into the binary so every world measures text whatever its asset directory holds
 # (font::EngineFontFile). Regenerated when the font file changes.
 set(ENGINE_FONT_FILE "${CMAKE_CURRENT_SOURCE_DIR}/src/engine/font/data/Inter-Latin1.ttf")
@@ -135,7 +153,7 @@ target_precompile_headers(engine_lib PRIVATE
     <unordered_map>
     <vector>
 )
-target_link_libraries(engine_lib PUBLIC ${GAME_LINK_LIBS})
+target_link_libraries(engine_lib PUBLIC ${ENGINE_LINK_LIBS})
 setup_tracy(engine_lib)
 # The stats panel that auto-starts telemetry is compiled into engine_lib, so the switch lives here
 # and applies to every Game Target. (Tracy is per-target: setup_game_target calls setup_tracy.)
@@ -145,6 +163,14 @@ if (ENABLE_PROFILE_LOGGING)
 endif ()
 # Game Targets link this name, so the same game CMake builds in-tree and against an installed framework.
 add_library(game_framework::engine_lib ALIAS engine_lib)
+
+# ── engine_presentation: the window, GPU, ImGui and sound device, and RunApp ──
+add_library(engine_presentation STATIC ${PRESENTATION_SOURCES})
+target_compile_options(engine_presentation PRIVATE ${GAME_COMPILE_OPTS})
+target_precompile_headers(engine_presentation REUSE_FROM engine_lib)
+target_link_libraries(engine_presentation PUBLIC engine_lib ${PRESENTATION_LINK_LIBS})
+setup_tracy(engine_presentation)
+add_library(game_framework::engine_presentation ALIAS engine_presentation)
 
 # ── scene equivalence test ────────────────────────────────────────────────────
 # It needs GoogleTest (cmake/Testing.cmake), which only a BUILD_TESTING configure finds.

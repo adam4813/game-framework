@@ -3,7 +3,8 @@
 The engine's thin layer over WebGPU (ADR 0011): GPU start-up, the window's surface, GPU timestamps, the
 surface shaders' fixed layout, and shader compiling. Include it through `gfx.hpp`. `shaders/` and `startup/` are CPU
 only; code that needs no GPU includes their indexes, `shaders/shaders.hpp` and `startup/startup.hpp`. The engine includes `webgpu/webgpu_cpp.h` and `webgpu.h` only,
-never `dawn/native/*`, so the same code builds on Dawn and on the browser's WebGPU (emdawnwebgpu).
+never `dawn/native/*`, so the same code builds on Dawn and on the browser's WebGPU (emdawnwebgpu). `shaders/` is built
+into the headless `engine_lib`; the rest of `gfx`, `startup/` included, into `engine_presentation` (ADR 0015).
 
 ## Structure
 

@@ -13,7 +13,7 @@ A C++ class registered into the Flecs world via `world.import<T>()`. A Module's 
 _Avoid_: plugin, subsystem, manager
 
 **Engine Module**:
-A Module that lives under `src/engine/` and carries no game-specific semantics — it could be useful to any game (render, physics, input, audio, tilemap, UI, …). Engine Modules are compiled into `engine_lib`, the shared static library every game target links against.
+A Module that lives under `src/engine/` and carries no game-specific semantics — it could be useful to any game (render, physics, input, audio, tilemap, UI, …). Engine Modules are compiled into `engine_lib`, the headless static library every game target links against; what needs a window, GPU, ImGui or sound device is in `engine_presentation` on top of it (ADR 0015).
 _Avoid_: core module, base module
 
 **Game Target**:

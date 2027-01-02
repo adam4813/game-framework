@@ -1,6 +1,6 @@
 // Link check for the engine's WASM build: CI's engine workflow builds this instead of every Game Target.
 // It is never run. It boots the engine as a game's main.cpp does, with no scenes, so the link exercises the real entry
-// point; the whole engine_lib archive is linked too (see CMakeLists.txt).
+// point; the whole engine_lib and engine_presentation archives are linked too (see CMakeLists.txt).
 
 #include "engine/app/run_app.hpp"
 

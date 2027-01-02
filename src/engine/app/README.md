@@ -10,7 +10,8 @@ module: it registers no components or systems.
 - **flecs_remote.hpp / flecs_remote.cpp** — `InitializeRemoteAPI`, which starts the REST server the Flecs Explorer,
   `tools/flecs-api.js` and the `flecs_*` MCP tools talk to. `RunApp` calls it. Desktop only: the REST server needs TCP
   sockets, so it is compiled out under `__EMSCRIPTEN__`.
-- **run_app.hpp / run_app.cpp** — `RunApp(AppConfig, setup)`, the whole Game Target entry point.
+- **run_app.hpp / run_app.cpp** — `RunApp(AppConfig, setup)`, the whole Game Target entry point. It is in
+  `engine_presentation`; the rest of this folder is in the headless `engine_lib`.
 
 ## Entry point
 

@@ -173,7 +173,7 @@ jobs:
           if-no-files-found: warn
 
   # Full Emscripten link of the engine through tests/wasm_link (engine_wasm_link): the games' link flags and
-  # the whole engine_lib archive. Link-only; build-games.yml builds and packages each game for the web. It
+  # the whole engine_lib and engine_presentation archives. Link-only; build-games.yml builds and packages each game for the web. It
   # also builds the image tests and runs them in headless Chrome on SwiftShader.
   wasm-link:
     name: Build on ubuntu-latest (WebAssembly)

@@ -1,4 +1,4 @@
-# Shared setup for every Game Target executable (ADR-0006): engine link, compile options, Tracy,
+# Shared setup for every Game Target executable (ADR-0006): engine link (engine_presentation, so engine_lib too), compile options, Tracy,
 # the asset copy next to the binary, and the Emscripten link flags. Call right after add_executable.
 # Reads GAME_COMPILE_OPTS from the root CMakeLists.txt.
 #
@@ -32,7 +32,7 @@ function(setup_game_target target)
     endif ()
 
     target_compile_options(${target} PRIVATE ${GAME_COMPILE_OPTS})
-    target_link_libraries(${target} PRIVATE game_framework::engine_lib)
+    target_link_libraries(${target} PRIVATE game_framework::engine_presentation)
     setup_tracy(${target})
     engine_copy_webgpu_runtime(${target})
     # The calling game's project() version; empty for targets defined in the root project.

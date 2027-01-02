@@ -453,8 +453,8 @@ curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/nektos/ac
 ### Testing the Build Workflow
 
 The engine workflow (`build.yml`) builds only the engine: its `test` job builds `engine_tests` and runs the `engine`
-CTest label on Windows and Linux, and its `wasm-link` job links `engine_wasm_link` (`tests/wasm_link/`) under
-Emscripten. Each Game Target, its own tests and its artifacts are `build-games.yml`'s.
+CTest label on Windows and Linux, and its `wasm-link` job links `engine_wasm_link` (`tests/wasm_link/`, both
+engine libraries whole) under Emscripten. Each Game Target, its own tests and its artifacts are `build-games.yml`'s.
 
 ```bash
 # Desktop engine tests on your current OS (simulates that OS's runner)

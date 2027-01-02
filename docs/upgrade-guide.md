@@ -63,6 +63,18 @@ Any other header inside a folder is internal and can move without an entry here.
 
 ### Behavior
 
+#### `engine_lib` is headless
+
+`game_framework::engine_lib` no longer links Dawn, SDL3, ImGui or miniaudio. `RunApp`, `gfx`, the WebGPU Renderer, the
+SDL Window, the ImGui debug UI and the miniaudio backend are in the new `game_framework::engine_presentation`, which
+links `engine_lib`. Headers and C++ names don't change.
+
+- A Game Target whose executable calls `setup_game_target` needs no change.
+- A test, or any other target, that calls `RunApp` or uses the GPU, SDL, ImGui or miniaudio links
+  `game_framework::engine_presentation` too. Without it the link fails on an unresolved symbol:
+  `target_link_libraries(my_test PRIVATE game_framework::engine_presentation)`.
+- A test that only steps a world stays on `engine_lib` alone and gets the null Window, audio and debug UI.
+
 #### Load functions resolve asset paths
 
 These now resolve the path they are given against the `core::AssetRoot`: `assets::LoadTexture`,

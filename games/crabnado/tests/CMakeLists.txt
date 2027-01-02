@@ -43,3 +43,4 @@ add_crabnado_test(crabnado_campaign_script_test
 add_crabnado_test(crabnado_music_test
     music_test.cpp
 )
+target_link_libraries(crabnado_music_test PRIVATE game_framework::engine_presentation)
