@@ -63,13 +63,17 @@ void ComposeWorldTransform(const Transform& local, const WorldTransform* parent_
 		return;
 	}
 
-	// Parented entity: extract world-space components from the composed matrix. This is a
-	// lightweight, affine-only substitute for glm::decompose (which additionally solves for
-	// skew and perspective that these transforms never contain).
-	world_transform.position = glm::vec3(world_transform.matrix[3]);
-	const glm::vec3 c0(world_transform.matrix[0]);
-	const glm::vec3 c1(world_transform.matrix[1]);
-	const glm::vec3 c2(world_transform.matrix[2]);
+	DecomposeWorldTransform(world_transform.matrix, world_transform);
+}
+
+void DecomposeWorldTransform(const glm::mat4& matrix, WorldTransform& world_transform) {
+	world_transform.matrix = matrix;
+	// Extract world-space components from the composed matrix. This is a lightweight, affine-only substitute for
+	// glm::decompose (which additionally solves for skew and perspective that these transforms never contain).
+	world_transform.position = glm::vec3(matrix[3]);
+	const glm::vec3 c0(matrix[0]);
+	const glm::vec3 c1(matrix[1]);
+	const glm::vec3 c2(matrix[2]);
 	const float sx = glm::length(c0);
 	const float sy = glm::length(c1);
 	const float sz = glm::length(c2);

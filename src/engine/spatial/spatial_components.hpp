@@ -66,6 +66,10 @@ struct WorldTransform {
 // that moves the entity adds and removes it (physics does, with RigidBody). Setting Transform still seeds WorldTransform.
 struct WorldTransformOwned {};
 
+// Sets `world_transform` to `matrix`, with the position, orientation and scale taken out of it. The matrix is affine,
+// and any shear in it is left out of the three.
+void DecomposeWorldTransform(const glm::mat4& matrix, WorldTransform& world_transform);
+
 // Computes `world_transform` from a local Transform and the parent's WorldTransform (nullptr for a
 // root entity). Shared by TransformPropagation and the OnSet seed so both agree on the result.
 void ComposeWorldTransform(const Transform& local, const WorldTransform* parent_wt, WorldTransform& world_transform);

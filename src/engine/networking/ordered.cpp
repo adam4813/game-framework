@@ -63,6 +63,13 @@ void Emit(Session& session, const NetworkId id, const std::shared_ptr<const Byte
 	}
 }
 
+// Whether an entity it names has since gained or lost its Network Id.
+bool Renamed(const flecs::world& world, const Session& session, const TrackedComponent& tracked) {
+	return std::ranges::any_of(tracked.names, [&](const auto& named) {
+		return static_cast<std::uint32_t>(ServerIdOf(world, session.authority, named.first)) != named.second;
+	});
+}
+
 // The frame holding the whole of what is tracked, made once for each change. Null when the value can't be encoded or is
 // more than a Client accepts, which a type with delta functions then owes, and reports once.
 std::shared_ptr<const Bytes> WholeFrame(
@@ -80,7 +87,13 @@ std::shared_ptr<const Bytes> WholeFrame(
 	std::optional<Bytes> encoded;
 	// A type with delta functions keeps no encoding: its value is encoded only when a Client needs all of it.
 	if (marked.type.write && !marked.tag) {
-		encoded = EncodeMarked(world, marked, ecs_get_id(world, entity, marked.type.type));
+		tracked.names.clear();
+		encoded = EncodeMarked(
+			world,
+			marked,
+			ecs_get_id(world, entity, marked.type.type),
+			ServerCodec(world, session.authority, &tracked.names)
+		);
 		if (!encoded) {
 			if (!std::exchange(tracked.wholeOwed, true)) {
 				WarnUnencodable(world, marked, entity);
@@ -134,6 +147,7 @@ void Update(
 	TrackedComponent& tracked = replica.ordered[part];
 	replica.had.insert(type);
 	const bool added = !tracked.present;
+	const bool renamed = marked.entities && Renamed(world, session, tracked);
 
 	if (marked.type.write) {
 		Bytes delta;
@@ -141,7 +155,7 @@ void Update(
 		const DeltaResult written = marked.type.write(ecs_get_mut_id(world, entity, type), delta);
 		tracked.present = true;
 		// While the whole is owed every Tick tries it again: what stood in its way may be put right without a word.
-		if (!added && written == DeltaResult::Nothing && !tracked.wholeOwed) {
+		if (!added && written == DeltaResult::Nothing && !tracked.wholeOwed && !renamed) {
 			return;
 		}
 		tracked.frame.reset();
@@ -149,7 +163,7 @@ void Update(
 			return;
 		}
 		// A change too large to be accepted goes as the whole too, which then says that it is.
-		if (!added && !tracked.wholeOwed && written == DeltaResult::Change) {
+		if (!added && !tracked.wholeOwed && !renamed && written == DeltaResult::Change) {
 			auto change = std::make_shared<const Bytes>(ChangeFrame(id, part, ChangeKind::Delta, delta));
 			if (change->size() <= kMaxSplitBytes) {
 				Emit(session, id, change);
@@ -167,16 +181,18 @@ void Update(
 	if (!marked.tag) {
 		// A copy is compared where the type has ==, which costs far less than encoding a large value that hasn't changed.
 		if (marked.type.equals != nullptr) {
-			if (tracked.value && marked.type.equals(tracked.value.get(), value)) {
+			if (tracked.value && !renamed && marked.type.equals(tracked.value.get(), value)) {
 				return;
 			}
 			tracked.value = marked.type.clone(value);
 		}
-		std::optional<Bytes> bytes = EncodeMarked(world, marked, value);
+		std::vector<std::pair<flecs::entity_t, std::uint32_t>> names;
+		std::optional<Bytes> bytes = EncodeMarked(world, marked, value, ServerCodec(world, session.authority, &names));
 		if (!bytes) {
 			WarnUnencodable(world, marked, entity);
 			return;
 		}
+		tracked.names = std::move(names);
 		if (!added && *bytes == tracked.bytes) {
 			return;
 		}
@@ -233,7 +249,7 @@ void Apply(
 	const PartId part,
 	const ChangeKind kind,
 	const std::shared_ptr<void>& value,
-	const Bytes& delta
+	const Bytes& bytes
 ) {
 	ClientReplication& client = SessionOf(world).replicas;
 	const auto found = client.entities.find(id);
@@ -244,9 +260,17 @@ void Apply(
 	const flecs::id_t type = marked.type.type;
 	const flecs::entity entity = world.entity(found->second);
 	if (kind == ChangeKind::Whole) {
-		marked.type.set(stage.entity(found->second), value.get());
+		// One that names entities is decoded now, when what came before it has arrived.
+		if (marked.entities) {
+			SetLinked(world, stage, client, id, found->second, part, bytes);
+		}
+		else {
+			marked.type.set(stage.entity(found->second), value.get());
+		}
 		return;
 	}
+	// A type's own change can't be filled in later, and what it was whole is no longer what it holds.
+	Unlink(client, id, part);
 	// An inherited one is the prefab's; and without its own the game here has taken it off, so there is nothing to change.
 	if (!entity.owns(type)) {
 		return;
@@ -254,7 +278,7 @@ void Apply(
 	if (kind == ChangeKind::Removed) {
 		stage.entity(found->second).remove(type);
 	}
-	else if (marked.type.apply(ecs_get_mut_id(world, entity, type), delta)) {
+	else if (marked.type.apply(ecs_get_mut_id(world, entity, type), bytes)) {
 		stage.entity(found->second).modified(type);
 	}
 	else {
@@ -346,9 +370,13 @@ std::optional<std::string> ReceiveChange(const flecs::world& world, std::span<co
 				return bad;
 			}
 		}
-		value = DecodeMarked(world, marked, read ? std::span<const std::byte>{*read} : body);
+		const std::span<const std::byte> whole = read ? std::span<const std::byte>{*read} : body;
+		value = DecodeMarked(world, marked, whole);
 		if (!value) {
 			return bad;
+		}
+		if (marked.entities) {
+			delta.assign(whole.begin(), whole.end());
 		}
 	}
 	else if (kind == ChangeKind::Delta && marked.type.apply) {

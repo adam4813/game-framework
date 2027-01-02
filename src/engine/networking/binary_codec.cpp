@@ -158,20 +158,26 @@ std::optional<std::uint32_t> TakeUint32(std::span<const std::byte>& bytes) {
 	return static_cast<std::uint32_t>(value);
 }
 
-std::expected<void, std::string>
-EncodeBinary(const flecs::world& world, const flecs::entity_t type, const void* value, std::vector<std::byte>& out) {
+std::expected<void, std::string> EncodeBinary(
+	const flecs::world& world,
+	const flecs::entity_t type,
+	const void* value,
+	std::vector<std::byte>& out,
+	const EntityCodec* entities
+) {
 	BinaryWriter writer{out};
-	return WriteValue(world, type, value, writer);
+	return WriteValue(world, type, value, writer, entities);
 }
 
 std::expected<void, std::string> DecodeBinary(
 	const flecs::world& world,
 	const flecs::entity_t type,
 	void* value,
-	const std::span<const std::byte> bytes
+	const std::span<const std::byte> bytes,
+	const EntityCodec* entities
 ) {
 	BinaryReader reader{bytes};
-	if (auto read = ReadValue(world, type, value, reader); !read) {
+	if (auto read = ReadValue(world, type, value, reader, entities); !read) {
 		return read;
 	}
 	if (reader.Left() != 0) {

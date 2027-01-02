@@ -21,7 +21,7 @@ one. Terms are in
 - **replication.hpp / .cpp**, **replication_state.hpp** — Network Ids, spawns, destroys, Latest state, confirmations
   and what each side remembers, internal to the module.
 - **latest_state.hpp / .cpp** — An entity's state as a list of binary parts: deltas and their wire form.
-- **movement.hpp / .cpp** — Movement, the first two parts.
+- **movement.hpp / .cpp** — Movement, the first two parts: an entity's parent with its pose under it, and its scale.
 - **ordered.hpp / .cpp** — Ordered components: finding each Tick's changes and applying them in turn, internal to the
   module.
 - **split.hpp / .cpp** — A reliable frame too large for one Message, in pieces and together again, internal to the
@@ -286,8 +286,8 @@ world.entity().is_a(world.lookup("Crate")).set<spatial::Transform>({.position = 
   doesn't is logged once and left out; the Client keeps what it last had. Make such a type Ordered.
 - **Movement** is networking's own state: position, orientation, and scale when it changes. It is read from
   `WorldTransform` for an entity with `WorldTransformOwned` (a physics body), otherwise from `Transform`, and written
-  back to the same place. `Transform` is local, and parents don't cross yet. Velocity isn't sent. Add
-  `NoMovementReplication`, to the entity or its prefab, to leave movement to the game.
+  back to the same place. Under a parent it is relative to it ([Links](#links-between-entities)). Velocity isn't sent.
+  Add `NoMovementReplication`, to the entity or its prefab, to leave movement to the game.
 - **Applying**: spawns, binds, destroys and Ordered changes happen at the start of a Tick, in order with Messages; movement and components
   are written in the Tick's `OnLoad` phase, and only when what the Server sent changes.
 - **A dynamic body** is still simulated on the Client between updates, so it should rest on the same things there as on
@@ -303,6 +303,56 @@ world.entity().is_a(world.lookup("Crate")).set<spatial::Transform>({.position = 
   of entities the Client hasn't confirmed, starting where the last one stopped, so a large world takes several sends to
   go round and each entity still has its turn. A Client whose round trip is longer than 32 sends (about a second) never
   confirms in time, and is sent everything this way throughout. An entity at rest sends nothing.
+
+### Links between entities
+
+**Parents.** `child_of` on the Server moves the Client's entity too, and movement is then relative to the parent, as
+`Transform` is. Carrying a prop is no more than that:
+
+```cpp
+prop.child_of(carrier);
+prop.set<spatial::Transform>({.position = {0.0F, 1.0F, 0.5F}}); // in the carrier's hands
+// ... and dropping it
+const glm::vec3 at = prop.get<spatial::WorldTransform>().position;
+prop.remove(flecs::ChildOf, flecs::Wildcard);
+prop.set<spatial::Transform>({.position = at});
+```
+
+- The parent and the pose under it are one piece of Latest state, applied together: no Frame shows one without the other.
+  Movement is a few dozen bytes, so it always fits a Message with its scale.
+- **Set the child's `Transform` when you move it under a parent**, a physics body's included: the engine composes the
+  body from it whenever the parent's `Transform` is set. A body's `WorldTransform` is what is read, so wherever it is on
+  the Server is what Clients show, and a Client keeps it with its parent between updates. A carried body should not be
+  dynamic.
+- **A parent that isn't replicated** (no `Replicated`, disabled, or refused): the entity's movement is sent in world
+  space and it has no parent on the Client. Replicate a hand or a socket that things are to be carried by.
+- **Where it came from needs no word.** A child its prefab or Level brings stays under the parent it has there, replicated
+  or not, until the Server moves it. Moved elsewhere and back, it goes back.
+- **A parent a Client doesn't have yet**: the entity waits where it was last shown, with no parent, and moves under it
+  when it arrives.
+- **Destroying** a parent destroys its children, by Flecs's rule, on the Server and so on Clients. What was moved out
+  from under it first survives on both, also when both happen in one Frame.
+- A Level entity moved to another parent is still bound by the path it had, so a late joiner finds it. It goes back under
+  that parent when a Client lets go of it (a Level change, `Leave`, disabling it on the Server), to be unloaded with the
+  Level, and what the Server has put under it is left where it is. A child a spawned prefab brought goes with its instance's other copies on `Leave`, wherever it is. Where another
+  child of the new parent has its name, a Client takes the name off it until it moves on.
+- Under itself, or under something below it, can't be, and a Server that says so is ignored with one log line.
+- A child moved out of a spawned instance that has since been destroyed lives on, and later joiners get it. It can't be
+  disabled and then enabled again: it logs that what brought it has gone.
+- **Move a child a prefab or the Level brings once it has its `NetworkIdentity`.** One moved in the Tick it was made is
+  bound by where it is then: a Client can't find it, or finds another child of that name there.
+
+**Entity fields.** A `flecs::entity` field of a Replicated Component, also in a list or a nested struct, names the same
+entity on a Client as on the Server. It is sent as the entity's Network Id.
+
+- One that names an entity the Client doesn't have is empty, and is filled when it arrives; one that names an entity
+  that isn't replicated stays empty, and is filled if it becomes so. Each filling is a `set`, so observers run.
+- When the named entity is destroyed, or stops being replicated, the field becomes empty.
+- A `flecs::entity_t` field is a plain number to reflection, and is sent as one, untranslated. So are the bytes of a
+  type's own [delta functions](#delta-functions): a whole value is translated, but once a Client has applied a change
+  nothing of that component is filled or emptied. Send a `NetworkIdentity`'s id in a change and look it up.
+- A Message can't hold an entity: address it with its target.
+- No other Flecs pair is sent.
 
 ### Ordered components
 
@@ -386,7 +436,7 @@ networking::RegisterReplicated<Ledger>(world, {.delivery = networking::Delivery:
   newly `set` over the old: otherwise the replacement is never sent.
 - **`apply`** changes a Client's copy, whose observers then run. The bytes are the game's own, the same in both
   encodings, and come from a peer: return `false` for any `write` can't have made, which ends the Session with
-  `BadMessage`.
+  `BadMessage`. Entities in them aren't translated ([Links](#links-between-entities)).
 
 ## Messages
 
@@ -436,7 +486,8 @@ included), fixed arrays, and the containers registered with `ecs::RegisterVector
 A struct with no data is a Message too.
 
 `RegisterMessage` returns an error, and logs it, naming a field that can't be sent: a type without reflection,
-`flecs::entity`, a set or a map, a bitmask, or a `char*`.
+`flecs::entity` (which only a [Replicated Component](#links-between-entities) can hold), a set or a map, a bitmask, or a
+`char*`.
 
 - **Only reflected members cross the network.** A member left out arrives with its default. The Local Client gets the
   whole struct, so a forgotten `.member` shows only for Remote Clients.

@@ -7,6 +7,12 @@
 // keeps the entity, as when the Server stops replicating one it still has) go on the reliable Lane. Latest state goes on the unreliable
 // Lane every send interval, as what differs from the send the Client last confirmed:
 // [tick u32][baseline tick u32, 0 for a Full Sync][message index u32][messages in this send u32][entities].
+// An entity's movement says which parent it is under (movement.hpp), so a new parent travels as Latest state. The
+// Destroy of the old one is reliable and could overtake it, and take the entity with it. So before a Destroy, or a Level,
+// the Server sends a Detach on the reliable Lane for each survivor a Client may have under what goes: [tick u32][entity,
+// its movement alone]. State from that Tick or before no longer counts for it, and later sends hold it whole until one of
+// them is confirmed.
+//
 // A Client confirms a send, by its tick, only once it has applied all of it. A Confirm is
 // [tick u32, 0 for none][reliable bytes received u32], sent as either changes and again every so often, as one lost
 // would hold the Server's queue back.
@@ -66,6 +72,7 @@ std::optional<std::string> ReceiveBind(const flecs::world& world, std::span<cons
 bool ReceiveDestroy(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveRelease(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveState(const flecs::world& world, std::span<const std::byte> body);
+bool ReceiveDetach(const flecs::world& world, std::span<const std::byte> body);
 
 // Reports the newest send applied since the last call, and the reliable bytes received (pacing.hpp).
 void SendConfirm(const flecs::world& world);

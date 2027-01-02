@@ -220,18 +220,24 @@ private:
 
 } // namespace
 
-std::expected<json, std::string> EncodeJson(const flecs::world& world, const flecs::entity_t type, const void* value) {
+std::expected<json, std::string>
+EncodeJson(const flecs::world& world, const flecs::entity_t type, const void* value, const EntityCodec* entities) {
 	JsonWriter writer;
-	if (const auto written = WriteValue(world, type, value, writer); !written) {
+	if (const auto written = WriteValue(world, type, value, writer, entities); !written) {
 		return std::unexpected(written.error());
 	}
 	return writer.Take();
 }
 
-std::expected<void, std::string>
-DecodeJson(const flecs::world& world, const flecs::entity_t type, void* value, const json& source) {
+std::expected<void, std::string> DecodeJson(
+	const flecs::world& world,
+	const flecs::entity_t type,
+	void* value,
+	const json& source,
+	const EntityCodec* entities
+) {
 	JsonReader reader{source};
-	return ReadValue(world, type, value, reader);
+	return ReadValue(world, type, value, reader, entities);
 }
 
 std::vector<std::byte> DumpJson(const json& source) {
