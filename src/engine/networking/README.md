@@ -397,6 +397,9 @@ networking::RegisterReplicated<Hand>(world, {.delivery = networking::Delivery::O
 
 **What isn't covered:**
 
+- **A destroyed Level entity takes what is under it**, on a Client too. One that had left it, and is hidden from a
+  Client or not replicated, is first set down at the root of that Client's world, where it was last shown, by the path
+  its Level file gives it. So the Client can tell that it is still there.
 - **That a Level entity is gone** is told to every Client, hidden or not, and to those that join later: its path, which
   their own Level file has, its Network Id, and the moment, but no values. So a Client can tell that a pickup it never
   saw has been collected. Spawn from a prefab whatever must vanish in secret.

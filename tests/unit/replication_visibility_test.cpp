@@ -374,6 +374,73 @@ TEST_P(ReplicationVisibility, ALevelEntityDestroyedOutOfSightIsGoneForEveryClien
 	EXPECT_TRUE(session.worlds.StepUntil([&] { return !coinLate.is_alive(); }));
 }
 
+// A Client destroys a Level entity with what it still has under it, so what has left it must be set down there first.
+TEST_P(ReplicationVisibility, AHiddenChildSurvivesTheLevelEntityItWasTakenFrom) {
+	const std::string marker = "XYZZY-PLUGH";
+	Session session{GetParam()};
+	flecs::world& server = session.worlds.Server();
+	// A chest with a shelf, on it a torch and a box brought by a prefab.
+	const auto level = [](flecs::world& world) {
+		const auto part = [](const flecs::entity e) {
+			return e.add<engine::ecs::LevelEntity>().add<Replicated>().set<spatial::Transform>({});
+		};
+		const flecs::entity chest = part(world.entity("Chest"));
+		const flecs::entity shelf = part(world.entity("Shelf").child_of(chest));
+		part(world.entity("Torch").child_of(shelf));
+		part(world.entity().is_a(world.lookup("Wagon")).set_name("Cart").child_of(shelf));
+		return chest;
+	};
+	const flecs::entity chest = level(server);
+	const flecs::entity torch = chest.lookup("Shelf::Torch");
+	const flecs::entity hatch = chest.lookup("Shelf::Cart::Hatch");
+	const Joined client = session.Join(true);
+	const flecs::entity chestThere = level(*client.world);
+	const flecs::entity torchThere = chestThere.lookup("Shelf::Torch");
+	const flecs::entity hatchThere = chestThere.lookup("Shelf::Cart::Hatch");
+	const flecs::entity crate = Spawn(server, 5.0F);
+	ASSERT_TRUE(session.worlds.StepUntil([&] { return torchThere.has<NetworkIdentity>(); }));
+	torch.child_of(crate);
+	hatch.child_of(crate);
+	const auto under = [&](const Joined& joined, const flecs::entity theirs) {
+		const flecs::entity ours = On(*joined.world, theirs);
+		return ours && ours.parent() == On(*joined.world, crate);
+	};
+	ASSERT_TRUE(session.worlds.StepUntil([&] { return under(client, torch) && under(client, hatch); }));
+
+	crate.add<Secret>();
+	session.worlds.Step(30);
+	torch.set<Label>({marker}).set<Log>({marker});
+	torch.set<spatial::Transform>({.position = {0.0F, 9.0F, 0.0F}, .scale = glm::vec3{1.0F}});
+	hatch.set<Label>({marker});
+	chest.destruct();
+	session.worlds.Step(60);
+	EXPECT_FALSE(chestThere.is_alive());
+	EXPECT_TRUE(torchThere.is_alive());
+	EXPECT_TRUE(hatchThere.is_alive());
+
+	const Joined late = session.Join(true);
+	const flecs::entity chestLate = level(*late.world);
+	const flecs::entity torchLate = chestLate.lookup("Shelf::Torch");
+	const flecs::entity hatchLate = chestLate.lookup("Shelf::Cart::Hatch");
+	session.worlds.Step(90);
+	EXPECT_FALSE(chestLate.is_alive());
+	EXPECT_TRUE(torchLate.is_alive());
+	EXPECT_TRUE(hatchLate.is_alive());
+	EXPECT_EQ(client.sent->find(marker), std::string::npos);
+	EXPECT_EQ(late.sent->find(marker), std::string::npos);
+	if (torchThere.is_alive()) {
+		EXPECT_FALSE(torchThere.has<Label>());
+		EXPECT_LT(torchThere.get<spatial::Transform>().position.y, 1.0F);
+	}
+
+	crate.remove<Secret>();
+	EXPECT_TRUE(session.worlds.StepUntil([&] {
+		return under(client, torch) && under(client, hatch) && under(late, torch) && under(late, hatch);
+	}));
+	EXPECT_EQ(On(*client.world, torch), torchThere);
+	EXPECT_EQ(On(*late.world, torch), torchLate);
+}
+
 TEST_P(ReplicationVisibility, HidingAndShowingQuicklyEndsInTheNewestState) {
 	Session session{GetParam()};
 	flecs::world& server = session.worlds.Server();

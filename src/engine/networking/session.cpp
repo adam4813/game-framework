@@ -553,6 +553,11 @@ void HandleFromServer(const flecs::world& world, const flecs::world& stage, cons
 			return;
 		}
 	}
+	else if (kind == FrameKind::Keep) {
+		if (ReceiveKeep(world, body)) {
+			return;
+		}
+	}
 	else if (kind == FrameKind::Level) {
 		if (const auto level = DecodeLevel(body)) {
 			UnbindLevel(world, stage, level->number);

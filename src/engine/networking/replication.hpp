@@ -2,6 +2,9 @@
 
 // Internal to the networking module: replicated entities crossing from a Server to its Remote Clients.
 //
+// Before the Destroy of an entity of the Level, a Keep names by anchor and path each entity a Client has below it without a
+// Network Id, which is still here and so is to be set down first.
+//
 // A Spawn (Network Id, prefab, first state), a Bind (the anchor's Network Id, a name path, first state: an entity the
 // Client already has, from its Level or a prefab it spawned), a Destroy and a Release (the Client forgets the id and
 // keeps the entity, as when the Server stops replicating one it still has) go on the reliable Lane. Latest state goes on the unreliable
@@ -78,6 +81,7 @@ bool ReceiveDestroy(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveRelease(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveState(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveDetach(const flecs::world& world, std::span<const std::byte> body);
+bool ReceiveKeep(const flecs::world& world, std::span<const std::byte> body);
 
 // Reports the newest send applied since the last call, and the reliable bytes received (pacing.hpp).
 void SendConfirm(const flecs::world& world);

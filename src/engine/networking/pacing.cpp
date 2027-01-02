@@ -20,7 +20,11 @@ constexpr microseconds kSwamped = 4 * kTargetDelay;
 bool IsSpawn(const FrameKind kind) { return kind == FrameKind::Spawn || kind == FrameKind::Bind; }
 
 bool IsReplication(const FrameKind kind) {
-	return IsSpawn(kind) || kind == FrameKind::Change || kind == FrameKind::Destroy || kind == FrameKind::Release;
+	return IsSpawn(kind)
+		   || kind == FrameKind::Change
+		   || kind == FrameKind::Destroy
+		   || kind == FrameKind::Release
+		   || kind == FrameKind::Keep;
 }
 
 } // namespace
