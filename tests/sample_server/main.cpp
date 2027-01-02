@@ -1,10 +1,13 @@
 // A Server program as small as one gets, driven by sample_server_test through files in the directory it is given:
 // `ready` once it has run some Frames (holding the milliseconds they took), `saves` with a line per save.
 //
-//   sample_server <directory> [--api <port>] [--hang-in-save] [--remote-clients]
+//   sample_server <directory> [--api <port>] [--hang-in-save] [--remote-clients] [--host <port>]
 //
 // With --remote-clients it hosts, and two Remote Clients join it from worlds of their own in this process. `ready` then
 // waits for them, each save line counts the Client entities, and `clients` says how each one's Session ended.
+//
+// With --host, built with the GameNetworkingSockets Transport, it is a Dedicated Server on that UDP port of loopback. It
+// answers each Ping (play_messages.hpp), and `players` holds the number of Client entities.
 
 #include <charconv>
 #include <chrono>
@@ -17,6 +20,11 @@
 
 #include "engine/app/run_headless.hpp"
 #include "engine/engine.hpp"
+
+#ifdef SAMPLE_SERVER_GNS
+#include "engine/networking/gns/gns_transport.hpp"
+#include "play_messages.hpp"
+#endif
 
 namespace {
 
@@ -66,6 +74,32 @@ void HostWithRemoteClients(flecs::world& world, RemoteClients& clients) {
 	}});
 }
 
+// Does nothing in a build without the Transport.
+void HostOnPort(
+	[[maybe_unused]] flecs::world& world,
+	[[maybe_unused]] const std::uint16_t port,
+	[[maybe_unused]] const std::filesystem::path& directory
+) {
+#ifdef SAMPLE_SERVER_GNS
+	world.import<networking::NetworkingModule>();
+	networking::RegisterGnsTransport(world);
+	sample::RegisterPlayMessages(world);
+	world.get_mut<networking::NetworkSettings>().localClient = false;
+	networking::Host(world, {.port = port, .bindAddress = "127.0.0.1"});
+	world.system("ReportPlayers").run([directory, reported = std::make_shared<int>(-1)](flecs::iter& it) {
+		while (it.next()) {}
+		const auto& status = it.world().get<networking::NetworkStatus>();
+		const int players = status.hosting ? it.world().count<networking::Client>() : -1;
+		if (players != *reported) {
+			*reported = players;
+			std::ofstream(directory / "players.tmp") << players;
+			std::error_code ignored; // a reader has it open: the next change writes it again
+			std::filesystem::rename(directory / "players.tmp", directory / "players", ignored);
+		}
+	});
+#endif
+}
+
 } // namespace
 
 int main(const int argc, char** argv) {
@@ -76,6 +110,7 @@ int main(const int argc, char** argv) {
 	engine::HeadlessConfig config{.log_file = (directory / "server.log").string(), .frame_rate = 100.0};
 	bool hang = false;
 	bool host = false;
+	std::uint16_t udpPort = 0;
 	for (int i = 2; i < argc; ++i) {
 		const std::string_view argument = argv[i];
 		if (argument == "--hang-in-save") {
@@ -83,6 +118,10 @@ int main(const int argc, char** argv) {
 		}
 		else if (argument == "--remote-clients") {
 			host = true;
+		}
+		else if (argument == "--host" && i + 1 < argc) {
+			const std::string_view text = argv[++i];
+			std::from_chars(text.data(), text.data() + text.size(), udpPort);
 		}
 		else if (argument == "--api" && i + 1 < argc) {
 			const std::string_view text = argv[++i];
@@ -104,9 +143,12 @@ int main(const int argc, char** argv) {
 		}
 	};
 
-	const int code = engine::RunHeadless(config, [&directory, &clients, host](flecs::world& world) {
+	const int code = engine::RunHeadless(config, [&directory, &clients, host, udpPort](flecs::world& world) {
 		if (host) {
 			HostWithRemoteClients(world, clients);
+		}
+		if (udpPort != 0) {
+			HostOnPort(world, udpPort, directory);
 		}
 		struct Progress {
 			int frames{0};

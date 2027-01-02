@@ -100,7 +100,10 @@ Working examples of engine features (scenes, level JSON, particles, nav graphs, 
    its two changes: the header comment in `portfile.cmake`, which says why, and `"default-features": false` on the
    `webgpu-binding` feature's `dawn` dependency in `vcpkg.json`. Skip it if upstream now does the same; then
    delete the folder.
-5. Run the verify steps (Build).
+5. Re-copy the GameNetworkingSockets overlay the same way: replace `vcpkg-ports/gamenetworkingsockets/` with
+   `$VCPKG_ROOT/ports/gamenetworkingsockets/`, then put back the header comment in `portfile.cmake`, which says why,
+   and its two `STEAMNETWORKINGSOCKETS_MAX_LANES` lines.
+6. Run the verify steps (Build).
 
 A bump can move other ports (flecs 4.1.0 → 4.2.0 dropped the world's deferred mode), so keep `overrides` in
 `vcpkg.json` for anything the engine isn't migrated to yet. Docs under `docs/research/` cite historical baselines on purpose; leave them.

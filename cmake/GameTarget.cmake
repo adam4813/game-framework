@@ -67,6 +67,8 @@ function(setup_server_target target)
 
     get_property(game DIRECTORY PROPERTY ENGINE_GAME_TARGET)
     if (game)
+        # The folder is the game's too, so linking the Server must leave it the DLLs the game loads.
+        engine_copy_webgpu_runtime(${target})
         add_dependencies(${target} ${game}_assets)
         return()
     endif ()

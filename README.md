@@ -81,6 +81,10 @@ Each Game Target under `games/` (the Sandbox is `games/sandbox`) builds to
 `build/desktop/games/<name>/Release/<name>`, e.g. `build/desktop/games/sandbox/Release/sandbox`. Swap `Release` for
 `Debug` in debug builds.
 
+The desktop presets also build the network Transports, which are off by default (`ENABLE_NETWORKING_GNS`, see the
+[Networking README](src/engine/networking/README.md#joining-by-host-and-port-gamenetworkingsockets)). The first configure
+builds GameNetworkingSockets, OpenSSL, protobuf and Abseil.
+
 Unit tests (engine and every Game Target) use the `desktop-test` preset. Locally it builds and runs them all; CI splits
 them by label (`engine`, and each game's name):
 

@@ -71,6 +71,17 @@
 		}
 	],
 	"features": {
+		"networking-gns": {
+			"description": "GameNetworkingSockets, for engine_networking_gns (ENABLE_NETWORKING_GNS=ON, which adds this feature itself).",
+			"dependencies": [
+				{
+					"$comment": "The default ice feature is GNS's own way through home routers, which the adapter doesn't use.",
+					"name": "gamenetworkingsockets",
+					"platform": "!emscripten",
+					"default-features": false
+				}
+			]
+		},
 		"profiling": {
 			"description": "The Tracy client and profiler GUI (ENABLE_TRACY=ON; the desktop-profile preset turns this on).",
 			"dependencies": [

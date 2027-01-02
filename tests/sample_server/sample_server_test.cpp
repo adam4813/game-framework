@@ -14,6 +14,12 @@
 
 #include <gtest/gtest.h>
 
+#ifdef SAMPLE_SERVER_GNS
+#include "engine/engine.hpp"
+#include "engine/networking/gns/gns_transport.hpp"
+#include "free_udp_port.hpp"
+#include "play_messages.hpp"
+#endif
 #include "temp_directory.hpp"
 
 #ifdef _WIN32
@@ -295,5 +301,81 @@ TEST_F(SampleServer, ASecondStopEndsAHungSaveAtOnce) {
 	ASSERT_TRUE(code);
 	EXPECT_NE(*code, 0);
 }
+
+#ifdef SAMPLE_SERVER_GNS
+
+namespace networking = engine::networking;
+
+// This process's Client of the sample Server, which is another program.
+struct Player {
+	std::unique_ptr<engine::EngineContext> context = std::make_unique<engine::EngineContext>();
+	flecs::world& world = *context->GetWorld();
+	std::vector<int> pongs;
+
+	Player() {
+		context->GetModuleRegistry().Import(world, "networking");
+		networking::RegisterGnsTransport(world);
+		sample::RegisterPlayMessages(world, [this](const int number) { pongs.push_back(number); });
+	}
+
+	bool StepUntil(const std::function<bool()>& done) const {
+		return WaitFor([&] {
+			engine::fixed_step::RunFrame(world, 0.005F);
+			return done();
+		});
+	}
+	[[nodiscard]] const networking::NetworkStatus& Status() const { return world.get<networking::NetworkStatus>(); }
+};
+
+TEST_F(SampleServer, AnotherProgramJoinsByAddressPlaysAndLeaves) {
+	const std::uint16_t port = test_support::FreeUdpPort();
+	Server server({Directory(), "--host", std::to_string(port)});
+	ASSERT_TRUE(WaitForFile("players"));
+	ASSERT_EQ(Text("players"), "0") << Text("server.log");
+
+	Player player;
+	networking::Join(player.world, "127.0.0.1:" + std::to_string(port));
+	ASSERT_TRUE(player.StepUntil([&] { return player.Status().progress == networking::JoinProgress::Joined; }))
+		<< player.Status().failureText;
+	EXPECT_TRUE(player.StepUntil([&] { return Text("players") == "1"; }));
+
+	networking::SendToServer(player.world, sample::Ping{7});
+	EXPECT_TRUE(player.StepUntil([&] { return !player.pongs.empty(); }));
+	EXPECT_EQ(player.pongs, std::vector<int>{7});
+
+	networking::Leave(player.world);
+	// Well inside the 10 s silence limit, so the Server was told rather than left to notice.
+	const auto left = std::chrono::steady_clock::now();
+	EXPECT_TRUE(player.StepUntil([&] { return Text("players") == "0"; }));
+	EXPECT_LT(std::chrono::steady_clock::now() - left, 5s);
+
+	server.Stop();
+	EXPECT_EQ(server.Wait(), 0);
+}
+
+// The Server is ended without a word, as by a crash or a pulled cable.
+TEST_F(SampleServer, AServerThatStopsAnsweringIsNoticedAfterTheSilenceSetting) {
+	const std::uint16_t port = test_support::FreeUdpPort();
+	std::optional<Server> server;
+	server.emplace(std::vector<std::string>{Directory(), "--host", std::to_string(port)});
+	ASSERT_TRUE(WaitForFile("players"));
+
+	Player player;
+	player.world.get_mut<networking::NetworkSettings>().silenceSeconds = 3.0F;
+	networking::Join(player.world, "127.0.0.1:" + std::to_string(port));
+	ASSERT_TRUE(player.StepUntil([&] { return player.Status().progress == networking::JoinProgress::Joined; }))
+		<< player.Status().failureText;
+
+	server.reset();
+	const auto killed = std::chrono::steady_clock::now();
+	ASSERT_TRUE(player.StepUntil([&] { return player.Status().failure != networking::NetworkFailure::None; }));
+	const auto noticed = std::chrono::steady_clock::now() - killed;
+	EXPECT_EQ(player.Status().failure, networking::NetworkFailure::Silent);
+	// Something arrived within the second before, the keep-alive's interval, so no sooner than 2 s.
+	EXPECT_GE(noticed, 2s) << player.Status().failureText;
+	EXPECT_LT(noticed, 8s) << player.Status().failureText;
+}
+
+#endif
 
 } // namespace

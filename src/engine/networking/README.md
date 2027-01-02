@@ -1,7 +1,8 @@
 # Networking Module
 
 **Experimental.** Gives a world a network role, lets others join it, carries typed Messages between them and
-replicates entities with their movement and marked components. Its API will change. The only Transport so far is the in-memory one. Terms are in
+replicates entities with their movement and marked components. Its API will change. It has an in-memory Transport and, for desktop, a
+[GameNetworkingSockets](#joining-by-host-and-port-gamenetworkingsockets) one. Terms are in
 [GLOSSARY.md](GLOSSARY.md); why a hosting player shares the Server's world is in
 [ADR 0016](../../../docs/adr/0016-one-world-for-the-hosting-player.md), and why there are two network Transports in
 [ADR 0017](../../../docs/adr/0017-two-network-transports.md).
@@ -31,6 +32,8 @@ replicates entities with their movement and marked components. Its API will chan
 - **in_memory_transport.hpp / .cpp** — `InMemoryTransport`, within one process.
 - **network_conditioner.hpp / .cpp** — `NetworkConditioner`.
 - **networking.hpp** — Public index header.
+- **gns/** — The GameNetworkingSockets adapter, a library of its own (`gns/gns_transport.hpp`, not in the index header).
+  A folder under `networking/` is a Transport adapter and stays out of `engine_lib`.
 
 ## Usage
 
@@ -383,3 +386,52 @@ ADD_TO_TRANSPORT_CONTRACT(MyTransport, MyFixture);
 
 The checks themselves (`tests/support/transport_checks.hpp`) need no gtest and never block, so a browser page can run
 them one wait at a time.
+
+### Joining by host and port (GameNetworkingSockets)
+
+Desktop only. Register it once at startup, in every program that hosts or joins by address:
+
+```cpp
+#include "engine/networking/gns/gns_transport.hpp"
+
+networking::RegisterGnsTransport(world); // after the `networking` module is imported
+
+networking::Host(world, {.port = 27800});              // the Server
+networking::Join(world, "game.example.com:27800");     // a joiner
+```
+
+- **Addresses** are `host:port`, `[IPv6]:port`, or a host alone, which takes port 27800. A name is looked up without
+  blocking the game loop; one that can't be found fails the Join with `NetworkFailure::NoRoute`.
+- **`HostOptions::port`** opens a UDP port on every interface. Set `bindAddress` to `"127.0.0.1"` to be reached from
+  this machine only, which also keeps Windows Firewall from asking.
+- **Security**: connections are encrypted but not authenticated. Someone controlling the network could pose as the
+  Server, so don't send real passwords as join data.
+- **Silence**: `NetworkSettings::silenceSeconds` ends a connection whose peer's machine stops answering. A peer whose
+  game loop is blocked, as by a long Level load, still answers.
+- **Limits**: a Server holds at most 2 MiB it hasn't polled for each Client; the sender keeps the rest and sends it
+  again. The largest reliable Message is 512 KiB, and the largest unreliable one 1200 bytes. The library counts the
+  2 MiB for each of its lanes, and with this repo's port (below) a peer gets 3 at most, so a hostile one can make a
+  Server hold about 6 MiB.
+- A network that blocks UDP blocks this Transport.
+
+#### Building it
+
+The library is `engine_networking_gns` (`game_framework::engine_networking_gns`), built with the option
+`ENABLE_NETWORKING_GNS`, off by default. This repo's desktop presets turn it on, and the option adds the vcpkg feature
+`networking-gns` by itself. Web builds leave it out.
+
+A game that fetches the Framework has its own `vcpkg.json`, so it:
+
+1. Lists the package (its OpenSSL, protobuf and Abseil come with it):
+
+   ```json
+   { "name": "gamenetworkingsockets", "default-features": false, "platform": "!emscripten" }
+   ```
+
+2. Takes the Framework's port of it: copy `vcpkg-ports/gamenetworkingsockets/` into its own overlay ports (its
+   `vcpkg.json`'s `vcpkg-configuration.overlay-ports`), again at each Framework upgrade. Without it the library accepts
+   255 lanes, so a hostile peer can make a Server hold about 500 MiB on one connection. The adapter works either way.
+3. Sets the option before it fetches the Framework: `set(ENABLE_NETWORKING_GNS ON)`.
+4. Links `game_framework::engine_networking_gns` to its game and its Server.
+
+On Windows the libraries are DLLs that vcpkg copies beside the program; ship them with it.

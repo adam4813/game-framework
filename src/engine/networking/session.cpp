@@ -505,7 +505,9 @@ void ReceiveFromServer(const flecs::world& world, const flecs::world& stage) {
 			UpdateStatus(world, [](NetworkStatus& status) { status.progress = JoinProgress::Joining; });
 		}
 		else if (const auto* gone = std::get_if<Disconnected>(&event)) {
-			const auto kind = session.server->joined ? NetworkFailure::Silent : NetworkFailure::ServerNotResponding;
+			const auto kind = session.server->joined ? NetworkFailure::Silent
+							  : gone->noRoute        ? NetworkFailure::NoRoute
+													 : NetworkFailure::ServerNotResponding;
 			EndServerLink(world, stage, kind, gone->reason);
 		}
 		else if (const auto* received = std::get_if<Received>(&event)) {
