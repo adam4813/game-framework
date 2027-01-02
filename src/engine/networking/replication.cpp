@@ -521,6 +521,25 @@ void Purge(Session& session, const ConnectionId connection, const NetworkId id, 
 	});
 }
 
+// Takes from a Client the owner-only components it was given of an entity it is about to forget: `kept` says the entity
+// stays there, so they are removed from it. Who owns it may change with no one to tell the Client from then on.
+void TakeOwners(
+	const flecs::world& world,
+	Peer& peer,
+	const ConnectionId connection,
+	const NetworkId id,
+	const flecs::entity_t entity,
+	const bool kept
+) {
+	std::set<std::pair<flecs::entity_t, PartId>>& given = peer.replication.given;
+	for (auto at = given.lower_bound({entity, 0}); at != given.end() && at->first == entity; at = given.erase(at)) {
+		if (kept) {
+			// About nothing, so that dropping what waits about the entity later leaves it.
+			QueueReliable(world, peer, connection, RemovedFrame(id, at->second));
+		}
+	}
+}
+
 // Takes from a Client what it had of the entities now hidden from it: one the Server spawned is destroyed there, and one
 // of the Level is released, and stays as last received but for what was only its owner's.
 void Hide(
@@ -550,14 +569,7 @@ void Hide(
 	for (const NetworkId id : had) {
 		const ServerReplication::Replica& replica = session.authority.replicas.at(id);
 		const bool destroy = destroying.contains(id);
-		auto given = replication.given.lower_bound({replica.entity, 0});
-		while (given != replication.given.end() && given->first == replica.entity) {
-			if (!destroy) {
-				// About nothing, so that dropping what waits about the entity later leaves it.
-				QueueReliable(world, peer, connection, RemovedFrame(id, given->second));
-			}
-			given = replication.given.erase(given);
-		}
+		TakeOwners(world, peer, connection, id, replica.entity, !destroy);
 		Purge(session, connection, id, 0);
 		// One whose Spawn hasn't left is never heard of.
 		if (!peer.reliable.Unsend(id)) {
@@ -1162,6 +1174,11 @@ void SendDestroys(const flecs::world& world) {
 	std::vector<NetworkId> destroyed;   // to be remembered as destroyed, for later joiners
 	std::set<NetworkId> released;       // dropped while alive, and what is anchored to them goes with them
 	std::set<NetworkId> destroyedAlive; // of those, the ones a Client destroys
+	const auto takeOwners = [&](const NetworkId id, const flecs::entity_t entity, const bool kept) {
+		for (auto& [connection, peer] : session.peers) {
+			TakeOwners(world, peer, connection, id, entity, kept);
+		}
+	};
 	// In id order, so an anchor comes before what is anchored to it.
 	for (auto& [id, replica] : server.replicas) {
 		if (replica.gone) {
@@ -1189,6 +1206,7 @@ void SendDestroys(const flecs::world& world) {
 			if (instance) {
 				destroyedAlive.insert(id);
 			}
+			takeOwners(id, replica.entity, !instance);
 			tell(id, instance ? FrameKind::Destroy : FrameKind::Release);
 			over.push_back(id);
 		}
@@ -1203,6 +1221,7 @@ void SendDestroys(const flecs::world& world) {
 			}
 		}
 		else if (replica.replaced) {
+			takeOwners(id, replica.entity, true);
 			tell(id, FrameKind::Release);
 			over.push_back(id);
 		}

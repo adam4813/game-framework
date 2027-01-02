@@ -392,6 +392,8 @@ networking::RegisterReplicated<Hand>(world, {.delivery = networking::Delivery::O
 
 - A Client that stops being the owner, by a change of `Controls` or of parent, has the component removed. A new owner
   gets all of it, also of a type with delta functions.
+- An entity that stops being replicated, which a Client keeps, has them removed there too, its owner's among them. The
+  owner at the time it is replicated again gets them again.
 - A Client that has never been the owner is sent nothing of it, not even its removal, and keeps whatever its own prefab
   or Level file gives.
 

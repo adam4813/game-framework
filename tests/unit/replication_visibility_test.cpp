@@ -642,6 +642,55 @@ TEST_P(ReplicationVisibility, OwnerOnlyComponentsFollowControlAndParent) {
 	}));
 }
 
+// A Client keeps a Level entity the Server stops replicating, and who owns it may change with no one to tell it.
+TEST_P(ReplicationVisibility, AnOwnerKeepsNothingOwnerOnlyOnAnEntityThatIsReleased) {
+	Session session{GetParam()};
+	flecs::world& server = session.worlds.Server();
+	const auto level = [](flecs::world& world, const char* name) {
+		return world.entity(name).add<engine::ecs::LevelEntity>().add<Replicated>().set<spatial::Transform>({});
+	};
+	const flecs::entity safe = level(server, "Safe").set<Ammo>({1}).set<Hand>({{1}});
+	const flecs::entity vault = level(server, "Vault").set<Ammo>({2}).set<Hand>({{2}});
+	const flecs::entity drawer = level(server, "Drawer").set<Ammo>({3}).set<Hand>({{3}});
+	const Joined client = session.Join(false);
+	const flecs::entity safeThere = level(*client.world, "Safe");
+	const flecs::entity vaultThere = level(*client.world, "Vault");
+	const flecs::entity drawerThere = level(*client.world, "Drawer");
+	const flecs::entity other = Spawn(server, 1.0F);
+	const auto owns = [](const flecs::entity e) { return e.has<Ammo>() && e.has<Hand>(); };
+	const auto bare = [](const flecs::entity e) {
+		return e.has<NetworkIdentity>() && !e.has<Ammo>() && !e.has<Hand>();
+	};
+	for (const auto& [theirs, ours] :
+		 {std::pair{safe, safeThere}, std::pair{vault, vaultThere}, std::pair{drawer, drawerThere}}) {
+		client.client.add<networking::Controls>(theirs);
+		ASSERT_TRUE(session.worlds.StepUntil([&] { return owns(ours); }));
+
+		if (theirs == drawer) {
+			// Destroyed and made again under its name within a Frame, which a Client takes for the same one.
+			client.client.add<networking::Controls>(other);
+			theirs.destruct();
+			const flecs::entity remade = level(server, "Drawer").set<Ammo>({4}).set<Hand>({{4}});
+			EXPECT_TRUE(session.worlds.StepUntil([&] { return bare(ours); })) << remade.name();
+			continue;
+		}
+		theirs.remove<Replicated>();
+		ASSERT_TRUE(session.worlds.StepUntil([&] { return !ours.has<NetworkIdentity>(); }));
+		client.client.add<networking::Controls>(other);
+		theirs.set<Ammo>({9}).set<Hand>({{9}});
+		session.worlds.Step(10);
+		// One is hidden by the time it is replicated again.
+		if (theirs == vault) {
+			client.client.add<Blind>();
+			theirs.add<Secret>();
+		}
+		theirs.add<Replicated>();
+		session.worlds.Step(60);
+		EXPECT_FALSE(ours.has<Ammo>()) << ours.name();
+		EXPECT_FALSE(ours.has<Hand>()) << ours.name();
+	}
+}
+
 TEST_P(ReplicationVisibility, AMessageToAHiddenTargetRunsNoHandlerAndTheSessionGoesOn) {
 	Session session{GetParam(), {}};
 	flecs::world& server = session.worlds.Server();
