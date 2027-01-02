@@ -16,6 +16,8 @@
 #include "fingerprint.hpp"
 #include "latest_state.hpp"
 #include "replicated_components.hpp"
+#include "replication_state.hpp"
+#include "value_codec.hpp"
 
 namespace engine::networking {
 
@@ -26,7 +28,39 @@ struct MarkedType {
 	detail::ReplicatedType type;
 	Delivery delivery{Delivery::Latest};
 	bool tag{false};
+	bool entities{false}; // a field of it names an entity
 };
+
+// ── entity fields ────────────────────────────────────────────────────────────
+
+// A value's bytes hold Network Ids. This leaves them as they are, for reading a value only to encode it again.
+const EntityCodec& WireIds();
+
+// A Server's values to its bytes. `seen` is given each entity named, with the id that went.
+EntityCodec ServerCodec(
+	const flecs::world& world,
+	const ServerReplication& server,
+	std::vector<std::pair<flecs::entity_t, std::uint32_t>>* seen = nullptr
+);
+
+// Sets the component of type `part` on `entity`, through `stage`, from `bytes`, and remembers what it names, to fill
+// those the Client hasn't yet as they arrive.
+void SetLinked(
+	const flecs::world& world,
+	const flecs::world& stage,
+	ClientReplication& client,
+	NetworkId owner,
+	flecs::entity_t entity,
+	PartId part,
+	std::span<const std::byte> bytes
+);
+
+// Forgets what one component, or every component of one entity, names.
+void Unlink(ClientReplication& client, NetworkId owner, PartId part);
+void Unlink(ClientReplication& client, NetworkId owner);
+
+// `target` has arrived or gone: sets again every component that names it.
+void Relink(const flecs::world& world, const flecs::world& stage, ClientReplication& client, NetworkId target);
 
 // The type at `part`, and the Ordered types' parts. Both seal the registry.
 const MarkedType& MarkedAt(const flecs::world& world, PartId part);
@@ -36,12 +70,20 @@ const std::vector<PartId>& OrderedParts(const flecs::world& world);
 bool AnyOrderedType(const flecs::world& world);
 
 // A value in the binary encoding, which is empty for a tag. Nothing for a value that can't be sent.
-std::optional<std::vector<std::byte>>
-EncodeMarked(const flecs::world& world, const MarkedType& marked, const void* value);
+std::optional<std::vector<std::byte>> EncodeMarked(
+	const flecs::world& world,
+	const MarkedType& marked,
+	const void* value,
+	const EntityCodec& entities = WireIds()
+);
 
 // A fresh value holding `bytes`, or null when they don't decode.
-std::shared_ptr<void>
-DecodeMarked(const flecs::world& world, const MarkedType& marked, std::span<const std::byte> bytes);
+std::shared_ptr<void> DecodeMarked(
+	const flecs::world& world,
+	const MarkedType& marked,
+	std::span<const std::byte> bytes,
+	const EntityCodec& entities = WireIds()
+);
 
 void WarnUnencodable(const flecs::world& world, const MarkedType& marked, flecs::entity entity);
 
@@ -63,12 +105,20 @@ void NoteGivenBy(const flecs::world& world, flecs::entity prefab, std::set<flecs
 
 // Appends the Latest components `entity` owns, and a removed part for each in `had` that it no longer does. What it
 // inherits from its prefab isn't its own. Adds what it owns to `had`.
-void CaptureComponents(const flecs::world& world, flecs::entity entity, std::set<flecs::entity_t>& had, Parts& parts);
+void CaptureComponents(
+	const flecs::world& world,
+	const ServerReplication& server,
+	flecs::entity entity,
+	std::set<flecs::entity_t>& had,
+	Parts& parts
+);
 
 // Sets, adds and removes on `entity`, through `stage`, what `changed` says, where that differs from what it has.
 void WriteComponents(
 	const flecs::world& world,
 	const flecs::world& stage,
+	ClientReplication& client,
+	NetworkId owner,
 	flecs::entity_t entity,
 	const Parts& changed
 );

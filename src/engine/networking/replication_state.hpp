@@ -16,6 +16,7 @@
 #include <flecs.h>
 
 #include "latest_state.hpp"
+#include "movement.hpp"
 #include "split.hpp"
 
 namespace engine::networking {
@@ -36,6 +37,8 @@ struct TrackedComponent {
 	std::vector<std::byte> bytes;      // its binary encoding, for a type without delta functions
 	// The frame that sends all of it, made when first needed and shared between Clients.
 	std::shared_ptr<const std::vector<std::byte>> frame;
+	// The entities its fields named as they were last encoded, and the Network Id each went as.
+	std::vector<std::pair<flecs::entity_t, std::uint32_t>> names;
 	// For a type with delta functions: all of it couldn't be sent, so no change may follow until it has been.
 	bool wholeOwed{false};
 };
@@ -53,12 +56,22 @@ struct ServerReplication {
 		bool gone{false};              // bound, and destroyed since: a Client that binds it now destroys it
 		bool replaced{false};          // another has its path now, so a Client's entity there is to stay
 		std::set<flecs::entity_t> had; // the components it has had, whose removal is sent
+		// The parent a Client has it under as it comes by it: 0 for one it spawns.
+		flecs::entity_t home{0};
+		bool moved{false};         // it has been placed away from there
+		std::set<NetworkId> under; // the replicas a Client may have it below, whose destruction must not take it
 		std::map<PartId, TrackedComponent> ordered;
 	};
 	// What the next replica of an entity that was dropped while alive must still know of the last.
 	struct Released {
 		std::set<flecs::entity_t> had;
 		std::vector<std::string> gone; // the paths under it of those destroyed
+		std::string prefab;            // of one that was spawned, which it still is wherever it has been moved since
+		// For one bound by a path, which Clients have where they first bound it, however it has been moved since. `anchor`
+		// is the entity that brought it, 0 for one of the Level's own.
+		std::string path;
+		flecs::entity_t anchor{0};
+		flecs::entity_t home{0};
 	};
 	std::map<NetworkId, Replica> replicas;
 	// Of those bound by a path, the newest under each anchor and path.
@@ -71,6 +84,15 @@ struct ServerReplication {
 	std::set<std::pair<NetworkId, PartId>> tooLarge; // reported, once each
 };
 
+// The Network Id a Server's entity goes by, or None for one that isn't replicated.
+inline NetworkId ServerIdOf(const flecs::world& world, const ServerReplication& server, const flecs::entity_t entity) {
+	if (entity == 0 || !world.is_alive(entity)) {
+		return NetworkId::None;
+	}
+	const auto found = server.ids.find(entity);
+	return found == server.ids.end() ? NetworkId::None : found->second;
+}
+
 // What a Server knows of one Client.
 struct PeerReplication {
 	std::set<NetworkId> spawned; // the entities it has been sent, or has queued for it, and not told to destroy
@@ -79,6 +101,9 @@ struct PeerReplication {
 	std::uint32_t confirmed{0}; // the Tick of the newest send it confirmed; 0 is none
 	// Where a send's budget for entities the Baseline lacks last ran out, and the next one's starts.
 	NetworkId nextNew{NetworkId::None};
+	// Those told, on the reliable Lane, of a new place outside their state, by the Tick: a Baseline from no later than
+	// that doesn't say what the Client shows.
+	std::map<NetworkId, std::uint32_t> detached;
 
 	void ForgetSends() {
 		history.clear();
@@ -103,6 +128,30 @@ struct ClientReplication {
 	std::set<std::pair<NetworkId, std::string>> unbound;
 	// What networking last wrote to each.
 	std::map<NetworkId, Parts> shown;
+
+	// The parent each bound entity had as it was bound, where it had one.
+	std::unordered_map<NetworkId, flecs::entity_t> homes;
+	// What has been bound by each anchor and path, and the parent it had then. Kept when its id is forgotten: one
+	// released and bound again may have moved since, and no path would lead to it.
+	struct Bound {
+		flecs::entity_t entity{0};
+		flecs::entity_t home{0};
+	};
+	std::map<std::pair<NetworkId, std::string>, Bound> boundAt;
+	// Where the Server's word has put each that it has ever moved.
+	std::map<NetworkId, Placement> placed;
+	// Those under another replica's entity, whose bodies are kept with it.
+	std::set<NetworkId> attached;
+	std::set<NetworkId> cycles; // reported, once each
+	DisplacedNames names;
+
+	// A component's bytes, for the types with entity fields, and the ids they name.
+	struct Link {
+		std::vector<std::byte> bytes;
+		std::set<NetworkId> names;
+	};
+	std::map<std::pair<NetworkId, PartId>, Link> links;
+	std::map<NetworkId, std::set<std::pair<NetworkId, PartId>>> namedBy;
 
 	// The sends applied whole, which later ones are deltas against.
 	std::deque<SentState> history;

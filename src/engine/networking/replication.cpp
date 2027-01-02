@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -10,6 +11,7 @@
 #include "component_parts.hpp"
 #include "engine/ecs/ecs.hpp"
 #include "engine/fixed_step/fixed_step_components.hpp"
+#include "engine/spatial/spatial_components.hpp"
 #include "handshake.hpp"
 #include "movement.hpp"
 #include "ordered.hpp"
@@ -33,21 +35,34 @@ constexpr std::chrono::milliseconds kReportAgain{100};
 
 Session& SessionOf(const flecs::world& world) { return *world.get<SessionState>().session; }
 
-Parts Capture(const flecs::world& world, const flecs::entity entity, std::set<flecs::entity_t>& had) {
+// Where Clients are to have a replica's entity, noting what they may then have it under.
+Placement
+PlacementOf(const ServerReplication& server, ServerReplication::Replica& replica, const flecs::entity entity) {
+	const flecs::entity_t parent = entity.parent().id();
+	if (parent == replica.home) {
+		return {};
+	}
+	replica.moved = true;
+	const auto found = server.ids.find(parent);
+	if (parent == 0 || found == server.ids.end()) {
+		return {.place = Place::World};
+	}
+	replica.under.insert(found->second);
+	return {.place = Place::Child, .parent = found->second};
+}
+
+Parts CapturePlace(const flecs::world& world, const ServerReplication& server, ServerReplication::Replica& replica) {
+	const flecs::entity entity = world.entity(replica.entity);
+	const Placement placement = PlacementOf(server, replica, entity);
 	Parts parts;
-	CaptureMovement(world, entity, parts);
-	CaptureComponents(world, entity, had, parts);
+	CaptureMovement(world, entity, placement, replica.moved, parts);
 	return parts;
 }
 
-void WriteParts(
-	const flecs::world& world,
-	const flecs::world& stage,
-	const flecs::entity_t entity,
-	const Parts& changed
-) {
-	WriteMovement(world, stage, entity, changed);
-	WriteComponents(world, stage, entity, changed);
+Parts Capture(const flecs::world& world, const ServerReplication& server, ServerReplication::Replica& replica) {
+	Parts parts = CapturePlace(world, server, replica);
+	CaptureComponents(world, server, world.entity(replica.entity), replica.had, parts);
+	return parts;
 }
 
 std::vector<std::byte> Frame(const FrameKind kind) { return {static_cast<std::byte>(kind)}; }
@@ -124,6 +139,45 @@ int Depth(flecs::entity entity) {
 	return depth;
 }
 
+// How Clients came by an entity dropped while alive, which is how they are to again, however it has been moved since: one
+// that was spawned isn't taken for a child of what it is under now. Nothing for an entity Describe is to look at. Else as
+// Describe answers.
+std::optional<std::expected<std::optional<ServerReplication::Replica>, std::string>>
+BoundAsBefore(const flecs::world& world, const ServerReplication& server, const flecs::entity entity) {
+	const auto kept = server.released.find(entity.id());
+	if (kept == server.released.end()) {
+		return std::nullopt;
+	}
+	const ServerReplication::Released& was = kept->second;
+	ServerReplication::Replica replica{.entity = entity.id(), .path = was.path, .home = was.home};
+	NoteOwned(world, entity, replica.had);
+	if (!was.prefab.empty()) {
+		replica.prefab = was.prefab;
+		for (int32_t i = 0; const flecs::entity base = entity.target(flecs::IsA, i); ++i) {
+			NoteGivenBy(world, base, replica.had);
+		}
+		return replica;
+	}
+	if (was.anchor == 0) {
+		replica.level = entity.has<ecs::LevelEntity>();
+		if (!replica.level) {
+			return std::nullopt;
+		}
+		return replica;
+	}
+	const NetworkId anchor = ServerIdOf(world, server, was.anchor);
+	if (anchor == NetworkId::None) {
+		// It waits for what brought it.
+		if (world.is_alive(was.anchor)) {
+			return std::optional<ServerReplication::Replica>{};
+		}
+		return std::unexpected{std::string{"was brought by an instance that has gone, so no Client can make it again"}};
+	}
+	replica.anchor = anchor;
+	replica.level = server.replicas.at(anchor).level;
+	return replica;
+}
+
 // How each Client will come by a newly replicated entity, or nothing while it waits for one above it that brings it to
 // be replicated again. The error says why no Client can.
 std::expected<std::optional<ServerReplication::Replica>, std::string>
@@ -138,6 +192,7 @@ Describe(const flecs::world& world, const ServerReplication& server, const flecs
 		}
 		replica.path = *path;
 		replica.level = true;
+		replica.home = entity.parent().id();
 		return replica;
 	}
 	bool unnamedUnderReplica = false;
@@ -162,6 +217,7 @@ Describe(const flecs::world& world, const ServerReplication& server, const flecs
 			NoteGivenBy(world, source, replica.had);
 			replica.path = *path;
 			replica.anchor = found->second;
+			replica.home = entity.parent().id();
 			replica.level = server.replicas.at(found->second).level;
 			return replica;
 		}
@@ -179,6 +235,48 @@ Describe(const flecs::world& world, const ServerReplication& server, const flecs
 }
 
 // ── a Server's replicas ──────────────────────────────────────────────────────
+
+// A Client destroys what is under an entity it destroys, and its newest state, which is unreliable, may not have moved
+// what has since left. So before the Clients are told that the entities of `going` are destroyed, or that their Level is,
+// `queue` is given what to send each, reliably and so in order, of each survivor it may have under one of them: where it
+// is now.
+void SendDetaches(
+	const flecs::world& world,
+	Session& session,
+	const std::set<NetworkId>& going,
+	const std::set<NetworkId>& told,
+	const std::function<void(Peer&, ConnectionId, const std::shared_ptr<const std::vector<std::byte>>&, std::uint32_t)>&
+		queue
+) {
+	if (going.empty() || !ecs::HasSingleton<fixed_step::FixedStepState>(world)) {
+		return;
+	}
+	const auto tick = static_cast<std::uint32_t>(world.get<fixed_step::FixedStepState>().tick);
+	const std::vector<PartType>& types = PartTypes(world);
+	for (auto& [id, replica] : session.authority.replicas) {
+		if (replica.gone
+			|| told.contains(id)
+			|| !world.is_alive(replica.entity)
+			|| std::erase_if(replica.under, [&going](const NetworkId above) { return going.contains(above); }) == 0) {
+			continue;
+		}
+		std::vector<std::byte> frame = Frame(FrameKind::Detach);
+		AppendUint32(frame, tick);
+		const Parts parts = CapturePlace(world, session.authority, replica);
+		std::vector<const Part*> all;
+		for (const Part& part : parts) {
+			all.push_back(&part);
+		}
+		AppendEntity(world, frame, types, session.encoding, id, all);
+		const auto shared = std::make_shared<const std::vector<std::byte>>(std::move(frame));
+		for (auto& [connection, peer] : session.peers) {
+			if (peer.replication.spawned.contains(id)) {
+				queue(peer, connection, shared, static_cast<std::uint32_t>(id));
+				peer.replication.detached[id] = tick;
+			}
+		}
+	}
+}
 
 // Forgets everything of one replica. Its entity is the caller's business.
 void Erase(Session& session, const NetworkId id) {
@@ -203,6 +301,7 @@ void Erase(Session& session, const NetworkId id) {
 	for (auto& [connection, peer] : session.peers) {
 		peer.replication.spawned.erase(id);
 		peer.replication.unheard.erase(id);
+		peer.replication.detached.erase(id);
 	}
 	server.replicas.erase(found);
 }
@@ -237,6 +336,66 @@ void Unspawn(const ServerReplication& server, Peer& peer, const NetworkId id) {
 			Unspawn(server, peer, at->first);
 		}
 	}
+}
+
+// Whether an entity that is still here was brought by the instance of `id`, which Clients that join later are then sent
+// to get it from, although it has since been destroyed.
+bool LeftBehind(const flecs::world& world, const ServerReplication& server, const NetworkId id) {
+	// An anchor has the lower id.
+	for (auto at = server.replicas.upper_bound(id); at != server.replicas.end(); ++at) {
+		if (at->second.anchor == id
+			&& ((!at->second.gone && world.is_alive(at->second.entity)) || LeftBehind(world, server, at->first))) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// What `replication` hasn't been sent, in the order to send it: the Level's own entities first, which a Client needs to
+// make sense of its Level, then the rest, but each anchor before what is bound from it, and each parent before its child
+// where that leaves it so: an instance moved under what it brought goes first, and waits on the Client for its parent.
+std::vector<std::pair<NetworkId, ServerReplication::Replica*>>
+SpawnOrder(const flecs::world& world, ServerReplication& server, const PeerReplication& replication) {
+	std::vector<std::pair<NetworkId, ServerReplication::Replica*>> order;
+	std::set<NetworkId> seen;
+	std::set<NetworkId> adding;
+	// Whether `id` can't be bound until one now being added has been.
+	const auto waits = [&server, &adding](NetworkId id) {
+		for (auto found = server.replicas.find(id); found != server.replicas.end(); found = server.replicas.find(id)) {
+			id = found->second.anchor;
+			if (adding.contains(id)) {
+				return true;
+			}
+		}
+		return false;
+	};
+	const std::function<void(NetworkId)> add = [&](const NetworkId id) {
+		const auto found = server.replicas.find(id);
+		if (found == server.replicas.end() || replication.spawned.contains(id) || !seen.insert(id).second) {
+			return;
+		}
+		ServerReplication::Replica& replica = found->second;
+		adding.insert(id);
+		if (replica.anchor != NetworkId::None) {
+			add(replica.anchor);
+		}
+		if (!replica.gone && world.is_alive(replica.entity)) {
+			const NetworkId parent = ServerIdOf(world, server, world.entity(replica.entity).parent().id());
+			if (!waits(parent)) {
+				add(parent);
+			}
+		}
+		adding.erase(id);
+		order.emplace_back(id, &replica);
+	};
+	for (const bool level : {true, false}) {
+		for (const auto& [id, replica] : server.replicas) {
+			if ((replica.level && replica.anchor == NetworkId::None) == level) {
+				add(id);
+			}
+		}
+	}
+	return order;
 }
 
 // The replicas bound by a path under `anchor` that starts with `prefix`, that are destroyed.
@@ -282,6 +441,241 @@ void EraseCovered(Session& session, const std::vector<NetworkId>& dropped, const
 
 // ── a Remote Client ──────────────────────────────────────────────────────────
 
+// ── where a Remote Client has each entity ────────────────────────────────────
+
+// `entity` or one above it.
+bool IsUnder(flecs::entity entity, const flecs::entity_t above) {
+	for (; entity; entity = entity.parent()) {
+		if (entity.id() == above) {
+			return true;
+		}
+	}
+	return false;
+}
+
+flecs::entity_t HomeOf(const flecs::world& world, const ClientReplication& client, const NetworkId id) {
+	const auto found = client.homes.find(id);
+	return found != client.homes.end() && world.is_alive(found->second) ? found->second : 0;
+}
+
+// Whether what the Server says of the parents leads from `id` back to `id`: no honest one does, while two entities that
+// changed places may seem to until both are here. So each step must be as new as the word on `id`: of the same send, or
+// standing because a send as new as that has arrived whole.
+bool SaidCycle(const flecs::world& world, const ClientReplication& client, const NetworkId id) {
+	const auto tickOf = [&client](const NetworkId of) {
+		const auto found = client.receivedTick.find(of);
+		return found == client.receivedTick.end() ? 0 : found->second;
+	};
+	std::set<NetworkId> seen;
+	for (NetworkId at = id; seen.insert(at).second;) {
+		const auto state = client.received.find(at);
+		const auto placement = state == client.received.end() ? std::nullopt : PlacementIn(state->second);
+		NetworkId next = NetworkId::None;
+		if (placement
+			&& placement->place == Place::Child
+			&& (tickOf(at) == tickOf(id) || client.wholeTick >= tickOf(id))) {
+			next = placement->parent;
+		}
+		else if (!placement || placement->place == Place::Home) {
+			next = IdOf(world, HomeOf(world, client, at));
+		}
+		if (next == id) {
+			return true;
+		}
+		if (next == NetworkId::None) {
+			break;
+		}
+		at = next;
+	}
+	return false;
+}
+
+// Puts the entity of `id` under the parent `movement` names and writes its movement there. `changed` is what of it
+// differs from what was written last. False when that parent isn't here: the entity then stays where it was last shown,
+// out from under the parent it had, which may be about to go.
+bool PlaceEntity(
+	const flecs::world& world,
+	flecs::world& stage,
+	ClientReplication& client,
+	const NetworkId id,
+	const flecs::entity_t entity,
+	const Parts& movement,
+	const Parts& changed
+) {
+	const std::optional<Placement> placement = PlacementIn(movement);
+	if (!placement) {
+		WriteMovement(world, stage, entity, changed);
+		return true;
+	}
+	const auto last = client.placed.find(id);
+	const bool moves = *placement != (last == client.placed.end() ? Placement{} : last->second);
+	if (moves) {
+		stage.merge(); // what it goes under may have been written a moment ago
+		flecs::entity_t target = 0;
+		bool missing = false;
+		if (placement->place == Place::Home) {
+			target = HomeOf(world, client, id);
+		}
+		else if (placement->place == Place::Child) {
+			const auto found = client.entities.find(placement->parent);
+			missing = found == client.entities.end() || !world.is_alive(found->second);
+			target = missing ? 0 : found->second;
+		}
+		if (target != 0 && IsUnder(world.entity(target), entity)) {
+			missing = true;
+			if (SaidCycle(world, client, id) && client.cycles.insert(id).second) {
+				ecs::Log(world).warn(
+					"[Replication] The Server puts entity {} under itself, which is ignored",
+					static_cast<std::uint32_t>(id)
+				);
+			}
+		}
+		if (missing) {
+			if (world.entity(entity).parent()) {
+				ReparentInPlace(world, stage, entity, 0, client.names);
+				stage.merge();
+				client.placed[id] = {.place = Place::World};
+				client.attached.erase(id);
+			}
+			return false;
+		}
+		SetParent(world, stage, entity, target, client.names);
+		stage.merge();
+		client.placed[id] = *placement;
+	}
+	const flecs::entity parent = world.entity(entity).parent();
+	// One that has never been moved takes only what changed, as one simulated here may have drifted from the rest.
+	const bool whole = parent || client.placed.contains(id);
+	if (whole) {
+		stage.merge();
+	}
+	WriteMovement(world, stage, entity, whole ? movement : changed);
+	if (whole) {
+		stage.merge();
+	}
+	if (parent && IdOf(world, parent) != NetworkId::None) {
+		client.attached.insert(id);
+	}
+	else {
+		client.attached.erase(id);
+	}
+	return true;
+}
+
+Parts MovementOf(const Parts& parts) {
+	Parts movement;
+	std::ranges::copy_if(parts, std::back_inserter(movement), [](const Part& part) {
+		return part.type < kFirstComponentPart;
+	});
+	return movement;
+}
+
+// Back under the parent it was bound under, where it is in the world, for an entity that stays when what the Server has
+// said of it no longer holds.
+void SendHome(const flecs::world& world, flecs::world& stage, ClientReplication& client, const NetworkId id) {
+	const auto found = client.entities.find(id);
+	if (client.placed.contains(id) && found != client.entities.end() && world.is_alive(found->second)) {
+		const flecs::entity_t home = HomeOf(world, client, id);
+		if (home == 0 || !IsUnder(world.entity(home), found->second)) {
+			ReparentInPlace(world, stage, found->second, home, client.names);
+			// The real world, as a world leaves its Server, has nothing queued.
+			if (stage.is_stage()) {
+				stage.merge();
+			}
+		}
+	}
+}
+
+// Moves to the root, where they are in the world, what the Server has put under an entity it is letting go of. That
+// entity goes back where it was bound, to be unloaded from there, which must not take them with it.
+void SetDownWhatWasPutUnder(
+	const flecs::world& world,
+	flecs::world& stage,
+	ClientReplication& client,
+	const NetworkId id
+) {
+	const auto found = client.entities.find(id);
+	if (found == client.entities.end() || !world.is_alive(found->second)) {
+		return;
+	}
+	std::vector<flecs::entity_t> put;
+	for (const auto& [other, placement] : client.placed) {
+		const auto at = client.entities.find(other);
+		if (other != id
+			&& at != client.entities.end()
+			&& world.is_alive(at->second)
+			&& world.entity(at->second).parent().id() == found->second
+			&& HomeOf(world, client, other) != found->second) {
+			put.push_back(at->second);
+		}
+	}
+	for (const flecs::entity_t entity : put) {
+		ReparentInPlace(world, stage, entity, 0, client.names);
+	}
+}
+
+// Drops what is remembered of where `id` is and what its components name.
+void ForgetLinks(ClientReplication& client, const NetworkId id) {
+	client.homes.erase(id);
+	client.placed.erase(id);
+	client.attached.erase(id);
+	client.cycles.erase(id);
+	Unlink(client, id);
+}
+
+// Keeps each body that is under another replica where its parent now has it: propagation leaves a body alone.
+void FollowParents(const flecs::world& world, flecs::world& stage, ClientReplication& client) {
+	if (client.attached.empty() || !ecs::IsRegistered<spatial::WorldTransformOwned>(world)) {
+		return;
+	}
+	std::vector<std::pair<int, NetworkId>> bodies;
+	for (const NetworkId id : client.attached) {
+		const auto found = client.entities.find(id);
+		if (found != client.entities.end() && world.is_alive(found->second)) {
+			const flecs::entity entity = world.entity(found->second);
+			if (entity.has<spatial::WorldTransformOwned>() && entity.parent()) {
+				bodies.emplace_back(Depth(entity), id);
+			}
+		}
+	}
+	std::ranges::sort(bodies); // a parent before what is under it
+	for (const auto& [depth, id] : bodies) {
+		ComposeUnderParent(world, stage, client.entities.at(id));
+		stage.merge();
+	}
+}
+
+// What a Spawn or Bind brought, and then whatever has arrived of it since, which is newer.
+void Arrive(
+	const flecs::world& world,
+	flecs::world& stage,
+	ClientReplication& client,
+	const NetworkId id,
+	const flecs::entity_t entity,
+	const Parts& parts
+) {
+	Parts merged = parts;
+	Parts& received = client.received[id];
+	ApplyParts(merged, received);
+	received = std::move(merged);
+	WriteComponents(world, stage, client, id, entity, parts);
+	stage.merge();
+	if (!world.is_alive(entity)) {
+		return;
+	}
+	Parts shown = parts;
+	std::erase_if(shown, [](const Part& part) { return part.type < kFirstComponentPart; });
+	const Parts movement = MovementOf(received);
+	if (PlaceEntity(world, stage, client, id, entity, movement, movement)) {
+		Parts components = std::move(shown);
+		shown = movement;
+		shown.insert(shown.end(), components.begin(), components.end());
+	}
+	stage.merge();
+	client.shown[id] = std::move(shown);
+	client.unwritten = true; // a parent waited for may be this one
+}
+
 // Runs in Message order, so a Message sent after the Spawn finds the entity.
 void Spawn(
 	const flecs::world& world,
@@ -299,16 +693,16 @@ void Spawn(
 	if (!world.is_alive(entity)) {
 		return;
 	}
-	WriteParts(world, stage, entity, parts);
-	stage.merge();
+	ClientReplication& client = SessionOf(world).replicas;
+	client.entities[id] = entity; // before its components, one of which may name it
+	Arrive(world, stage, client, id, entity, parts);
 	if (!world.is_alive(entity)) {
 		return;
 	}
 	// Last, so an observer of it sees the entity in place.
 	stage.entity(entity).set<NetworkIdentity>({.id = id});
-	ClientReplication& client = SessionOf(world).replicas;
-	client.entities[id] = entity;
-	client.shown[id] = parts;
+	stage.merge();
+	Relink(world, stage, client, id);
 }
 
 // As Spawn, for an entity this world already has. `level` is the number of the Level it is part of, if it is.
@@ -326,7 +720,24 @@ void Bind(
 		return; // the Server has left that Level since
 	}
 	flecs::entity found;
-	if (anchor == NetworkId::None) {
+	flecs::entity_t home = 0;
+	// The same one as before, wherever it is now; or else from the nearest bound already on the way there, which may
+	// have been moved since.
+	if (const auto at = client.boundAt.find({anchor, path});
+		at != client.boundAt.end() && world.is_alive(at->second.entity)) {
+		found = world.entity(at->second.entity);
+		home = at->second.home;
+	}
+	const bool before = static_cast<bool>(found);
+	for (std::size_t end = path.rfind("::"); !found && end != std::string::npos && end > 0;
+		 end = path.rfind("::", end - 1)) {
+		const auto at = client.boundAt.find({anchor, path.substr(0, end)});
+		if (at != client.boundAt.end() && world.is_alive(at->second.entity)) {
+			found = world.entity(at->second.entity).lookup(path.c_str() + end + 2);
+		}
+	}
+	if (found) {}
+	else if (anchor == NetworkId::None) {
 		found = world.lookup(path.c_str());
 	}
 	else if (
@@ -342,19 +753,30 @@ void Bind(
 		return;
 	}
 	const flecs::entity_t entity = found.id();
-	WriteParts(world, stage, entity, parts);
-	stage.merge();
+	client.entities[id] = entity;
+	if (!before) {
+		home = found.parent().id();
+	}
+	client.boundAt[{anchor, path}] = {.entity = entity, .home = home};
+	if (home != 0) {
+		client.homes[id] = home;
+	}
+	Arrive(world, stage, client, id, entity, parts);
 	if (!world.is_alive(entity)) {
 		return;
 	}
 	stage.entity(entity).set<NetworkIdentity>({.id = id});
-	client.entities[id] = entity;
-	client.shown[id] = parts;
+	stage.merge();
+	Relink(world, stage, client, id);
 }
 
 // Lets go of an id, and with `destroy` of the entity too.
 void Forget(const flecs::world& world, flecs::world& stage, const NetworkId id, const bool destroy) {
 	ClientReplication& client = SessionOf(world).replicas;
+	if (!destroy) {
+		SetDownWhatWasPutUnder(world, stage, client, id);
+		SendHome(world, stage, client, id);
+	}
 	const auto found = client.entities.find(id);
 	if (found != client.entities.end() && world.is_alive(found->second)) {
 		const auto* identity = world.entity(found->second).try_get<NetworkIdentity>();
@@ -370,6 +792,11 @@ void Forget(const flecs::world& world, flecs::world& stage, const NetworkId id, 
 	client.bound.erase(id);
 	client.boundInLevel.erase(id);
 	client.shown.erase(id);
+	client.received.erase(id);
+	client.receivedTick.erase(id);
+	ForgetLinks(client, id);
+	stage.merge();
+	Relink(world, stage, client, id);
 }
 
 void QueueAction(const flecs::world& world, std::function<void(const flecs::world&, flecs::world&)> apply) {
@@ -383,20 +810,42 @@ void WriteReceived(const flecs::world& world, flecs::world stage) {
 		return;
 	}
 	client.unwritten = false;
-	for (const auto& [id, parts] : client.received) {
+	// False for one whose parent isn't here, which is written once it is.
+	const auto write = [&](const NetworkId id, const Parts& parts) {
 		const auto found = client.entities.find(id);
 		if (found == client.entities.end() || !world.is_alive(found->second)) {
-			continue;
+			return true;
 		}
+		const flecs::entity_t entity = found->second;
 		Parts& shown = client.shown[id];
 		Parts changed;
 		std::ranges::copy_if(parts, std::back_inserter(changed), [&shown](const Part& part) {
 			return !std::ranges::contains(shown, part);
 		});
-		if (!changed.empty()) {
-			WriteParts(world, stage, found->second, changed);
+		if (changed.empty()) {
+			return true;
+		}
+		WriteComponents(world, stage, client, id, entity, changed);
+		const Parts moved = MovementOf(changed);
+		if (!moved.empty() && !PlaceEntity(world, stage, client, id, entity, MovementOf(parts), moved)) {
+			// Without its movement, which is then written again however it reads once the parent is here.
+			shown = parts;
+			std::erase_if(shown, [](const Part& part) { return part.type < kFirstComponentPart; });
+			return false;
 		}
 		shown = parts;
+		return true;
+	};
+	std::vector<NetworkId> waiting;
+	for (const auto& [id, parts] : client.received) {
+		if (!write(id, parts)) {
+			waiting.push_back(id);
+		}
+	}
+	// One that waited for another to move out from under it may go now.
+	for (std::size_t before = 0; before != waiting.size();) {
+		before = waiting.size();
+		std::erase_if(waiting, [&](const NetworkId id) { return write(id, client.received.at(id)); });
 	}
 	stage.merge();
 }
@@ -548,6 +997,14 @@ std::vector<std::vector<std::byte>> PackState(
 				const auto found = baseline->state->find(id);
 				before = found == baseline->state->end() ? nullptr : &found->second;
 			}
+			if (const auto moved = replication.detached.find(id); moved != replication.detached.end()) {
+				if (baseline != nullptr && baseline->tick > moved->second) {
+					replication.detached.erase(moved);
+				}
+				else {
+					before = nullptr;
+				}
+			}
 			if (before == nullptr && newBytes >= kNewEntityBytesPerSend) {
 				if (!ranOut) {
 					ranOut = id;
@@ -665,7 +1122,9 @@ void RegisterReplication(const flecs::world& world) {
 		.kind(flecs::OnLoad)
 		.immediate()
 		.run([](flecs::iter& it) {
-			WriteReceived(it.world(), it.stage());
+			flecs::world stage = it.stage();
+			WriteReceived(it.world(), stage);
+			FollowParents(it.world(), stage, SessionOf(it.world()).replicas);
 			while (it.next()) {}
 		})
 		.add<ecs::FixedStep>()
@@ -702,7 +1161,8 @@ void RegisterReplicas(const flecs::world& world, const bool identify) {
 	std::ranges::sort(found);
 	for (const auto& [depth, id] : found) {
 		const flecs::entity entity = world.entity(id);
-		auto described = Describe(world, server, entity);
+		auto before = BoundAsBefore(world, server, entity);
+		auto described = before ? std::move(*before) : Describe(world, server, entity);
 		if (!described) {
 			ecs::Log(world)
 				.error("[Replication] '{}' ({}) is Replicated but {}", entity.path().c_str(), id, described.error());
@@ -717,6 +1177,15 @@ void RegisterReplicas(const flecs::world& world, const bool identify) {
 		if (auto kept = server.released.extract(id)) {
 			replica.had.merge(kept.mapped().had);
 			destroyed = std::move(kept.mapped().gone);
+		}
+		// A Client has it below these, as it comes by it.
+		for (flecs::entity above = replica.home != 0 && world.is_alive(replica.home) ? world.entity(replica.home)
+																					 : flecs::entity{};
+			 above;
+			 above = above.parent()) {
+			if (const NetworkId of = ServerIdOf(world, server, above.id()); of != NetworkId::None) {
+				replica.under.insert(of);
+			}
 		}
 		const auto network = static_cast<NetworkId>(++server.lastId);
 		const bool level = replica.level;
@@ -755,6 +1224,24 @@ void ForgetLevelReplicas(const flecs::world& world) {
 		}
 		level.insert(id);
 	}
+	for (const NetworkId id : level) {
+		session.authority.ids.erase(session.authority.replicas.at(id).entity);
+	}
+	// Ahead of the news of the next Level, as a Client unloads its own on hearing it.
+	SendDetaches(
+		world,
+		session,
+		level,
+		level,
+		[&session](Peer& peer, const ConnectionId connection, const auto& frame, const std::uint32_t about) {
+			session.outbox.push_back({
+				.transport = peer.transport,
+				.connection = connection,
+				.shared = frame,
+				.about = about,
+			});
+		}
+	);
 	// What waits about the Level being left is of no use to anyone.
 	for (auto& [connection, peer] : session.peers) {
 		peer.reliable.Drop(level);
@@ -775,18 +1262,9 @@ void SendSpawns(const flecs::world& world) {
 		if (unreliable <= kStateHeader) {
 			continue;
 		}
-		// The Level's own entities first, which a Client needs to make sense of its Level, then the rest. What is
-		// anchored to another comes in the second pass, by id, behind its anchor.
-		std::vector<std::pair<NetworkId, ServerReplication::Replica*>> unsent;
-		for (const bool level : {true, false}) {
-			for (auto& [id, replica] : session.authority.replicas) {
-				if ((replica.level && replica.anchor == NetworkId::None) == level
-					&& !peer.replication.spawned.contains(id)) {
-					unsent.emplace_back(id, &replica);
-				}
-			}
-		}
-		for (const auto& [id, found] : unsent) {
+		// The destroyed ones' Destroys go behind every Spawn and Bind, which may move something out from under them.
+		std::vector<NetworkId> gone;
+		for (const auto& [id, found] : SpawnOrder(world, session.authority, peer.replication)) {
 			ServerReplication::Replica& replica = *found;
 			const bool alive = !replica.gone && world.is_alive(replica.entity);
 			if (!alive && !replica.gone) {
@@ -806,7 +1284,7 @@ void SendSpawns(const flecs::world& world) {
 				AppendUint32(frame, static_cast<std::uint32_t>(replica.anchor));
 				AppendString(frame, replica.path);
 			}
-			const Parts parts = alive ? Capture(world, world.entity(replica.entity), replica.had) : Parts{};
+			const Parts parts = alive ? Capture(world, session.authority, replica) : Parts{};
 			// The same limit as its Latest state, so a component too large for that isn't sent once and left stale.
 			std::optional<Parts> trimmed;
 			if (EncodeFitting(world, session, encoder, id, parts, nullptr, unreliable - kStateHeader, trimmed)
@@ -819,10 +1297,13 @@ void SendSpawns(const flecs::world& world) {
 			QueueReliable(world, peer, connection, frame, static_cast<std::uint32_t>(id));
 			QueueOrderedWhole(world, session, id, replica, peer, connection);
 			if (replica.gone) {
-				std::vector<std::byte> destroy = Frame(FrameKind::Destroy);
-				AppendUint32(destroy, static_cast<std::uint32_t>(id));
-				QueueReliable(world, peer, connection, destroy);
+				gone.push_back(id);
 			}
+		}
+		for (const NetworkId id : gone) {
+			std::vector<std::byte> destroy = Frame(FrameKind::Destroy);
+			AppendUint32(destroy, static_cast<std::uint32_t>(id));
+			QueueReliable(world, peer, connection, destroy);
 		}
 	}
 }
@@ -831,7 +1312,9 @@ void SendDestroys(const flecs::world& world) {
 	Session& session = SessionOf(world);
 	ServerReplication& server = session.authority;
 	std::erase_if(server.released, [&world](const auto& entry) { return !world.is_alive(entry.first); });
-	const auto tell = [&](const NetworkId id, const FrameKind kind) {
+	std::vector<std::pair<NetworkId, FrameKind>> telling;
+	const auto tell = [&telling](const NetworkId id, const FrameKind kind) { telling.emplace_back(id, kind); };
+	const auto send = [&](const NetworkId id, const FrameKind kind) {
 		std::vector<std::byte> frame = Frame(kind);
 		AppendUint32(frame, static_cast<std::uint32_t>(id));
 		for (auto& [connection, peer] : session.peers) {
@@ -849,6 +1332,7 @@ void SendDestroys(const flecs::world& world) {
 	std::vector<NetworkId> over;      // to be forgotten
 	std::vector<NetworkId> destroyed; // to be remembered as destroyed, for later joiners
 	std::set<NetworkId> released;     // dropped while alive, and what is anchored to them goes with them
+	std::set<NetworkId> destroyedAlive; // of those, the ones a Client destroys
 	// In id order, so an anchor comes before what is anchored to it.
 	for (auto& [id, replica] : server.replicas) {
 		if (replica.gone) {
@@ -867,12 +1351,26 @@ void SendDestroys(const flecs::world& world) {
 			released.insert(id);
 			ServerReplication::Released& kept = server.released[replica.entity];
 			kept.had = replica.had;
-			tell(id, replica.path.empty() ? FrameKind::Destroy : FrameKind::Release);
+			kept.prefab = replica.prefab;
+			kept.path = replica.path;
+			kept.home = replica.home;
+			kept.anchor = replica.anchor == NetworkId::None ? 0 : server.replicas.at(replica.anchor).entity;
+			// One brought by an instance that is destroyed on the Client goes with it, wherever it has been moved.
+			const bool instance = replica.path.empty() || destroyedAlive.contains(replica.anchor);
+			if (instance) {
+				destroyedAlive.insert(id);
+			}
+			tell(id, instance ? FrameKind::Destroy : FrameKind::Release);
 			over.push_back(id);
 		}
 		else if (replica.path.empty()) {
 			tell(id, FrameKind::Destroy);
-			over.push_back(id);
+			if (LeftBehind(world, server, id)) {
+				replica.gone = true;
+			}
+			else {
+				over.push_back(id);
+			}
 		}
 		else if (replica.replaced) {
 			tell(id, FrameKind::Release);
@@ -884,10 +1382,36 @@ void SendDestroys(const flecs::world& world) {
 			destroyed.push_back(id);
 		}
 	}
+	std::set<NetworkId> going;
+	std::set<NetworkId> told;
+	for (const auto& [id, kind] : telling) {
+		told.insert(id);
+		if (kind == FrameKind::Destroy) {
+			going.insert(id);
+		}
+	}
+	SendDetaches(
+		world,
+		session,
+		going,
+		told,
+		[&world](Peer& peer, const ConnectionId connection, const auto& frame, const std::uint32_t about) {
+			QueueReliable(world, peer, connection, *frame, about);
+		}
+	);
+	for (const auto& [id, kind] : telling) {
+		send(id, kind);
+	}
 	// Before they are erased with their anchors.
 	for (const NetworkId id : released) {
 		std::vector<std::string>& gone = server.released[server.replicas.at(id).entity].gone;
 		GoneUnder(server, id, {}, [&gone](const NetworkId, const std::string& path) { gone.push_back(path); });
+	}
+	// And those kept for what they had brought, once that has gone too.
+	for (const auto& [id, replica] : server.replicas) {
+		if (replica.gone && replica.path.empty() && !LeftBehind(world, server, id)) {
+			over.push_back(id);
+		}
 	}
 	for (const NetworkId id : over) {
 		Erase(session, id);
@@ -911,7 +1435,7 @@ void SendState(const flecs::world& world) {
 	auto current = std::make_shared<LatestState>();
 	for (auto& [id, replica] : session.authority.replicas) {
 		if (!replica.gone && world.is_alive(replica.entity)) {
-			current->emplace(id, Capture(world, world.entity(replica.entity), replica.had));
+			current->emplace(id, Capture(world, session.authority, replica));
 		}
 	}
 	for (auto& [connection, peer] : session.peers) {
@@ -1028,6 +1552,46 @@ bool ReceiveRelease(const flecs::world& world, const std::span<const std::byte> 
 	return ReceiveForget(world, body, false);
 }
 
+bool ReceiveDetach(const flecs::world& world, std::span<const std::byte> body) {
+	Session& session = SessionOf(world);
+	const auto tick = TakeUint32(body);
+	const auto change = tick ? TakeEntity(world, body, PartTypes(world), session.encoding) : std::nullopt;
+	if (!change || !body.empty()) {
+		return false;
+	}
+	ClientReplication& client = session.replicas;
+	const NetworkId id = change->id;
+	if (!client.known.contains(id)) {
+		return true;
+	}
+	// A state from no later than this, still on its way, is older.
+	std::uint32_t& newest = client.receivedTick[id];
+	if (*tick >= newest) {
+		newest = *tick;
+		ApplyParts(client.received[id], change->parts);
+	}
+	// In its turn, ahead of the Destroy it warns of.
+	QueueAction(world, [id](const flecs::world& real, flecs::world& stage) {
+		ClientReplication& replicas = SessionOf(real).replicas;
+		const auto found = replicas.entities.find(id);
+		const auto state = replicas.received.find(id);
+		if (found == replicas.entities.end() || state == replicas.received.end() || !real.is_alive(found->second)) {
+			return;
+		}
+		const Parts movement = MovementOf(state->second);
+		if (PlaceEntity(real, stage, replicas, id, found->second, movement, movement)) {
+			Parts& shown = replicas.shown[id];
+			std::erase_if(shown, [](const Part& part) { return part.type < kFirstComponentPart; });
+			shown.insert(shown.begin(), movement.begin(), movement.end());
+		}
+		else {
+			std::erase_if(replicas.shown[id], [](const Part& part) { return part.type < kFirstComponentPart; });
+			replicas.unwritten = true;
+		}
+	});
+	return true;
+}
+
 bool ReceiveState(const flecs::world& world, std::span<const std::byte> body) {
 	Session& session = SessionOf(world);
 	const auto tick = TakeUint32(body);
@@ -1098,7 +1662,48 @@ void UnbindLevel(const flecs::world& world, const flecs::world& stage, const std
 	ClientReplication& client = SessionOf(world).replicas;
 	client.levelNumber = levelNumber;
 	client.unbound.clear();
-	for (const NetworkId id : std::exchange(client.boundInLevel, {})) {
+	// The next Level's paths are its own.
+	std::erase_if(client.boundAt, [](const auto& entry) { return entry.first.first == NetworkId::None; });
+	flecs::world queued = stage;
+	// What the Server has said has left the Level goes now, as the Level may be unloaded before its turn comes.
+	std::set<flecs::entity_t> entitiesOfLevel;
+	for (const NetworkId id : client.boundInLevel) {
+		if (const auto found = client.entities.find(id); found != client.entities.end()) {
+			entitiesOfLevel.insert(found->second);
+		}
+	}
+	std::vector<NetworkId> moved;
+	for (const auto& [id, placement] : client.placed) {
+		moved.push_back(id);
+	}
+	for (const NetworkId id : moved) {
+		const auto found = client.entities.find(id);
+		const auto state = client.received.find(id);
+		if (client.boundInLevel.contains(id)
+			|| found == client.entities.end()
+			|| state == client.received.end()
+			|| !world.is_alive(found->second)) {
+			continue;
+		}
+		const auto placement = PlacementIn(state->second);
+		if (!placement || (placement->place == Place::Child && client.boundInLevel.contains(placement->parent))) {
+			continue;
+		}
+		bool under = false;
+		for (flecs::entity above = world.entity(found->second).parent(); above; above = above.parent()) {
+			under = under || entitiesOfLevel.contains(above.id());
+		}
+		if (under) {
+			const Parts movement = MovementOf(state->second);
+			PlaceEntity(world, queued, client, id, found->second, movement, movement);
+		}
+	}
+	const std::set<NetworkId> level = std::exchange(client.boundInLevel, {});
+	// Back under the Level first, so that unloading it takes them.
+	for (const NetworkId id : level) {
+		SendHome(world, queued, client, id);
+	}
+	for (const NetworkId id : level) {
 		const auto found = client.entities.find(id);
 		if (found != client.entities.end() && world.is_alive(found->second)) {
 			stage.entity(found->second).remove<NetworkIdentity>();
@@ -1110,16 +1715,36 @@ void UnbindLevel(const flecs::world& world, const flecs::world& stage, const std
 		client.received.erase(id);
 		client.receivedTick.erase(id);
 		client.pieces.Drop(static_cast<std::uint32_t>(id));
+		ForgetLinks(client, id);
+	}
+	for (const NetworkId id : level) {
+		Relink(world, stage, client, id);
 	}
 }
 
 void ForgetReplicas(const flecs::world& world) {
 	Session& session = SessionOf(world);
-	const ClientReplication client = std::exchange(session.replicas, {});
-	for (const auto& [id, entity] : client.entities) {
-		if (!client.bound.contains(id) && world.is_alive(entity)) {
-			world.entity(entity).destruct();
+	ClientReplication client = std::exchange(session.replicas, {});
+	flecs::world real = world;
+	// What is of the Level stays: out from under what is about to go, and no longer naming it.
+	for (const NetworkId id : client.boundInLevel) {
+		SendHome(world, real, client, id);
+	}
+	std::vector<NetworkId> over;
+	for (auto at = client.entities.begin(); at != client.entities.end();) {
+		if (client.boundInLevel.contains(at->first)) {
+			++at;
+			continue;
 		}
+		// What a spawned prefab brought is spawned too, wherever it has been moved.
+		if (world.is_alive(at->second)) {
+			world.entity(at->second).destruct();
+		}
+		over.push_back(at->first);
+		at = client.entities.erase(at);
+	}
+	for (const NetworkId id : over) {
+		Relink(world, real, client, id);
 	}
 	world.remove_all<NetworkIdentity>();
 	session.authority.replicas.clear();

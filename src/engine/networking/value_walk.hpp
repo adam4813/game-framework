@@ -14,6 +14,8 @@
 
 namespace engine::networking {
 
+struct EntityCodec;
+
 // A named value of a reflected enum, as the bit pattern it has in memory.
 struct EnumConstant {
 	std::string_view name;
@@ -95,10 +97,20 @@ protected:
 	}
 };
 
-std::expected<void, std::string>
-WriteValue(const flecs::world& world, flecs::entity_t type, const void* value, IValueWriter& writer);
+std::expected<void, std::string> WriteValue(
+	const flecs::world& world,
+	flecs::entity_t type,
+	const void* value,
+	IValueWriter& writer,
+	const EntityCodec* entities
+);
 
-std::expected<void, std::string>
-ReadValue(const flecs::world& world, flecs::entity_t type, void* value, IValueReader& reader);
+std::expected<void, std::string> ReadValue(
+	const flecs::world& world,
+	flecs::entity_t type,
+	void* value,
+	IValueReader& reader,
+	const EntityCodec* entities
+);
 
 } // namespace engine::networking

@@ -30,6 +30,7 @@ enum class Kind {
 	Struct,
 	Array,
 	List,
+	Entity, // a flecs::entity, or an ecs_entity_t reflected as one
 };
 
 // What the walk needs to know about one type.
@@ -38,7 +39,7 @@ struct Shape {
 	std::size_t width{0};                // numbers and enums: bytes on the wire
 	std::size_t memory{0};               // numbers and enums: bytes in the value
 	const EcsStruct* structure{nullptr}; // Struct
-	const EcsOpaque* opaque{nullptr};    // List, and a String that is std::string
+	const EcsOpaque* opaque{nullptr};    // List, a String that is std::string, and a flecs::entity
 	flecs::entity_t element{0};          // Array, List
 	std::size_t count{0};                // Array
 	EnumConstants constants;             // Enum
@@ -78,8 +79,8 @@ std::expected<Shape, std::string> DescribePrimitive(const ecs_primitive_kind_t k
 	case EcsF32: return number(Kind::Float, 4, 4);
 	case EcsF64: return number(Kind::Double, 8, 8);
 	case EcsString: return Error("is a char*; use std::string");
-	case EcsEntity:
-	case EcsId: return Error("is an entity id, which can't be sent yet");
+	case EcsEntity: return Shape{.kind = Kind::Entity, .width = 4, .memory = sizeof(flecs::entity_t)};
+	case EcsId: return Error("is a component id, which can't be sent");
 	}
 	return Error("is a primitive that can't be sent");
 }
@@ -123,8 +124,8 @@ std::expected<Shape, std::string> DescribeOpaque(const flecs::world& world, cons
 		if (primitive->kind == EcsString && opaque->serialize != nullptr && opaque->assign_string != nullptr) {
 			return Shape{.kind = Kind::String, .opaque = opaque};
 		}
-		if (primitive->kind == EcsEntity) {
-			return Error("is an entity, which can't be sent yet");
+		if (primitive->kind == EcsEntity && opaque->serialize != nullptr && opaque->assign_entity != nullptr) {
+			return Shape{.kind = Kind::Entity, .width = 4, .memory = sizeof(flecs::entity_t), .opaque = opaque};
 		}
 	}
 	else if (const auto* vector = Reflection<EcsVector>(world, opaque->as_type, ecs_id(EcsVector))) {
@@ -192,7 +193,8 @@ Result InField(const Result& result, const char* name) {
 }
 
 // `seen` holds the types on the way here: a type that holds a list of itself is checked once.
-Result Check(const flecs::world& world, const flecs::entity_t type, std::vector<flecs::entity_t>& seen) {
+Result
+Check(const flecs::world& world, const flecs::entity_t type, std::vector<flecs::entity_t>& seen, bool* hasEntities) {
 	if (std::ranges::contains(seen, type)) {
 		return {};
 	}
@@ -203,18 +205,24 @@ Result Check(const flecs::world& world, const flecs::entity_t type, std::vector<
 	if (!shape) {
 		return Error(shape.error());
 	}
+	if (shape->kind == Kind::Entity) {
+		if (hasEntities == nullptr) {
+			return Error("is an entity, which only a Replicated Component can hold");
+		}
+		*hasEntities = true;
+	}
 	seen.push_back(type);
 	Result result{};
 	if (shape->kind == Kind::Struct) {
 		for (const ecs_member_t& member : Members(*shape->structure)) {
-			result = InField(Check(world, member.type, seen), member.name);
+			result = InField(Check(world, member.type, seen, hasEntities), member.name);
 			if (!result) {
 				break;
 			}
 		}
 	}
 	else if (shape->kind == Kind::Array || shape->kind == Kind::List) {
-		result = Check(world, shape->element, seen);
+		result = Check(world, shape->element, seen, hasEntities);
 	}
 	seen.pop_back();
 	return result;
@@ -305,6 +313,7 @@ std::byte* At(void* value, const std::size_t offset) { return static_cast<std::b
 struct Writing {
 	const flecs::world& world;
 	IValueWriter& writer;
+	const EntityCodec* entities;
 
 	// An opaque type hands its contents to a serializer; `take` is what to do with each.
 	template<typename Take>
@@ -366,6 +375,22 @@ struct Writing {
 			});
 			break;
 		}
+		case Kind::Entity:
+		{
+			flecs::entity_t entity = 0;
+			if (shape->opaque == nullptr) {
+				entity = Load(value, shape->memory);
+			}
+			else {
+				Serialize(*shape->opaque, value, [&entity](const void* item) {
+					entity = *static_cast<const flecs::entity_t*>(item);
+					return 0;
+				});
+			}
+			const bool named = entity != 0 && entities != nullptr && entities->id != nullptr;
+			writer.Unsigned(named ? entities->id(entity) : 0, shape->width);
+			break;
+		}
 		case Kind::Struct:
 			writer.BeginStruct();
 			for (const ecs_member_t& member : Members(*shape->structure)) {
@@ -419,6 +444,7 @@ struct Writing {
 struct Reading {
 	const flecs::world& world;
 	IValueReader& reader;
+	const EntityCodec* entities;
 
 	[[nodiscard]] Result Ok(const bool read) const {
 		if (read) {
@@ -490,6 +516,22 @@ struct Reading {
 			shape->opaque->assign_string(value, read.c_str());
 			break;
 		}
+		case Kind::Entity:
+		{
+			std::uint64_t id = 0;
+			if (!reader.Unsigned(id, shape->width)) {
+				return Error(reader.error);
+			}
+			const bool named = id != 0 && entities != nullptr && entities->entity != nullptr;
+			const flecs::entity_t entity = named ? entities->entity(static_cast<std::uint32_t>(id)) : 0;
+			if (shape->opaque == nullptr) {
+				Store(value, entity, shape->memory);
+			}
+			else {
+				shape->opaque->assign_entity(value, world.get_world().c_ptr(), entity);
+			}
+			break;
+		}
 		case Kind::Struct:
 		{
 			const auto members = Members(*shape->structure);
@@ -547,9 +589,10 @@ struct Reading {
 
 } // namespace
 
-std::expected<void, std::string> CheckEncodable(const flecs::world& world, const flecs::entity_t type) {
+std::expected<void, std::string>
+CheckEncodable(const flecs::world& world, const flecs::entity_t type, bool* hasEntities) {
 	std::vector<flecs::entity_t> seen;
-	return Check(world, type, seen);
+	return Check(world, type, seen, hasEntities);
 }
 
 void HashType(const flecs::world& world, const flecs::entity_t type, Fingerprint& fingerprint) {
@@ -557,14 +600,24 @@ void HashType(const flecs::world& world, const flecs::entity_t type, Fingerprint
 	Hash(world, type, fingerprint, path);
 }
 
-std::expected<void, std::string>
-WriteValue(const flecs::world& world, const flecs::entity_t type, const void* value, IValueWriter& writer) {
-	return Writing{world, writer}.Value(type, value, 0);
+std::expected<void, std::string> WriteValue(
+	const flecs::world& world,
+	const flecs::entity_t type,
+	const void* value,
+	IValueWriter& writer,
+	const EntityCodec* entities
+) {
+	return Writing{world, writer, entities}.Value(type, value, 0);
 }
 
-std::expected<void, std::string>
-ReadValue(const flecs::world& world, const flecs::entity_t type, void* value, IValueReader& reader) {
-	return Reading{world, reader}.Value(type, value, 0);
+std::expected<void, std::string> ReadValue(
+	const flecs::world& world,
+	const flecs::entity_t type,
+	void* value,
+	IValueReader& reader,
+	const EntityCodec* entities
+) {
+	return Reading{world, reader, entities}.Value(type, value, 0);
 }
 
 } // namespace engine::networking

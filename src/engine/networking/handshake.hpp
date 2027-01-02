@@ -8,8 +8,8 @@
 //
 // Bodies after the Welcome: Message, its bytes; LevelReady, the number of the Level the Client has loaded [u32]; Level,
 // [number u32][name]; Goodbye, why the sender is closing [kind u32][text]; KeepAlive, nothing. Spawn, Bind, Destroy,
-// State and Confirm are replication's (replication.hpp); State and Confirm travel on the unreliable Lane. Change is an
-// Ordered component's (ordered.hpp). Piece is part of a frame too large for one Message (split.hpp).
+// Detach, State and Confirm are replication's (replication.hpp); State and Confirm travel on the unreliable Lane.
+// Change is an Ordered component's (ordered.hpp). Piece is part of a frame too large for one Message (split.hpp).
 
 #include <cstddef>
 #include <cstdint>
@@ -43,6 +43,7 @@ enum class FrameKind : std::uint8_t {
 	Release = 14, // [Network Id u32]: forget the id, and keep the entity
 	Piece = 15,
 	Change = 16,
+	Detach = 17, // [tick u32][entity]: where it is now, as something it may be under here is about to be destroyed
 };
 
 // What a Server tells a joiner it accepts.

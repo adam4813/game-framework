@@ -478,6 +478,12 @@ add_engine_test(replication_test
 )
 target_link_libraries(replication_test PRIVATE game_framework::networking_testing)
 
+# Parents and entity fields between replicated entities
+add_engine_test(replication_links_test
+    replication_links_test.cpp
+)
+target_link_libraries(replication_links_test PRIVATE game_framework::networking_testing)
+
 # A Full Sync over a slow link, and what it does to updates meanwhile
 add_engine_test(pacing_test
     pacing_test.cpp

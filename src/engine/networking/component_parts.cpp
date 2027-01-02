@@ -8,7 +8,7 @@
 
 #include "engine/ecs/ecs.hpp"
 #include "movement.hpp"
-#include "value_codec.hpp"
+#include "replication.hpp"
 
 namespace engine::networking {
 
@@ -32,7 +32,7 @@ PartType PartTypeOf(const std::shared_ptr<const MarkedType>& marked) {
 		if (marked->tag || !value) {
 			return nlohmann::json::object();
 		}
-		auto json = EncodeJson(world, marked->type.type, value.get());
+		auto json = EncodeJson(world, marked->type.type, value.get(), &WireIds());
 		return json ? std::move(*json) : nlohmann::json{};
 	};
 	part.fromJson =
@@ -41,7 +41,7 @@ PartType PartTypeOf(const std::shared_ptr<const MarkedType>& marked) {
 		if (marked->tag) {
 			return json.is_object() && json.empty() ? std::optional{std::vector<std::byte>{}} : std::nullopt;
 		}
-		if (!DecodeJson(world, marked->type.type, value.get(), json)) {
+		if (!DecodeJson(world, marked->type.type, value.get(), json, &WireIds())) {
 			return std::nullopt;
 		}
 		return EncodeMarked(world, *marked, value.get());
@@ -89,22 +89,124 @@ bool AnyOrderedType(const flecs::world& world) {
 	});
 }
 
+const EntityCodec& WireIds() {
+	static const EntityCodec codec{
+		.id = [](const flecs::entity_t entity) { return static_cast<std::uint32_t>(entity); },
+		.entity = [](const std::uint32_t id) { return static_cast<flecs::entity_t>(id); },
+	};
+	return codec;
+}
+
+EntityCodec ServerCodec(
+	const flecs::world& world,
+	const ServerReplication& server,
+	std::vector<std::pair<flecs::entity_t, std::uint32_t>>* seen
+) {
+	return {.id = [&server, seen, raw = world.c_ptr()](const flecs::entity_t entity) {
+		const auto id = static_cast<std::uint32_t>(ServerIdOf(flecs::world{raw}, server, entity));
+		if (seen != nullptr) {
+			seen->emplace_back(entity, id);
+		}
+		return id;
+	}};
+}
+
+void Unlink(ClientReplication& client, const NetworkId owner, const PartId part) {
+	const auto found = client.links.find({owner, part});
+	if (found == client.links.end()) {
+		return;
+	}
+	for (const NetworkId target : found->second.names) {
+		const auto named = client.namedBy.find(target);
+		named->second.erase({owner, part});
+		if (named->second.empty()) {
+			client.namedBy.erase(named);
+		}
+	}
+	client.links.erase(found);
+}
+
+void Unlink(ClientReplication& client, const NetworkId owner) {
+	for (auto at = client.links.lower_bound({owner, 0}); at != client.links.end() && at->first.first == owner;) {
+		const PartId part = (at++)->first.second;
+		Unlink(client, owner, part);
+	}
+}
+
+void SetLinked(
+	const flecs::world& world,
+	const flecs::world& stage,
+	ClientReplication& client,
+	const NetworkId owner,
+	const flecs::entity_t entity,
+	const PartId part,
+	const std::span<const std::byte> bytes
+) {
+	const MarkedType& marked = MarkedAt(world, part);
+	std::set<NetworkId> names;
+	const EntityCodec codec{
+		.entity = [&world, &client, &names](const std::uint32_t id) -> flecs::entity_t {
+			names.insert(static_cast<NetworkId>(id));
+			const auto found = client.entities.find(static_cast<NetworkId>(id));
+			return found != client.entities.end() && world.is_alive(found->second) ? found->second : 0;
+		},
+	};
+	const std::shared_ptr<void> value = DecodeMarked(world, marked, bytes, codec);
+	if (!value) {
+		return;
+	}
+	// `bytes` may be the remembered ones, which Unlink is about to drop.
+	std::vector<std::byte> kept{bytes.begin(), bytes.end()};
+	Unlink(client, owner, part);
+	if (!names.empty()) {
+		for (const NetworkId target : names) {
+			client.namedBy[target].insert({owner, part});
+		}
+		client.links[{owner, part}] = {.bytes = std::move(kept), .names = std::move(names)};
+	}
+	// Even where the field reads the same: an entity released here has no id, and is still not "none".
+	marked.type.set(stage.entity(entity), value.get());
+}
+
+void Relink(const flecs::world& world, const flecs::world& stage, ClientReplication& client, const NetworkId target) {
+	const auto named = client.namedBy.find(target);
+	if (named == client.namedBy.end()) {
+		return;
+	}
+	const std::vector<std::pair<NetworkId, PartId>> links{named->second.begin(), named->second.end()};
+	for (const auto& [owner, part] : links) {
+		const auto found = client.entities.find(owner);
+		const auto link = client.links.find({owner, part});
+		// Not one the game here has taken off since.
+		if (found != client.entities.end()
+			&& link != client.links.end()
+			&& world.is_alive(found->second)
+			&& world.entity(found->second).owns(MarkedAt(world, part).type.type)) {
+			SetLinked(world, stage, client, owner, found->second, part, link->second.bytes);
+		}
+	}
+}
+
 std::optional<std::vector<std::byte>>
-EncodeMarked(const flecs::world& world, const MarkedType& marked, const void* value) {
+EncodeMarked(const flecs::world& world, const MarkedType& marked, const void* value, const EntityCodec& entities) {
 	std::vector<std::byte> bytes;
-	if (!marked.tag && !EncodeBinary(world, marked.type.type, value, bytes)) {
+	if (!marked.tag && !EncodeBinary(world, marked.type.type, value, bytes, &entities)) {
 		return std::nullopt;
 	}
 	return bytes;
 }
 
-std::shared_ptr<void>
-DecodeMarked(const flecs::world& world, const MarkedType& marked, const std::span<const std::byte> bytes) {
+std::shared_ptr<void> DecodeMarked(
+	const flecs::world& world,
+	const MarkedType& marked,
+	const std::span<const std::byte> bytes,
+	const EntityCodec& entities
+) {
 	std::shared_ptr<void> value = marked.type.create();
 	if (marked.tag) {
 		return bytes.empty() ? value : nullptr;
 	}
-	return DecodeBinary(world, marked.type.type, value.get(), bytes) ? value : nullptr;
+	return DecodeBinary(world, marked.type.type, value.get(), bytes, &entities) ? value : nullptr;
 }
 
 void WarnUnencodable(const flecs::world& world, const MarkedType& marked, const flecs::entity entity) {
@@ -149,11 +251,13 @@ void NoteGivenBy(const flecs::world& world, const flecs::entity prefab, std::set
 
 void CaptureComponents(
 	const flecs::world& world,
+	const ServerReplication& server,
 	const flecs::entity entity,
 	std::set<flecs::entity_t>& had,
 	Parts& parts
 ) {
 	const ReplicatedTypes& registry = Sealed(world);
+	const EntityCodec codec = ServerCodec(world, server);
 	for (std::size_t i = 0; i < registry.types.size(); ++i) {
 		const MarkedType& marked = *registry.types[i];
 		const PartId id = IdAt(i);
@@ -167,7 +271,8 @@ void CaptureComponents(
 			continue;
 		}
 		had.insert(marked.type.type);
-		auto bytes = EncodeMarked(world, marked, marked.tag ? nullptr : ecs_get_id(world, entity, marked.type.type));
+		auto bytes =
+			EncodeMarked(world, marked, marked.tag ? nullptr : ecs_get_id(world, entity, marked.type.type), codec);
 		// Left out, so a Client keeps the value it has.
 		if (!bytes) {
 			WarnUnencodable(world, marked, entity);
@@ -180,6 +285,8 @@ void CaptureComponents(
 void WriteComponents(
 	const flecs::world& world,
 	const flecs::world& stage,
+	ClientReplication& client,
+	const NetworkId owner,
 	const flecs::entity_t entity,
 	const Parts& changed
 ) {
@@ -196,6 +303,11 @@ void WriteComponents(
 			if (current.owns(type)) {
 				stage.entity(entity).remove(type);
 			}
+			Unlink(client, owner, part.type);
+			continue;
+		}
+		if (marked.entities) {
+			SetLinked(world, stage, client, owner, entity, part.type, part.bytes);
 			continue;
 		}
 		if (current.has(type)
@@ -231,7 +343,8 @@ AddReplicatedType(const flecs::world& world, ReplicatedType type, const Replicat
 	if (std::ranges::any_of(registry.types, [&type](const auto& marked) { return marked->type.type == type.type; })) {
 		return fail(std::format("{} is already registered", name));
 	}
-	if (const auto encodable = CheckEncodable(world, type.type); !encodable) {
+	bool entities = false;
+	if (const auto encodable = CheckEncodable(world, type.type, &entities); !encodable) {
 		return fail(std::format("{} can't be replicated: {}", name, encodable.error()));
 	}
 	if (type.deltas && !(type.write && type.apply)) {
@@ -242,9 +355,13 @@ AddReplicatedType(const flecs::world& world, ReplicatedType type, const Replicat
 	}
 	const ecs_type_info_t* info = ecs_get_type_info(world, type.type);
 	world.get_mut<ReplicatedTypes>().types.push_back(
-		std::make_shared<const MarkedType>(
-			MarkedType{.name = name, .type = std::move(type), .delivery = options.delivery, .tag = info == nullptr}
-		)
+		std::make_shared<const MarkedType>(MarkedType{
+			.name = name,
+			.type = std::move(type),
+			.delivery = options.delivery,
+			.tag = info == nullptr,
+			.entities = entities,
+		})
 	);
 	return {};
 }
