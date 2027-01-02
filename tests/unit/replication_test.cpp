@@ -3,17 +3,21 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <gtest/gtest.h>
 
+#include "engine/ecs/opaque_containers.hpp"
 #include "engine/level/level.hpp"
 #include "engine_testing/networking/network_test_worlds.hpp"
 #include "scoped_default_logger.hpp"
@@ -52,6 +56,52 @@ struct Blob {
 	std::string text;
 };
 
+// Ordered, compared with ==.
+struct Door {
+	bool open{false};
+	bool operator==(const Door&) const = default;
+};
+// Ordered, without ==, so compared by encoding.
+struct Poster {
+	std::string text;
+};
+// Ordered, with delta functions that send the entries added.
+struct Ledger {
+	std::vector<int> entries;
+	std::string title;
+	// Not reflected: what has been written. A Ledger newly set has written nothing.
+	bool fresh{true};
+	std::size_t written{0};
+};
+// What a Client was given to apply, and whether it refuses it.
+struct Applied {
+	std::vector<std::size_t> sizes;
+	bool refuse{false};
+};
+
+networking::DeltaResult WriteEntries(Ledger& ledger, std::vector<std::byte>& out) {
+	const std::size_t from = std::exchange(ledger.written, ledger.entries.size());
+	if (std::exchange(ledger.fresh, false)) {
+		return networking::DeltaResult::Whole;
+	}
+	if (from == ledger.entries.size()) {
+		return networking::DeltaResult::Nothing;
+	}
+	const auto added = std::as_bytes(std::span{ledger.entries}.subspan(from));
+	out.insert(out.end(), added.begin(), added.end());
+	return networking::DeltaResult::Change;
+}
+
+bool AppendEntries(Ledger& ledger, const std::span<const std::byte> change) {
+	if (change.size() % sizeof(int) != 0) {
+		return false;
+	}
+	const std::size_t from = ledger.entries.size();
+	ledger.entries.resize(from + change.size() / sizeof(int));
+	std::memcpy(ledger.entries.data() + from, change.data(), change.size());
+	return true;
+}
+
 // The Messages that reached a target, as the world saw them.
 struct Pokes {
 	struct Heard {
@@ -75,6 +125,29 @@ void Components(flecs::world& world) {
 	EXPECT_TRUE(networking::RegisterReplicated<Stunned>(world));
 	EXPECT_TRUE(networking::RegisterReplicated<Charge>(world));
 	EXPECT_TRUE(networking::RegisterReplicated<Blob>(world));
+
+	constexpr networking::ReplicationOptions kOrdered{.delivery = networking::Delivery::Ordered};
+	engine::ecs::RegisterVector<int>(world);
+	world.component<Door>().member(&Door::open, "open");
+	world.component<Poster>().member(&Poster::text, "text");
+	world.component<Ledger>().member(&Ledger::entries, "entries").member(&Ledger::title, "title");
+	world.component<Applied>();
+	world.set<Applied>({});
+	EXPECT_TRUE(networking::RegisterReplicated<Door>(world, kOrdered));
+	EXPECT_TRUE(networking::RegisterReplicated<Poster>(world, kOrdered));
+	const flecs::entity_t applied = world.id<Applied>();
+	EXPECT_TRUE(
+		networking::RegisterReplicated<Ledger>(
+			world,
+			kOrdered,
+			{.write = WriteEntries,
+			 .apply = [raw = world.c_ptr(), applied](Ledger& ledger, const std::span<const std::byte> change) {
+				 auto* seen = static_cast<Applied*>(ecs_get_mut_id(raw, applied, applied));
+				 seen->sizes.push_back(change.size() / sizeof(int));
+				 return !seen->refuse && AppendEntries(ledger, change);
+			 }}
+		)
+	);
 }
 
 void Prefabs(flecs::world& world) {
@@ -904,6 +977,270 @@ TEST_P(Replication, ALevelEntityMadeAgainUnderItsNameIsBoundAgain) {
 		return found;
 	};
 	EXPECT_EQ(count(), 2U) << out; // once on each Client that had destroyed its own
+}
+
+// ── Ordered components ──
+
+const NetworkTestSettings kBadNetwork{.network = {.lag = 40ms, .jitter = 35ms, .lossPercent = 20}};
+
+// Every value of T a Client's entities are set to, in turn; "gone" for a removal.
+template<typename T>
+std::shared_ptr<std::vector<std::string>> Record(flecs::world& client, std::string (*describe)(const T&)) {
+	auto seen = std::make_shared<std::vector<std::string>>();
+	client.observer<const T>().event(flecs::OnSet).each([seen, describe](const T& value) {
+		seen->push_back(describe(value));
+	});
+	client.observer<const T>().event(flecs::OnRemove).each([seen](const T&) { seen->emplace_back("gone"); });
+	return seen;
+}
+
+std::string DoorText(const Door& door) { return door.open ? "open" : "shut"; }
+std::string PosterText(const Poster& poster) { return poster.text; }
+std::string LedgerText(const Ledger& ledger) {
+	std::string text = ledger.title;
+	for (const int entry : ledger.entries) {
+		text += ' ' + std::to_string(entry);
+	}
+	return text;
+}
+
+std::vector<int> Entries(const flecs::world& client, const flecs::entity original) {
+	if (Replicas(client).count(IdOf(original)) == 0) {
+		return {};
+	}
+	const Ledger* ledger = Copy(client, original).try_get<Ledger>();
+	return ledger == nullptr ? std::vector<int>{} : ledger->entries;
+}
+
+void Append(const flecs::entity entity, const int entry) { entity.get_mut<Ledger>().entries.push_back(entry); }
+
+TEST_P(Replication, EveryChangeOfAnOrderedComponentArrivesInOrderThroughLoss) {
+	NetworkTestWorlds worlds{Game, kBadNetwork};
+	flecs::world& server = worlds.Server();
+	const flecs::entity crate = Spawn(server, "Crate", {}).set<Door>({false}).set<Health>({1, "one"});
+	worlds.Host({.encoding = GetParam()});
+	flecs::world& client = worlds.AddRemoteClient();
+	const auto seen = Record<Door>(client, DoorText);
+	ASSERT_TRUE(JoinAll(worlds, {&client}));
+	ASSERT_TRUE(worlds.StepUntil([&] { return !seen->empty(); }));
+
+	// A Tick apart, so between two sends of Latest state.
+	for (int i = 0; i < 3; ++i) {
+		crate.set<Door>({true});
+		worlds.Step();
+		crate.set<Door>({false});
+		worlds.Step();
+	}
+	// Writes within one Tick are one change, and one that ends where it began is none.
+	crate.set<Door>({true}).set<Door>({false});
+	worlds.Step();
+	crate.remove<Door>();
+	worlds.Step();
+	crate.set<Door>({true});
+	worlds.Step(2);
+	crate.set<Health>({2, "two"});
+
+	const std::vector<std::string> expected{"shut", "open", "shut", "open", "shut", "open", "shut", "gone", "open"};
+	ASSERT_TRUE(worlds.StepUntil([&] { return seen->size() >= expected.size(); }));
+	EXPECT_TRUE(worlds.StepUntil([&] { return SameHealth(crate, Copy(client, crate)); }));
+	worlds.Step(60);
+	EXPECT_EQ(*seen, expected);
+}
+
+TEST_P(Replication, ADeltaTypeSendsWhatChangedAndALateJoinerGetsAllOfItWithoutGapOrRepeat) {
+	NetworkTestWorlds worlds{Game, kBadNetwork};
+	flecs::world& server = worlds.Server();
+	const flecs::entity crate = Spawn(server, "Crate", {}).set<Ledger>({.entries = {0}, .title = "log"});
+	worlds.Host({.encoding = GetParam()});
+	flecs::world& early = worlds.AddRemoteClient();
+	const auto earlySeen = Record<Ledger>(early, LedgerText);
+	ASSERT_TRUE(JoinAll(worlds, {&early}));
+	ASSERT_TRUE(worlds.StepUntil([&] { return Entries(early, crate).size() == 1; }));
+
+	// Changing every Tick while another joins.
+	int next = 1;
+	for (; next < 10; ++next) {
+		Append(crate, next);
+		worlds.Step();
+	}
+	flecs::world& late = worlds.AddRemoteClient();
+	const auto lateSeen = Record<Ledger>(late, LedgerText);
+	bool ready = false;
+	for (; next < 90; ++next) {
+		Append(crate, next);
+		worlds.Step();
+		if (!ready && Joined(late)) {
+			Ready(late);
+			ready = true;
+		}
+	}
+	const std::vector<int> all = crate.get<Ledger>().entries;
+	ASSERT_TRUE(worlds.StepUntil([&] { return Entries(early, crate) == all && Entries(late, crate) == all; }));
+
+	// Only what was added crossed: the early Client was set once, and given one entry at a time since.
+	EXPECT_EQ(early.get<Applied>().sizes, std::vector<std::size_t>(all.size() - 1, 1));
+	EXPECT_EQ(earlySeen->size(), all.size());
+	// The late one was given the whole as it stood, then exactly what followed.
+	ASSERT_FALSE(late.get<Applied>().sizes.empty());
+	EXPECT_LT(late.get<Applied>().sizes.size(), all.size() - 10);
+	EXPECT_EQ(lateSeen->size(), late.get<Applied>().sizes.size() + 1);
+	EXPECT_EQ(late.get<Applied>().sizes, std::vector<std::size_t>(lateSeen->size() - 1, 1));
+
+	// Nothing said to have changed, nothing is looked at: the title differs and isn't sent.
+	crate.get_mut<Ledger>().title = "unsaid";
+	worlds.Step(60);
+	EXPECT_EQ(Copy(early, crate).get<Ledger>().title, "log");
+	// One newly set says it is all new.
+	crate.set<Ledger>({.entries = {7}, .title = "anew"});
+	EXPECT_TRUE(worlds.StepUntil([&] { return Copy(early, crate).get<Ledger>().title == "anew"; }));
+	EXPECT_EQ(Entries(early, crate), std::vector<int>{7});
+}
+
+TEST_P(Replication, AChangeTheApplyFunctionRefusesEndsTheSession) {
+	const test_support::ScopedDefaultLogger log;
+	NetworkTestWorlds worlds{Game};
+	flecs::world& server = worlds.Server();
+	const flecs::entity crate = Spawn(server, "Crate", {}).set<Ledger>({.entries = {1}});
+	worlds.Host({.encoding = GetParam()});
+	flecs::world& client = worlds.AddRemoteClient();
+	ASSERT_TRUE(JoinAll(worlds, {&client}));
+	ASSERT_TRUE(worlds.StepUntil([&] { return Entries(client, crate).size() == 1; }));
+	client.get_mut<Applied>().refuse = true;
+	Append(crate, 2);
+	ASSERT_TRUE(worlds.StepUntil([&] { return Status(client).failure == networking::NetworkFailure::BadMessage; }));
+	EXPECT_NE(Status(client).failureText.find("Ledger"), std::string::npos) << Status(client).failureText;
+}
+
+// An end that hands over at most a few of what arrives each time, in order, as a slow link does.
+class Trickle final : public networking::ITransport {
+public:
+	explicit Trickle(std::unique_ptr<networking::ITransport> inner) : inner_(std::move(inner)) {}
+	std::expected<networking::ConnectionId, std::string> Connect(const std::string_view address) override {
+		return inner_->Connect(address);
+	}
+	void Send(
+		const networking::ConnectionId connection,
+		const networking::Lane lane,
+		const std::span<const std::byte> payload
+	) override {
+		inner_->Send(connection, lane, payload);
+	}
+	void Disconnect(const networking::ConnectionId connection, const std::string_view reason) override {
+		inner_->Disconnect(connection, reason);
+	}
+	std::size_t LargestMessage(const networking::ConnectionId connection, const networking::Lane lane) const override {
+		return inner_->LargestMessage(connection, lane);
+	}
+	std::optional<std::string> RemoteAddress(const networking::ConnectionId connection) const override {
+		return inner_->RemoteAddress(connection);
+	}
+	std::vector<networking::TransportEvent> Poll() override {
+		for (networking::TransportEvent& event : inner_->Poll()) {
+			waiting_.push_back(std::move(event));
+		}
+		std::vector<networking::TransportEvent> events;
+		while (!waiting_.empty() && events.size() < 4) {
+			events.push_back(std::move(waiting_.front()));
+			waiting_.pop_front();
+		}
+		return events;
+	}
+
+private:
+	std::unique_ptr<networking::ITransport> inner_;
+	std::deque<networking::TransportEvent> waiting_;
+};
+
+TEST_P(Replication, AComponentLargerThanAMessageArrivesWholeAlsoAcrossALevelChange) {
+	NetworkTestWorlds worlds{Game};
+	flecs::world& server = worlds.Server();
+	// One that carries little in each Message.
+	const auto narrow =
+		std::make_shared<networking::InMemoryTransport>(networking::InMemorySettings{.largestReliableMessage = 512});
+	const auto serve = [&server](const std::string& level) {
+		LoadHall(server, level, true);
+		networking::AnnounceLevel(server, level);
+	};
+	serve("Hall");
+	const std::string first(20000, 'a');
+	const std::string second(20000, 'b');
+	const std::string third(20000, 'c');
+	const flecs::entity crate = Spawn(server, "Crate", {}).set<Poster>({first});
+	In(server, "Door").set<Poster>({first});
+	worlds.Host({.transports = {narrow}, .encoding = GetParam()});
+	flecs::world& client = worlds.AddWorld();
+	const auto seen = Record<Poster>(client, PosterText);
+	networking::Join(client, {std::make_shared<Trickle>(narrow->MakeConnectingEnd())});
+	ASSERT_TRUE(worlds.StepUntil([&] { return Joined(client); }));
+	LoadHall(client, "Hall", false);
+	Ready(client);
+	const auto shows = [&](const flecs::entity copy, const std::string& text) {
+		return copy && copy.has<Poster>() && copy.get<Poster>().text == text;
+	};
+	const auto both = [&](const std::string& text) {
+		return Replicas(client).count(IdOf(crate)) != 0
+			   && shows(Copy(client, crate), text)
+			   && shows(In(client, "Door"), text);
+	};
+	ASSERT_TRUE(worlds.StepUntil([&] { return both(first); }));
+
+	// The Level changes while the Client is part way through the pieces.
+	crate.set<Poster>({second});
+	In(server, "Door").set<Poster>({second});
+	worlds.Step(5);
+	ASSERT_EQ(Copy(client, crate).get<Poster>().text, first);
+	serve("Cellar");
+	In(server, "Door").set<Poster>({third});
+	ASSERT_TRUE(worlds.StepUntil([&] { return Status(client).level == "Cellar"; }));
+	LoadHall(client, "Cellar", false);
+	Ready(client);
+	EXPECT_TRUE(worlds.StepUntil([&] {
+		return shows(Copy(client, crate), second) && shows(In(client, "Door"), third);
+	}));
+	EXPECT_TRUE(Joined(client));
+	// Nothing part received was ever shown.
+	EXPECT_TRUE(std::ranges::all_of(*seen, [&](const std::string& text) {
+		return text == first || text == second || text == third || text == "gone";
+	}));
+
+	// Destroyed while a change to it is on the way.
+	crate.set<Poster>({third});
+	worlds.Step(5);
+	const NetworkId gone = IdOf(crate);
+	crate.destruct();
+	EXPECT_TRUE(worlds.StepUntil([&] { return Replicas(client).count(gone) == 0; }));
+	EXPECT_TRUE(Joined(client));
+}
+
+TEST_P(Replication, LatestAndOrderedOfOneEntityEndInTheServersStateAfterAFullSync) {
+	NetworkTestWorlds worlds{Game, kBadNetwork};
+	flecs::world& server = worlds.Server();
+	const flecs::entity crate = Spawn(server, "Crate", {})
+									.set<Health>({1, "one"})
+									.set<Door>({true})
+									.set<Poster>({std::string(1'000'000, 'p')})
+									.add<Stunned>();
+	worlds.Host({.encoding = GetParam()});
+	flecs::world& client = worlds.AddRemoteClient();
+	ASSERT_TRUE(JoinAll(worlds, {&client}));
+	const auto same = [&] {
+		if (Replicas(client).count(IdOf(crate)) == 0) {
+			return false;
+		}
+		const flecs::entity copy = Copy(client, crate);
+		return SameHealth(crate, copy)
+			   && copy.has<Door>() == crate.has<Door>()
+			   && copy.has<Poster>()
+			   && copy.get<Poster>().text == crate.get<Poster>().text;
+	};
+	EXPECT_TRUE(worlds.StepUntil(same));
+	// A Level change makes Latest state start again.
+	networking::AnnounceLevel(server, "Again");
+	crate.set<Health>({2, "two"}).remove<Door>();
+	crate.set<Poster>({"short"});
+	ASSERT_TRUE(worlds.StepUntil([&] { return Status(client).level == "Again"; }));
+	Ready(client);
+	EXPECT_TRUE(worlds.StepUntil(same));
 }
 
 TEST(ReplicationRules, ABuildWhoseComponentHasAnotherFieldIsRefused) {

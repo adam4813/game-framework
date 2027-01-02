@@ -323,6 +323,12 @@ struct Writing {
 		if (!shape) {
 			return Error(shape.error());
 		}
+		return Shaped(*shape, type, value, depth);
+	}
+
+	// The same, for a type already described, so a list describes its element once rather than for each.
+	Result Shaped(const Shape& described, const flecs::entity_t type, const void* value, const int depth) const {
+		const Shape* shape = &described;
 		if (depth > kMaxValueDepth) {
 			return Error("nests too deeply");
 		}
@@ -379,8 +385,12 @@ struct Writing {
 		{
 			writer.BeginList(shape->opaque->count(value));
 			Result result{};
+			const auto element = Describe(world, shape->element);
+			if (!element) {
+				return Error(element.error());
+			}
 			Serialize(*shape->opaque, value, [&](const void* item) {
-				result = Value(shape->element, item, depth + 1);
+				result = Shaped(*element, shape->element, item, depth + 1);
 				return result ? 0 : -1;
 			});
 			if (!result) {

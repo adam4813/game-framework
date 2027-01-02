@@ -12,6 +12,7 @@
 #include "engine/fixed_step/fixed_step_components.hpp"
 #include "handshake.hpp"
 #include "movement.hpp"
+#include "ordered.hpp"
 #include "session_state.hpp"
 
 namespace engine::networking {
@@ -43,20 +44,6 @@ void WriteParts(
 }
 
 std::vector<std::byte> Frame(const FrameKind kind) { return {static_cast<std::byte>(kind)}; }
-
-void SendReliable(const flecs::world& world, const Peer& peer, const ConnectionId connection, const auto& frame) {
-	const std::size_t largest = peer.transport->LargestMessage(connection, Lane::Reliable);
-	if (frame.size() <= largest) {
-		peer.transport->Send(connection, Lane::Reliable, frame);
-	}
-	else if (largest > 0) { // 0 is a connection that has just closed
-		ecs::Log(world).error(
-			"[Replication] A spawn or bind needs {} bytes, more than the Transport carries ({})",
-			frame.size(),
-			largest
-		);
-	}
-}
 
 // ── finding the prefab ───────────────────────────────────────────────────────
 
@@ -476,7 +463,7 @@ bool EncodeFitting(
 			const auto& replica = session.authority.replicas.at(id);
 			ecs::Log(world).error(
 				"[Replication] {} on '{}' doesn't fit: the entity's state needs {} bytes and one unreliable Message "
-				"carries {}. The component is left out",
+				"carries {}. The component is left out; register it as Delivery::Ordered to send it whole",
 				encoder.types[type].name,
 				world.entity(replica.entity).path().c_str(),
 				encoder.bytes.size(),
@@ -728,9 +715,12 @@ void SendSpawns(const flecs::world& world) {
 		}
 		for (auto& [id, replica] : session.authority.replicas) {
 			const bool alive = !replica.gone && world.is_alive(replica.entity);
-			if ((!alive && !replica.gone) || !peer.replication.spawned.insert(id).second) {
+			if ((!alive && !replica.gone) || peer.replication.spawned.contains(id)) {
 				continue;
 			}
+			// While this Client isn't counted among those that have it.
+			UpdateOrdered(world, session, id, replica);
+			peer.replication.spawned.insert(id);
 			std::vector<std::byte> frame;
 			if (replica.path.empty()) {
 				frame = Frame(FrameKind::Spawn);
@@ -751,11 +741,12 @@ void SendSpawns(const flecs::world& world) {
 			else {
 				AppendEntity(world, frame, encoder.types, session.encoding, id, {});
 			}
-			SendReliable(world, peer, connection, frame);
+			QueueReliable(world, peer, connection, frame, static_cast<std::uint32_t>(id));
+			QueueOrderedWhole(world, session, id, replica, peer, connection);
 			if (replica.gone) {
 				std::vector<std::byte> destroy = Frame(FrameKind::Destroy);
 				AppendUint32(destroy, static_cast<std::uint32_t>(id));
-				SendReliable(world, peer, connection, destroy);
+				QueueReliable(world, peer, connection, destroy);
 			}
 		}
 	}
@@ -770,7 +761,7 @@ void SendDestroys(const flecs::world& world) {
 		AppendUint32(frame, static_cast<std::uint32_t>(id));
 		for (auto& [connection, peer] : session.peers) {
 			if (peer.replication.spawned.contains(id)) {
-				SendReliable(world, peer, connection, frame);
+				QueueReliable(world, peer, connection, frame);
 			}
 		}
 	};
@@ -930,6 +921,7 @@ bool ReceiveForget(const flecs::world& world, std::span<const std::byte> body, c
 	client.known.erase(id);
 	client.received.erase(id);
 	client.receivedTick.erase(id);
+	client.pieces.Drop(*value);
 	QueueAction(world, [id, destroy](const flecs::world& real, flecs::world& stage) {
 		Forget(real, stage, id, destroy);
 	});
@@ -1019,6 +1011,7 @@ void UnbindLevel(const flecs::world& world, const flecs::world& stage, const std
 		client.shown.erase(id);
 		client.received.erase(id);
 		client.receivedTick.erase(id);
+		client.pieces.Drop(static_cast<std::uint32_t>(id));
 	}
 }
 

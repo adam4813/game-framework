@@ -8,6 +8,7 @@
 #include "engine/level/level.hpp"
 #include "message_registry.hpp"
 #include "network_role.hpp"
+#include "ordered.hpp"
 #include "replication.hpp"
 #include "session_state.hpp"
 
@@ -64,6 +65,7 @@ NetworkingModule::NetworkingModule(const flecs::world& world) {
 	RegisterSessions(world); // after, so the Local Client exists before anything is received
 	RegisterComponentParts(world);
 	RegisterReplication(world);
+	RegisterOrdered(world);
 	RegisterLevelLoaders(world);
 }
 

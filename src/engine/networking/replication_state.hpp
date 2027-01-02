@@ -16,6 +16,7 @@
 #include <flecs.h>
 
 #include "latest_state.hpp"
+#include "split.hpp"
 
 namespace engine::networking {
 
@@ -26,6 +27,15 @@ inline constexpr std::size_t kSendHistory = 32;
 struct SentState {
 	std::uint32_t tick{0};
 	std::shared_ptr<const LatestState> state; // shared between the Clients that were sent the same
+};
+
+// What a Server last found of one Ordered component of a replica.
+struct TrackedComponent {
+	bool present{false};
+	std::shared_ptr<const void> value; // a copy, compared with == where the type has it
+	std::vector<std::byte> bytes;      // its binary encoding, for a type without delta functions
+	// The frame that sends all of it, made when first needed and shared between Clients.
+	std::shared_ptr<const std::vector<std::byte>> frame;
 };
 
 // A Server's replicated entities.
@@ -41,6 +51,7 @@ struct ServerReplication {
 		bool gone{false};              // bound, and destroyed since: a Client that binds it now destroys it
 		bool replaced{false};          // another has its path now, so a Client's entity there is to stay
 		std::set<flecs::entity_t> had; // the components it has had, whose removal is sent
+		std::map<PartId, TrackedComponent> ordered;
 	};
 	// What the next replica of an entity that was dropped while alive must still know of the last.
 	struct Released {
@@ -105,6 +116,9 @@ struct ClientReplication {
 	LatestState received;
 	std::map<NetworkId, std::uint32_t> receivedTick;
 	bool unwritten{false}; // `received` has changed since it was last written to the world
+
+	Joiner pieces;       // the frames partly received
+	std::string refused; // why a change couldn't be applied, which ends the Session
 };
 
 } // namespace engine::networking

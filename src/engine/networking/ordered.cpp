@@ -1,0 +1,352 @@
+#include "ordered.hpp"
+
+#include <algorithm>
+#include <memory>
+#include <utility>
+#include <vector>
+
+#include "component_parts.hpp"
+#include "engine/ecs/ecs.hpp"
+#include "handshake.hpp"
+#include "session_state.hpp"
+#include "split.hpp"
+#include "value_codec.hpp"
+
+namespace engine::networking {
+
+namespace {
+
+using Bytes = std::vector<std::byte>;
+
+enum class ChangeKind : std::uint8_t {
+	Whole = 0,
+	Delta = 1, // the bytes are the game's
+	Removed = 2,
+};
+
+Session& SessionOf(const flecs::world& world) { return *world.get<SessionState>().session; }
+
+// ── a Server ─────────────────────────────────────────────────────────────────
+
+Bytes ChangeFrame(
+	const NetworkId id,
+	const PartId part,
+	const ChangeKind kind,
+	const std::span<const std::byte> value
+) {
+	Bytes frame{static_cast<std::byte>(FrameKind::Change)};
+	frame.reserve(2 + 2 * sizeof(std::uint32_t) + value.size());
+	AppendUint32(frame, static_cast<std::uint32_t>(id));
+	AppendUint32(frame, part);
+	frame.push_back(static_cast<std::byte>(kind));
+	frame.insert(frame.end(), value.begin(), value.end());
+	return frame;
+}
+
+bool Has(const Session& session, const NetworkId id) {
+	return std::ranges::any_of(session.peers, [id](const auto& entry) {
+		return entry.second.replication.spawned.contains(id);
+	});
+}
+
+// Queues one change, behind the Messages waiting, for each Client that has the entity.
+void Emit(Session& session, const NetworkId id, const std::shared_ptr<const Bytes>& frame) {
+	for (const auto& [connection, peer] : session.peers) {
+		if (peer.replication.spawned.contains(id)) {
+			session.outbox.push_back({
+				.transport = peer.transport,
+				.connection = connection,
+				.shared = frame,
+				.about = static_cast<std::uint32_t>(id),
+			});
+		}
+	}
+}
+
+// The frame holding the whole of what is tracked, made once for each change. Null when the value can't be encoded.
+std::shared_ptr<const Bytes> WholeFrame(
+	const flecs::world& world,
+	const Session& session,
+	const NetworkId id,
+	const PartId part,
+	const flecs::entity entity,
+	TrackedComponent& tracked
+) {
+	if (tracked.frame) {
+		return tracked.frame;
+	}
+	const MarkedType& marked = MarkedAt(world, part);
+	std::optional<Bytes> encoded;
+	// A type with delta functions keeps no encoding: its value is encoded only when a Client needs all of it.
+	if (marked.type.write && !marked.tag) {
+		encoded = EncodeMarked(world, marked, ecs_get_id(world, entity, marked.type.type));
+		if (!encoded) {
+			WarnUnencodable(world, marked, entity);
+			return nullptr;
+		}
+	}
+	const Bytes& value = encoded ? *encoded : tracked.bytes;
+	const bool json = session.encoding == MessageEncoding::Json && !marked.tag;
+	tracked.frame = std::make_shared<const Bytes>(
+		ChangeFrame(id, part, ChangeKind::Whole, json ? DumpJson(PartTypes(world)[part].toJson(world, value)) : value)
+	);
+	return tracked.frame;
+}
+
+// Compares one component of a replica with what was last found, and queues what has changed.
+void Update(
+	const flecs::world& world,
+	Session& session,
+	const NetworkId id,
+	ServerReplication::Replica& replica,
+	const flecs::entity entity,
+	const PartId part
+) {
+	const MarkedType& marked = MarkedAt(world, part);
+	const flecs::id_t type = marked.type.type;
+	if (!entity.owns(type)) {
+		const auto was = replica.ordered.find(part);
+		if (was == replica.ordered.end()) {
+			return;
+		}
+		if (was->second.present) {
+			Emit(session, id, std::make_shared<const Bytes>(ChangeFrame(id, part, ChangeKind::Removed, {})));
+		}
+		replica.ordered.erase(was);
+		return;
+	}
+	TrackedComponent& tracked = replica.ordered[part];
+	replica.had.insert(type);
+	const bool added = !tracked.present;
+
+	if (marked.type.write) {
+		Bytes delta;
+		// Called as the component is first found too, so that the next change starts from the whole sent now.
+		const DeltaResult written = marked.type.write(ecs_get_mut_id(world, entity, type), delta);
+		tracked.present = true;
+		if (!added && written == DeltaResult::Nothing) {
+			return;
+		}
+		tracked.frame.reset();
+		if (!Has(session, id)) {
+			return;
+		}
+		if (!added && written == DeltaResult::Change) {
+			Emit(session, id, std::make_shared<const Bytes>(ChangeFrame(id, part, ChangeKind::Delta, delta)));
+		}
+		else if (const auto frame = WholeFrame(world, session, id, part, entity, tracked)) {
+			Emit(session, id, frame);
+		}
+		return;
+	}
+
+	const void* value = marked.tag ? nullptr : ecs_get_id(world, entity, type);
+	if (!marked.tag) {
+		// A copy is compared where the type has ==, which costs far less than encoding a large value that hasn't changed.
+		if (marked.type.equals != nullptr) {
+			if (tracked.value && marked.type.equals(tracked.value.get(), value)) {
+				return;
+			}
+			tracked.value = marked.type.clone(value);
+		}
+		std::optional<Bytes> bytes = EncodeMarked(world, marked, value);
+		if (!bytes) {
+			WarnUnencodable(world, marked, entity);
+			return;
+		}
+		if (!added && *bytes == tracked.bytes) {
+			return;
+		}
+		tracked.bytes = std::move(*bytes);
+	}
+	else if (!added) {
+		return;
+	}
+	tracked.present = true;
+	tracked.frame.reset();
+	if (Has(session, id)) {
+		if (const auto frame = WholeFrame(world, session, id, part, entity, tracked)) {
+			Emit(session, id, frame);
+		}
+	}
+}
+
+bool Sends(const flecs::world& world, const ServerReplication::Replica& replica) {
+	if (replica.gone || !world.is_alive(replica.entity)) {
+		return false;
+	}
+	const flecs::entity entity = world.entity(replica.entity);
+	return entity.has<Replicated>() && !entity.has(flecs::Disabled);
+}
+
+// Once a Tick, so that a value changed in one and changed back in the next is two changes.
+void TrackOrdered(const flecs::world& world) {
+	Session& session = SessionOf(world);
+	if (session.authority.replicas.empty() || !AnyOrderedType(world)) {
+		return;
+	}
+	const std::vector<PartId>& ordered = OrderedParts(world);
+	for (auto& [id, replica] : session.authority.replicas) {
+		if (!Sends(world, replica)) {
+			continue;
+		}
+		const bool has = Has(session, id);
+		for (const PartId part : ordered) {
+			// Delta functions are called with no one to tell too, so that what they remember doesn't pile up.
+			if (has || MarkedAt(world, part).type.write) {
+				Update(world, session, id, replica, world.entity(replica.entity), part);
+			}
+		}
+	}
+}
+
+// ── a Remote Client ──────────────────────────────────────────────────────────
+
+// Runs in its turn among the Messages, and is merged before the next, so an observer sees every change.
+void Apply(
+	const flecs::world& world,
+	const flecs::world& stage,
+	const NetworkId id,
+	const PartId part,
+	const ChangeKind kind,
+	const std::shared_ptr<void>& value,
+	const Bytes& delta
+) {
+	ClientReplication& client = SessionOf(world).replicas;
+	const auto found = client.entities.find(id);
+	if (!client.refused.empty() || found == client.entities.end() || !world.is_alive(found->second)) {
+		return;
+	}
+	const MarkedType& marked = MarkedAt(world, part);
+	const flecs::id_t type = marked.type.type;
+	const flecs::entity entity = world.entity(found->second);
+	if (kind == ChangeKind::Whole) {
+		marked.type.set(stage.entity(found->second), value.get());
+		return;
+	}
+	// An inherited one is the prefab's; and without its own the game here has taken it off, so there is nothing to change.
+	if (!entity.owns(type)) {
+		return;
+	}
+	if (kind == ChangeKind::Removed) {
+		stage.entity(found->second).remove(type);
+	}
+	else if (marked.type.apply(ecs_get_mut_id(world, entity, type), delta)) {
+		stage.entity(found->second).modified(type);
+	}
+	else {
+		client.refused = "a change to " + marked.name + " from the Server was refused";
+	}
+}
+
+} // namespace
+
+void RegisterOrdered(const flecs::world& world) {
+	// In the Tick's last phase, after what changes the simulation.
+	world.system("NetworkTrackOrdered")
+		.kind(flecs::PostFrame)
+		.run([](flecs::iter& it) {
+			TrackOrdered(it.world());
+			while (it.next()) {}
+		})
+		.add<ecs::FixedStep>()
+		.add<ecs::ServerOnly>();
+}
+
+void UpdateOrdered(
+	const flecs::world& world,
+	Session& session,
+	const NetworkId id,
+	ServerReplication::Replica& replica
+) {
+	if (!AnyOrderedType(world) || !Sends(world, replica)) {
+		return;
+	}
+	for (const PartId part : OrderedParts(world)) {
+		Update(world, session, id, replica, world.entity(replica.entity), part);
+	}
+}
+
+void QueueOrderedWhole(
+	const flecs::world& world,
+	Session& session,
+	const NetworkId id,
+	ServerReplication::Replica& replica,
+	Peer& peer,
+	const ConnectionId connection
+) {
+	if (!AnyOrderedType(world) || !Sends(world, replica)) {
+		return;
+	}
+	const flecs::entity entity = world.entity(replica.entity);
+	for (const PartId part : OrderedParts(world)) {
+		const auto tracked = replica.ordered.find(part);
+		if (tracked != replica.ordered.end() && tracked->second.present) {
+			if (const auto frame = WholeFrame(world, session, id, part, entity, tracked->second)) {
+				QueueReliable(world, peer, connection, *frame, static_cast<std::uint32_t>(id));
+			}
+		}
+		// Its prefab or Level gave the Client one that the Server has taken off since.
+		else if (replica.had.contains(MarkedAt(world, part).type.type)) {
+			QueueReliable(
+				world,
+				peer,
+				connection,
+				ChangeFrame(id, part, ChangeKind::Removed, {}),
+				static_cast<std::uint32_t>(id)
+			);
+		}
+	}
+}
+
+std::optional<std::string> ReceiveChange(const flecs::world& world, std::span<const std::byte> body) {
+	const std::string bad = "a change from the Server doesn't decode";
+	Session& session = SessionOf(world);
+	const auto id = TakeUint32(body);
+	const auto part = TakeUint32(body);
+	if (!part || body.empty() || !AnyOrderedType(world) || !std::ranges::contains(OrderedParts(world), *part)) {
+		return bad;
+	}
+	const auto kind = static_cast<ChangeKind>(body.front());
+	body = body.subspan(1);
+	const MarkedType& marked = MarkedAt(world, *part);
+	const bool known = session.replicas.known.contains(static_cast<NetworkId>(*id));
+
+	std::shared_ptr<void> value;
+	Bytes delta;
+	if (kind == ChangeKind::Whole) {
+		std::optional<Bytes> read;
+		if (session.encoding == MessageEncoding::Json && !marked.tag) {
+			const auto json = ParseJson(body);
+			read = json ? PartTypes(world)[*part].fromJson(world, *json) : std::nullopt;
+			if (!read) {
+				return bad;
+			}
+		}
+		value = DecodeMarked(world, marked, read ? std::span<const std::byte>{*read} : body);
+		if (!value) {
+			return bad;
+		}
+	}
+	else if (kind == ChangeKind::Delta && marked.type.apply) {
+		delta.assign(body.begin(), body.end());
+	}
+	else if (kind != ChangeKind::Removed || !body.empty()) {
+		return bad;
+	}
+	// For an entity that was released, or that was never named here.
+	if (!known) {
+		return std::nullopt;
+	}
+	world.get_mut<MessageState>().pending.push_back({
+		.remote = true,
+		.apply =
+			[id = static_cast<NetworkId>(*id), part = *part, kind, value = std::move(value), delta = std::move(delta)](
+				const flecs::world& real,
+				flecs::world& stage
+			) { Apply(real, stage, id, part, kind, value, delta); },
+	});
+	return std::nullopt;
+}
+
+} // namespace engine::networking
