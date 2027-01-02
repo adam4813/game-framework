@@ -14,6 +14,7 @@
 #include "engine/graph/graph.hpp"
 #include "engine/input/input.hpp"
 #include "engine/level/level.hpp"
+#include "engine/networking/networking.hpp"
 #include "engine/noise/noise.hpp"
 #include "engine/particles/particles.hpp"
 #include "engine/pathfinding/pathfinding.hpp"
@@ -89,6 +90,7 @@ EngineContext::EngineContext(std::unique_ptr<window::IWindow> window) :
 		});
 	};
 
+	registerOptional("networking", [](flecs::world& w) { w.import<networking::NetworkingModule>(); });
 	registerOptional("graph", [](flecs::world& w) { w.import<graph::GraphModule>(); });
 	registerOptional("dialog", [](flecs::world& w) {
 		w.import<graph::GraphModule>(); // dialog trees are graph node entities

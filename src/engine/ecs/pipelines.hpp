@@ -18,7 +18,7 @@ struct FixedStep {};
 struct FrameSample {};
 
 // Registers the tags that decide which pipelines run a system, and when: FixedStep, FrameSample, Pausable, GameScene,
-// MenuScene and Paused. Idempotent. The EngineContext calls it before any module; a module that tags its systems and
+// MenuScene and Paused, and the role tags (role_tags.hpp). Idempotent. The EngineContext calls it before any module; a module that tags its systems and
 // may be imported into a bare `flecs::world` calls it first.
 void RegisterPipelineTags(const flecs::world& world);
 

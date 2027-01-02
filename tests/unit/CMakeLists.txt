@@ -424,6 +424,11 @@ add_engine_test(fixed_step_test
     fixed_step_test.cpp
 )
 
+# Role tags: which systems a Server, a Remote Client and a frozen one run, across a Scene switch
+add_engine_test(network_role_test
+    network_role_test.cpp
+)
+
 # Game-defined collision layers: the registry (built-ins, next bit, re-registering, the 32-layer cap, names), bodies
 # and characters on game layers by name in level JSON, unknown names, raycasts, serialization, script lookups
 add_engine_test(collision_layers_test

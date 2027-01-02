@@ -16,6 +16,7 @@
 #include "graph/graph.hpp"
 #include "input/input.hpp"
 #include "level/level.hpp"
+#include "networking/networking.hpp"
 #include "noise/noise.hpp"
 #include "particles/particles.hpp"
 #include "pathfinding/pathfinding.hpp"

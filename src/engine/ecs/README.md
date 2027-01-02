@@ -11,6 +11,11 @@ engine folder.
 - **pipelines.hpp / .cpp** — The `FixedStep` and `FrameSample` system tags and the pipeline builders scenes start
   from: `FramePipeline` (every phased system but those two), `FixedStepPipeline` and `FrameSamplePipeline`. The fixed
   step that runs them is `engine/fixed_step/` (ADR 0008).
+- **role_tags.hpp / .cpp** — The `ServerOnly` and `RemoteClientOnly` system tags and `SetRunningRole`. A system
+  that doesn't fit the running role gets `OutOfRole`, which every pipeline above skips. Until told otherwise a world
+  is a Server, so `ServerOnly` systems run and `RemoteClientOnly` ones don't. Flecs' own default pipeline (a bare
+  `flecs::world` driven by `progress()`) doesn't skip them. Observers aren't in a pipeline: one that depends on the
+  role checks it (`engine/networking/README.md`).
 - **singletons.hpp** — Global run state singletons, such as the deterministic `RngState`.
 - **world_logger.hpp / .cpp** — The `WorldLogger` singleton, `SetWorldLogger` and the `Log` accessor: a world's
   own named logger on the default logger's sinks.
