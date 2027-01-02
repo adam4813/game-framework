@@ -29,6 +29,7 @@ struct MarkedType {
 	Delivery delivery{Delivery::Latest};
 	bool tag{false};
 	bool entities{false}; // a field of it names an entity
+	bool ownerOnly{false};
 };
 
 // ── entity fields ────────────────────────────────────────────────────────────
@@ -61,6 +62,25 @@ void Unlink(ClientReplication& client, NetworkId owner);
 
 // `target` has arrived or gone: sets again every component that names it.
 void Relink(const flecs::world& world, const flecs::world& stage, ClientReplication& client, NetworkId target);
+
+// ── what one Client is sent ──────────────────────────────────────────────────
+
+// Whether any marked type is owner-only, without sealing the registry.
+bool AnyOwnerOnlyType(const flecs::world& world);
+
+// A component's bytes with every field naming an entity of `hidden` left empty, or nothing where none does.
+std::optional<std::vector<std::byte>> MaskHidden(
+	const flecs::world& world,
+	const MarkedType& marked,
+	std::span<const std::byte> bytes,
+	const std::set<NetworkId>& hidden
+);
+
+// One entity's parts as `peer` is to have them, or nothing where they are the ones every Client gets: without what is
+// its owner's alone, which is noted as removed where `peer` was given it, and without the names of what is hidden.
+// Notes in `peer.given` what it gives.
+std::optional<Parts>
+PartsFor(const flecs::world& world, PeerReplication& peer, NetworkId id, flecs::entity_t entity, const Parts& parts);
 
 // The type at `part`, and the Ordered types' parts. Both seal the registry.
 const MarkedType& MarkedAt(const flecs::world& world, PartId part);

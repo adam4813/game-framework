@@ -2,6 +2,9 @@
 
 // Internal to the networking module: replicated entities crossing from a Server to its Remote Clients.
 //
+// Before the Destroy of an entity of the Level, a Keep names by anchor and path each entity a Client has below it without a
+// Network Id, which is still here and so is to be set down first.
+//
 // A Spawn (Network Id, prefab, first state), a Bind (the anchor's Network Id, a name path, first state: an entity the
 // Client already has, from its Level or a prefab it spawned), a Destroy and a Release (the Client forgets the id and
 // keeps the entity, as when the Server stops replicating one it still has) go on the reliable Lane. Latest state goes on the unreliable
@@ -50,6 +53,11 @@ void RegisterReplicas(const flecs::world& world, bool identify);
 // Forgets every entity of the Level, as the Server names another: a Client unloads its own.
 void ForgetLevelReplicas(const flecs::world& world);
 
+// Looks at what each Client may see and owns, now that the replicas are registered and before anything is made for
+// one: takes from it what has become hidden, and what it no longer owns, and queues what its ownership and the names in
+// its components have changed. What has become visible is sent by SendSpawns and SendState.
+void UpdateVisibility(const flecs::world& world);
+
 // Tells each Client whose Level is ready of the entities it hasn't been sent.
 void SendSpawns(const flecs::world& world);
 
@@ -66,6 +74,8 @@ std::optional<std::string> ReceiveConfirm(Peer& peer, std::span<const std::byte>
 
 // ── a Remote Client ──────────────────────────────────────────────────────────
 
+// In replica_client.cpp.
+
 // Each takes any bytes at all. A returned text or false says why the Session can't go on.
 std::optional<std::string> ReceiveSpawn(const flecs::world& world, std::span<const std::byte> body);
 std::optional<std::string> ReceiveBind(const flecs::world& world, std::span<const std::byte> body);
@@ -73,6 +83,7 @@ bool ReceiveDestroy(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveRelease(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveState(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveDetach(const flecs::world& world, std::span<const std::byte> body);
+bool ReceiveKeep(const flecs::world& world, std::span<const std::byte> body);
 
 // Reports the newest send applied since the last call, and the reliable bytes received (pacing.hpp).
 void SendConfirm(const flecs::world& world);

@@ -107,6 +107,13 @@ std::optional<std::vector<std::byte>> FrameMessage(
 void Deliver(const flecs::world& world, const Outgoing& outgoing, const std::span<const std::byte> frame) {
 	const auto peer = SessionOf(world).peers.find(outgoing.connection);
 	if (peer != SessionOf(world).peers.end()) {
+		if (outgoing.part != 0) {
+			const auto own = ChangeFor(world, SessionOf(world), peer->second.replication, outgoing);
+			if (own) {
+				QueueReliable(world, peer->second, outgoing.connection, *own, outgoing.about, outgoing.part);
+			}
+			return;
+		}
 		QueueReliable(world, peer->second, outgoing.connection, frame, outgoing.about);
 		return;
 	}
@@ -135,13 +142,19 @@ void SendOutgoing(const flecs::world& world, const Outgoing& outgoing) {
 	const TargetedMessage& message = *outgoing.targeted;
 	const Session& session = SessionOf(world);
 	const std::string& name = message.message->name;
-	const auto id = session.authority.ids.find(message.target);
-	if (id == session.authority.ids.end()) {
-		ecs::Log(world).debug("[Networking] Dropped {}: its target isn't replicated", name);
+	NetworkId target = message.id;
+	if (target == NetworkId::None) {
+		const auto found = session.authority.ids.find(message.target);
+		target = found == session.authority.ids.end() ? NetworkId::None : found->second;
+	}
+	// Nor is a Client told of one it hasn't been sent, which may be hidden from it.
+	const auto peer = session.peers.find(outgoing.connection);
+	if (target == NetworkId::None
+		|| (peer != session.peers.end() && !peer->second.replication.spawned.contains(target))) {
+		ecs::Log(world).debug("[Networking] Dropped {}: the Client doesn't have its target", name);
 		return;
 	}
-	const auto bytes =
-		EncodeMessage(world, session.encoding, message.message->type.type, id->second, message.value.get());
+	const auto bytes = EncodeMessage(world, session.encoding, message.message->type.type, target, message.value.get());
 	if (!bytes) {
 		ecs::Log(world).error("[Networking] Send {}: {}", name, bytes.error());
 		return;
@@ -537,6 +550,11 @@ void HandleFromServer(const flecs::world& world, const flecs::world& stage, cons
 	}
 	else if (kind == FrameKind::Detach) {
 		if (ReceiveDetach(world, body)) {
+			return;
+		}
+	}
+	else if (kind == FrameKind::Keep) {
+		if (ReceiveKeep(world, body)) {
 			return;
 		}
 	}
@@ -953,7 +971,8 @@ void Send(const flecs::world& world, const flecs::world& stage) {
 		RegisterReplicas(world, serving);
 	}
 	if (serving) {
-		SendSpawns(world); // ahead of the Messages waiting, which may be addressed to them
+		UpdateVisibility(world); // before anything is made for a Client
+		SendSpawns(world);       // ahead of the Messages waiting, which may be addressed to them
 	}
 
 	const std::chrono::microseconds now = world.get<NetworkClock>().now();
@@ -1050,7 +1069,8 @@ void QueueReliable(
 	Peer& peer,
 	const ConnectionId connection,
 	const std::span<const std::byte> frame,
-	const std::uint32_t about
+	const std::uint32_t about,
+	const std::uint32_t part
 ) {
 	const std::size_t largest = std::min(peer.transport->LargestMessage(connection, Lane::Reliable), kPacedPieceBytes);
 	if (largest <= kPieceHeader) {
@@ -1058,7 +1078,7 @@ void QueueReliable(
 	}
 	const auto kind = static_cast<FrameKind>(frame.front());
 	if (frame.size() <= largest) {
-		peer.reliable.Push({.bytes = {frame.begin(), frame.end()}, .kind = kind, .about = about});
+		peer.reliable.Push({.bytes = {frame.begin(), frame.end()}, .kind = kind, .about = about, .part = part});
 	}
 	else if (frame.size() <= kMaxSplitBytes) {
 		std::vector<std::vector<std::byte>> pieces = Split(frame, about, largest);
@@ -1069,6 +1089,7 @@ void QueueReliable(
 				.about = about,
 				.first = i == 0,
 				.last = i + 1 == pieces.size(),
+				.part = part,
 			});
 		}
 	}
@@ -1137,6 +1158,14 @@ void Kick(const flecs::entity& client, std::string reason) {
 	const flecs::world world = client.world();
 	if (HasSession(world)) {
 		SessionOf(world).kicks.emplace_back(client.id(), std::move(reason));
+	}
+}
+
+void SetReplicationFilter(const flecs::world& world, ReplicationFilter filter) {
+	if (HasSession(world)) {
+		Session& session = SessionOf(world);
+		session.filtered = session.filtered || static_cast<bool>(filter);
+		session.filter = std::move(filter);
 	}
 }
 

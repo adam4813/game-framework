@@ -83,6 +83,12 @@ struct Client {};
 // Tag on the one Client that plays in the Server's own world, with no Transport.
 struct LocalClient {};
 
+// On a Remote Client's entity in the Server's world once one of its Messages has been dropped for naming a target it
+// may not: one that is hidden from it, was never sent to it or has gone. It isn't told, and its Session goes on.
+struct DroppedTargets {
+	std::uint32_t count{0};
+};
+
 // On a Client entity in the Server's world while its Session ends, set before the Client tag is removed: why, so an
 // observer of that removal can tell.
 struct SessionEnd {

@@ -19,6 +19,7 @@
 
 #include "message_registry.hpp"
 #include "pacing.hpp"
+#include "replicated_components.hpp"
 #include "replication_state.hpp"
 #include "session.hpp"
 
@@ -63,6 +64,7 @@ struct TargetedMessage {
 	std::shared_ptr<const RegisteredMessage> message;
 	std::shared_ptr<const void> value;
 	flecs::entity_t target{0};
+	NetworkId id{NetworkId::None}; // set in place of `target` by a game that names it so
 };
 
 struct Outgoing {
@@ -73,6 +75,8 @@ struct Outgoing {
 	// Set in place of `frame` for one made once for several Clients. `about` is what split.hpp drops it by.
 	std::shared_ptr<const std::vector<std::byte>> shared;
 	std::uint32_t about{0};
+	// For a change of a component, which: what of it a Client is sent depends on who it is (ChangeFor).
+	std::uint32_t part{0};
 };
 
 struct JoinCall {
@@ -86,6 +90,8 @@ struct LeaveCall {};
 struct Session {
 	std::vector<TransportAdapter> adapters;
 	std::optional<detail::JoinDataType> joinData;
+	ReplicationFilter filter;
+	bool filtered{false}; // there has been a filter, so something may be hidden
 	// Host, Join and Leave calls, carried out at the start of the next Frame in the order made.
 	std::vector<std::variant<HostOptions, JoinCall, LeaveCall>> calls;
 	// Kick calls: the Client entity and the reason.
@@ -126,7 +132,8 @@ void QueueReliable(
 	Peer& peer,
 	ConnectionId connection,
 	std::span<const std::byte> frame,
-	std::uint32_t about = 0
+	std::uint32_t about = 0,
+	std::uint32_t part = 0
 );
 
 // Frames `message` (an encoded Message) and queues it on a connection. One too large for the Transport is logged and

@@ -44,6 +44,7 @@ enum class FrameKind : std::uint8_t {
 	Piece = 15,
 	Change = 16,
 	Detach = 17, // [tick u32][entity]: where it is now, as something it may be under here is about to be destroyed
+	Keep = 18,   // [anchor u32][path]: as Detach, for one there without a Network Id: set it down at the world's root
 };
 
 // What a Server tells a joiner it accepts.

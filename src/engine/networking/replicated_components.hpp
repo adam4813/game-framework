@@ -29,7 +29,21 @@ enum class Delivery : int {
 // How a Replicated Component type is sent.
 struct ReplicationOptions {
 	Delivery delivery{Delivery::Latest};
+	// Sent only to the Client controlling the entity, or one above it in the parent chain, and removed from that
+	// Client's copy when it stops being either. A Client that has never been the owner is sent nothing of it, and keeps
+	// whatever its own prefab or Level file gives.
+	bool ownerOnly{false};
 };
+
+// Says whether `client`, a Client entity, may be sent `candidate`, a Replicated Entity with no Replicated Entity above
+// it: those under another follow it. The Server asks for every Client and candidate each Frame it hosts, so it must be
+// cheap, and it must not change the world.
+using ReplicationFilter = std::function<bool(const flecs::world& world, flecs::entity client, flecs::entity candidate)>;
+
+// Sets this Server's filter, or with an empty one removes it, so everything is sent. A Client's controlled entity, with
+// what is above it, is always sent. The Local Client is never asked about: it plays in the Server's own world. It lives
+// as long as the world, so it must not hold anything a Scene unloads.
+void SetReplicationFilter(const flecs::world& world, ReplicationFilter filter);
 
 // What a DeltaFunctions::write says of a component.
 enum class DeltaResult : int {

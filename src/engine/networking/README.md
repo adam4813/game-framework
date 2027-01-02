@@ -26,7 +26,8 @@ one. Terms are in
   module.
 - **split.hpp / .cpp** — A reliable frame too large for one Message, in pieces and together again, internal to the
   module.
-- **replicated_components.hpp** — `RegisterReplicated`.
+- **replicated_components.hpp** — `RegisterReplicated` and `SetReplicationFilter`.
+- **visibility.hpp / .cpp** — What each Client may be sent and owns, internal to the module.
 - **component_parts.hpp / .cpp** — The marked types as parts: capturing and writing them, internal to the module.
 - **message_registry.hpp** — The registry, the queue and one Message's bytes, internal to the module and its tests.
 - **value_codec.hpp**, **value_walk.hpp / .cpp**, **binary_codec.cpp**, **json_codec.cpp** — Reflected values to bytes
@@ -354,6 +355,66 @@ entity on a Client as on the Server. It is sent as the entity's Network Id.
 - A Message can't hold an entity: address it with its target.
 - No other Flecs pair is sent.
 
+### What each Client may see
+
+**Hiding.** One function per Server world says whether a Client may be sent an entity. With none, everything is sent.
+
+```cpp
+networking::SetReplicationFilter(world, [](const flecs::world&, flecs::entity client, flecs::entity candidate) {
+	const auto* owner = candidate.try_get<TeamOnly>(); // the game's own, on the Server only
+	return owner == nullptr || client.get<Team>().number == owner->team;
+});
+```
+
+- **When it is asked**: once for each Client and candidate each Frame in which the Server hosts, before anything is sent,
+  and the answer holds for all of that Frame's sends. A candidate is a Replicated Entity with no Replicated Entity above
+  it. Keep it cheap, and don't change the world in it. The Local Client is never asked about: it plays in the Server's
+  world, so a hosting player's game must hide things on screen itself.
+- **Children follow their parent**, and what a prefab brought follows its instance too, also after it has been moved
+  away.
+- **The controlled entity is always sent** (`client.add<networking::Controls>(entity)`), with everything above it in the
+  parent chain: a player in a hidden vehicle gets the vehicle, and so what else is in it.
+- **An entity that becomes hidden** is destroyed on that Client if the Server spawned it. A Level entity stays as last
+  received, without its `NetworkIdentity` and without what was only its owner's. **Shown again**, it is spawned or bound
+  again and sent in full, under the same Network Id, and late state of the earlier showing is ignored.
+- **Nothing names it to that Client.** Its spawn, state, changes and destroy aren't sent; a `flecs::entity` field naming
+  it arrives empty and is filled when it is shown; a Message the Server addresses to it isn't sent to that Client. A
+  Message the Client addresses to it runs no handler and counts up `DroppedTargets` on the Client entity, as for a target
+  that has gone. The Session goes on, and the Client can't tell the two apart.
+
+**Owner-only components.** A type marked `ownerOnly` goes only to the Client controlling the entity, or one above it in
+the parent chain:
+
+```cpp
+networking::RegisterReplicated<Ammo>(world, {.ownerOnly = true});
+networking::RegisterReplicated<Hand>(world, {.delivery = networking::Delivery::Ordered, .ownerOnly = true});
+```
+
+- A Client that stops being the owner, by a change of `Controls` or of parent, has the component removed. A new owner
+  gets all of it, also of a type with delta functions.
+- An entity that stops being replicated, which a Client keeps, has them removed there too, its owner's among them. The
+  owner at the time it is replicated again gets them again.
+- A Client that has never been the owner is sent nothing of it, not even its removal, and keeps whatever its own prefab
+  or Level file gives.
+
+**What isn't covered:**
+
+- **A destroyed Level entity takes what is under it**, on a Client too. One that had left it, and is hidden from a
+  Client or not replicated, is first set down at the root of that Client's world, where it was last shown, by the path
+  its Level file gives it. So the Client can tell that it is still there.
+- **That a Level entity is gone** is told to every Client, hidden or not, and to those that join later: its path, which
+  their own Level file has, its Network Id, and the moment, but no values. So a Client can tell that a pickup it never
+  saw has been collected. Spawn from a prefab whatever must vanish in secret.
+- **Delta functions' bytes** are the game's own and aren't looked into: don't write into them what names a hidden thing.
+- **What was made while visible** may still be on its way: a change of *another* entity that names one hidden a moment
+  later, waiting in the queue of a slow link, is sent as it was made.
+- **A field of a released Level entity** stays as last received, so it may hold an entity destroyed since. Check
+  `is_alive`.
+- **Network Ids are counted up**, so a Client can infer from the gaps how many entities have been replicated, though
+  nothing of what or where they are.
+- **Memory**: the 32 sends remembered are shared by the Clients, each of which keeps beside them only what it got
+  differently: which entities it didn't, and the parts of those that went to it otherwise.
+
 ### Ordered components
 
 `Delivery::Ordered` delivers every change the Server sends, in order, however large the value is. Use it for what
@@ -475,7 +536,8 @@ networking::SendToAll(world, Chat{"everyone"});          // from the Server
   type.
 - **Targets**: a send takes an optional entity or `NetworkId`, which the handler gets as `target.entity`, the entity of
   its own world. Across the network the target must be replicated. A Client may only name an entity it has been sent,
-  and a Client that hasn't been sent the target doesn't get the Message. A Message whose target is gone is dropped.
+  and a Client that hasn't been sent the target doesn't get the Message. A Message whose target is gone, or hidden from
+  the Client that names it, is dropped ([Hiding](#what-each-client-may-see)).
 - **Dropped with a log line**: a send in the wrong role, a send to the Server with the Local Client off, a send from a
   Remote Client with no Session, and a Message larger than the connection carries.
 

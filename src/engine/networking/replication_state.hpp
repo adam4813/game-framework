@@ -3,6 +3,7 @@
 // Internal to the networking module: what replication remembers, on each side. Everything a Client can make the Server
 // hold is bounded.
 
+#include <algorithm>
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -27,7 +28,18 @@ inline constexpr std::size_t kSendHistory = 32;
 // The state as of one send.
 struct SentState {
 	std::uint32_t tick{0};
-	std::shared_ptr<const LatestState> state; // shared between the Clients that were sent the same
+	std::shared_ptr<const LatestState> state; // shared by the Clients of one send
+	// What this Client got otherwise than `state` has it, sorted by id: nothing of the entity, or other parts.
+	std::vector<std::pair<NetworkId, std::optional<Parts>>> own;
+
+	// The parts this Client got of `id`, where `shared` are the ones `state` holds. Null for nothing.
+	[[nodiscard]] const Parts* As(const NetworkId id, const Parts& shared) const {
+		const auto at = std::ranges::lower_bound(own, id, {}, [](const auto& entry) { return entry.first; });
+		if (at == own.end() || at->first != id) {
+			return &shared;
+		}
+		return at->second ? &*at->second : nullptr;
+	}
 };
 
 // What a Server last found of one Ordered component of a replica.
@@ -52,9 +64,12 @@ struct ServerReplication {
 		std::string prefab;
 		std::string path;
 		NetworkId anchor{NetworkId::None};
-		bool level{false};             // part of the Level, so a Level change ends it
-		bool gone{false};              // bound, and destroyed since: a Client that binds it now destroys it
-		bool replaced{false};          // another has its path now, so a Client's entity there is to stay
+		bool level{false};    // part of the Level, so a Level change ends it
+		bool gone{false};     // bound, and destroyed since: a Client that binds it now destroys it
+		bool replaced{false}; // another has its path now, so a Client's entity there is to stay
+		// It was hidden from some Client as it was destroyed, so no Client that joins later is told. Never one of the
+		// Level, which every Client has and is to lose.
+		bool secret{false};
 		std::set<flecs::entity_t> had; // the components it has had, whose removal is sent
 		// The parent a Client has it under as it comes by it: 0 for one it spawns.
 		flecs::entity_t home{0};
@@ -105,6 +120,15 @@ struct PeerReplication {
 	// that doesn't say what the Client shows.
 	std::map<NetworkId, std::uint32_t> detached;
 
+	// What it may not be sent, and what it owns, as of the last time the Server looked (visibility.hpp).
+	std::set<NetworkId> hidden;
+	std::set<NetworkId> owned;
+	// The owner-only components it has been given, by entity and PartId, to be taken back.
+	std::set<std::pair<flecs::entity_t, PartId>> given;
+	// The Tick each entity it had was last hidden from it, which its next showing's Spawn or Bind carries: state from
+	// that Tick or before is of an earlier showing.
+	std::map<NetworkId, std::uint32_t> hiddenAt;
+
 	void ForgetSends() {
 		history.clear();
 		confirmed = 0;
@@ -118,6 +142,8 @@ inline constexpr std::size_t kOpenSends = 8;
 struct ClientReplication {
 	// Named by a Spawn that has arrived and no Destroy since.
 	std::set<NetworkId> known;
+	// The Spawns and Binds of each that have arrived and aren't yet applied.
+	std::map<NetworkId, std::uint32_t> arriving;
 	// This world's entity for each, once spawned or bound. The game may have destroyed it.
 	std::unordered_map<NetworkId, flecs::entity_t> entities;
 	// Those named by a path rather than spawned, and of them those that are part of the Level.
@@ -138,6 +164,8 @@ struct ClientReplication {
 		flecs::entity_t home{0};
 	};
 	std::map<std::pair<NetworkId, std::string>, Bound> boundAt;
+	// Those of them the Server has had destroyed here, which can be made again from their prefab.
+	std::set<std::pair<NetworkId, std::string>> taken;
 	// Where the Server's word has put each that it has ever moved.
 	std::map<NetworkId, Placement> placed;
 	// Those under another replica's entity, whose bodies are kept with it.
