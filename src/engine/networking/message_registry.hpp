@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -25,6 +26,9 @@ struct RegisteredMessage {
 struct PendingMessage {
 	std::shared_ptr<const RegisteredMessage> message;
 	bool toServer{false};
+	// It came over a Transport. One that didn't is the Local Client's.
+	bool remote{false};
+	flecs::entity_t client{0}; // the sending Client entity, for a remote one to the Server
 	std::shared_ptr<const void> value;
 	NetworkId targetId{NetworkId::None};
 	flecs::entity_t targetEntity{0};
@@ -63,5 +67,20 @@ std::expected<std::vector<std::byte>, std::string> EncodeMessage(
 // registry.
 std::expected<DecodedMessage, std::string>
 DecodeMessage(const flecs::world& world, MessageEncoding encoding, std::span<const std::byte> bytes);
+
+// Queues the Message in `bytes` that arrived over a Transport, for the next Tick. The error is why it doesn't decode.
+std::optional<std::string> QueueReceived(
+	const flecs::world& world,
+	MessageEncoding encoding,
+	std::span<const std::byte> bytes,
+	bool toServer,
+	flecs::entity_t client
+);
+
+// Destroys the Local Client and drops the Messages waiting to and from it, for a world that becomes a Remote Client.
+void RemoveLocalClient(const flecs::world& world);
+
+// Adds every Message type, sorted, with its fields. Seals the registry.
+void HashMessageTypes(const flecs::world& world, Fingerprint& fingerprint);
 
 } // namespace engine::networking

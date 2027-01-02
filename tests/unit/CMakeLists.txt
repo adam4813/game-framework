@@ -444,6 +444,12 @@ add_engine_test(messages_test
     messages_test.cpp
 )
 
+# Sessions in whole worlds, through the public test library alone: join and chat, refusals, the limit, pause
+add_engine_test(session_test
+    session_test.cpp
+)
+target_link_libraries(session_test PRIVATE game_framework::networking_testing)
+
 # One Message's bytes in both encodings: round trips, a fixed layout, and cut short, damaged and hostile input
 add_engine_test(message_codec_test
     message_codec_test.cpp

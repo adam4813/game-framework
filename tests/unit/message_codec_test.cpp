@@ -196,6 +196,14 @@ TEST(MessageCodec, TheBinaryBytesDoNotDependOnTheStructsLayout) {
 	EXPECT_EQ(Encode(w.World(), MessageEncoding::Binary, small), expected);
 }
 
+// A web Client joins desktop Servers, so what a type adds to the build fingerprint must not differ between compilers.
+TEST(MessageCodec, ATypesFingerprintIsTheSameOnEveryPlatform) {
+	auto w = CodecWorld();
+	engine::networking::Fingerprint fingerprint;
+	engine::networking::HashType(w.World(), w.World().id<Everything>(), fingerprint);
+	EXPECT_EQ(fingerprint.Value(), 4941512713472407988ULL);
+}
+
 TEST(MessageCodec, ACutShortMessageIsAnError) {
 	auto w = CodecWorld();
 	for (const MessageEncoding encoding : kBoth) {
