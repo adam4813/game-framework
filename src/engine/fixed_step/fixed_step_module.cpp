@@ -28,6 +28,7 @@ FixedStepModule::FixedStepModule(const flecs::world& world) {
 	world.set<FixedStepState>({});
 	world.set<FixedStepPipelines>({
 		.sample = ecs::FrameSamplePipeline(world).build(),
+		.tick_start = ecs::TickStartPipeline(world).build(),
 		.fallback = ecs::FixedStepPipeline(world).build(),
 		.active_scene = world.query_builder<const scene::SceneComponent>().with<scene::Active>().build(),
 	});

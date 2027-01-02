@@ -8,8 +8,9 @@ engine folder.
 - **ecs_types.hpp** — The engine's custom pipeline phases, `OnUI` (pushing 2D overlays), `OnUIFlush` (drawing the 2D
   list) and `OnDebugUI` (the debug UI).
 - **pausable.hpp** — The `Pausable` system tag that paused pipelines filter out (ADR 0004).
-- **pipelines.hpp / .cpp** — The `FixedStep` and `FrameSample` system tags and the pipeline builders scenes start
-  from: `FramePipeline` (every phased system but those two), `FixedStepPipeline` and `FrameSamplePipeline`. The fixed
+- **pipelines.hpp / .cpp** — The `FixedStep`, `FrameSample` and `TickStart` system tags and the pipeline builders scenes start
+  from: `FramePipeline` (every phased system but those three), `FixedStepPipeline`, `FrameSamplePipeline` and
+  `TickStartPipeline`. The fixed
   step that runs them is `engine/fixed_step/` (ADR 0008).
 - **role_tags.hpp / .cpp** — The `ServerOnly` and `RemoteClientOnly` system tags and `SetRunningRole`. A system
   that doesn't fit the running role gets `OutOfRole`, which every pipeline above skips. Until told otherwise a world

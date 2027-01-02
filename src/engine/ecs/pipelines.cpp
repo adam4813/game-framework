@@ -27,6 +27,7 @@ flecs::pipeline_builder<> PhasedSystems(const flecs::world& world) {
 void RegisterPipelineTags(const flecs::world& world) {
 	world.component<FixedStep>();
 	world.component<FrameSample>();
+	world.component<TickStart>();
 	world.component<Pausable>();
 	world.component<GameScene>();
 	world.component<MenuScene>();
@@ -36,13 +37,19 @@ void RegisterPipelineTags(const flecs::world& world) {
 
 flecs::pipeline_builder<> FramePipeline(const flecs::world& world) {
 	auto builder = PhasedSystems(world);
-	builder.without<FixedStep>().without<FrameSample>();
+	builder.without<FixedStep>().without<FrameSample>().without<TickStart>();
 	return builder;
 }
 
 flecs::pipeline_builder<> FixedStepPipeline(const flecs::world& world) {
 	auto builder = PhasedSystems(world);
 	builder.with<FixedStep>();
+	return builder;
+}
+
+flecs::pipeline_builder<> TickStartPipeline(const flecs::world& world) {
+	auto builder = PhasedSystems(world);
+	builder.with<TickStart>();
 	return builder;
 }
 

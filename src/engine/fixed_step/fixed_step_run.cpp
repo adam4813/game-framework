@@ -29,10 +29,12 @@ flecs::entity TickPipeline(const FixedStepPipelines& pipelines) {
 	return pipeline;
 }
 
-// Runs the fixed-step pipeline once with the fixed dt and counts the Tick. Ticks within one Frame share Flecs' frame
+// Runs the TickStart systems and then the fixed-step pipeline, both with the fixed dt, and counts the Tick. The
+// latter is looked up in between, since a TickStart system may switch Scene. Ticks within one Frame share Flecs' frame
 // count; that only matters if a FixedStep system creates or deletes systems, which none should.
-void Tick(const flecs::world& world, const flecs::entity pipeline, const float tick_dt) {
-	world.run_pipeline(pipeline, tick_dt);
+void Tick(const flecs::world& world, const float tick_dt) {
+	world.run_pipeline(world.get<FixedStepPipelines>().tick_start, tick_dt);
+	world.run_pipeline(TickPipeline(world.get<FixedStepPipelines>()), tick_dt);
 	++world.get_mut<FixedStepState>().tick;
 }
 
@@ -45,13 +47,12 @@ void RunFrame(flecs::world& world, const float dt) {
 	const auto& config = world.get<FixedStepConfig>();
 	if (config.run_while_paused || !world.has<ecs::Paused>()) {
 		const float tick_dt = config.TickDeltaTime();
-		const flecs::entity pipeline = TickPipeline(pipelines);
 
 		const double due = tick_dt * (1.0 - kTickSlack);
 		world.get_mut<FixedStepState>().accumulator += dt;
 		int ticks = 0;
 		while (world.get<FixedStepState>().accumulator >= due && ticks < config.max_catch_up_ticks) {
-			Tick(world, pipeline, tick_dt);
+			Tick(world, tick_dt);
 			world.get_mut<FixedStepState>().accumulator -= tick_dt;
 			++ticks;
 		}
@@ -75,8 +76,6 @@ void RunFrame(flecs::world& world, const float dt) {
 	world.progress(dt);
 }
 
-void RunTick(flecs::world& world) {
-	Tick(world, TickPipeline(world.get<FixedStepPipelines>()), world.get<FixedStepConfig>().TickDeltaTime());
-}
+void RunTick(flecs::world& world) { Tick(world, world.get<FixedStepConfig>().TickDeltaTime()); }
 
 } // namespace engine::fixed_step

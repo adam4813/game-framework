@@ -1,6 +1,7 @@
 #include "networking_module.hpp"
 
 #include "engine/ecs/ecs.hpp"
+#include "message_registry.hpp"
 #include "network_role.hpp"
 
 namespace engine::networking {
@@ -10,7 +11,13 @@ NetworkingModule::NetworkingModule(const flecs::world& world) {
 	world.component<NetworkRole>();
 	world.component<NetworkStatus>().member(&NetworkStatus::role, "role").member(&NetworkStatus::frozen, "frozen");
 
+	world.component<NetworkSettings>().member(&NetworkSettings::localClient, "local_client");
+	world.component<Client>();
+	world.component<LocalClient>();
+	world.set<NetworkSettings>({});
+
 	SetNetworkRole(world, NetworkRole::Server);
+	RegisterMessaging(world);
 }
 
 void SetNetworkRole(const flecs::world& world, const NetworkRole role, const bool frozen) {

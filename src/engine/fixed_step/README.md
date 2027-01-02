@@ -1,20 +1,21 @@
 # Fixed Step Module
 
 Steps the simulation on a fixed Tick, whatever the Frame rate. Every system tagged `ecs::FixedStep` runs once per
-Tick, in phase order, with the fixed dt, zero or more times per Frame. Decision record: ADR 0008.
+Tick, in phase order, with the fixed dt, zero or more times per Frame. Systems tagged `ecs::TickStart` run at the
+start of each Tick, before them. Decision record: ADR 0008.
 
 ## Structure
 
 - **fixed_step_components.hpp** — The `FixedStepConfig` (tick rate, catch-up cap) and `FixedStepState` (Tick counter,
   accumulator, alpha) singletons.
 - **fixed_step_module.hpp / .cpp** — `FixedStepModule`: registers and reflects the singletons, builds the Framework's
-  FrameSample and fallback fixed-step pipelines, and makes the world's default pipeline a Frame pipeline.
+  FrameSample, TickStart and fallback fixed-step pipelines, and makes the world's default pipeline a Frame pipeline.
 - **fixed_step_run.hpp / .cpp** — `RunFrame` and `RunTick`, the two ways a world advances.
 - **fixed_step_pipelines.hpp** — The module's private `FixedStepPipelines` singleton.
 - **fixed_step.hpp** — Index header.
 
-The `FixedStep` and `FrameSample` tags and the pipeline builders (`FramePipeline`, `FixedStepPipeline`,
-`FrameSamplePipeline`) live in `engine/ecs/pipelines.hpp`, beside `Pausable`, so scenes and modules can use them
+The `FixedStep`, `FrameSample` and `TickStart` tags and the pipeline builders (`FramePipeline`, `FixedStepPipeline`,
+`FrameSamplePipeline`, `TickStartPipeline`) live in `engine/ecs/pipelines.hpp`, beside `Pausable`, so scenes and modules can use them
 without depending on this module. `EngineContext` imports the module after the scene and input modules.
 
 ## A Frame
@@ -24,8 +25,8 @@ calls it with its own measured dt, so it needs no Tick loop of its own.
 
 1. **Sample**: the `FrameSample` systems (`InputPoll`) run once, so every Tick and the rest of the Frame see this
    Frame's input.
-2. **Ticks**: `dt` goes into the accumulator, and while it holds a whole fixed dt, a Tick runs the active scene's
-   fixed-step pipeline and counts itself. A Frame runs at most `max_catch_up_ticks` Ticks (default 4); time beyond them
+2. **Ticks**: `dt` goes into the accumulator, and while it holds a whole fixed dt, a Tick runs the `TickStart`
+   systems, then the active scene's fixed-step pipeline, and counts itself. A Frame runs at most `max_catch_up_ticks` Ticks (default 4); time beyond them
    is dropped and logged at debug level, so a stall doesn't spiral.
 3. **Frame**: `world.progress(dt)` runs the active Frame pipeline: the per-Frame update, presentation and render.
 
@@ -83,6 +84,13 @@ The fixed step has no paused variant, because pause stops the Ticks, so `.pausab
 
 A Tick runs the active scene's fixed-step pipeline, or every FixedStep system when no scene is active or the active
 one built none.
+
+### Before the simulation
+
+A FixedStep system must not switch Scene: Flecs skips the rest of the Tick. Tag a system `ecs::TickStart`, not
+`ecs::FixedStep`, when it may (running handlers for requests from outside, say). Those systems have a pipeline of
+their own, outside every scene's, and a Tick looks up the scene's pipeline after running it, so a scene switched to
+there simulates from that same Tick.
 
 ## Pause
 

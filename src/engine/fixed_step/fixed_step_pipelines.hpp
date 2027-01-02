@@ -11,6 +11,8 @@ namespace engine::fixed_step {
 struct FixedStepPipelines {
 	// The FrameSample systems, run at the start of each Frame.
 	flecs::entity sample;
+	// The TickStart systems, run at the start of each Tick.
+	flecs::entity tick_start;
 	// Every FixedStep system, run on a Tick when no active scene has its own fixed-step pipeline.
 	flecs::entity fallback;
 	// The active scene, whose fixed-step pipeline a Tick runs.
