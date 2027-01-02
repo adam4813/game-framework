@@ -156,9 +156,14 @@ void Leave(const flecs::world& world);
 // is checked.
 void Kick(const flecs::entity& client, std::string reason);
 
-// A Remote Client says it has loaded `level`. Ignored, with a debug line, unless that is the Level NetworkStatus names
-// now. A name can't tell two visits apart: after A, B, A, a late report for the first A counts for the second. Does
-// nothing in any other world.
-void ReportLevelReady(const flecs::world& world, std::string_view level);
+// The Server says which Level it is in: call it once this world has the Level up and the one before gone, and again for
+// every change of Level, a reload of the same one included, hosting or not. Every Remote Client is told, loads it and
+// reports ready; until then it is sent no entities. Replicated entities of the Level get new Network Ids, and what the
+// Level before lost is forgotten. An error in a Remote Client's world.
+void AnnounceLevel(const flecs::world& world, std::string level);
+
+// A Remote Client says it has loaded the Level: `levelNumber` is the NetworkStatus::levelNumber it read as it began
+// loading. Ignored, with a debug line, once the Server has announced another. Does nothing in any other world.
+void ReportLevelReady(const flecs::world& world, std::uint32_t levelNumber);
 
 } // namespace engine::networking

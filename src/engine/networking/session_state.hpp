@@ -33,7 +33,6 @@ struct Peer {
 	std::shared_ptr<ITransport> transport;
 	flecs::entity_t client{0}; // 0 until its join request is accepted
 	Traffic traffic;
-	std::uint32_t levelsSent{0}; // Level changes since its Welcome
 	// It has loaded the Level the Server names now. Replication holds state back until then.
 	bool levelReady{false};
 	PeerReplication replication;
@@ -48,7 +47,6 @@ struct ServerLink {
 	bool requestSent{false};
 	bool joined{false};
 	Traffic traffic;
-	std::uint32_t levelsReceived{0}; // Level changes since the Welcome
 };
 
 // A Server's Message to an entity. It is encoded only as it is sent, once the entity has its Network Id.
@@ -80,8 +78,9 @@ struct Session {
 	std::vector<std::variant<HostOptions, JoinCall, LeaveCall>> calls;
 	// Kick calls: the Client entity and the reason.
 	std::vector<std::pair<flecs::entity_t, std::string>> kicks;
-	// The Level Remote Clients were last told of.
+	// The Level this world last announced as a Server, and how many it has announced.
 	std::string level;
+	std::uint32_t levelNumber{0};
 	// NetworkClock at this world's last Frame.
 	std::chrono::microseconds lastFrame{0};
 

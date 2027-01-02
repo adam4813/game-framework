@@ -132,14 +132,14 @@ bool Owned(const flecs::world& world, const flecs::entity entity) {
 
 std::array<PartType, 2> MovementPartTypes() {
 	PartType pose{.name = "movement", .fixedSize = kPoseSize};
-	pose.toJson = [](const std::span<const std::byte> bytes) -> nlohmann::json {
+	pose.toJson = [](const flecs::world&, const std::span<const std::byte> bytes) -> nlohmann::json {
 		const Pose value = DecodePose(bytes);
 		return {
 			{"position", JsonArray(value.position)},
 			{"orientation", {value.orientation.x, value.orientation.y, value.orientation.z, value.orientation.w}},
 		};
 	};
-	pose.fromJson = [](const nlohmann::json& json) -> std::optional<std::vector<std::byte>> {
+	pose.fromJson = [](const flecs::world&, const nlohmann::json& json) -> std::optional<std::vector<std::byte>> {
 		const auto position = Numbers<3>(json, "position");
 		const auto q = Numbers<4>(json, "orientation");
 		if (!position || !q) {
@@ -152,10 +152,10 @@ std::array<PartType, 2> MovementPartTypes() {
 	};
 
 	PartType scale{.name = "scale", .fixedSize = kScaleSize};
-	scale.toJson = [](const std::span<const std::byte> bytes) -> nlohmann::json {
+	scale.toJson = [](const flecs::world&, const std::span<const std::byte> bytes) -> nlohmann::json {
 		return {{"scale", JsonArray(ReadVec3(bytes))}};
 	};
-	scale.fromJson = [](const nlohmann::json& json) -> std::optional<std::vector<std::byte>> {
+	scale.fromJson = [](const flecs::world&, const nlohmann::json& json) -> std::optional<std::vector<std::byte>> {
 		const auto value = Numbers<3>(json, "scale");
 		if (!value) {
 			return std::nullopt;

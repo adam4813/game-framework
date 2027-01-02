@@ -6,9 +6,9 @@
 // mismatched builds can always tell each other why. After the Welcome both ends are the same build, and a frame is
 // [kind u8][body].
 //
-// Bodies after the Welcome: Message, its bytes; LevelReady, how many Level frames the Client has had [u32]; Level, its
-// name; Goodbye, why the sender is closing [kind u32][text]; KeepAlive, nothing. Spawn, Destroy, State and Confirm are
-// replication's (replication.hpp); State and Confirm travel on the unreliable Lane.
+// Bodies after the Welcome: Message, its bytes; LevelReady, the number of the Level the Client has loaded [u32]; Level,
+// [number u32][name]; Goodbye, why the sender is closing [kind u32][text]; KeepAlive, nothing. Spawn, Bind, Destroy,
+// State and Confirm are replication's (replication.hpp); State and Confirm travel on the unreliable Lane.
 
 #include <cstddef>
 #include <cstdint>
@@ -38,6 +38,8 @@ enum class FrameKind : std::uint8_t {
 	Destroy = 10, // [Network Id u32]
 	State = 11,
 	Confirm = 12, // [tick u32]
+	Bind = 13,
+	Release = 14, // [Network Id u32]: forget the id, and keep the entity
 };
 
 // What a Server tells a joiner it accepts.
@@ -46,6 +48,7 @@ struct Welcome {
 	std::uint32_t sendInterval{0};
 	MessageEncoding encoding{MessageEncoding::Binary};
 	std::string level;
+	std::uint32_t levelNumber{0};
 };
 
 // Why a Session is over, as the side that ends it tells the other.
@@ -71,8 +74,14 @@ std::vector<std::byte> EncodeRefused(std::string_view reason);
 
 // A text longer than 1 KiB is cut short.
 std::vector<std::byte> EncodeGoodbye(NetworkFailure kind, std::string_view text);
-std::vector<std::byte> EncodeLevel(std::string_view level);
-std::vector<std::byte> EncodeLevelReady(std::uint32_t levelsReceived);
+// One announcement of a Level, and its number.
+struct LevelNews {
+	std::uint32_t number{0};
+	std::string name;
+};
+
+std::vector<std::byte> EncodeLevel(const LevelNews& level);
+std::vector<std::byte> EncodeLevelReady(std::uint32_t levelNumber);
 
 // Each takes any bytes at all and returns nothing for those that don't fit.
 std::optional<HandshakeFrame> DecodeHandshake(std::span<const std::byte> bytes);
@@ -80,7 +89,7 @@ std::optional<JoinRequest> DecodeJoinRequest(std::span<const std::byte> body);
 std::optional<Welcome> DecodeWelcome(std::span<const std::byte> body);
 std::optional<std::string> DecodeRefused(std::span<const std::byte> body);
 std::optional<Goodbye> DecodeGoodbye(std::span<const std::byte> body);
-std::optional<std::string> DecodeLevel(std::span<const std::byte> body);
+std::optional<LevelNews> DecodeLevel(std::span<const std::byte> body);
 std::optional<std::uint32_t> DecodeLevelReady(std::span<const std::byte> body);
 
 } // namespace engine::networking

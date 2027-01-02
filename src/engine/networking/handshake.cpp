@@ -45,6 +45,7 @@ std::vector<std::byte> EncodeWelcome(const Welcome& welcome) {
 	AppendUint32(out, welcome.sendInterval);
 	AppendUint32(out, static_cast<std::uint32_t>(welcome.encoding));
 	AppendString(out, welcome.level);
+	AppendUint32(out, welcome.levelNumber);
 	return out;
 }
 
@@ -62,15 +63,16 @@ std::vector<std::byte> EncodeGoodbye(const NetworkFailure kind, const std::strin
 	return out;
 }
 
-std::vector<std::byte> EncodeLevel(const std::string_view level) {
+std::vector<std::byte> EncodeLevel(const LevelNews& level) {
 	std::vector<std::byte> out{static_cast<std::byte>(FrameKind::Level)};
-	AppendString(out, level);
+	AppendUint32(out, level.number);
+	AppendString(out, level.name);
 	return out;
 }
 
-std::vector<std::byte> EncodeLevelReady(const std::uint32_t levelsReceived) {
+std::vector<std::byte> EncodeLevelReady(const std::uint32_t levelNumber) {
 	std::vector<std::byte> out{static_cast<std::byte>(FrameKind::LevelReady)};
-	AppendUint32(out, levelsReceived);
+	AppendUint32(out, levelNumber);
 	return out;
 }
 
@@ -100,10 +102,12 @@ std::optional<Welcome> DecodeWelcome(std::span<const std::byte> body) {
 	const auto sendInterval = TakeUint32(body);
 	const auto encoding = TakeUint32(body);
 	auto level = TakeString(body);
+	const auto levelNumber = TakeUint32(body);
 	if (!tickRate
 		|| !sendInterval
 		|| !encoding
 		|| !level
+		|| !levelNumber
 		|| !body.empty()
 		|| *tickRate == 0
 		|| *sendInterval == 0
@@ -115,6 +119,7 @@ std::optional<Welcome> DecodeWelcome(std::span<const std::byte> body) {
 		.sendInterval = *sendInterval,
 		.encoding = static_cast<MessageEncoding>(*encoding),
 		.level = std::move(*level),
+		.levelNumber = *levelNumber,
 	};
 }
 
@@ -129,14 +134,18 @@ std::optional<Goodbye> DecodeGoodbye(std::span<const std::byte> body) {
 	return Goodbye{.kind = static_cast<NetworkFailure>(*kind), .text = std::move(*text)};
 }
 
-std::optional<std::string> DecodeLevel(std::span<const std::byte> body) {
-	auto level = TakeString(body);
-	return body.empty() ? level : std::nullopt;
+std::optional<LevelNews> DecodeLevel(std::span<const std::byte> body) {
+	const auto number = TakeUint32(body);
+	auto name = TakeString(body);
+	if (!number || !name || !body.empty()) {
+		return std::nullopt;
+	}
+	return LevelNews{.number = *number, .name = std::move(*name)};
 }
 
 std::optional<std::uint32_t> DecodeLevelReady(std::span<const std::byte> body) {
-	const auto count = TakeUint32(body);
-	return body.empty() ? count : std::nullopt;
+	const auto number = TakeUint32(body);
+	return body.empty() ? number : std::nullopt;
 }
 
 } // namespace engine::networking

@@ -40,56 +40,57 @@ std::optional<std::span<const std::byte>> TakeBytes(std::span<const std::byte>& 
 
 } // namespace
 
-std::vector<PartChange> DiffParts(const Parts& current, const Parts* baseline) {
-	std::vector<PartChange> changes;
+void DiffParts(
+	const Parts& current,
+	const Parts* baseline,
+	const std::span<const Parts* const> since,
+	std::vector<const Part*>& changes
+) {
+	const auto differs = [baseline](const Part& part) {
+		return baseline == nullptr || !std::ranges::contains(*baseline, part);
+	};
+	changes.clear();
 	for (const Part& part : current) {
-		if (baseline == nullptr || !std::ranges::contains(*baseline, part)) {
-			changes.push_back({.type = part.type, .bytes = part.bytes});
+		const bool differed = std::ranges::any_of(since, [&](const Parts* sent) {
+			const auto at = std::ranges::find(*sent, part.type, &Part::type);
+			return at != sent->end() && differs(*at);
+		});
+		if (differed || differs(part)) {
+			changes.push_back(&part);
 		}
 	}
-	if (baseline != nullptr) {
-		for (const Part& part : *baseline) {
-			if (!std::ranges::contains(current, part.type, &Part::type)) {
-				changes.push_back({.type = part.type, .removed = true});
-			}
-		}
-	}
-	return changes;
 }
 
-void ApplyParts(Parts& parts, const std::vector<PartChange>& changes) {
-	for (const PartChange& change : changes) {
-		auto at = std::ranges::lower_bound(parts, change.type, {}, &Part::type);
-		const bool held = at != parts.end() && at->type == change.type;
-		if (change.removed) {
-			if (held) {
-				parts.erase(at);
-			}
-		}
-		else if (held) {
-			at->bytes = change.bytes;
+void ApplyParts(Parts& parts, const Parts& changes) {
+	for (const Part& change : changes) {
+		const auto at = std::ranges::lower_bound(parts, change.type, {}, &Part::type);
+		if (at != parts.end() && at->type == change.type) {
+			*at = change;
 		}
 		else {
-			parts.insert(at, {.type = change.type, .bytes = change.bytes});
+			parts.insert(at, change);
 		}
 	}
 }
 
 void AppendEntity(
+	const flecs::world& world,
 	std::vector<std::byte>& out,
 	const std::span<const PartType> types,
 	const MessageEncoding encoding,
-	const EntityChange& entity
+	const NetworkId id,
+	const std::span<const Part* const> parts
 ) {
-	AppendVar(out, static_cast<std::uint32_t>(entity.id));
-	AppendVar(out, static_cast<std::uint32_t>(entity.parts.size()));
-	for (const PartChange& part : entity.parts) {
+	AppendVar(out, static_cast<std::uint32_t>(id));
+	AppendVar(out, static_cast<std::uint32_t>(parts.size()));
+	for (const Part* each : parts) {
+		const Part& part = *each;
 		AppendVar(out, (part.type << 1) | (part.removed ? 1U : 0U));
 		if (part.removed) {
 			continue;
 		}
 		if (encoding == MessageEncoding::Json) {
-			const std::vector<std::byte> text = DumpJson(types[part.type].toJson(part.bytes));
+			const std::vector<std::byte> text = DumpJson(types[part.type].toJson(world, part.bytes));
 			AppendVar(out, static_cast<std::uint32_t>(text.size()));
 			out.insert(out.end(), text.begin(), text.end());
 			continue;
@@ -101,8 +102,12 @@ void AppendEntity(
 	}
 }
 
-std::optional<EntityChange>
-TakeEntity(std::span<const std::byte>& bytes, const std::span<const PartType> types, const MessageEncoding encoding) {
+std::optional<EntityChange> TakeEntity(
+	const flecs::world& world,
+	std::span<const std::byte>& bytes,
+	const std::span<const PartType> types,
+	const MessageEncoding encoding
+) {
 	const auto id = TakeVar(bytes);
 	const auto count = TakeVar(bytes);
 	if (!id || *id == 0 || !count || *count > types.size()) {
@@ -114,7 +119,7 @@ TakeEntity(std::span<const std::byte>& bytes, const std::span<const PartType> ty
 		if (!tag || (*tag >> 1) >= types.size()) {
 			return std::nullopt;
 		}
-		PartChange part{.type = *tag >> 1, .removed = (*tag & 1) != 0};
+		Part part{.type = *tag >> 1, .removed = (*tag & 1) != 0};
 		if (!part.removed) {
 			const PartType& type = types[part.type];
 			const bool json = encoding == MessageEncoding::Json;
@@ -131,11 +136,14 @@ TakeEntity(std::span<const std::byte>& bytes, const std::span<const PartType> ty
 			}
 			if (json) {
 				const auto parsed = ParseJson(*blob);
-				auto read = parsed ? type.fromJson(*parsed) : std::nullopt;
+				auto read = parsed ? type.fromJson(world, *parsed) : std::nullopt;
 				if (!read) {
 					return std::nullopt;
 				}
 				part.bytes = std::move(*read);
+			}
+			else if (type.valid && !type.valid(world, *blob)) {
+				return std::nullopt;
 			}
 			else {
 				part.bytes.assign(blob->begin(), blob->end());

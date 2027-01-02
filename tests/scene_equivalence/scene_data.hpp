@@ -412,7 +412,8 @@ inline constexpr std::string_view kTestSceneJson = R"json(
     {
       "name": "TestHidden",
       "components": {
-        "hidden": {}
+        "hidden": {},
+        "replicated": {"movement": false}
       }
     },
     {
@@ -914,6 +915,7 @@ void OnInit(Entity self) {
 
     Entity hidden_ent = CreateNamedEntity("TestHidden");
     SetHidden(hidden_ent, true);
+    SetReplicatedInPlace("TestHidden");
 
     Entity font_ent = CreateNamedEntity("TestFont");
     font_ent.SetFont("fonts/display.ttf");

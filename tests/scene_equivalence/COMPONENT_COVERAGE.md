@@ -24,6 +24,16 @@ Legend:
 
 ---
 
+## networking
+
+| Component               | Meta fields | Status | Notes                                                                          |
+|-------------------------|-------------|--------|--------------------------------------------------------------------------------|
+| `Replicated`            | (tag)       | ✅     | Tag (`"replicated": {}`); scripts have no binding, the test registers one      |
+| `NoMovementReplication` | (tag)       | ✅     | `"replicated": {"movement": false}`                                            |
+| `NetworkIdentity`       | id          | 🚫     | Set by networking on a hosting Server and its Clients; not authored            |
+
+---
+
 ## render
 
 | Component          | Meta fields                                                                                                               | Status | Notes                                                                                |

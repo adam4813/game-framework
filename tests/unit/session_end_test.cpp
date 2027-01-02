@@ -478,19 +478,19 @@ TEST(SessionEnd, SilenceEndsASessionButABlockedGameLoopDoesnt) {
 TEST(SessionEnd, AServerThatChangesLevelTellsEveryRemoteClient) {
 	NetworkTestWorlds worlds{Game};
 	flecs::world& server = worlds.Server();
-	server.get_mut<networking::NetworkSettings>().level = "Arena";
+	networking::AnnounceLevel(server, "Arena");
 	worlds.Host();
 	flecs::world& ann = worlds.AddRemoteClient(Name{"ann"});
 	ASSERT_TRUE(worlds.StepUntil([&] { return Joined(ann); }));
 	EXPECT_EQ(Status(ann).level, "Arena");
-	networking::ReportLevelReady(ann, Status(ann).level);
+	networking::ReportLevelReady(ann, Status(ann).levelNumber);
 
-	server.get_mut<networking::NetworkSettings>().level = "Cave";
+	networking::AnnounceLevel(server, "Cave");
 	networking::SendToAll(server, Say{"welcome to the cave"});
 	ASSERT_TRUE(worlds.StepUntil([&] { return Log(ann).heard.size() == 1; }));
 	EXPECT_EQ(Log(ann).heard.front(), "Cave"); // the news of the Level arrives first
 	EXPECT_EQ(Status(ann).level, "Cave");
-	networking::ReportLevelReady(ann, Status(ann).level);
+	networking::ReportLevelReady(ann, Status(ann).levelNumber);
 	worlds.Step(5);
 	EXPECT_TRUE(Joined(ann));
 }

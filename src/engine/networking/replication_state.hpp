@@ -32,13 +32,30 @@ struct SentState {
 struct ServerReplication {
 	struct Replica {
 		flecs::entity_t entity{0};
-		std::string prefab; // its full path
+		// One a Client spawns has a prefab, its full path. One a Client already has is bound by `path`, from the
+		// world's root or from the `anchor` entity that brought it.
+		std::string prefab;
+		std::string path;
+		NetworkId anchor{NetworkId::None};
+		bool level{false};             // part of the Level, so a Level change ends it
+		bool gone{false};              // bound, and destroyed since: a Client that binds it now destroys it
+		bool replaced{false};          // another has its path now, so a Client's entity there is to stay
+		std::set<flecs::entity_t> had; // the components it has had, whose removal is sent
+	};
+	// What the next replica of an entity that was dropped while alive must still know of the last.
+	struct Released {
+		std::set<flecs::entity_t> had;
+		std::vector<std::string> gone; // the paths under it of those destroyed
 	};
 	std::map<NetworkId, Replica> replicas;
+	// Of those bound by a path, the newest under each anchor and path.
+	std::map<std::pair<NetworkId, std::string>, NetworkId> named;
+	std::unordered_map<flecs::entity_t, Released> released;
 	// Still names an entity that has just been destroyed, so a Message addressed to it before then can be sent.
 	std::unordered_map<flecs::entity_t, NetworkId> ids;
 	std::uint32_t lastId{0}; // never goes back, so no id is reused
 	std::uint32_t nextSendTick{0};
+	std::set<std::pair<NetworkId, PartId>> tooLarge; // reported, once each
 };
 
 // What a Server knows of one Client.
@@ -53,28 +70,40 @@ struct PeerReplication {
 	}
 };
 
+// The sends a Client puts together at once: as many as can overtake one another and still be confirmed.
+inline constexpr std::size_t kOpenSends = 8;
+
 // What a Remote Client holds of its Server's entities. Received state and what is written to the world are kept apart.
 struct ClientReplication {
 	// Named by a Spawn that has arrived and no Destroy since.
 	std::set<NetworkId> known;
-	// This world's instance of each, once spawned. The game may have destroyed it.
+	// This world's entity for each, once spawned or bound. The game may have destroyed it.
 	std::unordered_map<NetworkId, flecs::entity_t> entities;
+	// Those named by a path rather than spawned, and of them those that are part of the Level.
+	std::set<NetworkId> bound;
+	std::set<NetworkId> boundInLevel;
+	std::uint32_t levelNumber{0}; // of the Level the Server named last
+	// The anchors and paths this world had nothing to bind to, reported once each.
+	std::set<std::pair<NetworkId, std::string>> unbound;
 	// What networking last wrote to each.
 	std::map<NetworkId, Parts> shown;
 
 	// The sends applied whole, which later ones are deltas against.
 	std::deque<SentState> history;
-	// The parts of the send being put together.
+	// The Messages of the sends not yet whole, by Tick. A send is kept only to decide whether to confirm it: what each
+	// Message says is applied to `received` as it arrives.
 	struct Assembly {
-		std::uint32_t tick{0};
 		std::uint32_t baseline{0};
 		std::uint32_t count{0};
 		std::map<std::uint32_t, std::vector<EntityChange>> parts;
-	} assembly;
-	std::uint32_t newestTick{0};
+	};
+	std::map<std::uint32_t, Assembly> assemblies;
+	std::uint32_t wholeTick{0}; // of the newest send applied whole; nothing older is of any use
 	std::uint32_t toConfirm{0}; // 0 is nothing to confirm
 
+	// The newest state of each entity that has arrived, and the Tick of the send that brought it.
 	LatestState received;
+	std::map<NetworkId, std::uint32_t> receivedTick;
 	bool unwritten{false}; // `received` has changed since it was last written to the world
 };
 
