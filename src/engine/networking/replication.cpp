@@ -725,8 +725,10 @@ void SetDownWhatWasPutUnder(
 	const bool destroyed
 ) {
 	const auto found = client.entities.find(id);
-	if (found == client.entities.end() || !world.is_alive(found->second)) {
-		return;
+	if (found == client.entities.end()
+		|| !world.is_alive(found->second)
+		|| ecs_count_id(world, ecs_pair(EcsChildOf, found->second)) == 0) {
+		return; // nothing is under it
 	}
 	std::vector<std::pair<NetworkId, flecs::entity_t>> put;
 	for (const auto& [other, placement] : client.placed) {

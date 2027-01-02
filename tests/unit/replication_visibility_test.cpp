@@ -277,9 +277,10 @@ TEST_P(ReplicationVisibility, NothingOfAHiddenEntityIsEverSent) {
 	const std::string marker = "XYZZY-PLUGH";
 	Session session{GetParam()};
 	flecs::world& server = session.worlds.Server();
+	// Before any Client joins, which saves sending them all.
+	UseUpIds(session);
 	const Joined blind = session.Join(true);
 	const Joined seeing = session.Join(false);
-	UseUpIds(session);
 
 	const flecs::entity shown = Spawn(server, 1.0F);
 	const flecs::entity secret =
