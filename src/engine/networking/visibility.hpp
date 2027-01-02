@@ -6,9 +6,10 @@
 // bound. So the filter is asked only about those with no Replicated Entity above them, and hiding spreads down from
 // there. Nothing hides a Client's controlled entity, what is above it, or their anchors.
 //
-// A destroyed entity can't be asked about. One of the Level is kept from later joiners if it was hidden from any Client
-// as it was destroyed (`secret`). One that was spawned is remembered only for what it brought and has been moved away,
-// so it is hidden where all of that is.
+// A destroyed entity can't be asked about. That one of the Level is gone is told to every Client, hidden or not, unless
+// what brought it is hidden. One that was spawned is remembered only for what it brought and has been moved away, so it
+// is hidden where all of that is; what was bound from it is kept from later joiners if it was hidden from any Client as
+// it was destroyed (`secret`).
 
 #include <set>
 #include <unordered_map>

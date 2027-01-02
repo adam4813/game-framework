@@ -397,9 +397,9 @@ networking::RegisterReplicated<Hand>(world, {.delivery = networking::Delivery::O
 
 **What isn't covered:**
 
-- **A destroyed Level entity** can't be asked about. A Client joining later is told that it is gone (its path, which its
-  own Level file has, and no values), unless it was hidden from some Client connected as it was destroyed. A Client it
-  was hidden from isn't told, and keeps it.
+- **That a Level entity is gone** is told to every Client, hidden or not, and to those that join later: its path, which
+  their own Level file has, its Network Id, and the moment, but no values. So a Client can tell that a pickup it never
+  saw has been collected. Spawn from a prefab whatever must vanish in secret.
 - **Delta functions' bytes** are the game's own and aren't looked into: don't write into them what names a hidden thing.
 - **What was made while visible** may still be on its way: a change of *another* entity that names one hidden a moment
   later, waiting in the queue of a slow link, is sent as it was made.

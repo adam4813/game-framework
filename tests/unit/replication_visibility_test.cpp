@@ -327,7 +327,16 @@ TEST_P(ReplicationVisibility, NothingOfAHiddenEntityIsEverSent) {
 	EXPECT_EQ(blind.world->get<Used>().count, 0);
 	EXPECT_GT(seeing.world->get<Used>().count, 0);
 
-	// A destroyed entity of the Level is kept from later joiners too, and a late joiner is no better off.
+	const auto nothingOf = [&](const std::string& sent, const NetworkId id) {
+		for (const std::string& spelled : Spellings(id)) {
+			EXPECT_EQ(sent.find(spelled), std::string::npos) << static_cast<std::uint32_t>(id);
+		}
+	};
+	// While the chest stands, not even its name or id.
+	EXPECT_EQ(blind.sent->find("Chest"), std::string::npos);
+	nothingOf(*blind.sent, hidden.back());
+
+	// That an entity of the Level is gone is told to every Client, and a late joiner is no better off otherwise.
 	chest.destruct();
 	session.worlds.Step(10);
 	const Joined late = session.Join(true);
@@ -336,14 +345,33 @@ TEST_P(ReplicationVisibility, NothingOfAHiddenEntityIsEverSent) {
 
 	for (const Joined* joined : {&blind, &late}) {
 		EXPECT_EQ(joined->sent->find(marker), std::string::npos);
-		EXPECT_EQ(joined->sent->find("Chest"), std::string::npos);
-		for (const NetworkId id : hidden) {
-			for (const std::string& spelled : Spellings(id)) {
-				EXPECT_EQ(joined->sent->find(spelled), std::string::npos) << static_cast<std::uint32_t>(id);
-			}
-		}
+		EXPECT_NE(joined->sent->find("Chest"), std::string::npos);
+		nothingOf(*joined->sent, hidden[0]);
+		nothingOf(*joined->sent, hidden[1]);
 	}
 	EXPECT_NE(seeing.sent->find(marker), std::string::npos);
+}
+
+// Such as a pickup another Client collects.
+TEST_P(ReplicationVisibility, ALevelEntityDestroyedOutOfSightIsGoneForEveryClient) {
+	Session session{GetParam()};
+	flecs::world& server = session.worlds.Server();
+	const auto level = [](flecs::world& world) {
+		return world.entity("Coin").add<engine::ecs::LevelEntity>().add<Replicated>().set<spatial::Transform>({});
+	};
+	const flecs::entity coin = level(server);
+	const Joined client = session.Join(true);
+	const flecs::entity coinThere = level(*client.world);
+	ASSERT_TRUE(session.worlds.StepUntil([&] { return coinThere.has<NetworkIdentity>(); }));
+
+	coin.add<Secret>();
+	ASSERT_TRUE(session.worlds.StepUntil([&] { return !coinThere.has<NetworkIdentity>(); }));
+	coin.destruct();
+	EXPECT_TRUE(session.worlds.StepUntil([&] { return !coinThere.is_alive(); }));
+
+	const Joined late = session.Join(true);
+	const flecs::entity coinLate = level(*late.world);
+	EXPECT_TRUE(session.worlds.StepUntil([&] { return !coinLate.is_alive(); }));
 }
 
 TEST_P(ReplicationVisibility, HidingAndShowingQuicklyEndsInTheNewestState) {

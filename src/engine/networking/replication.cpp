@@ -1652,7 +1652,7 @@ void SendDestroys(const flecs::world& world) {
 			tell(id, FrameKind::Destroy);
 			if (LeftBehind(world, server, id)) {
 				replica.gone = true;
-				replica.secret = HiddenFromAny(session, id);
+				replica.secret = !replica.level && HiddenFromAny(session, id);
 			}
 			else {
 				over.push_back(id);
@@ -1664,7 +1664,7 @@ void SendDestroys(const flecs::world& world) {
 		}
 		else {
 			replica.gone = true;
-			replica.secret = HiddenFromAny(session, id);
+			replica.secret = !replica.level && HiddenFromAny(session, id);
 			tell(id, FrameKind::Destroy);
 			destroyed.push_back(id);
 		}
