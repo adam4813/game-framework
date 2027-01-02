@@ -7,8 +7,11 @@
 // keeps the entity, as when the Server stops replicating one it still has) go on the reliable Lane. Latest state goes on the unreliable
 // Lane every send interval, as what differs from the send the Client last confirmed:
 // [tick u32][baseline tick u32, 0 for a Full Sync][message index u32][messages in this send u32][entities].
-// A Client confirms a send, by its tick, only once it has applied all of it.
+// A Client confirms a send, by its tick, only once it has applied all of it. A Confirm is
+// [tick u32, 0 for none][reliable bytes received u32], sent as either changes and again every so often, as one lost
+// would hold the Server's queue back.
 
+#include <chrono>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -50,8 +53,10 @@ void SendDestroys(const flecs::world& world);
 // Sends Latest state, when the send interval has passed.
 void SendState(const flecs::world& world);
 
-// False for a body that doesn't decode. A confirmation of a send no longer remembered is ignored.
-bool ReceiveConfirm(Peer& peer, std::span<const std::byte> body);
+// A Client's report: the send it confirms, 0 for none, and the reliable bytes it has received. A returned text says why
+// the Session can't go on: a body that doesn't decode, or more bytes than it was sent. A confirmation of a send no
+// longer remembered is ignored.
+std::optional<std::string> ReceiveConfirm(Peer& peer, std::span<const std::byte> body, std::chrono::microseconds now);
 
 // ── a Remote Client ──────────────────────────────────────────────────────────
 
@@ -62,7 +67,7 @@ bool ReceiveDestroy(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveRelease(const flecs::world& world, std::span<const std::byte> body);
 bool ReceiveState(const flecs::world& world, std::span<const std::byte> body);
 
-// Confirms the newest send applied since the last call.
+// Reports the newest send applied since the last call, and the reliable bytes received (pacing.hpp).
 void SendConfirm(const flecs::world& world);
 
 // Takes the Network Ids off the entities of the Level the Server has left, before it sends the next Level's.

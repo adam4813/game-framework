@@ -18,6 +18,7 @@
 #include <flecs.h>
 
 #include "message_registry.hpp"
+#include "pacing.hpp"
 #include "replication_state.hpp"
 #include "session.hpp"
 
@@ -38,8 +39,8 @@ struct Peer {
 	// It has loaded the Level the Server names now. Replication holds state back until then.
 	bool levelReady{false};
 	PeerReplication replication;
-	// The reliable frames made for it and not yet handed to the Transport, oldest first.
-	std::deque<std::vector<std::byte>> reliable;
+	// The reliable frames made for it and not yet handed to the Transport.
+	SendQueue reliable;
 };
 
 // This world's connection to the Server it is joining or has joined.
@@ -51,6 +52,10 @@ struct ServerLink {
 	bool requestSent{false};
 	bool joined{false};
 	Traffic traffic;
+	// The reliable bytes that have arrived from the Server, which pacing there is told of.
+	std::uint32_t received{0};
+	std::uint32_t reported{0};
+	std::chrono::microseconds reportedAt{0};
 };
 
 // A Server's Message to an entity. It is encoded only as it is sent, once the entity has its Network Id.

@@ -104,6 +104,12 @@ public:
 	// still be handled. 0 for any other connection.
 	[[nodiscard]] virtual std::size_t LargestMessage(ConnectionId connection, Lane lane) const = 0;
 
+	// The bytes of reliable Messages sent on `connection` that this end still holds, unsent or not yet known to have
+	// reached the peer's machine. It may run behind by a round trip or so, and may count a Transport's own framing. It
+	// falls to 0 once everything has arrived, whether or not the peer's game loop has polled, and is 0 for a connection
+	// that isn't open. The peer's Transport is what says a Message arrived, so a peer that lies there can lower it.
+	[[nodiscard]] virtual std::size_t Unacknowledged(ConnectionId connection) const = 0;
+
 	// Where the peer is, for a Transport that knows. It answers for as long as LargestMessage() does.
 	[[nodiscard]] virtual std::optional<std::string> RemoteAddress(ConnectionId connection) const = 0;
 

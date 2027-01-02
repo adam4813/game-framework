@@ -341,6 +341,9 @@ public:
 	std::size_t LargestMessage(const networking::ConnectionId connection, const networking::Lane lane) const override {
 		return inner_->LargestMessage(connection, lane);
 	}
+	std::size_t Unacknowledged(const networking::ConnectionId connection) const override {
+		return inner_->Unacknowledged(connection);
+	}
 	std::optional<std::string> RemoteAddress(const networking::ConnectionId connection) const override {
 		return inner_->RemoteAddress(connection);
 	}
@@ -767,6 +770,9 @@ public:
 	std::size_t LargestMessage(const networking::ConnectionId connection, const networking::Lane lane) const override {
 		return inner_->LargestMessage(connection, lane);
 	}
+	std::size_t Unacknowledged(const networking::ConnectionId connection) const override {
+		return inner_->Unacknowledged(connection);
+	}
 	std::optional<std::string> RemoteAddress(const networking::ConnectionId connection) const override {
 		return inner_->RemoteAddress(connection);
 	}
@@ -1111,6 +1117,36 @@ TEST_P(Replication, AChangeTheApplyFunctionRefusesEndsTheSession) {
 	EXPECT_NE(Status(client).failureText.find("Ledger"), std::string::npos) << Status(client).failureText;
 }
 
+// A whole value that can't go leaves the Client behind, so no change may follow until one has.
+TEST_P(Replication, NoChangeFollowsAWholeValueThatCouldNotBeSent) {
+	const test_support::ScopedDefaultLogger log;
+	NetworkTestWorlds worlds{Game};
+	flecs::world& server = worlds.Server();
+	const flecs::entity crate = Spawn(server, "Crate", {}).set<Ledger>({.entries = {1}, .title = "log"});
+	worlds.Host({.encoding = GetParam()});
+	flecs::world& client = worlds.AddRemoteClient();
+	ASSERT_TRUE(JoinAll(worlds, {&client}));
+	ASSERT_TRUE(worlds.StepUntil([&] { return Entries(client, crate).size() == 1; }));
+
+	int next = 100;
+	// Text with a NUL can't be encoded, and 17 MB is more than a Client accepts.
+	for (const std::string& unsendable : {std::string("a\0b", 3), std::string(17 * 1024 * 1024, 'x')}) {
+		const std::vector<int> before = Entries(client, crate);
+		crate.set<Ledger>({.entries = {next}, .title = unsendable});
+		worlds.Step(3);
+		Append(crate, next + 1);
+		worlds.Step(3);
+		EXPECT_EQ(Entries(client, crate), before);
+
+		// Put right without a word to the delta function.
+		crate.get_mut<Ledger>().title = "fine";
+		EXPECT_TRUE(worlds.StepUntil([&] { return Entries(client, crate) == crate.get<Ledger>().entries; }));
+		Append(crate, next + 2);
+		EXPECT_TRUE(worlds.StepUntil([&] { return Entries(client, crate) == crate.get<Ledger>().entries; }));
+		next += 100;
+	}
+}
+
 // An end that hands over at most a few of what arrives each time, in order, as a slow link does.
 class Trickle final : public networking::ITransport {
 public:
@@ -1130,6 +1166,9 @@ public:
 	}
 	std::size_t LargestMessage(const networking::ConnectionId connection, const networking::Lane lane) const override {
 		return inner_->LargestMessage(connection, lane);
+	}
+	std::size_t Unacknowledged(const networking::ConnectionId connection) const override {
+		return inner_->Unacknowledged(connection);
 	}
 	std::optional<std::string> RemoteAddress(const networking::ConnectionId connection) const override {
 		return inner_->RemoteAddress(connection);

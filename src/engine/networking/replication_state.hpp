@@ -36,6 +36,8 @@ struct TrackedComponent {
 	std::vector<std::byte> bytes;      // its binary encoding, for a type without delta functions
 	// The frame that sends all of it, made when first needed and shared between Clients.
 	std::shared_ptr<const std::vector<std::byte>> frame;
+	// For a type with delta functions: all of it couldn't be sent, so no change may follow until it has been.
+	bool wholeOwed{false};
 };
 
 // A Server's replicated entities.
@@ -71,9 +73,12 @@ struct ServerReplication {
 
 // What a Server knows of one Client.
 struct PeerReplication {
-	std::set<NetworkId> spawned; // the entities it has been sent and not told to destroy
+	std::set<NetworkId> spawned; // the entities it has been sent, or has queued for it, and not told to destroy
+	std::set<NetworkId> unheard; // of those, the ones whose Spawn or Bind it hasn't reported receiving
 	std::deque<SentState> history;
 	std::uint32_t confirmed{0}; // the Tick of the newest send it confirmed; 0 is none
+	// Where a send's budget for entities the Baseline lacks last ran out, and the next one's starts.
+	NetworkId nextNew{NetworkId::None};
 
 	void ForgetSends() {
 		history.clear();

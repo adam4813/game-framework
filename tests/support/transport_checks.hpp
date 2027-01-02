@@ -486,6 +486,35 @@ inline TransportCheck SeveralClientsAreKeptApart(TransportRun& run) {
 	run.Expect(second.Only<Disconnected>().empty(), "closing one connection closed another");
 }
 
+// What was sent and hasn't reached the peer's machine is counted against the connection, on the reliable Lane.
+inline TransportCheck WhatThePeerHasNotGotIsCounted(TransportRun& run) {
+	Pair pair;
+	if (!co_await run.Join(run.client, pair)) {
+		co_return;
+	}
+	const ITransport& server = *run.server.transport;
+	run.Expect(server.Unacknowledged(pair.server) == 0, "something is counted before anything was sent");
+	const std::size_t size = std::min<std::size_t>(server.LargestMessage(pair.server, Lane::Reliable), 16 * 1024);
+	constexpr std::size_t kMessages = 64;
+	const std::size_t total = kMessages * size;
+	for (std::size_t i = 0; i < kMessages; ++i) {
+		run.server.transport->Send(pair.server, Lane::Reliable, Pattern(size, i));
+	}
+	// A real network has had no time to carry half of it yet.
+	const std::size_t held = server.Unacknowledged(pair.server);
+	run.Expect(held >= total / 2, "what was just sent isn't counted");
+	run.Expect(held <= total + total / 4, "more is counted than was sent");
+	run.Expect(server.Unacknowledged(pair.client) == 0, "it counts for a connection it doesn't have");
+	if (!co_await run.Until("the count to fall to 0", [&] {
+			return run.client.Only<Received>().size() == kMessages && server.Unacknowledged(pair.server) == 0;
+		})) {
+		co_return;
+	}
+	run.server.transport->Send(pair.server, Lane::Reliable, Pattern(size));
+	run.server.transport->Disconnect(pair.server, "done");
+	run.Expect(server.Unacknowledged(pair.server) == 0, "it counts for a closed connection");
+}
+
 struct NamedCheck {
 	std::string_view name;
 	TransportCheck (*check)(TransportRun&);
@@ -522,6 +551,7 @@ inline constexpr std::array kTransportChecks{
 	NamedCheck{"AFullSendQueueEndsTheConnectionAtBothEnds", &AFullSendQueueEndsTheConnectionAtBothEnds},
 	NamedCheck{"SeveralClientsAreKeptApart", &SeveralClientsAreKeptApart},
 	NamedCheck{"APeerJustHeardIsNotSilent", &APeerJustHeardIsNotSilent},
+	NamedCheck{"WhatThePeerHasNotGotIsCounted", &WhatThePeerHasNotGotIsCounted},
 };
 
 // Runs a check to its end, waiting as the fixture waits, and returns what failed.

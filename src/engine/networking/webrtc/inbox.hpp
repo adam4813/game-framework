@@ -18,7 +18,8 @@
 
 namespace engine::networking::webrtc {
 
-// The Transport's own words, sent as text so no game's Message can be taken for one.
+// The Transport's own words, sent as text so no game's Message can be taken for one. A ping and its pong are followed by
+// the ping's number.
 inline constexpr char kPing = 'p';
 inline constexpr char kPong = 'o';
 // Followed by the reason.
@@ -73,6 +74,8 @@ public:
 
 	// The signals waiting, and with `messages` everything else too.
 	[[nodiscard]] Taken Take(bool messages);
+	// The numbers the peer has echoed in its pongs since the last call.
+	[[nodiscard]] std::vector<std::string> TakeEchoes();
 
 	// Both Lanes' channels have opened.
 	[[nodiscard]] bool Open() const;
@@ -93,6 +96,7 @@ private:
 
 	mutable std::mutex mutex;
 	Taken waiting;
+	std::vector<std::string> echoes;
 	std::size_t reliableBytes{0};
 	std::size_t unreliableBytes{0};
 	bool open[2]{false, false};

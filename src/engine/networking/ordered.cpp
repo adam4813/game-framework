@@ -63,7 +63,8 @@ void Emit(Session& session, const NetworkId id, const std::shared_ptr<const Byte
 	}
 }
 
-// The frame holding the whole of what is tracked, made once for each change. Null when the value can't be encoded.
+// The frame holding the whole of what is tracked, made once for each change. Null when the value can't be encoded or is
+// more than a Client accepts, which a type with delta functions then owes, and reports once.
 std::shared_ptr<const Bytes> WholeFrame(
 	const flecs::world& world,
 	const Session& session,
@@ -81,15 +82,30 @@ std::shared_ptr<const Bytes> WholeFrame(
 	if (marked.type.write && !marked.tag) {
 		encoded = EncodeMarked(world, marked, ecs_get_id(world, entity, marked.type.type));
 		if (!encoded) {
-			WarnUnencodable(world, marked, entity);
+			if (!std::exchange(tracked.wholeOwed, true)) {
+				WarnUnencodable(world, marked, entity);
+			}
 			return nullptr;
 		}
 	}
 	const Bytes& value = encoded ? *encoded : tracked.bytes;
 	const bool json = session.encoding == MessageEncoding::Json && !marked.tag;
-	tracked.frame = std::make_shared<const Bytes>(
-		ChangeFrame(id, part, ChangeKind::Whole, json ? DumpJson(PartTypes(world)[part].toJson(world, value)) : value)
-	);
+	Bytes frame =
+		ChangeFrame(id, part, ChangeKind::Whole, json ? DumpJson(PartTypes(world)[part].toJson(world, value)) : value);
+	if (frame.size() > kMaxSplitBytes) {
+		// Only a type with delta functions would otherwise go on to send changes to what never arrived.
+		if (!marked.type.write || !std::exchange(tracked.wholeOwed, true)) {
+			ecs::Log(world).error(
+				"[Replication] {} on '{}' needs {} bytes, more than a Client accepts ({}); it isn't sent",
+				marked.name,
+				entity.path().c_str(),
+				frame.size(),
+				kMaxSplitBytes
+			);
+		}
+		return nullptr;
+	}
+	tracked.frame = std::make_shared<const Bytes>(std::move(frame));
 	return tracked.frame;
 }
 
@@ -124,17 +140,24 @@ void Update(
 		// Called as the component is first found too, so that the next change starts from the whole sent now.
 		const DeltaResult written = marked.type.write(ecs_get_mut_id(world, entity, type), delta);
 		tracked.present = true;
-		if (!added && written == DeltaResult::Nothing) {
+		// While the whole is owed every Tick tries it again: what stood in its way may be put right without a word.
+		if (!added && written == DeltaResult::Nothing && !tracked.wholeOwed) {
 			return;
 		}
 		tracked.frame.reset();
 		if (!Has(session, id)) {
 			return;
 		}
-		if (!added && written == DeltaResult::Change) {
-			Emit(session, id, std::make_shared<const Bytes>(ChangeFrame(id, part, ChangeKind::Delta, delta)));
+		// A change too large to be accepted goes as the whole too, which then says that it is.
+		if (!added && !tracked.wholeOwed && written == DeltaResult::Change) {
+			auto change = std::make_shared<const Bytes>(ChangeFrame(id, part, ChangeKind::Delta, delta));
+			if (change->size() <= kMaxSplitBytes) {
+				Emit(session, id, change);
+				return;
+			}
 		}
-		else if (const auto frame = WholeFrame(world, session, id, part, entity, tracked)) {
+		if (const auto frame = WholeFrame(world, session, id, part, entity, tracked)) {
+			tracked.wholeOwed = false;
 			Emit(session, id, frame);
 		}
 		return;

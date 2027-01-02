@@ -36,6 +36,8 @@ one. Terms are in
 - **transport.hpp / .cpp** — `ITransport`, its events, `Lane` and `ConnectionId`.
 - **in_memory_transport.hpp / .cpp** — `InMemoryTransport`, within one process.
 - **network_conditioner.hpp / .cpp** — `NetworkConditioner`.
+- **pacing.hpp / .cpp** — The reliable frames waiting for each Client and the window that lets them go, internal to the
+  module.
 - **networking.hpp** — Public index header.
 - **gns/** — The GameNetworkingSockets adapter, a library of its own (`gns/gns_transport.hpp`, not in the index header).
   A folder under `networking/` is a Transport adapter and stays out of `engine_lib`.
@@ -297,8 +299,10 @@ world.entity().is_a(world.lookup("Crate")).set<spatial::Transform>({.position = 
   `NetworkSettings::sendInterval` Ticks, as what differs from the last send the Client confirmed, split to fit the
   connection. A Client shows each Message as it arrives, whether or not the rest of its send does, and confirms the
   send once it has all of it. A value that changed and changed back is sent until a send without the change is
-  confirmed. A Client that has confirmed none of the last 32 sends gets everything again. An entity at rest sends
-  nothing.
+  confirmed. A Client that has confirmed none of the last 32 sends gets everything again. One send carries about 8 KB
+  of entities the Client hasn't confirmed, starting where the last one stopped, so a large world takes several sends to
+  go round and each entity still has its turn. A Client whose round trip is longer than 32 sends (about a second) never
+  confirms in time, and is sent everything this way throughout. An entity at rest sends nothing.
 
 ### Ordered components
 
@@ -324,7 +328,27 @@ networking::RegisterReplicated<Door>(world, {.delivery = networking::Delivery::O
   for a long list takes milliseconds (about 14 ms for 1 MB of `int`). Give a large type `==`, or delta functions. It is
   encoded once for each change, whatever the number of Clients.
 - **Size**: a change larger than one Message is sent in pieces and put together on the Client, which shows nothing of it
-  until it has all of it. One over 16 MiB is logged and not sent. Nothing paces these yet.
+  until it has all of it. One over 16 MiB is logged and not sent.
+
+### Slow links
+
+A Server sends each Remote Client's reliable data only as fast as that Client's link takes it, so that a player joining
+a large world over a slow link delays nobody's updates, their own included (ADR 0019). At most 64 KB is on its way at
+first, and the amount follows the round trip: it grows while nothing queues and shrinks when something does. Each
+Transport is paced the same way. There is nothing to set.
+
+The window is never under 32 KB, which is a quarter of a second of queue at 1 Mbit/s. A link with much jitter or loss
+looks queued when it isn't, and a sync there takes longer than it would unpaced.
+
+What a game sees of it, while a Full Sync or a large change is on its way:
+
+- The Level's entities are spawned first, then the rest. Each gets Latest state once the Client has reported it.
+- A Message, a destroy and an Ordered change keep their order with spawns, so they wait behind what is queued: 4 s
+  behind a 4 MB sync at 8 Mbit/s. Don't count on a Message from the Server arriving promptly while a Client joins.
+- An entity destroyed while its spawn still waits is sent to that Client neither way.
+- A `Kick`, the goodbyes and keep-alives pass the queue. Messages already sent go with a kick; spawns and changes don't.
+- Once a Client has confirmed nothing for a history of sends (about a second), Latest state starts again from nothing,
+  a few hundred entities a send, in turn: every entity goes on being updated, less often the larger the world.
 
 ### Delta functions
 
@@ -356,6 +380,8 @@ networking::RegisterReplicated<Ledger>(world, {.delivery = networking::Delivery:
 
 - **`write`** runs once a Tick in a Server's world for each Replicated Entity that owns the component, hosting or not,
   and once more before a Client is sent all of it. `Nothing` costs nothing further: the value isn't compared or encoded.
+- **A whole value that can't be sent** (it can't be encoded, or is over 16 MiB) is logged once. No change follows it
+  until the whole has gone, which is tried every Tick.
 - **`Whole`** sends the reflected value instead of a change. Return it from a component that has never written, as one
   newly `set` over the old: otherwise the replacement is never sent.
 - **`apply`** changes a Client's copy, whose observers then run. The bytes are the game's own, the same in both
@@ -437,6 +463,9 @@ what happened from `Poll()`. `Connect` returns at once; `Connected` or `Disconne
 `LargestMessage(connection, lane)` before sending, since each Transport and connection has its own limit.
 `transport.hpp` states the promises.
 
+`Unacknowledged(connection)` answers how many bytes of reliable Messages are still on this end, unsent or not yet known
+to have reached the peer. Every Transport implements it.
+
 `SilentFor(connection)` is optional: a Transport that hears the peer's machine answers how long ago. The in-memory one
 can imitate a dead peer (`Vanish`) and a blocked one (`HearPeerMachines`).
 
@@ -448,18 +477,26 @@ auto client = server.MakeConnectingEnd();
 client->Connect("memory"); // Connected and Accepted come from the next Poll() of each end
 ```
 
-`NetworkConditioner` wraps any Transport to add lag, jitter and loss to what that end sends and receives. The caller
-supplies its clock and seed, so a run repeats on every platform:
+`NetworkConditioner` wraps any Transport to add lag, jitter, loss and a speed limit to what that end sends and
+receives. The caller supplies its clock and seed, so a run repeats on every platform:
 
 ```cpp
 std::chrono::microseconds now{0}; // step it between polls
 engine::networking::NetworkConditioner slow(
 	server.MakeConnectingEnd(),
-	{.lag = std::chrono::milliseconds{100}, .jitter = std::chrono::milliseconds{20}, .lossPercent = 5.0F},
+	{.lag = std::chrono::milliseconds{100},
+	 .jitter = std::chrono::milliseconds{20},
+	 .lossPercent = 5.0F,
+	 .bytesPerSecond = 1'000'000, // 8 Mbit/s
+	 .queueBytes = 256 * 1024},
 	[&now] { return now; },
 	seed
 );
 ```
+
+With a speed limit, each Message takes its size over the speed to get onto the link and waits for those before it. An
+unreliable one that finds more than `queueBytes` waiting is lost, and a reliable one waits. `Change` swaps the settings
+while it runs.
 
 A new Transport passes the shared checks before it is used. Give `tests/support/transport_contract.hpp` a
 `checks::TransportFixture` that makes its ends, and add it:

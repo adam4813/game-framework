@@ -8,6 +8,7 @@ namespace {
 
 // The shortest time between two answers to a ping, so a peer that floods them can't fill the send queue with answers.
 constexpr std::chrono::milliseconds kPongSpacing{100};
+constexpr std::size_t kMostEchoes = 64;
 
 } // namespace
 
@@ -84,9 +85,14 @@ std::optional<std::string> Inbox::OnText(const std::string_view text) {
 			return std::nullopt;
 		}
 		lastPong = now;
-		return std::string{kPong};
+		return kPong + std::string(text.substr(1));
 	}
-	case kPong: return std::nullopt;
+	case kPong:
+		// Bounded, as a peer may send any number.
+		if (echoes.size() < kMostEchoes) {
+			echoes.emplace_back(text.substr(1));
+		}
+		return std::nullopt;
 	case kGoodbyeAcknowledged: acknowledged = true; return std::nullopt;
 	case kGoodbye:
 		if (saidGoodbye) {
@@ -135,6 +141,11 @@ std::optional<std::string> Inbox::Broken() const {
 std::optional<Ended> Inbox::Closed() const {
 	const std::lock_guard lock(mutex);
 	return closed;
+}
+
+std::vector<std::string> Inbox::TakeEchoes() {
+	const std::lock_guard lock(mutex);
+	return std::exchange(echoes, {});
 }
 
 bool Inbox::Acknowledged() const {

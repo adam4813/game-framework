@@ -38,6 +38,8 @@ public:
 	void Send(ConnectionId connection, Lane lane, std::span<const std::byte> payload) override;
 	void Disconnect(ConnectionId connection, std::string_view reason) override;
 	[[nodiscard]] std::size_t LargestMessage(ConnectionId connection, Lane lane) const override;
+	// What the peer hasn't polled yet.
+	[[nodiscard]] std::size_t Unacknowledged(ConnectionId connection) const override;
 	[[nodiscard]] std::optional<std::string> RemoteAddress(ConnectionId connection) const override;
 	std::optional<std::chrono::microseconds> SilentFor(ConnectionId connection) const override;
 	std::vector<TransportEvent> Poll() override;

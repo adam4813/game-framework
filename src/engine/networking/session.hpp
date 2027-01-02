@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -41,6 +42,9 @@ struct HostOptions {
 	std::optional<std::uint16_t> port{};
 	// The numeric IP address of the interface an adapter listens on, such as 127.0.0.1. Empty is every interface.
 	std::string bindAddress{};
+	// For tests only: holds the bytes on their way to each Remote Client at this many, in place of the window pacing
+	// would choose. 0 leaves pacing on.
+	std::size_t fixedPacingWindow{0};
 };
 
 // What one kind of Transport gives networking: which addresses it takes and how to make its ends. The first
