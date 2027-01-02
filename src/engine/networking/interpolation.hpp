@@ -55,6 +55,9 @@ struct ClockState {
 	std::chrono::microseconds advanced{0};
 };
 
+// Forgets what was shown, for an entity that has changed parent or been written by something else.
+void Restart(Track& track, flecs::entity_t parent);
+
 // A state or quiet mark of Server Tick `tick` has arrived.
 void HearServerTick(const flecs::world& world, ClientReplication& client, std::uint32_t tick);
 

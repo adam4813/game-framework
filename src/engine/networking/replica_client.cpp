@@ -178,6 +178,13 @@ Parts MovementOf(const Parts& parts) {
 	return movement;
 }
 
+// For an entity moved other than from its samples, which must then be written to it again.
+void Rewrite(ClientReplication& client, const NetworkId id) {
+	if (const auto track = client.tracks.find(id); track != client.tracks.end()) {
+		Restart(track->second, track->second.parent);
+	}
+}
+
 // Back under the parent it was bound under, where it is in the world, for an entity that stays when what the Server has
 // said of it no longer holds.
 void SendHome(const flecs::world& world, flecs::world& stage, ClientReplication& client, const NetworkId id) {
@@ -186,6 +193,7 @@ void SendHome(const flecs::world& world, flecs::world& stage, ClientReplication&
 		const flecs::entity_t home = HomeOf(world, client, id);
 		if (home == 0 || !IsUnder(world.entity(home), found->second)) {
 			ReparentInPlace(world, stage, found->second, home, client.names);
+			Rewrite(client, id);
 			// The real world, as a world leaves its Server, has nothing queued.
 			if (stage.is_stage()) {
 				stage.merge();
@@ -226,6 +234,7 @@ void SetDownWhatWasPutUnder(
 	}
 	for (const auto& [other, entity] : put) {
 		ReparentInPlace(world, stage, entity, 0, client.names);
+		Rewrite(client, other);
 		client.placed[other] = {.place = Place::World};
 		client.attached.erase(other);
 		// So that its movement is written again, and it goes back once there is somewhere to, as when this is shown
@@ -920,7 +929,13 @@ void UnbindLevel(const flecs::world& world, const flecs::world& stage, const std
 			PlaceEntity(world, queued, client, id, found->second, movement, movement);
 		}
 	}
-	client.tracks.clear();
+	// No move is blended across the change: each that stays starts over from its newest state.
+	for (auto& [id, track] : client.tracks) {
+		if (track.samples.size() > 1) {
+			track.samples.erase(track.samples.begin(), std::prev(track.samples.end()));
+		}
+		Restart(track, track.parent);
+	}
 	const std::set<NetworkId> level = std::exchange(client.boundInLevel, {});
 	// Back under the Level first, so that unloading it takes them.
 	for (const NetworkId id : level) {
@@ -937,6 +952,7 @@ void UnbindLevel(const flecs::world& world, const flecs::world& stage, const std
 		client.shown.erase(id);
 		client.received.erase(id);
 		client.receivedTick.erase(id);
+		client.tracks.erase(id);
 		client.pieces.Drop(static_cast<std::uint32_t>(id));
 		ForgetLinks(client, id);
 	}

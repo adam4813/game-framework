@@ -252,15 +252,6 @@ std::optional<spatial::Transform> Show(
 	return now->local;
 }
 
-// Forgets what was shown, for an entity that has changed parent or been written by something else.
-void Restart(Track& track, const flecs::entity_t parent) {
-	track.parent = parent;
-	track.ticked.reset();
-	track.written.reset();
-	track.pastNewest = false;
-	track.correction = glm::vec3{0.0F};
-}
-
 // The Server Tick the Tick now running stands for: as far behind the Frame's as this Tick is behind the Frame.
 double TickTime(const flecs::world& world, const ClientReplication& client) {
 	double behind = 0.0;
@@ -292,6 +283,14 @@ std::vector<std::pair<int, NetworkId>> Shown(const flecs::world& world, const Cl
 }
 
 } // namespace
+
+void Restart(Track& track, const flecs::entity_t parent) {
+	track.parent = parent;
+	track.ticked.reset();
+	track.written.reset();
+	track.pastNewest = false;
+	track.correction = glm::vec3{0.0F};
+}
 
 void HearServerTick(const flecs::world& world, ClientReplication& client, const std::uint32_t tick) {
 	ClockState& clock = client.clock;
@@ -405,7 +404,12 @@ void DetachTrack(
 	// Moves it under its new parent where it is shown, then from there to where the Server has it.
 	const flecs::entity before = world.entity(entity);
 	const auto parent = ParentFor(world, client, id, before, movement->placement);
-	if (parent && *parent != before.parent().id()) {
+	bool cycle = false; // which PlaceUnder refuses, and reports
+	for (flecs::entity above = parent && *parent != 0 ? world.entity(*parent) : flecs::entity{}; above;
+		 above = above.parent()) {
+		cycle = cycle || above == before;
+	}
+	if (parent && !cycle && *parent != before.parent().id()) {
 		ReparentInPlace(world, stage, entity, *parent, client.names);
 		stage.merge();
 	}
@@ -461,6 +465,8 @@ void WriteTickPoses(const flecs::world& world, flecs::world& stage, ClientReplic
 			if (wanted != (last == client.placed.end() ? Placement{} : last->second)) {
 				PlaceUnder(world, stage, client, id, entity, wanted);
 				stage.merge();
+				// Even back under the parent it had at the last Tick, it may have been left anywhere meanwhile.
+				Restart(track, world.entity(entity).parent().id());
 			}
 		}
 		const flecs::entity current = world.entity(entity);
