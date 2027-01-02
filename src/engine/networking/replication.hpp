@@ -74,6 +74,8 @@ std::optional<std::string> ReceiveConfirm(Peer& peer, std::span<const std::byte>
 
 // ── a Remote Client ──────────────────────────────────────────────────────────
 
+// In replica_client.cpp.
+
 // Each takes any bytes at all. A returned text or false says why the Session can't go on.
 std::optional<std::string> ReceiveSpawn(const flecs::world& world, std::span<const std::byte> body);
 std::optional<std::string> ReceiveBind(const flecs::world& world, std::span<const std::byte> body);
