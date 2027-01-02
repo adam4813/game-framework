@@ -26,7 +26,9 @@ public:
 	[[nodiscard]] bool Requested() const;
 };
 
-// Everything a clean stop does before the world is torn down, in order. Call it once, between Frames.
+// Everything a clean stop does before the world is torn down, in order: each core::StopStep's beforeSave, the save, then
+// a wait of up to 2 seconds for the steps to finish. Call it once, between Frames. A second Ctrl+C or SIGTERM ends the
+// process at once, during the wait too.
 void StopProgram(flecs::world& world, const SaveFunction& save);
 
 } // namespace engine

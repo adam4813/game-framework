@@ -39,7 +39,16 @@ public:
 	void Disconnect(ConnectionId connection, std::string_view reason) override;
 	[[nodiscard]] std::size_t LargestMessage(ConnectionId connection, Lane lane) const override;
 	[[nodiscard]] std::optional<std::string> RemoteAddress(ConnectionId connection) const override;
+	std::optional<std::chrono::microseconds> SilentFor(ConnectionId connection) const override;
 	std::vector<TransportEvent> Poll() override;
+
+	// For tests, a dead peer: from now on nothing passes between this end and the others, either way, and neither side
+	// is told, not even of a close.
+	void Vanish();
+
+	// For tests, a peer whose game loop is blocked while its machine still answers: from now on SilentFor() says this
+	// end's peers were just heard.
+	void HearPeerMachines();
 
 private:
 	struct Node;

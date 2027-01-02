@@ -29,6 +29,8 @@ NetworkConditioner::NetworkConditioner(
 	const std::uint64_t seed
 ) : inner(std::move(inner)), settings(settings), clock(std::move(clock)), rng{.seed = seed} {}
 
+NetworkConditioner::~NetworkConditioner() { Release(microseconds::max()); }
+
 std::expected<ConnectionId, std::string> NetworkConditioner::Connect(const std::string_view address) {
 	return inner->Connect(address);
 }
@@ -74,6 +76,10 @@ std::size_t NetworkConditioner::LargestMessage(const ConnectionId connection, co
 std::optional<std::string> NetworkConditioner::RemoteAddress(const ConnectionId connection) const {
 	const auto found = peers.find(connection);
 	return found != peers.end() ? found->second.address : std::nullopt;
+}
+
+std::optional<std::chrono::microseconds> NetworkConditioner::SilentFor(const ConnectionId connection) const {
+	return peers.contains(connection) ? inner->SilentFor(connection) : std::nullopt;
 }
 
 std::vector<TransportEvent> NetworkConditioner::Poll() {

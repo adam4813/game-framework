@@ -42,6 +42,8 @@ public:
 		ConditionerClock clock,
 		std::uint64_t seed
 	);
+	// Hands the inner Transport every send and close still held, in order, without their delay.
+	~NetworkConditioner() override;
 
 	std::expected<ConnectionId, std::string> Connect(std::string_view address) override;
 	void Send(ConnectionId connection, Lane lane, std::span<const std::byte> payload) override;
@@ -49,6 +51,8 @@ public:
 	void Disconnect(ConnectionId connection, std::string_view reason) override;
 	[[nodiscard]] std::size_t LargestMessage(ConnectionId connection, Lane lane) const override;
 	[[nodiscard]] std::optional<std::string> RemoteAddress(ConnectionId connection) const override;
+	// What the inner Transport hears: its machine's answer isn't delayed or lost.
+	[[nodiscard]] std::optional<std::chrono::microseconds> SilentFor(ConnectionId connection) const override;
 	std::vector<TransportEvent> Poll() override;
 
 private:

@@ -11,3 +11,4 @@
 #include "json_util.hpp"
 #include "module_registry.hpp"
 #include "srgb.hpp"
+#include "stop_steps.hpp"

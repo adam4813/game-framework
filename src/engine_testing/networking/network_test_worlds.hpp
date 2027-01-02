@@ -73,6 +73,9 @@ public:
 	// order added.
 	void Step(int frames = 1);
 
+	// Time passes on the test clock with no world running, as while a Level load blocks every game loop.
+	void Elapse(const std::chrono::microseconds time) { now_ += time; }
+
 	// Steps until `done()` holds, checking before each Frame. False if it still doesn't after `maxFrames`.
 	[[nodiscard]] bool StepUntil(const std::function<bool()>& done, int maxFrames = 600);
 

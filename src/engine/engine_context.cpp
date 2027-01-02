@@ -125,6 +125,14 @@ EngineContext::~EngineContext() {
 	// The audio thread reads a ISynthSource a scene may own, and the world frees its scenes and its audio backend in no
 	// set order.
 	audio::StopSynth(world_);
+	if (ecs::HasSingleton<core::StopSteps>(world_)) {
+		const std::vector<core::StopStep> steps = world_.get<core::StopSteps>().steps;
+		for (const core::StopStep& step : steps) {
+			if (step.beforeTeardown) {
+				step.beforeTeardown(world_);
+			}
+		}
+	}
 }
 
 void EngineContext::SetRenderer(std::unique_ptr<render::IRenderer> renderer) {

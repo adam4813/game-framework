@@ -64,7 +64,7 @@ void Game(engine::EngineContext& context) {
 			}
 			stage.each([&name](const flecs::entity client, const Name& other) {
 				if (client.has<Client>() && other.value == name.value) {
-					client.destruct();
+					networking::Kick(client, "you came back");
 				}
 			});
 			return {};
@@ -171,7 +171,7 @@ TEST_P(Sessions, TwoRemoteClientsJoinARunningOfflineGameAndChat) {
 	}
 	const int simulatedAtJoin = ann.get<Simulated>().ticks;
 
-	networking::ReportLevelReady(ann);
+	networking::ReportLevelReady(ann, Status(ann).level);
 	networking::SendToServer(ann, Say{"hi"});
 	ASSERT_TRUE(worlds.StepUntil([&] { return Lines(bob).size() >= 2; }));
 	networking::SendToServer(server, Say{"hello"});
@@ -333,7 +333,7 @@ TEST(Session, AnAddressPicksARegisteredAdapter) {
 	networking::RegisterTransportAdapter(
 		worlds.Server(),
 		{.takes = takes,
-		 .listen = [listener](const networking::HostOptions&)
+		 .listen = [listener](const networking::HostOptions&, const networking::NetworkSettings&)
 			 -> std::expected<std::shared_ptr<networking::ITransport>, std::string> { return listener; }}
 	);
 	networking::Host(worlds.Server());
@@ -341,8 +341,8 @@ TEST(Session, AnAddressPicksARegisteredAdapter) {
 	networking::RegisterTransportAdapter(
 		ann,
 		{.takes = takes,
-		 .connect =
-			 [listener](std::string_view) -> std::expected<std::shared_ptr<networking::ITransport>, std::string> {
+		 .connect = [listener](std::string_view, const networking::NetworkSettings&)
+			 -> std::expected<std::shared_ptr<networking::ITransport>, std::string> {
 			 return std::shared_ptr<networking::ITransport>(listener->MakeConnectingEnd());
 		 }}
 	);

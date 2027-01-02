@@ -86,6 +86,9 @@ public:
 			e.set_name(name.c_str());
 			named_[name] = e; // record for name-based ref resolution (see ResolveRefs)
 		}
+		if (ecs::IsRegistered<ecs::LevelEntity>(world_)) {
+			e.add<ecs::LevelEntity>();
+		}
 		ApplyComponents(e, def, cur_dir);
 		if (parent) {
 			ApplyLink(parent, e, def);

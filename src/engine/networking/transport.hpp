@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -72,7 +73,8 @@ public:
 	virtual void Send(ConnectionId connection, Lane lane, std::span<const std::byte> payload) = 0;
 
 	// Closes a connection, telling the peer why. The reliable Messages already sent reach the peer first, then
-	// Disconnected with this reason. Nothing more about the connection reaches this end.
+	// Disconnected with this reason. Nothing more about the connection reaches this end. Both still arrive if this end is
+	// destroyed straight after.
 	virtual void Disconnect(ConnectionId connection, std::string_view reason) = 0;
 
 	// The largest Message, in bytes, that `connection` carries whole on `lane`. It answers while the connection is
@@ -82,6 +84,13 @@ public:
 
 	// Where the peer is, for a Transport that knows. It answers for as long as LargestMessage() does.
 	[[nodiscard]] virtual std::optional<std::string> RemoteAddress(ConnectionId connection) const = 0;
+
+	// How long since anything at all arrived from the peer's machine, for a Transport that hears it below the game loop,
+	// so a peer whose loop is blocked (a long load) still counts as heard. Empty from a Transport that can't tell, and
+	// for a connection that isn't open.
+	[[nodiscard]] virtual std::optional<std::chrono::microseconds> SilentFor(ConnectionId /*connection*/) const {
+		return std::nullopt;
+	}
 
 	// Everything that happened since the last Poll(), in the order it happened. Nothing the caller can see happens
 	// between polls.

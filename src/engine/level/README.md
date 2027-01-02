@@ -104,6 +104,11 @@ draws the edit too, and deleting an edit takes effect once the model has been un
 
 `transform` automatically seeds the entity's `WorldTransform` once, so authors never duplicate the values.
 
+In a world that imports networking, every entity a level file builds gets the `ecs::LevelEntity` tag, as does what a
+Scene's `Load` places (not its systems, observers, components or prefabs): it is part of the Level, not spawned during
+play. Networking keeps such an entity when the Client controlling it leaves. Add the tag yourself to anything else your
+code places as part of the Level. Without networking the tag doesn't exist.
+
 ## Built-in component loaders
 
 **Core**: `transform`, `blackboard` (`floats`, `bools` and `strings` maps)

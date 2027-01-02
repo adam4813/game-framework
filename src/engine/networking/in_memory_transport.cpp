@@ -23,6 +23,8 @@ struct InMemoryTransport::Node {
 	std::vector<TransportEvent> inbox;
 	// Reported Disconnected by the last Poll(), and forgotten by the next.
 	std::vector<ConnectionId> ended;
+	bool vanished = false;
+	bool hearsPeers = false;
 
 	// Ends this end's side of `connection`, telling its owner why.
 	void Lose(const ConnectionId connection, const std::string_view reason) {
@@ -74,7 +76,7 @@ void InMemoryTransport::Send(const ConnectionId connection, const Lane lane, con
 	}
 	assert(payload.size() <= Limit(lane));
 	const auto peer = found->second.peer.lock();
-	if (peer == nullptr) {
+	if (peer == nullptr || node->vanished || peer->vanished) {
 		return;
 	}
 	const ConnectionId theirs = found->second.peerId;
@@ -97,7 +99,7 @@ void InMemoryTransport::Disconnect(const ConnectionId connection, const std::str
 		return;
 	}
 	// What was sent is already in the peer's inbox, so the disconnect lands behind it.
-	if (const auto peer = found->second.peer.lock()) {
+	if (const auto peer = found->second.peer.lock(); peer && !node->vanished && !peer->vanished) {
 		peer->Lose(found->second.peerId, reason);
 	}
 	node->connections.erase(found);
@@ -112,6 +114,18 @@ std::size_t InMemoryTransport::LargestMessage(const ConnectionId connection, con
 }
 
 std::optional<std::string> InMemoryTransport::RemoteAddress(ConnectionId /*connection*/) const { return std::nullopt; }
+
+std::optional<std::chrono::microseconds> InMemoryTransport::SilentFor(const ConnectionId connection) const {
+	const auto found = node->connections.find(connection);
+	if (!node->hearsPeers || found == node->connections.end() || !found->second.announced) {
+		return std::nullopt;
+	}
+	return std::chrono::microseconds{0};
+}
+
+void InMemoryTransport::Vanish() { node->vanished = true; }
+
+void InMemoryTransport::HearPeerMachines() { node->hearsPeers = true; }
 
 std::vector<TransportEvent> InMemoryTransport::Poll() {
 	for (const ConnectionId connection : node->ended) {

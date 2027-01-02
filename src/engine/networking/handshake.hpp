@@ -5,6 +5,9 @@
 // Until the Welcome, each frame is [protocol version u32][kind u8][body]. The Refused body's layout never changes, so
 // mismatched builds can always tell each other why. After the Welcome both ends are the same build, and a frame is
 // [kind u8][body].
+//
+// Bodies after the Welcome: Message, its bytes; LevelReady, how many Level frames the Client has had [u32]; Level, its
+// name; Goodbye, why the sender is closing [kind u32][text]; KeepAlive, nothing.
 
 #include <cstddef>
 #include <cstdint>
@@ -27,6 +30,9 @@ enum class FrameKind : std::uint8_t {
 	Refused = 3,
 	LevelReady = 4,
 	Message = 5,
+	Goodbye = 6,
+	KeepAlive = 7,
+	Level = 8,
 };
 
 // What a Server tells a joiner it accepts.
@@ -35,6 +41,12 @@ struct Welcome {
 	std::uint32_t sendInterval{0};
 	MessageEncoding encoding{MessageEncoding::Binary};
 	std::string level;
+};
+
+// Why a Session is over, as the side that ends it tells the other.
+struct Goodbye {
+	NetworkFailure kind{NetworkFailure::None};
+	std::string text;
 };
 
 struct HandshakeFrame {
@@ -52,10 +64,18 @@ std::vector<std::byte> EncodeJoinRequest(std::uint64_t fingerprint, std::span<co
 std::vector<std::byte> EncodeWelcome(const Welcome& welcome);
 std::vector<std::byte> EncodeRefused(std::string_view reason);
 
+// A text longer than 1 KiB is cut short.
+std::vector<std::byte> EncodeGoodbye(NetworkFailure kind, std::string_view text);
+std::vector<std::byte> EncodeLevel(std::string_view level);
+std::vector<std::byte> EncodeLevelReady(std::uint32_t levelsReceived);
+
 // Each takes any bytes at all and returns nothing for those that don't fit.
 std::optional<HandshakeFrame> DecodeHandshake(std::span<const std::byte> bytes);
 std::optional<JoinRequest> DecodeJoinRequest(std::span<const std::byte> body);
 std::optional<Welcome> DecodeWelcome(std::span<const std::byte> body);
 std::optional<std::string> DecodeRefused(std::span<const std::byte> body);
+std::optional<Goodbye> DecodeGoodbye(std::span<const std::byte> body);
+std::optional<std::string> DecodeLevel(std::span<const std::byte> body);
+std::optional<std::uint32_t> DecodeLevelReady(std::span<const std::byte> body);
 
 } // namespace engine::networking

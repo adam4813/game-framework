@@ -10,8 +10,8 @@ will change, and nothing is replicated yet. The only Transport so far is the in-
 
 - **networking_components.hpp** — `NetworkRole`, the `NetworkStatus` and `NetworkSettings` singletons, the `Client`
   and `LocalClient` tags, the `Controls` relationship and `NetworkId`.
-- **session.hpp / .cpp** — `Host`, `Join`, join data, Transport adapters, `NetworkClock`, and the systems that receive
-  and send.
+- **session.hpp / .cpp** — `Host`, `Join`, `Leave`, `Kick`, join data, Transport adapters, `NetworkClock`, the systems
+  that receive and send, and what happens when the program stops.
 - **session_state.hpp**, **handshake.hpp / .cpp**, **fingerprint.hpp** — Connections, the join request's and Welcome's
   format and the build fingerprint, internal to the module.
 - **messages.hpp / .cpp** — `RegisterMessage`, the three send calls, and the systems that run handlers.
@@ -33,6 +33,9 @@ The module is optional; a game that doesn't import it pays nothing.
 ctx.GetModuleRegistry().Import(world, "networking"); // the world is now a private Server
 const auto& status = world.get<engine::networking::NetworkStatus>(); // read it, never write it
 ```
+
+Import it before the first Scene or Level loads: only then are their entities tagged as part of the Level
+(`ecs::LevelEntity`), which decides what stays when a Client leaves.
 
 ## Sessions
 
@@ -68,14 +71,60 @@ networking::Join(world, address, PlayerInfo{"ann"});
   may destroy another Client entity to free its seat.
 - **At the Welcome** the Local Client is removed (save in an `OnRemove` observer, while the world is still whole), the
   world becomes a Remote Client, then the status says `Joined`. The Server's Tick rate applies.
-- **Level**: load the Level in `NetworkStatus::level` your own way, then call `ReportLevelReady(world)`.
+- **Level**: load the Level in `NetworkStatus::level` your own way, then call `ReportLevelReady(world, level)` with the
+  name you loaded. A report for a Level the Server has since left is ignored. A name can't tell two visits apart: after
+  A, B, A, a late report for the first A counts for the second.
 - **Client entities**: the joiner's data is on it as your component before the `Client` tag is added, so an observer of
   `Client` can read it and send to it. Say which entity it controls with `client.add<networking::Controls>(entity)`.
   Destroying a Client entity disconnects it. A Client that leaves has its entity destroyed.
 - **Pause**: while hosting or joined, Ticks run through a pause (`FixedStepConfig::run_while_paused`), so simulation
   belongs on the Tick. The game's setting comes back afterwards.
-- **Not built yet**: closing a Session (`Leave`, `Kick`, silence, what a Remote Client's world does when the Server is
-  lost) and replication. A Remote Client that loses its Server only returns `progress` to `None`.
+- **Not built yet**: replication.
+
+### Ending a Session
+
+```cpp
+networking::Leave(world);                  // a Remote Client leaves; a hosting Server closes to others
+networking::Kick(client, "no swearing");   // on the Server
+```
+
+Every ending has a kind (`NetworkFailure`) and a text.
+
+| Kind | What happened |
+|---|---|
+| `Left` | The Client called `Leave` or stopped its program. |
+| `Kicked` | `Kick`, or the game destroyed the Client entity. |
+| `ServerClosed` | The Server called `Leave` or stopped its program. |
+| `Silent` | The connection was lost, or nothing arrived for `NetworkSettings::silenceSeconds` (10). |
+| `BadMessage` | One side sent something the other couldn't decode. |
+| `Refused` | A join the Server turned away. |
+
+- **On a Remote Client**, `NetworkStatus::failure` and `failureText` say why. Unless it left, the world stays a
+  **frozen** Remote Client: the last picture stays, and neither `ServerOnly` nor `RemoteClientOnly` systems run, until
+  `Leave` or a new `Join`. A failed `Join` from there leaves it frozen.
+- **`Leave`** makes the world a private Server with a new Local Client. It is safe to call in any state, and cancels a
+  join in progress. Unload your own Level, in the same place: playing on in one kept loaded isn't promised.
+- **On the Server**, observe the removal of the `Client` tag. The entity is still whole: its join data,
+  `SessionEnd{kind, text}` and what it `Controls`. Afterwards the controlled entity is destroyed, unless it is part of
+  the Level (`ecs::LevelEntity`: placed by `level::LoadLevel` or a Scene's `Load`). Keep a spawned body by clearing the
+  link in the observer: `client.remove<networking::Controls>(flecs::Wildcard)`.
+- **A body spawned inside a Scene's `Load`** and linked with `Controls` there isn't part of the Level: networking takes
+  the tag off an entity a Client already controls, so it goes when they leave. A level file's entities are tagged as
+  they are made, before any link, so they stay.
+- **Use `Kick`, not `destruct`**, to end a Session: a game that destroys a Client entity itself keeps its body.
+- **The same observer runs as the world is destroyed**, for every Client still there, the Local Client included.
+- **Silence**: `NetworkStatus::serverSilenceSeconds` grows while the Server isn't heard, so a game can warn early. It is
+  written every Frame without an `OnSet`. Time in which a world wasn't running Frames, such as during a Level load,
+  isn't counted. A Transport that hears its peer's machine below the game loop (`SilentFor`) also covers the peer's
+  load; with one that can't, a load longer than the limit ends the Session.
+- **Rejoining is a new Session** with a new Client entity. To hand someone their old seat back, `Kick` their old Client
+  in the accept function, which runs before the limit is checked. Recognize them by a random token the game stores: a
+  name can be impersonated.
+- **Changing Level**: set `NetworkSettings::level` while hosting. Each Remote Client's `NetworkStatus::level` changes,
+  ahead of any Message sent after the change; load it and report it with `ReportLevelReady` again.
+- **Stopping the program** (`RunApp` and `RunHeadless`): no more joiners are taken, everyone is told goodbye, the save
+  function runs with every Client and body still there, and the program waits up to 2 seconds for the goodbyes. A
+  closing browser tab sends nothing, so the others notice by silence.
 
 ### The build fingerprint
 
@@ -92,6 +141,7 @@ An address picks the adapter that takes it. Register each once at startup:
 networking::RegisterTransportAdapter(world, {.takes = IsMyAddress, .connect = MakeMyEnd, .listen = MakeMyListener});
 ```
 
+`connect` and `listen` are given the `NetworkSettings`, whose silence setting the adapter must keep to.
 `HostOptions::transports` and a `JoinTarget` holding an `ITransport` skip the adapters, as tests do. The
 [test library](../../engine_testing/networking/README.md) runs a Server and Remote Clients in one process.
 
@@ -216,6 +266,9 @@ A Transport (`ITransport`) is one end of a link: it connects or accepts, sends w
 what happened from `Poll()`. `Connect` returns at once; `Connected` or `Disconnected` follows. Ask
 `LargestMessage(connection, lane)` before sending, since each Transport and connection has its own limit.
 `transport.hpp` states the promises.
+
+`SilentFor(connection)` is optional: a Transport that hears the peer's machine answers how long ago. The in-memory one
+can imitate a dead peer (`Vanish`) and a blocked one (`HearPeerMachines`).
 
 `InMemoryTransport` is one listening end that any number of connecting ends join:
 

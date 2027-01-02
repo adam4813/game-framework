@@ -261,6 +261,16 @@ TEST_F(SampleServer, StopSavesOnceAndExitsWithZeroAndTheApiStaysClosedUnasked) {
 	EXPECT_EQ(Text("saves"), "saved\n");
 }
 
+TEST_F(SampleServer, AStoppingServerTellsItsRemoteClientsAndSavesWithThemStillPresent) {
+	Server server({Directory(), "--remote-clients"});
+	ASSERT_TRUE(WaitForFile("ready"));
+
+	server.Stop();
+	EXPECT_EQ(server.Wait(), 0);
+	EXPECT_EQ(Text("saves"), "saved with 2 Clients\n");
+	EXPECT_EQ(Text("clients"), "told the Server closed\ntold the Server closed\n");
+}
+
 TEST_F(SampleServer, TheApiOpensWhenAskedForAndClosesWithTheProgram) {
 	const int port = FreePort();
 	Server server({Directory(), "--api", std::to_string(port)});

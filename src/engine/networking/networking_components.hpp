@@ -19,13 +19,17 @@ enum class JoinProgress : int {
 	Joined,
 };
 
-// Why a Join or Host failed, or a Session ended.
+// Why a Join or Host failed, or a Session ended. A text goes with each.
 enum class NetworkFailure : int {
 	None,
 	Refused,             // the Server turned the joiner away; the text is its reason
 	ServerNotResponding, // no answer from the Server
 	NoRoute,             // the address can't be used, or the Server couldn't be opened
-	BadMessage,          // the Server sent something that doesn't decode
+	BadMessage,          // one side sent something that doesn't decode
+	Left,                // the Client left, by Leave or by stopping its program
+	Kicked,              // the Server removed this Client
+	ServerClosed,        // the Server stopped hosting, or its program stopped
+	Silent,              // the connection was lost, or nothing arrived for NetworkSettings::silenceSeconds
 };
 
 // Singleton: the state of this world's networking. Games read it and never write it.
@@ -37,24 +41,30 @@ struct NetworkStatus {
 	// A Server open for others to join.
 	bool hosting{false};
 	JoinProgress progress{JoinProgress::None};
-	// The last failure, until the next Join or Host.
+	// The last failure or ending, until the next Join or Host. On a Server, how a Client's Session ended is on the
+	// Client entity instead (SessionEnd).
 	NetworkFailure failure{NetworkFailure::None};
 	std::string failureText;
-	// On a Remote Client, the Level the Server named.
+	// On a Remote Client, the Level the Server named. It changes when the Server changes Level.
 	std::string level;
+	// On a joined Remote Client, how long nothing has arrived from the Server. Written every Frame without an OnSet.
+	float serverSilenceSeconds{0.0F};
 };
 
 // Singleton: what this world does when it is a Server. A game's setup changes it.
 struct NetworkSettings {
 	// Whether a Local Client is created at the start of the first Frame. A Dedicated Server turns it off before then.
 	bool localClient{true};
-	// The Level joiners are told to load.
+	// The Level joiners are told to load. Changing it while hosting tells every Remote Client, which loads it and reports
+	// ready again.
 	std::string level;
 	// The game's own version text. A joiner whose text differs is refused: set it to cover what the engine can't see,
 	// such as an edited Level or script.
 	std::string version;
 	// Ticks between the Server's state updates.
 	int sendInterval{2};
+	// Either side ends a Session after this long without anything from the other. Transport adapters are given it too.
+	float silenceSeconds{10.0F};
 };
 
 // How Messages are written on the wire.
@@ -68,6 +78,13 @@ struct Client {};
 
 // Tag on the one Client that plays in the Server's own world, with no Transport.
 struct LocalClient {};
+
+// On a Client entity in the Server's world while its Session ends, set before the Client tag is removed: why, so an
+// observer of that removal can tell.
+struct SessionEnd {
+	NetworkFailure kind{NetworkFailure::None};
+	std::string text;
+};
 
 // Relationship from a Client entity to the replicated entity it controls. The game sets it with
 // client.add<Controls>(entity), which replaces the one before, and clears it with
