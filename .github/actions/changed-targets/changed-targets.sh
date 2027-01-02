@@ -84,6 +84,7 @@ while IFS= read -r file; do
 		# Each workflow file only affects its own runs.
 		.github/workflows/build-games.yml) games+=("${all_games[@]}") ;;
 		.github/workflows/deploy-wasm.yml) games+=(sandbox) ;;
+		.github/workflows/relay.yml) ;;
 		.github/workflows/*) engine=true ;;
 		# The image tests compile Sandbox's scenes and load its assets (tests/render_images), so a change there runs
 		# the engine tests as well as Sandbox's own build.
