@@ -18,7 +18,7 @@ enum class RestPortEnv {
  * - REST server for the Flecs Explorer
  *
  * Must be called after world creation but before the main loop.
- * The REST server runs on `default_rest_port` (27750) unless the FLECS_REST_PORT environment
+ * The REST server listens on 127.0.0.1, so only this machine reaches it. It runs on `default_rest_port` (27750) unless the FLECS_REST_PORT environment
  * variable names another, so several game instances can run side by side. Pass RestPortEnv::Ignore
  * to serve on `default_rest_port` regardless, so two worlds in one process don't both take the
  * variable's port. It processes REST requests during world progression.

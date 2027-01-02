@@ -1,3 +1,79 @@
+# The commands that copy a target's assets, each with a <dest> placeholder: the root assets/ (or only its ROOT_ASSETS
+# folders), then the calling folder's own assets/ over them, then EXTRA_ASSETS.
+function(engine_asset_copy_commands out root_assets extra_assets)
+    set(commands)
+    if (root_assets)
+        foreach (dir IN LISTS root_assets)
+            list(APPEND commands
+                COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_SOURCE_DIR}/assets/${dir} <dest>/${dir})
+        endforeach ()
+    else ()
+        list(APPEND commands COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_SOURCE_DIR}/assets <dest>)
+    endif ()
+    if (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/assets AND NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+        list(APPEND commands
+            COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_CURRENT_SOURCE_DIR}/assets <dest>)
+    endif ()
+    foreach (dir IN LISTS extra_assets)
+        list(APPEND commands COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${dir} <dest>)
+    endforeach ()
+    set(${out} "${commands}" PARENT_SCOPE)
+endfunction()
+
+# Desktop: `<target>_assets` copies the assets beside the executable. An always-run target rather than a POST_BUILD step:
+# POST_BUILD runs only when the executable relinks, so an edited level, shader or model stayed stale until some C++
+# changed. copy_directory_if_different keeps an unchanged tree cheap.
+function(engine_add_asset_copy_target target commands)
+    list(TRANSFORM commands REPLACE "<dest>" "$<TARGET_FILE_DIR:${target}>/assets")
+    add_custom_target(${target}_assets ALL
+        ${commands}
+        COMMENT "Copying assets to ${target} build directory"
+    )
+    add_dependencies(${target} ${target}_assets)
+endfunction()
+
+# What every program built from a game's sources gets, whichever engine library it links.
+function(engine_setup_program target)
+    target_compile_options(${target} PRIVATE ${GAME_COMPILE_OPTS})
+    setup_tracy(${target})
+    # The calling game's project() version; empty for targets defined in the root project.
+    if (PROJECT_VERSION)
+        target_compile_definitions(${target} PRIVATE GAME_VERSION="${PROJECT_VERSION}")
+    endif ()
+endfunction()
+
+# A Game Target's headless program, `<game>_server`: a main.cpp that calls engine::RunHeadless, plus the game's sources.
+# It links engine_lib alone, so presentation code among those sources fails to link. Call right after add_executable,
+# and after setup_game_target when the same folder has both: the two then share one build folder, one asset copy and the
+# saves/ beside them.
+#
+#   setup_server_target(<target> [ROOT_ASSETS <dir>...] [EXTRA_ASSETS <dir>...])
+#
+# The asset arguments are setup_game_target's, and count only without a game in the folder to share a copy with. Web
+# builds leave the target out.
+function(setup_server_target target)
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "" "ROOT_ASSETS;EXTRA_ASSETS")
+    if (EMSCRIPTEN)
+        set_target_properties(${target} PROPERTIES EXCLUDE_FROM_ALL TRUE)
+        return()
+    endif ()
+    if (NOT PROJECT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR AND NOT target STREQUAL "${PROJECT_NAME}_server")
+        message(FATAL_ERROR "setup_server_target(${target}): the Server of '${PROJECT_NAME}' must be named "
+            "'${PROJECT_NAME}_server'")
+    endif ()
+
+    engine_setup_program(${target})
+    target_link_libraries(${target} PRIVATE game_framework::engine_lib)
+
+    get_property(game DIRECTORY PROPERTY ENGINE_GAME_TARGET)
+    if (game)
+        add_dependencies(${target} ${game}_assets)
+        return()
+    endif ()
+    engine_asset_copy_commands(commands "${ARG_ROOT_ASSETS}" "${ARG_EXTRA_ASSETS}")
+    engine_add_asset_copy_target(${target} "${commands}")
+endfunction()
+
 # Shared setup for every Game Target executable (ADR-0006): engine link (engine_presentation, so engine_lib too), compile options, Tracy,
 # the asset copy next to the binary, and the Emscripten link flags. Call right after add_executable.
 # Reads GAME_COMPILE_OPTS from the root CMakeLists.txt.
@@ -31,44 +107,16 @@ function(setup_game_target target)
             "'${PROJECT_NAME}', which CI builds it by")
     endif ()
 
-    target_compile_options(${target} PRIVATE ${GAME_COMPILE_OPTS})
+    engine_setup_program(${target})
     target_link_libraries(${target} PRIVATE game_framework::engine_presentation)
-    setup_tracy(${target})
     engine_copy_webgpu_runtime(${target})
-    # The calling game's project() version; empty for targets defined in the root project.
-    if (PROJECT_VERSION)
-        target_compile_definitions(${target} PRIVATE GAME_VERSION="${PROJECT_VERSION}")
-    endif ()
 
-    # Copy commands with a <dest> placeholder, filled in per platform below.
-    set(ASSET_COPY_COMMANDS)
-    if (ARG_ROOT_ASSETS)
-        foreach (dir IN LISTS ARG_ROOT_ASSETS)
-            list(APPEND ASSET_COPY_COMMANDS
-                COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_SOURCE_DIR}/assets/${dir} <dest>/${dir})
-        endforeach ()
-    else ()
-        list(APPEND ASSET_COPY_COMMANDS
-            COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_SOURCE_DIR}/assets <dest>)
-    endif ()
-    if (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/assets AND NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
-        list(APPEND ASSET_COPY_COMMANDS
-            COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${CMAKE_CURRENT_SOURCE_DIR}/assets <dest>)
-    endif ()
-    foreach (dir IN LISTS ARG_EXTRA_ASSETS)
-        list(APPEND ASSET_COPY_COMMANDS COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different ${dir} <dest>)
-    endforeach ()
+    engine_asset_copy_commands(ASSET_COPY_COMMANDS "${ARG_ROOT_ASSETS}" "${ARG_EXTRA_ASSETS}")
 
     if (NOT EMSCRIPTEN)
-        # An always-run target rather than a POST_BUILD step: POST_BUILD runs only when the executable relinks, so an
-        # edited level, shader or model stayed stale until some C++ changed. copy_directory_if_different keeps an
-        # unchanged tree cheap.
-        list(TRANSFORM ASSET_COPY_COMMANDS REPLACE "<dest>" "$<TARGET_FILE_DIR:${target}>/assets")
-        add_custom_target(${target}_assets ALL
-            ${ASSET_COPY_COMMANDS}
-            COMMENT "Copying assets to ${target} build directory"
-        )
-        add_dependencies(${target} ${target}_assets)
+        engine_add_asset_copy_target(${target} "${ASSET_COPY_COMMANDS}")
+        # For setup_server_target in the same folder. Not PROJECT_NAME: a fetching project may name its game otherwise.
+        set_property(DIRECTORY PROPERTY ENGINE_GAME_TARGET ${target})
         return()
     endif ()
 

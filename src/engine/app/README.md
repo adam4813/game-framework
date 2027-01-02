@@ -1,19 +1,24 @@
 # App
 
-The per-frame driver a game's `main` runs, and the queue for work that has to wait until a frame is over. Not a Flecs
-module: it registers no components or systems.
+The two program entry points (`RunApp` for a game, `RunHeadless` for a Server or tool), the per-frame driver both run,
+and the queue for work that has to wait until a frame is over. Not a Flecs module: it registers no components or
+systems.
 
 ## Structure
 
 - **app.hpp / app.cpp** — `App`, built from an `EngineContext*`. `Tick()` runs one frame; `PostTick()` runs the deferred
   tasks.
 - **flecs_remote.hpp / flecs_remote.cpp** — `InitializeRemoteAPI`, which starts the REST server the Flecs Explorer,
-  `tools/flecs-api.js` and the `flecs_*` MCP tools talk to. `RunApp` calls it. Desktop only: the REST server needs TCP
+  `tools/flecs-api.js` and the `flecs_*` MCP tools talk to. `RunApp` calls it, and `RunHeadless` when asked. Desktop only: the REST server needs TCP
   sockets, so it is compiled out under `__EMSCRIPTEN__`.
 - **run_app.hpp / run_app.cpp** — `RunApp(AppConfig, setup)`, the whole Game Target entry point. It is in
   `engine_presentation`; the rest of this folder is in the headless `engine_lib`.
+- **run_headless.hpp / run_headless.cpp** — `RunHeadless(HeadlessConfig, setup)`, the entry point with no window, GPU or
+  sound device.
+- **stop.hpp / stop.cpp** — what both entry points do to stop: `StopSignals` (Ctrl+C and SIGTERM) and `StopProgram`.
+- **logging.hpp / logging.cpp** — `InstallLogging`, the log setup both entry points start with.
 
-## Entry point
+## A game: `RunApp`
 
 Every Game Target's `main()` is one call. `RunApp` installs the spdlog console and file sinks, routes the Flecs log
 to spdlog (`[Flecs]` prefix), installs the Flecs system zones, opens the SDL3 window, the GPU and the
@@ -21,7 +26,7 @@ WebGPU Renderer (exiting with 1 when there is no usable GPU), creates the `Engin
 sets the ImGui debug UI (unless it is compiled out; `src/engine/debug/README.md`) and the save backend (`FileSaveStore`
 in `saves/` beside the executable on desktop, `LocalStorageSaveStore` on the web; `src/engine/save/README.md`), starts
 the Remote API and worker threads (desktop only), runs `setup`, then drives the frame loop (the browser main loop on
-WASM) and shuts down.
+WASM) and shuts down ("Stopping", below).
 
 ```cpp
 int main() {
@@ -34,8 +39,61 @@ int main() {
 ```
 
 `AppConfig` holds the per-game inputs: title, size, log file name, an optional REST port (empty means 27750;
-`FLECS_REST_PORT` overrides either) and `worker_threads` (default 4, 0 for single-threaded). `setup` runs after the
-context exists and threads are set: import the game module there and do any start-of-game work.
+`FLECS_REST_PORT` overrides either), `worker_threads` (default 4, 0 for single-threaded) and `save` ("Stopping",
+below). `setup` runs after the context exists and threads are set: import the game module there and do any
+start-of-game work.
+
+## A headless program: `RunHeadless`
+
+```cpp
+#include "engine/app/run_headless.hpp"
+
+int main() {
+    return engine::RunHeadless(
+        {.log_file = "crabnado-server.log", .frame_rate = 60.0,
+         .save = [](flecs::world& world) { crabnado::SaveProgress(world); }},
+        [](flecs::world& world) { world.import<crabnado::CrabnadoModule>(); }
+    );
+}
+```
+
+It is in `engine_lib`, so a program using it links no window, GPU or sound device and starts on a machine with no
+display. It installs the same logging as `RunApp` (flushing from info up), makes a world on the null backends, keeps
+saves in `saves/` and loads assets from `assets/` beside the executable, runs `setup`, then runs Frames until it is
+stopped. Presentation systems run too, on the null backends. Desktop only (Linux and Windows).
+
+| `HeadlessConfig` | Default | |
+| --- | --- | --- |
+| `log_file` | `server.log` | truncated at startup |
+| `frame_rate` | 60 | Frames a second; the loop sleeps between them. A late Frame moves the schedule, so no run of short Frames follows; its long `dt` is bounded by the fixed step's catch-up cap |
+| `rest_port` | empty | the Flecs API is **off** unless set, whatever `FLECS_REST_PORT` says; when set, the variable overrides the number |
+| `worker_threads` | 4 | 0 for single-threaded |
+| `save` | none | "Stopping", below |
+
+Build the program with `setup_server_target` (`cmake/GameTarget.cmake`), which names it `<game>_server`, links
+`engine_lib` alone, copies the game's assets beside it and leaves it out of web builds:
+
+```cmake
+add_executable(crabnado_server src/server_main.cpp ${CRABNADO_SOURCES})
+setup_server_target(crabnado_server)
+```
+
+`tests/sample_server/` is the smallest one.
+
+## Stopping
+
+Both loops stop between Frames, and only between Frames, when:
+
+- the game sets `window::QuitRequest` (or, in `RunApp`, the player closes the window);
+- on desktop, the process gets Ctrl+C or SIGTERM (on Windows: Ctrl+C, Ctrl+Break or closing the console). These don't
+  raise `window::CloseRequested`, so a game can't refuse them.
+
+Then the config's `save` function runs once, on the real world with nothing torn down yet, the world is destroyed and the
+process exits with 0. A second Ctrl+C or SIGTERM ends the process at once with a non-zero code, for a save that hangs.
+Windows gives a program whose console is closed about 5 s to finish.
+
+`save` does not run when the program can't go on (`RunApp` losing its graphics for good, a crash, a forced kill) or on
+the web, where closing the tab ends the program without warning.
 
 ## Usage
 
@@ -103,6 +161,8 @@ engine::InitializeRemoteAPI(world, 27751);
 engine::InitializeRemoteAPI(client_world, 27750);
 engine::InitializeRemoteAPI(server_world, 27760, engine::RestPortEnv::Ignore);
 ```
+
+The server listens on 127.0.0.1 only, so nothing on another machine reaches it and Windows Firewall doesn't ask.
 
 A `FLECS_REST_PORT` that isn't a port number (1–65535) is ignored with a warning, and the given port is used.
 
