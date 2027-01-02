@@ -94,4 +94,19 @@ struct Controls {};
 // The number a Server gives a replicated entity, naming it the same way in every Client.
 enum class NetworkId : std::uint32_t { None = 0 };
 
+// Tag that opts an entity in to replication: it exists on every Client too, moves there and goes when it goes here. It
+// may sit on the entity or on its prefab. The entity must be an instance of a named prefab, by IsA, which every build
+// defines; each Client instantiates its own.
+struct Replicated {};
+
+// Tag on a replicated entity, or on its prefab, whose movement isn't sent: the Client's instance stays as its prefab
+// and the game leave it.
+struct NoMovementReplication {};
+
+// On a replicated entity, in the Server's world and in every Client's: its Network Id. Networking sets it; games read
+// it.
+struct NetworkIdentity {
+	NetworkId id{NetworkId::None};
+};
+
 } // namespace engine::networking

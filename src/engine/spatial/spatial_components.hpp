@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cmath>
+
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -27,6 +29,18 @@ struct Transform {
 	const glm::quat qy = glm::angleAxis(euler.y, glm::vec3(0, 1, 0));
 	const glm::quat qz = glm::angleAxis(euler.z, glm::vec3(0, 0, 1));
 	return qz * qy * qx;
+}
+
+// The other way: angles that EulerToQuat turns back into `orientation`, which need not be the ones it came from. Where
+// Y is a quarter turn, and X and Z turn about one axis, Z is left at zero.
+[[nodiscard]] inline glm::vec3 QuatToEuler(const glm::quat& orientation) {
+	const glm::mat3 m = glm::mat3_cast(orientation); // m[column][row]
+	const float cosY = std::sqrt(m[0][0] * m[0][0] + m[0][1] * m[0][1]);
+	const float y = std::atan2(-m[0][2], cosY);
+	if (cosY < 1.0e-5F) {
+		return {std::atan2(-m[2][1], m[1][1]), y, 0.0F};
+	}
+	return {std::atan2(m[1][2], m[2][2]), y, std::atan2(m[0][1], m[0][0])};
 }
 
 // WorldTransform component: world-space position, orientation (quaternion), and scale, plus the composed matrix.

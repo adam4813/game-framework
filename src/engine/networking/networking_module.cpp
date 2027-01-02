@@ -4,6 +4,7 @@
 #include "engine/ecs/ecs.hpp"
 #include "message_registry.hpp"
 #include "network_role.hpp"
+#include "replication.hpp"
 #include "session_state.hpp"
 
 namespace engine::networking {
@@ -40,6 +41,7 @@ NetworkingModule::NetworkingModule(const flecs::world& world) {
 	SetNetworkRole(world, NetworkRole::Server);
 	RegisterMessaging(world);
 	RegisterSessions(world); // after, so the Local Client exists before anything is received
+	RegisterReplication(world);
 }
 
 void SetNetworkRole(const flecs::world& world, const NetworkRole role, const bool frozen) {

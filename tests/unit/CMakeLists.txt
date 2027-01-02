@@ -456,6 +456,12 @@ add_engine_test(session_end_test
 )
 target_link_libraries(session_end_test PRIVATE game_framework::networking_testing)
 
+# Replicated entities in whole worlds: spawns, movement, destruction and Message targets, as Remote Clients show them
+add_engine_test(replication_test
+    replication_test.cpp
+)
+target_link_libraries(replication_test PRIVATE game_framework::networking_testing)
+
 # One Message's bytes in both encodings: round trips, a fixed layout, and cut short, damaged and hostile input
 add_engine_test(message_codec_test
     message_codec_test.cpp

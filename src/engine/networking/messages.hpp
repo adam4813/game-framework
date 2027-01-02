@@ -23,8 +23,8 @@ struct MessageTarget {
 	MessageTarget(const NetworkId target) : id(target) {}
 
 	NetworkId id{NetworkId::None};
-	// The entity in this world. Empty when there is no target, and for an id this world can't resolve, which until
-	// replication is every id.
+	// The replicated entity in this world; a handler gets both. Empty when there is no target: a Message whose target
+	// this world can't resolve is dropped.
 	flecs::entity entity;
 };
 

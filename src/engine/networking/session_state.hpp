@@ -15,6 +15,8 @@
 
 #include <flecs.h>
 
+#include "message_registry.hpp"
+#include "replication_state.hpp"
 #include "session.hpp"
 
 namespace engine::networking {
@@ -34,6 +36,7 @@ struct Peer {
 	std::uint32_t levelsSent{0}; // Level changes since its Welcome
 	// It has loaded the Level the Server names now. Replication holds state back until then.
 	bool levelReady{false};
+	PeerReplication replication;
 };
 
 // This world's connection to the Server it is joining or has joined.
@@ -48,10 +51,18 @@ struct ServerLink {
 	std::uint32_t levelsReceived{0}; // Level changes since the Welcome
 };
 
+// A Server's Message to an entity. It is encoded only as it is sent, once the entity has its Network Id.
+struct TargetedMessage {
+	std::shared_ptr<const RegisteredMessage> message;
+	std::shared_ptr<const void> value;
+	flecs::entity_t target{0};
+};
+
 struct Outgoing {
 	std::shared_ptr<ITransport> transport;
 	ConnectionId connection;
 	std::vector<std::byte> frame;
+	std::shared_ptr<const TargetedMessage> targeted; // set in place of `frame`
 };
 
 struct JoinCall {
@@ -81,6 +92,8 @@ struct Session {
 	MessageEncoding encoding{MessageEncoding::Binary}; // of the Session
 	int sendInterval{2};                               // of the Session
 	std::vector<Outgoing> outbox;
+	ServerReplication authority; // what this world replicates as a Server
+	ClientReplication replicas;  // what it holds of another's, as a Remote Client
 
 	// The game's fixed-step settings, held while a Session overrides them.
 	struct GameFixedStep {
@@ -96,12 +109,21 @@ struct SessionState {
 };
 
 // Frames `message` (an encoded Message) and queues it on a connection. One too large for the Transport is logged and
-// dropped.
+// dropped with an error naming `type`.
 void QueueMessageFrame(
 	const flecs::world& world,
 	const std::shared_ptr<ITransport>& transport,
 	ConnectionId connection,
-	const std::vector<std::byte>& message
+	const std::vector<std::byte>& message,
+	const std::string& type
+);
+
+// As QueueMessageFrame, for one addressed to an entity in this Server's world.
+void QueueTargetedMessage(
+	const flecs::world& world,
+	const std::shared_ptr<ITransport>& transport,
+	ConnectionId connection,
+	TargetedMessage message
 );
 
 // The module's setup: the state singletons and the systems that receive and send.
