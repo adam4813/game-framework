@@ -161,9 +161,23 @@ bool SendQueue::Unsend(const NetworkId id) {
 	return waiting;
 }
 
+void SendQueue::DropChanges(const NetworkId id, const std::uint32_t part) {
+	// A frame's pieces are together, and one partly handed over has to be finished.
+	bool dropping = false;
+	std::erase_if(queue_, [&](const Entry& entry) {
+		if (entry.about != static_cast<std::uint32_t>(id) || entry.part != part || !(dropping || entry.first)) {
+			return false;
+		}
+		dropping = !entry.last;
+		queuedBytes_ -= entry.bytes.size();
+		return true;
+	});
+}
+
 void SendQueue::Drop(const NetworkId id) { Drop(std::set<NetworkId>{id}); }
 
 void SendQueue::Drop(const std::set<NetworkId>& ids) {
+	std::erase_if(landing_, [&ids](const Landing& landing) { return ids.contains(landing.id); });
 	std::erase_if(queue_, [this, &ids](const Entry& entry) {
 		if (!ids.contains(static_cast<NetworkId>(entry.about))) {
 			return false;

@@ -56,7 +56,14 @@ void DeliverMessages(const flecs::world& world, flecs::world stage) {
 		if (pending.targetEntity != 0 || pending.targetId != NetworkId::None) {
 			const flecs::entity_t entity = ResolveTarget(world, pending);
 			if (entity == 0) {
+				// One that is hidden from its Client is no different, here or to the Client.
 				ecs::Log(world).debug("[Networking] Dropped {}: its target is gone", name);
+				if (pending.remote && pending.toServer) {
+					const auto* dropped = world.entity(client).try_get<DroppedTargets>();
+					const std::uint32_t count = dropped == nullptr ? 0 : dropped->count;
+					stage.entity(client).set<DroppedTargets>({.count = count + 1});
+					stage.merge();
+				}
 				continue;
 			}
 			target.entity = stage.entity(entity);
@@ -83,6 +90,7 @@ void DeliverMessages(const flecs::world& world, flecs::world stage) {
 
 void RegisterMessaging(const flecs::world& world) {
 	world.component<MessageState>();
+	world.component<DroppedTargets>().member<std::uint32_t>("count");
 	world.set<MessageState>({});
 
 	world.system("CreateLocalClient")
@@ -194,8 +202,14 @@ void QueueMessage(
 		return;
 	}
 
-	const bool addressed = target.id == NetworkId::None && target.entity.id() != 0;
-	const TargetedMessage targeted{.message = registered, .value = message, .target = target.entity.id()};
+	// Framed for each Client as it is sent, as one may not have the target.
+	const bool addressed = target.id != NetworkId::None || target.entity.id() != 0;
+	const TargetedMessage targeted{
+		.message = registered,
+		.value = message,
+		.target = target.entity.id(),
+		.id = target.id,
+	};
 
 	if (recipient == Recipient::OneClient && (client == 0 || client != state.localClient)) {
 		const auto peer =

@@ -50,6 +50,11 @@ void RegisterReplicas(const flecs::world& world, bool identify);
 // Forgets every entity of the Level, as the Server names another: a Client unloads its own.
 void ForgetLevelReplicas(const flecs::world& world);
 
+// Looks at what each Client may see and owns, now that the replicas are registered and before anything is made for
+// one: takes from it what has become hidden, and what it no longer owns, and queues what its ownership and the names in
+// its components have changed. What has become visible is sent by SendSpawns and SendState.
+void UpdateVisibility(const flecs::world& world);
+
 // Tells each Client whose Level is ready of the entities it hasn't been sent.
 void SendSpawns(const flecs::world& world);
 

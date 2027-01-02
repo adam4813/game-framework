@@ -89,6 +89,81 @@ bool AnyOrderedType(const flecs::world& world) {
 	});
 }
 
+bool AnyOwnerOnlyType(const flecs::world& world) {
+	return std::ranges::any_of(world.get<ReplicatedTypes>().types, [](const auto& marked) {
+		return marked->ownerOnly;
+	});
+}
+
+std::optional<std::vector<std::byte>> MaskHidden(
+	const flecs::world& world,
+	const MarkedType& marked,
+	const std::span<const std::byte> bytes,
+	const std::set<NetworkId>& hidden
+) {
+	bool masked = false;
+	const EntityCodec codec{
+		.entity = [&hidden, &masked](const std::uint32_t id) -> flecs::entity_t {
+			const bool hide = hidden.contains(static_cast<NetworkId>(id));
+			masked = masked || hide;
+			return hide ? 0 : id;
+		},
+	};
+	const std::shared_ptr<void> value = DecodeMarked(world, marked, bytes, codec);
+	if (!value || !masked) {
+		return std::nullopt;
+	}
+	return EncodeMarked(world, marked, value.get());
+}
+
+std::optional<Parts> PartsFor(
+	const flecs::world& world,
+	PeerReplication& peer,
+	const NetworkId id,
+	const flecs::entity_t entity,
+	const Parts& parts
+) {
+	if (!AnyOwnerOnlyType(world) && peer.hidden.empty()) {
+		return std::nullopt;
+	}
+	const ReplicatedTypes& registry = Sealed(world);
+	const bool owner = peer.owned.contains(id);
+	Parts own;
+	bool differs = false;
+	for (const Part& part : parts) {
+		if (part.type < kFirstComponentPart) {
+			own.push_back(part);
+			continue;
+		}
+		const MarkedType& marked = *registry.types[part.type - kFirstComponentPart];
+		if (marked.ownerOnly && !owner) {
+			differs = true;
+			continue;
+		}
+		if (marked.ownerOnly && !part.removed) {
+			peer.given.insert({entity, part.type});
+		}
+		if (marked.entities && !part.removed && !peer.hidden.empty()) {
+			if (auto masked = MaskHidden(world, marked, part.bytes, peer.hidden)) {
+				own.push_back({.type = part.type, .bytes = std::move(*masked)});
+				differs = true;
+				continue;
+			}
+		}
+		own.push_back(part);
+	}
+	// An Ordered one is taken back by a change of its own.
+	if (!owner) {
+		for (auto at = peer.given.lower_bound({entity, 0}); at != peer.given.end() && at->first == entity; ++at) {
+			if (registry.types[at->second - kFirstComponentPart]->delivery == Delivery::Latest) {
+				ApplyParts(own, {{.type = at->second, .removed = true}});
+				differs = true;
+			}
+		}
+	}
+	return differs ? std::optional{std::move(own)} : std::nullopt;
+}
+
 const EntityCodec& WireIds() {
 	static const EntityCodec codec{
 		.id = [](const flecs::entity_t entity) { return static_cast<std::uint32_t>(entity); },
@@ -223,6 +298,9 @@ void HashReplicatedTypes(const flecs::world& world, Fingerprint& fingerprint) {
 	for (const auto& marked : registry.types) {
 		fingerprint.Add(marked->name);
 		fingerprint.Add(static_cast<std::uint64_t>(marked->delivery));
+		if (marked->ownerOnly) {
+			fingerprint.Add("owner only");
+		}
 		if (marked->type.write) {
 			fingerprint.Add("delta functions");
 		}
@@ -361,6 +439,7 @@ AddReplicatedType(const flecs::world& world, ReplicatedType type, const Replicat
 			.delivery = options.delivery,
 			.tag = info == nullptr,
 			.entities = entities,
+			.ownerOnly = options.ownerOnly,
 		})
 	);
 	return {};

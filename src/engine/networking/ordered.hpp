@@ -6,8 +6,10 @@
 
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
+#include <vector>
 
 #include <flecs.h>
 
@@ -16,6 +18,7 @@
 
 namespace engine::networking {
 
+struct Outgoing;
 struct Peer;
 struct Session;
 
@@ -36,6 +39,35 @@ void QueueOrderedWhole(
 
 // As QueueOrderedWhole asks, for the changes alone: call before the entity's Spawn or Bind is queued.
 void UpdateOrdered(const flecs::world& world, Session& session, NetworkId id, ServerReplication::Replica& replica);
+
+// The frame of a change waiting for one Client as that Client is to have it, noting what it is then given: nothing for
+// a component that is its owner's alone, and without the names of what is hidden from it.
+std::optional<std::vector<std::byte>>
+ChangeFor(const flecs::world& world, Session& session, PeerReplication& peer, const Outgoing& outgoing);
+
+// A change saying that a component has been removed, which a Client takes for one of either delivery.
+std::vector<std::byte> RemovedFrame(NetworkId id, PartId part);
+
+// Queues behind the Messages waiting, for one Client, the whole of an Ordered component as it is now, or its removal.
+// Call UpdateOrdered first.
+void ResendOrdered(
+	const flecs::world& world,
+	Session& session,
+	NetworkId id,
+	ServerReplication::Replica& replica,
+	PartId part,
+	const Peer& peer,
+	ConnectionId connection
+);
+
+// Whether an Ordered component names any entity of `ids`.
+bool NamesAny(
+	const flecs::world& world,
+	const Session& session,
+	const ServerReplication::Replica& replica,
+	PartId part,
+	const std::set<NetworkId>& ids
+);
 
 // A Remote Client's. Takes any bytes at all; a returned text says why the Session can't go on. The change is applied
 // with the Messages, in its turn.

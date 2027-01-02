@@ -59,6 +59,7 @@ public:
 		std::uint32_t about{0};
 		bool first{true};
 		bool last{true};
+		std::uint32_t part{0}; // the component a change is of, 0 for a frame that is no change
 	};
 
 	// A window that never moves, for tests to compare with. 0 leaves it to the delay.
@@ -89,7 +90,10 @@ public:
 	// Removes everything queued about `id` if none of its Spawn or Bind has been handed over, and says whether it did.
 	bool Unsend(NetworkId id);
 
-	// Removes everything queued about `id`, or about any of `ids`.
+	// Removes the queued changes of one component of `id` that have not begun to be handed over.
+	void DropChanges(NetworkId id, std::uint32_t part);
+
+	// Removes everything queued about `id`, or about any of `ids`, and waits no longer to hear that they arrived.
 	void Drop(NetworkId id);
 	void Drop(const std::set<NetworkId>& ids);
 

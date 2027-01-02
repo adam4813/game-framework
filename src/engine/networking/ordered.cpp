@@ -18,6 +18,9 @@ namespace {
 
 using Bytes = std::vector<std::byte>;
 
+// [kind u8][Network Id u32][PartId u32][ChangeKind u8]
+constexpr std::size_t kChangeHeader = 2 + 2 * sizeof(std::uint32_t);
+
 enum class ChangeKind : std::uint8_t {
 	Whole = 0,
 	Delta = 1, // the bytes are the game's
@@ -50,7 +53,7 @@ bool Has(const Session& session, const NetworkId id) {
 }
 
 // Queues one change, behind the Messages waiting, for each Client that has the entity.
-void Emit(Session& session, const NetworkId id, const std::shared_ptr<const Bytes>& frame) {
+void Emit(Session& session, const NetworkId id, const PartId part, const std::shared_ptr<const Bytes>& frame) {
 	for (const auto& [connection, peer] : session.peers) {
 		if (peer.replication.spawned.contains(id)) {
 			session.outbox.push_back({
@@ -58,6 +61,7 @@ void Emit(Session& session, const NetworkId id, const std::shared_ptr<const Byte
 				.connection = connection,
 				.shared = frame,
 				.about = static_cast<std::uint32_t>(id),
+				.part = part,
 			});
 		}
 	}
@@ -139,7 +143,7 @@ void Update(
 			return;
 		}
 		if (was->second.present) {
-			Emit(session, id, std::make_shared<const Bytes>(ChangeFrame(id, part, ChangeKind::Removed, {})));
+			Emit(session, id, part, std::make_shared<const Bytes>(ChangeFrame(id, part, ChangeKind::Removed, {})));
 		}
 		replica.ordered.erase(was);
 		return;
@@ -166,13 +170,13 @@ void Update(
 		if (!added && !tracked.wholeOwed && !renamed && written == DeltaResult::Change) {
 			auto change = std::make_shared<const Bytes>(ChangeFrame(id, part, ChangeKind::Delta, delta));
 			if (change->size() <= kMaxSplitBytes) {
-				Emit(session, id, change);
+				Emit(session, id, part, change);
 				return;
 			}
 		}
 		if (const auto frame = WholeFrame(world, session, id, part, entity, tracked)) {
 			tracked.wholeOwed = false;
-			Emit(session, id, frame);
+			Emit(session, id, part, frame);
 		}
 		return;
 	}
@@ -205,7 +209,7 @@ void Update(
 	tracked.frame.reset();
 	if (Has(session, id)) {
 		if (const auto frame = WholeFrame(world, session, id, part, entity, tracked)) {
-			Emit(session, id, frame);
+			Emit(session, id, part, frame);
 		}
 	}
 }
@@ -237,6 +241,26 @@ void TrackOrdered(const flecs::world& world) {
 			}
 		}
 	}
+}
+
+// What brings a Client that has the entity to the state of one Ordered component, or nothing where it has nothing to be
+// told.
+std::shared_ptr<const Bytes> OrderedState(
+	const flecs::world& world,
+	const Session& session,
+	const NetworkId id,
+	ServerReplication::Replica& replica,
+	const PartId part
+) {
+	const auto tracked = replica.ordered.find(part);
+	if (tracked != replica.ordered.end() && tracked->second.present) {
+		return WholeFrame(world, session, id, part, world.entity(replica.entity), tracked->second);
+	}
+	// Its prefab or Level gave the Client one that the Server has taken off since.
+	if (replica.had.contains(MarkedAt(world, part).type.type)) {
+		return std::make_shared<const Bytes>(ChangeFrame(id, part, ChangeKind::Removed, {}));
+	}
+	return nullptr;
 }
 
 // ── a Remote Client ──────────────────────────────────────────────────────────
@@ -325,25 +349,115 @@ void QueueOrderedWhole(
 	if (!AnyOrderedType(world) || !Sends(world, replica)) {
 		return;
 	}
-	const flecs::entity entity = world.entity(replica.entity);
 	for (const PartId part : OrderedParts(world)) {
-		const auto tracked = replica.ordered.find(part);
-		if (tracked != replica.ordered.end() && tracked->second.present) {
-			if (const auto frame = WholeFrame(world, session, id, part, entity, tracked->second)) {
-				QueueReliable(world, peer, connection, *frame, static_cast<std::uint32_t>(id));
-			}
+		const auto frame = OrderedState(world, session, id, replica, part);
+		if (!frame) {
+			continue;
 		}
-		// Its prefab or Level gave the Client one that the Server has taken off since.
-		else if (replica.had.contains(MarkedAt(world, part).type.type)) {
-			QueueReliable(
-				world,
-				peer,
-				connection,
-				ChangeFrame(id, part, ChangeKind::Removed, {}),
-				static_cast<std::uint32_t>(id)
-			);
+		const Outgoing outgoing{.shared = frame, .about = static_cast<std::uint32_t>(id), .part = part};
+		if (const auto own = ChangeFor(world, session, peer.replication, outgoing)) {
+			QueueReliable(world, peer, connection, *own, outgoing.about, part);
 		}
 	}
+}
+
+std::optional<std::vector<std::byte>>
+ChangeFor(const flecs::world& world, Session& session, PeerReplication& peer, const Outgoing& outgoing) {
+	const Bytes& frame = outgoing.shared ? *outgoing.shared : outgoing.frame;
+	const auto id = static_cast<NetworkId>(outgoing.about);
+	const PartId part = outgoing.part;
+	const MarkedType& marked = MarkedAt(world, part);
+	if (!marked.ownerOnly && (!marked.entities || peer.hidden.empty())) {
+		return frame;
+	}
+	const auto replica = session.authority.replicas.find(id);
+	if (replica == session.authority.replicas.end()) {
+		return std::nullopt;
+	}
+	const auto kind = static_cast<ChangeKind>(frame[kChangeHeader - 1]);
+	if (marked.ownerOnly) {
+		if (!peer.owned.contains(id)) {
+			return std::nullopt;
+		}
+		// Kept once noted, a removal too: one still queued may be dropped, and the Client has it until one arrives.
+		if (kind != ChangeKind::Removed) {
+			peer.given.insert({replica->second.entity, part});
+		}
+	}
+	// A delta's bytes are the game's own, and aren't looked into.
+	if (!marked.entities || peer.hidden.empty() || kind != ChangeKind::Whole) {
+		return frame;
+	}
+	const PartType& type = PartTypes(world)[part];
+	const bool json = session.encoding == MessageEncoding::Json;
+	const std::span<const std::byte> value = std::span{frame}.subspan(kChangeHeader);
+	std::optional<Bytes> read;
+	if (json) {
+		const auto parsed = ParseJson(value);
+		read = parsed ? type.fromJson(world, *parsed) : std::nullopt;
+		if (!read) {
+			return std::nullopt;
+		}
+	}
+	const auto masked = MaskHidden(world, marked, read ? std::span<const std::byte>{*read} : value, peer.hidden);
+	if (!masked) {
+		return frame;
+	}
+	return ChangeFrame(id, part, ChangeKind::Whole, json ? DumpJson(type.toJson(world, *masked)) : *masked);
+}
+
+std::vector<std::byte> RemovedFrame(const NetworkId id, const PartId part) {
+	return ChangeFrame(id, part, ChangeKind::Removed, {});
+}
+
+void ResendOrdered(
+	const flecs::world& world,
+	Session& session,
+	const NetworkId id,
+	ServerReplication::Replica& replica,
+	const PartId part,
+	const Peer& peer,
+	const ConnectionId connection
+) {
+	if (!Sends(world, replica)) {
+		return;
+	}
+	if (const auto frame = OrderedState(world, session, id, replica, part)) {
+		session.outbox.push_back({
+			.transport = peer.transport,
+			.connection = connection,
+			.shared = frame,
+			.about = static_cast<std::uint32_t>(id),
+			.part = part,
+		});
+	}
+}
+
+bool NamesAny(
+	const flecs::world& world,
+	const Session& session,
+	const ServerReplication::Replica& replica,
+	const PartId part,
+	const std::set<NetworkId>& ids
+) {
+	const MarkedType& marked = MarkedAt(world, part);
+	const auto tracked = replica.ordered.find(part);
+	if (!marked.entities || tracked == replica.ordered.end() || !tracked->second.present || !Sends(world, replica)) {
+		return false;
+	}
+	std::vector<std::pair<flecs::entity_t, std::uint32_t>> names;
+	// A type with delta functions keeps no record of what its whole value names.
+	if (marked.type.write) {
+		EncodeMarked(
+			world,
+			marked,
+			ecs_get_id(world, world.entity(replica.entity), marked.type.type),
+			ServerCodec(world, session.authority, &names)
+		);
+	}
+	return std::ranges::any_of(marked.type.write ? names : tracked->second.names, [&ids](const auto& named) {
+		return ids.contains(static_cast<NetworkId>(named.second));
+	});
 }
 
 std::optional<std::string> ReceiveChange(const flecs::world& world, std::span<const std::byte> body) {
@@ -351,11 +465,15 @@ std::optional<std::string> ReceiveChange(const flecs::world& world, std::span<co
 	Session& session = SessionOf(world);
 	const auto id = TakeUint32(body);
 	const auto part = TakeUint32(body);
-	if (!part || body.empty() || !AnyOrderedType(world) || !std::ranges::contains(OrderedParts(world), *part)) {
+	if (!part || body.empty() || *part < kFirstComponentPart || *part >= PartTypes(world).size()) {
 		return bad;
 	}
 	const auto kind = static_cast<ChangeKind>(body.front());
 	body = body.subspan(1);
+	// Only the removal of an owner-only Latest component comes as a change.
+	if (kind != ChangeKind::Removed && (!AnyOrderedType(world) || !std::ranges::contains(OrderedParts(world), *part))) {
+		return bad;
+	}
 	const MarkedType& marked = MarkedAt(world, *part);
 	const bool known = session.replicas.known.contains(static_cast<NetworkId>(*id));
 
